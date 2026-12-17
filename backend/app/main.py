@@ -4,12 +4,13 @@ main.py - creates the FastAPI app: the entry point of the backend.
 Why this file exists:
 - Builds the `app` object that uvicorn runs.
 - Sets CORS so only our frontend's address can call the API from a browser.
-- Defines /health, which tells us (and later Render) that the server is alive.
+- Defines /health (server alive) and /health/db (database reachable, pgvector on).
 Routers from app/api/ are attached here as they are written.
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.db.session import check_database
 from app.settings import get_settings
 
 settings = get_settings()
@@ -34,3 +35,9 @@ app.add_middleware(
 async def health() -> dict[str, str]:
     """Cheap liveness check. The frontend also calls it to wake the server on Render."""
     return {"status": "ok"}
+
+
+@app.get("/health/db")
+async def health_db() -> dict[str, bool]:
+    """Checks the database connection and that the pgvector extension is enabled."""
+    return await check_database()
