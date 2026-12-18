@@ -7,6 +7,8 @@ Why this file exists:
 - Timeouts, retries and an optional strong->cheap fallback live in one place.
 - Errors become safe messages (never containing the user's key) with a `kind` code can act on.
 - Each result reports tokens and seconds, for usage limits and evaluation.
+- `thinking` ("low"/"medium"/"high") maps to LiteLLM's reasoning_effort, which each provider
+  translates into its own thinking control; models that can't think simply ignore it.
 The user's key is passed in per call and never stored.
 
 Lessons from bug built in here:
@@ -26,6 +28,7 @@ import litellm
 import yaml
 
 Tier = Literal["cheap", "strong"]
+Thinking = Literal["low", "medium", "high"]
 
 # backend/app/llm/gateway.py -> parents[2] is backend/
 MODELS_FILE = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
@@ -34,7 +37,7 @@ TIMEOUTS: dict[str, float] = {"cheap": 30.0, "strong": 150.0}  # seconds per att
 RETRY_KINDS = {"unavailable", "rate_limit", "connection"}       # worth trying again
 BACKOFF_SECONDS = [2, 5]                                        # waits before retry 1 and 2
 
-litellm.drop_params = True           # silently skip options a provider doesn't support
+litellm.drop_params = True           # silently skip options a provider or model doesn't support
 litellm.suppress_debug_info = True   # keep LiteLLM's extra hints out of our logs
 
 
@@ -43,7 +46,7 @@ class LLMError(Exception):
 
     def __init__(self, message: str, kind: str = "other") -> None:
         super().__init__(message)
-        self.kind = kind  # auth, not_found, rate_limit, timeout, unavailable, connection, other
+        self.kind = kind  # auth, not_found, rate_limit, timeout, unavailable, connection, bad_output, other
 
 
 @dataclass
@@ -75,7 +78,7 @@ def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str
 
 async def _call_once(
     *, model: str, api_key: str, messages: list[dict[str, str]], json_mode: bool,
-    temperature: float | None, max_tokens: int, timeout: float,
+    temperature: float | None, thinking: Thinking | None, max_tokens: int, timeout: float,
 ) -> LLMResult:
     """Exactly one request to the provider; failures become LLMError with a kind."""
     kwargs = {
@@ -88,6 +91,8 @@ async def _call_once(
     }
     if temperature is not None:
         kwargs["temperature"] = temperature
+    if thinking is not None:
+        kwargs["reasoning_effort"] = thinking
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
 
@@ -142,12 +147,14 @@ async def complete(
     model_override: str | None = None,
     json_mode: bool = False,
     temperature: float | None = None,
+    thinking: Thinking | None = None,
     max_tokens: int = 2048,
     timeout: float | None = None,
     fallback_to_cheap: bool = False,
 ) -> LLMResult:
     """Send one chat request and return the reply text, token counts and time taken.
 
+    thinking: None = the model's default; otherwise how hard the model should reason first.
     fallback_to_cheap: if the strong model is overloaded or times out, answer with the
     cheap model instead and mark the result fallback_used=True. Off by default.
     """
@@ -156,6 +163,7 @@ async def complete(
         "messages": messages,
         "json_mode": json_mode,
         "temperature": temperature,
+        "thinking": thinking,
         "max_tokens": max_tokens,
     }
     model = resolve_model(provider, tier, model_override)
@@ -166,6 +174,7 @@ async def complete(
             raise
 
     cheap_model = resolve_model(provider, "cheap")
-    result = await _call_with_retries(model=cheap_model, timeout=TIMEOUTS["cheap"], **call)
+    # Keep the caller's timeout: a big job (like a whole concept graph) needs it on any model.
+    result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], **call)
     result.fallback_used = True
     return result

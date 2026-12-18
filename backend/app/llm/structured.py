@@ -16,7 +16,7 @@ from typing import Generic, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.llm.gateway import LLMError, LLMResult, Tier, complete
+from app.llm.gateway import LLMError, LLMResult, Thinking, Tier, complete
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -40,6 +40,10 @@ class StructuredResult(Generic[T]):
     @property
     def seconds(self) -> float:
         return round(sum(c.seconds for c in self.calls), 1)
+
+    @property
+    def fallback_used(self) -> bool:
+        return any(c.fallback_used for c in self.calls)
 
 
 def _parse(text: str) -> object:
@@ -66,7 +70,9 @@ async def generate_structured(
     user: str,
     tier: Tier = "cheap",
     model_override: str | None = None,
+    thinking: Thinking | None = None,
     max_tokens: int = 4096,
+    timeout: float | None = None,
     fallback_to_cheap: bool = False,
 ) -> StructuredResult[T]:
     """Ask for JSON matching `schema`; validate; repair once if needed."""
@@ -92,7 +98,9 @@ async def generate_structured(
             tier=tier,
             model_override=model_override,
             json_mode=True,
+            thinking=thinking,
             max_tokens=max_tokens,
+            timeout=timeout,
             fallback_to_cheap=fallback_to_cheap,
         )
         calls.append(result)
