@@ -11,6 +11,9 @@ Why this file exists:
 - Cycle detection lives in algorithms/toposort.py, not here, so it can be tested on its own.
 
 Edge direction: source -> target. For 'prerequisite' it means "learn source before target".
+
+SkillWeight.category (added after reviewing the first market output): job descriptions list
+tools, interviews test fundamentals; separating them stops trendy tools drowning out concepts.
 """
 from typing import Literal
 
@@ -19,6 +22,7 @@ from pydantic import BaseModel, Field, model_validator
 Depth = Literal["foundation", "core", "advanced"]
 EdgeKind = Literal["prerequisite", "uses", "part_of", "alternative_to"]
 Trend = Literal["rising", "stable", "falling"]
+SkillCategory = Literal["fundamental", "tool", "practice"]
 
 # lowercase words joined by '.', '-' or '_', e.g. 'rag.chunking', 'vector-db', 'python_basics'
 SLUG_PATTERN = r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
@@ -28,7 +32,10 @@ SLUG_PATTERN = r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
 
 class SkillWeight(BaseModel):
     skill: str
-    weight: float = Field(ge=0, le=1, description="How much employers currently ask for it, 0-1")
+    category: SkillCategory = Field(
+        description="fundamental = concept tested in interviews; tool = library/framework; practice = MLOps, deployment, design"
+    )
+    weight: float = Field(ge=0, le=1, description="How much it matters for this role and level, 0-1")
     trend: Trend = "stable"
     note: str = ""
 
