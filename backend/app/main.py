@@ -5,11 +5,12 @@ Why this file exists:
 - Builds the `app` object that uvicorn runs.
 - Sets CORS so only our frontend's address can call the API from a browser.
 - Defines /health (server alive) and /health/db (database reachable, pgvector on).
-Routers from app/api/ are attached here as they are written.
+- Attaches the routers from app/api/.
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import keys
 from app.db.session import check_database
 from app.settings import get_settings
 
@@ -29,6 +30,8 @@ app.add_middleware(
     allow_methods=["*"],      # GET, POST, PUT, DELETE...
     allow_headers=["*"],      # needed for Authorization and X-LLM-Key headers
 )
+
+app.include_router(keys.router)
 
 
 @app.get("/health")

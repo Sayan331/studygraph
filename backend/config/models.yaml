@@ -1,0 +1,30 @@
+# models.yaml - which model each provider uses for "cheap" and "strong" agent work.
+# Why: agents ask for a tier, never a model name; when providers release new models
+# we change one line here instead of editing code.
+# Names use LiteLLM's "provider/model" format.
+# Users can override any agent's model in their settings.
+
+gemini:
+  # Measured on the free tier, 18 Dec 2026 (scripts/llm_probe.py, 2 runs each):
+  #   flash-lite-latest ~1.6s | flash-latest 61-64s or 503 | 3.6-flash 503/timeout
+  #   3.5-flash OK both runs (33s, 108s) | 2.5-flash retired for new users
+  # cheap: the Lite alias is fast and reliable, so it stays an alias.
+  # strong: pinned to the only full model that succeeded twice; the -latest alias
+  #   pointed at the most congested model. Re-probe before changing this.
+  cheap: gemini/gemini-flash-lite-latest
+  strong: gemini/gemini-3.5-flash
+
+anthropic:
+  cheap: anthropic/claude-haiku-5-5
+  strong: anthropic/claude-sonnet-5-5
+
+# Filled in and tested when someone first uses these providers with a real key:
+# openai:
+#   cheap:
+#   strong:
+# groq:
+#   cheap:
+#   strong:
+# openrouter:
+#   cheap:
+#   strong:
