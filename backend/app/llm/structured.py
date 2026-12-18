@@ -1,0 +1,118 @@
+"""
+structured.py - ask an LLM for JSON and get back a validated Pydantic object.
+
+Why this file exists:
+- Agents need data, not prose. This shows the model the exact JSON Schema of the class we
+  want, parses its reply, and validates it with Pydantic.
+- If the reply is broken (bad JSON, missing fields, broken references), the specific problems
+  are sent back to the model ONCE to fix. A second failure raises LLMError(kind="bad_output")
+  rather than letting half-valid data into the system.
+- Every LLM call made is returned too, so callers can count tokens and time.
+"""
+import json
+import re
+from dataclasses import dataclass
+from typing import Generic, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from app.llm.gateway import LLMError, LLMResult, Tier, complete
+
+T = TypeVar("T", bound=BaseModel)
+
+# Some models wrap JSON in ```json ... ``` despite being told not to; strip that.
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+
+
+@dataclass
+class StructuredResult(Generic[T]):
+    value: T
+    calls: list[LLMResult]
+
+    @property
+    def tokens_in(self) -> int:
+        return sum(c.tokens_in for c in self.calls)
+
+    @property
+    def tokens_out(self) -> int:
+        return sum(c.tokens_out for c in self.calls)
+
+    @property
+    def seconds(self) -> float:
+        return round(sum(c.seconds for c in self.calls), 1)
+
+
+def _parse(text: str) -> object:
+    return json.loads(_FENCE.sub("", text.strip()))
+
+
+def _describe(exc: Exception) -> str:
+    """Turn a parsing or validation error into short lines the model can act on."""
+    if isinstance(exc, ValidationError):
+        lines = []
+        for err in exc.errors()[:20]:
+            where = ".".join(str(part) for part in err["loc"]) or "(whole object)"
+            lines.append(f"- {where}: {err['msg']}")
+        return "\n".join(lines)
+    return f"- Not valid JSON: {exc}"
+
+
+async def generate_structured(
+    schema: type[T],
+    *,
+    provider: str,
+    api_key: str,
+    system: str,
+    user: str,
+    tier: Tier = "cheap",
+    model_override: str | None = None,
+    max_tokens: int = 4096,
+    fallback_to_cheap: bool = False,
+) -> StructuredResult[T]:
+    """Ask for JSON matching `schema`; validate; repair once if needed."""
+    schema_text = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"{system}\n\n"
+                "Reply with ONE JSON object only: no prose, no code fences. "
+                f"It must match this JSON Schema:\n{schema_text}"
+            ),
+        },
+        {"role": "user", "content": user},
+    ]
+
+    calls: list[LLMResult] = []
+    for attempt in (1, 2):
+        result = await complete(
+            provider=provider,
+            api_key=api_key,
+            messages=messages,
+            tier=tier,
+            model_override=model_override,
+            json_mode=True,
+            max_tokens=max_tokens,
+            fallback_to_cheap=fallback_to_cheap,
+        )
+        calls.append(result)
+        try:
+            return StructuredResult(value=schema.model_validate(_parse(result.text)), calls=calls)
+        except (json.JSONDecodeError, ValidationError) as exc:
+            problems = _describe(exc)
+            if attempt == 2:
+                raise LLMError(
+                    f"The model's answer did not match the expected format after one repair attempt:\n{problems}",
+                    "bad_output",
+                ) from None
+            # Show the model its own answer and exactly what was wrong with it.
+            messages = messages + [
+                {"role": "assistant", "content": result.text},
+                {
+                    "role": "user",
+                    "content": f"Your JSON had these problems:\n{problems}\n"
+                               "Return the corrected, complete JSON object only.",
+                },
+            ]
+
+    raise LLMError("Structured generation failed.", "bad_output")  # not reached

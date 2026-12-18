@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     youtube_api_key: str = ""
     supadata_api_key: str = ""
 
+    # Temporary until sign-in: roadmaps are owned by this Supabase test user.
+    dev_user_id: str = ""
+
     allowed_origins: str = "http://localhost:3000"
 
     @field_validator("database_url")
