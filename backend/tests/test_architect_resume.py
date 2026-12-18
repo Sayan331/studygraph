@@ -78,3 +78,34 @@ def test_quota_exhausted_skips_the_solo_retry_calls(fakes):
     assert info.value.kind == "quota_exhausted"
     assert sorted(fakes["calls"]) == ["a", "b", "c"]   # no second round of calls
     assert set(info.value.progress.details) == {"c-a"}
+
+
+def test_allow_fallback_defaults_to_true_everywhere(monkeypatch):
+    """Normal app behaviour keeps the cheap fallback; only the A/B script turns it off."""
+    import inspect
+
+    for fn in (architect.build_graph, architect.build_outline):
+        assert inspect.signature(fn).parameters["allow_fallback"].default is True
+
+    seen = []
+
+    async def spy_outline(context, low, high, settings):
+        seen.append(settings["fallback_to_cheap"])
+        return _outline(), []
+
+    async def fake_details(module, outline, context, settings):
+        seen.append(settings["fallback_to_cheap"])
+        return {f"c-{module.slug}": _detail(f"c-{module.slug}")}, []
+
+    monkeypatch.setattr(architect, "_context", lambda *a: "ctx")
+    monkeypatch.setattr(architect, "concept_range", lambda p: (1, 5))
+    monkeypatch.setattr(architect, "_outline", spy_outline)
+    monkeypatch.setattr(architect, "_module_details", fake_details)
+
+    asyncio.run(build_graph(None, None, None, provider="gemini", api_key="k"))
+    asyncio.run(architect.build_outline(None, None, None, provider="gemini", api_key="k"))
+    assert seen and all(seen)                       # default: fallback on, in every step
+
+    seen.clear()
+    asyncio.run(build_graph(None, None, None, provider="gemini", api_key="k", allow_fallback=False))
+    assert seen and not any(seen)                   # only an explicit False turns it off
