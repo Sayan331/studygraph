@@ -1,0 +1,80 @@
+"""
+test_architect_resume.py - finished modules must survive a failure and be reused on resume.
+
+No network: `_outline` and `_module_details` are replaced by fakes. Three one-concept modules;
+module "b" can be made to fail.
+"""
+import asyncio
+
+import pytest
+
+from app.agents import architect
+from app.agents.architect import ArchitectProgress, PartialGraphError, build_graph
+from app.llm.gateway import LLMError
+from app.schemas.graph import ConceptDetail, ConceptOutline, Module, OutlineConcept
+
+
+def _outline() -> ConceptOutline:
+    return ConceptOutline(
+        modules=[Module(slug=s, title=s.upper()) for s in "abc"],
+        concepts=[
+            OutlineConcept(slug=f"c-{s}", title=s, module=s, level="core", summary="x", est_minutes=30)
+            for s in "abc"
+        ],
+    )
+
+
+def _detail(slug: str) -> ConceptDetail:
+    return ConceptDetail(slug=slug, description="d", why_it_matters="w", relates_to_summary="r")
+
+
+@pytest.fixture
+def fakes(monkeypatch):
+    """Patch the LLM steps; `state` records calls and which modules should fail (and how)."""
+    state = {"calls": [], "fail": {}}
+
+    async def fake_outline(context, low, high, settings):
+        return _outline(), []
+
+    async def fake_details(module, outline, context, settings):
+        state["calls"].append(module.slug)
+        if module.slug in state["fail"]:
+            raise LLMError("boom", state["fail"][module.slug])
+        return {f"c-{module.slug}": _detail(f"c-{module.slug}")}, []
+
+    monkeypatch.setattr(architect, "_context", lambda *a: "ctx")
+    monkeypatch.setattr(architect, "concept_range", lambda p: (1, 5))
+    monkeypatch.setattr(architect, "_outline", fake_outline)
+    monkeypatch.setattr(architect, "_module_details", fake_details)
+    return state
+
+
+def _build(**extra):
+    return asyncio.run(build_graph(None, None, None, provider="gemini", api_key="k", **extra))
+
+
+def test_failed_module_keeps_finished_ones_and_resume_redoes_only_it(fakes):
+    fakes["fail"] = {"b": "unavailable"}
+    with pytest.raises(PartialGraphError) as info:
+        _build()
+    err = info.value
+    assert err.missing_modules == ["B"] and err.kind == "unavailable"
+    assert set(err.progress.details) == {"c-a", "c-c"}
+    assert fakes["calls"].count("b") == 2          # once in parallel, once alone
+
+    fakes["calls"].clear()
+    fakes["fail"] = {}
+    # progress survives a JSON round trip (that is how the try-script saves it between runs)
+    saved = ArchitectProgress.model_validate_json(err.progress.model_dump_json())
+    graph = _build(resume=saved).value
+    assert fakes["calls"] == ["b"]
+    assert [c.slug for c in graph.concepts] == ["c-a", "c-b", "c-c"]
+
+
+def test_quota_exhausted_skips_the_solo_retry_calls(fakes):
+    fakes["fail"] = {"b": "quota_exhausted", "c": "quota_exhausted"}
+    with pytest.raises(PartialGraphError) as info:
+        _build()
+    assert info.value.kind == "quota_exhausted"
+    assert sorted(fakes["calls"]) == ["a", "b", "c"]   # no second round of calls
+    assert set(info.value.progress.details) == {"c-a"}

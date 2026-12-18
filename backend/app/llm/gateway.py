@@ -17,8 +17,13 @@ Lessons built in here:
   limits and dropped connections are; temperature is sent only when asked for.
 -: overload spikes often outlast a few seconds. `patience` sets how long to keep
   retrying: "interactive" (a user is waiting) or "background" (a job can wait ~2 minutes).
+-: a 429 can mean "wait a few seconds" or "daily quota used up, back in 11 hours". The
+  provider says which in its retry hint; if the hint is longer than our longest back-off we stop
+  at once with kind="quota_exhausted" instead of burning requests, and the cheap-model fallback
+  (which has its own quota) may still answer.
 """
 import asyncio
+import re
 import time
 from dataclasses import dataclass
 from functools import lru_cache
@@ -37,6 +42,7 @@ MODELS_FILE = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
 
 TIMEOUTS: dict[str, float] = {"cheap": 30.0, "strong": 150.0}  # seconds per attempt; free-tier strong took up to 108s
 RETRY_KINDS = {"unavailable", "rate_limit", "connection"}       # worth trying again
+FALLBACK_KINDS = {"unavailable", "timeout", "quota_exhausted"}  # strong -> cheap may still answer
 BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before each retry
     "interactive": [2, 5],           # a person is waiting: give up after ~7 s of waiting
     "background": [5, 15, 30, 60],   # a job can ride out spikes of up to ~2 minutes
@@ -46,12 +52,37 @@ litellm.drop_params = True           # silently skip options a provider or model
 litellm.suppress_debug_info = True   # keep LiteLLM's extra hints out of our logs
 
 
+# The provider's own "come back in N seconds" hint, as found in a 429 error text
+# (Gemini: `"retryDelay": "41403s"` or "Please retry in 4.2s"). We read only the number.
+_RETRY_HINT = re.compile(r'retryDelay"?\s*:\s*"?(\d+(?:\.\d+)?)s|retry in (\d+(?:\.\d+)?)\s*s', re.IGNORECASE)
+
+
+def retry_hint_seconds(error_text: str) -> float | None:
+    """Seconds the provider asks us to wait, or None if the error text has no hint."""
+    match = _RETRY_HINT.search(error_text)
+    if not match:
+        return None
+    return float(match.group(1) or match.group(2))
+
+
+def describe_wait(seconds: float) -> str:
+    """Human wording for a wait: 'about 11 h', 'about 5 min', 'about 30 s'."""
+    if seconds >= 3600:
+        return f"about {round(seconds / 3600)} h"
+    if seconds >= 120:
+        return f"about {round(seconds / 60)} min"
+    return f"about {round(seconds)} s"
+
+
 class LLMError(Exception):
     """Any LLM failure, with a user-safe message and a `kind` code."""
 
-    def __init__(self, message: str, kind: str = "other") -> None:
+    def __init__(self, message: str, kind: str = "other", retry_after: float | None = None) -> None:
         super().__init__(message)
-        self.kind = kind  # auth, not_found, rate_limit, timeout, unavailable, connection, bad_output, other
+        # auth, not_found, rate_limit, quota_exhausted, timeout, unavailable, connection,
+        # bad_output, other
+        self.kind = kind
+        self.retry_after = retry_after  # seconds the provider asked us to wait, if it said
 
 
 @dataclass
@@ -110,8 +141,12 @@ async def _call_once(
         raise LLMError("The provider rejected this API key.", "auth") from None
     except litellm.NotFoundError:
         raise LLMError(f"Model '{model}' was not found for this provider.", "not_found") from None
-    except litellm.RateLimitError:
-        raise LLMError("The provider's rate limit was reached. Try again shortly.", "rate_limit") from None
+    except litellm.RateLimitError as exc:
+        # Read the retry hint now: `from None` below drops the original error (and its text).
+        raise LLMError(
+            "The provider's rate limit was reached. Try again shortly.", "rate_limit",
+            retry_after=retry_hint_seconds(str(exc)),
+        ) from None
     except litellm.Timeout:
         raise LLMError(f"The model did not answer within {timeout:.0f}s.", "timeout") from None
     except (litellm.ServiceUnavailableError, litellm.InternalServerError):
@@ -138,6 +173,13 @@ async def _call_with_retries(*, patience: Patience, **call) -> LLMResult:
         try:
             return await _call_once(**call)
         except LLMError as err:
+            if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > max(waits):
+                # Retrying inside our back-off window cannot help: stop now.
+                if err.retry_after >= 3600:
+                    message = f"The provider's daily quota is used up; it resets in {describe_wait(err.retry_after)}."
+                else:
+                    message = f"The provider's rate limit is active; it clears in {describe_wait(err.retry_after)}."
+                raise LLMError(message, "quota_exhausted", retry_after=err.retry_after) from None
             if err.kind not in RETRY_KINDS or attempt == len(waits):
                 raise
             await asyncio.sleep(waits[attempt])
@@ -163,7 +205,8 @@ async def complete(
 
     thinking: None = the model's default; otherwise how hard the model should reason first.
     fallback_to_cheap: if the strong model is overloaded or times out, answer with the
-    cheap model instead and mark the result fallback_used=True. Off by default.
+    cheap model instead and mark the result fallback_used=True. Off by default. Applies to
+    "unavailable", "timeout" and "quota_exhausted" (the cheap model has its own quota).
     patience: "interactive" when a user is waiting, "background" inside jobs.
     """
     call = {
@@ -179,7 +222,7 @@ async def complete(
     try:
         return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], **call)
     except LLMError as err:
-        if not (fallback_to_cheap and tier == "strong" and err.kind in {"unavailable", "timeout"}):
+        if not (fallback_to_cheap and tier == "strong" and err.kind in FALLBACK_KINDS):
             raise
 
     cheap_model = resolve_model(provider, "cheap")

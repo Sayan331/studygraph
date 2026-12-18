@@ -10,15 +10,20 @@ Why this file exists:
     2. Details: one call per module (2 at a time, to respect free-tier rate limits) writes
        descriptions, relations and interview questions. Code checks every concept got details.
        A module that fails is retried once more, alone, after the others finish, instead of
-       throwing away the finished work.
+       throwing away the finished work. If it fails too, the finished modules are
+       kept: PartialGraphError carries an ArchitectProgress that build_graph(resume=...) accepts,
+       so the next run only redoes what is missing.
     3. Merge: code joins outline + details into a ConceptGraph; all schema checks run again.
-- Strong tier, medium thinking, long timeout, background patience, cheap fallback.
+- Strong tier, medium thinking, long timeout, background patience, cheap fallback. The tier for
+  step 2 can differ (`details_tier`) so cost and quality can be compared.
 - study_order(): prerequisites always first; among ready concepts, earlier module first, then
   foundation before core before advanced, then higher market weight.
 """
 import asyncio
 import json
 from collections.abc import Callable
+
+from pydantic import BaseModel
 
 from app.algorithms.toposort import CycleError, topological_order
 from app.llm.gateway import LLMError, LLMResult, Thinking, Tier
@@ -35,6 +40,22 @@ MINUTES_PER_CONCEPT = 35   # rough average, used to fit the concept count to a t
 DETAIL_CONCURRENCY = 2     # module detail calls in flight at once (free-tier rate limits)
 
 Progress = Callable[[str], None]
+
+
+class ArchitectProgress(BaseModel):
+    """Work already done: the validated outline and the details of every finished module."""
+
+    outline: ConceptOutline
+    details: dict[str, ConceptDetail] = {}   # concept slug -> details
+
+
+class PartialGraphError(LLMError):
+    """Some modules still have no details after their second chance; finished work is attached."""
+
+    def __init__(self, message: str, kind: str, progress: ArchitectProgress, missing_modules: list[str]) -> None:
+        super().__init__(message, kind)
+        self.progress = progress
+        self.missing_modules = missing_modules
 
 
 def concept_range(profile: LearnerProfile) -> tuple[int, int]:
@@ -137,11 +158,18 @@ async def build_graph(
     provider: str,
     api_key: str,
     tier: Tier = "strong",
+    details_tier: Tier | None = None,
     model_override: str | None = None,
     thinking: Thinking | None = "medium",
     on_progress: Progress | None = None,
+    resume: ArchitectProgress | None = None,
 ) -> StructuredResult[ConceptGraph]:
-    """Outline -> details per module -> merged, validated ConceptGraph."""
+    """Outline -> details per module -> merged, validated ConceptGraph.
+
+    details_tier: tier for step 2 (default: same as `tier`).
+    resume: progress from a PartialGraphError; skips the outline and finished modules.
+    Raises PartialGraphError (an LLMError) if some modules cannot be finished.
+    """
     say = on_progress or (lambda _message: None)
     settings = {
         "provider": provider,
@@ -154,13 +182,23 @@ async def build_graph(
         "patience": "background",   # this always runs inside a job
     }
     context = _context(intake, profile, market)
-    low, high = concept_range(profile)
+    calls: list[LLMResult] = []
 
-    say(f"Outlining {low}-{high} concepts...")
-    outline, calls = await _outline(context, low, high, settings)
-    say(f"Outline: {len(outline.modules)} modules, {len(outline.concepts)} concepts. Writing details...")
+    if resume:
+        outline = resume.outline
+        details = dict(resume.details)
+        say(f"Resuming: outline kept, {len(details)} of {len(outline.concepts)} concepts already have details.")
+    else:
+        low, high = concept_range(profile)
+        say(f"Outlining {low}-{high} concepts...")
+        outline, calls = await _outline(context, low, high, settings)
+        details: dict[str, ConceptDetail] = {}
+        say(f"Outline: {len(outline.modules)} modules, {len(outline.concepts)} concepts. Writing details...")
 
-    detail_settings = {**settings, "system": load_prompt("architect_details"), "max_tokens": 8000}
+    detail_settings = {
+        **settings, "tier": details_tier or tier,
+        "system": load_prompt("architect_details"), "max_tokens": 8000,
+    }
     gate = asyncio.Semaphore(DETAIL_CONCURRENCY)
 
     async def one_module(module: Module):
@@ -169,15 +207,21 @@ async def build_graph(
             say(f"  details done: {module.title}")
             return found
 
+    def finished(module: Module) -> bool:
+        return all(c.slug in details for c in outline.concepts if c.module == module.slug)
+
+    todo = [m for m in outline.modules if not finished(m)]
+
     # return_exceptions=True: every module finishes, and a failure comes back as a value
     # instead of cancelling the run and wasting the modules that succeeded.
-    outcomes = await asyncio.gather(*(one_module(m) for m in outline.modules), return_exceptions=True)
+    outcomes = await asyncio.gather(*(one_module(m) for m in todo), return_exceptions=True)
 
-    details: dict[str, ConceptDetail] = {}
     failed: list[Module] = []
-    for module, outcome in zip(outline.modules, outcomes):
+    last_error: LLMError | None = None
+    for module, outcome in zip(todo, outcomes):
         if isinstance(outcome, LLMError):
             failed.append(module)
+            last_error = outcome
         elif isinstance(outcome, BaseException):
             raise outcome  # a real bug, not a provider problem: don't hide it
         else:
@@ -186,12 +230,33 @@ async def build_graph(
             calls += module_calls
 
     # Second chance for failed modules: one at a time, after the busy moment has usually passed.
-    for module in failed:
+    # If the quota is used up there is no point asking again: stop, keep what we have.
+    still_failed: list[Module] = []
+    for i, module in enumerate(failed):
+        if last_error is not None and last_error.kind == "quota_exhausted":
+            still_failed += failed[i:]
+            break
         say(f"  retrying alone: {module.title}")
-        found, module_calls = await _module_details(module, outline, context, detail_settings)
+        try:
+            found, module_calls = await _module_details(module, outline, context, detail_settings)
+        except LLMError as err:
+            last_error = err
+            still_failed.append(module)
+            say(f"  still failing: {module.title} ({err.kind})")
+            continue
         details.update(found)
         calls += module_calls
         say(f"  details done: {module.title}")
+
+    if still_failed:
+        titles = [m.title for m in still_failed]
+        raise PartialGraphError(
+            f"Details are missing for {len(titles)} of {len(outline.modules)} modules "
+            f"({', '.join(titles)}). Finished work was kept; run again to resume. Cause: {last_error}",
+            last_error.kind if last_error else "other",
+            ArchitectProgress(outline=outline, details=details),
+            titles,
+        )
 
     concepts = [
         Concept(
