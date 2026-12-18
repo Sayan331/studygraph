@@ -150,6 +150,45 @@ async def _module_details(
     raise LLMError(f"No details for {missing} in module '{module.slug}'.", "bad_output")
 
 
+def _settings(
+    provider: str, api_key: str, tier: Tier, model_override: str | None,
+    thinking: Thinking | None, allow_fallback: bool,
+) -> dict:
+    """Call settings shared by every architect step."""
+    return {
+        "provider": provider,
+        "api_key": api_key,
+        "tier": tier,
+        "model_override": model_override,
+        "thinking": thinking,
+        "timeout": 300,             # big outputs on a busy free tier
+        "fallback_to_cheap": allow_fallback,
+        "patience": "background",   # this always runs inside a job
+    }
+
+
+async def build_outline(
+    intake: Intake,
+    profile: LearnerProfile,
+    market: MarketSnapshot,
+    *,
+    provider: str,
+    api_key: str,
+    tier: Tier = "strong",
+    model_override: str | None = None,
+    thinking: Thinking | None = "medium",
+    allow_fallback: bool = True,
+) -> tuple[ConceptOutline, list[LLMResult]]:
+    """Step 1 on its own (used to run step 2 several ways on the same outline).
+
+    allow_fallback=False makes a strong-tier failure an error instead of silently using the
+    cheap model: needed when an experiment must know which tier wrote the outline.
+    """
+    low, high = concept_range(profile)
+    settings = _settings(provider, api_key, tier, model_override, thinking, allow_fallback)
+    return await _outline(_context(intake, profile, market), low, high, settings)
+
+
 async def build_graph(
     intake: Intake,
     profile: LearnerProfile,
@@ -163,24 +202,17 @@ async def build_graph(
     thinking: Thinking | None = "medium",
     on_progress: Progress | None = None,
     resume: ArchitectProgress | None = None,
+    allow_fallback: bool = True,
 ) -> StructuredResult[ConceptGraph]:
     """Outline -> details per module -> merged, validated ConceptGraph.
 
     details_tier: tier for step 2 (default: same as `tier`).
     resume: progress from a PartialGraphError; skips the outline and finished modules.
+    allow_fallback: False = never switch to the cheap model on strong-tier trouble.
     Raises PartialGraphError (an LLMError) if some modules cannot be finished.
     """
     say = on_progress or (lambda _message: None)
-    settings = {
-        "provider": provider,
-        "api_key": api_key,
-        "tier": tier,
-        "model_override": model_override,
-        "thinking": thinking,
-        "timeout": 300,             # big outputs on a busy free tier
-        "fallback_to_cheap": True,
-        "patience": "background",   # this always runs inside a job
-    }
+    settings = _settings(provider, api_key, tier, model_override, thinking, allow_fallback)
     context = _context(intake, profile, market)
     calls: list[LLMResult] = []
 
