@@ -7,13 +7,13 @@ concept graph in study order, and saves the full JSON to scripts/output/.
 Pick "anthropic" as the provider to compare Claude with Gemini on the same input.
 """
 import asyncio
-import getpass
 from pathlib import Path
 
 from app.agents.architect import build_graph, study_order
 from app.agents.market_analyst import analyse
 from app.agents.profiler import build_profile
 from app.schemas.profile import Intake
+from scripts.devkey import get_key
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
@@ -24,7 +24,7 @@ def ask(prompt: str, default: str) -> str:
 
 async def main() -> None:
     provider = ask("Provider (gemini / anthropic)", "gemini")
-    key = getpass.getpass(f"{provider} key (hidden as you paste): ").strip()
+    key = get_key(provider)
     topic = ask("Topic", "retrieval-augmented generation (RAG)")
     role = ask("Target role", "ML engineer")
     background = ask("Background", "Final-year BTech CSE, comfortable with Python, took one ML course")

@@ -5,10 +5,10 @@ Run from backend/ with the venv active:  python -m scripts.try_profiler
 (-m makes Python treat backend/ as the starting folder, so `import app` works.)
 """
 import asyncio
-import getpass
 
 from app.agents.profiler import ask_questions, build_profile
 from app.schemas.profile import Intake
+from scripts.devkey import get_key
 
 SAMPLE = Intake(
     topics=["machine learning and AI"],
@@ -20,7 +20,7 @@ SAMPLE = Intake(
 
 
 async def main() -> None:
-    key = getpass.getpass("Gemini key (hidden as you paste): ").strip()
+    key = get_key("gemini")
 
     q = await ask_questions(SAMPLE, provider="gemini", api_key=key)
     print("\nFOLLOW-UP QUESTIONS:")

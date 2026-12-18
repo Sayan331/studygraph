@@ -4,13 +4,13 @@ try_market.py - run the market analyst by hand.
 Run from backend/ with the venv active:  python -m scripts.try_market
 """
 import asyncio
-import getpass
 
 from app.agents.market_analyst import analyse
+from scripts.devkey import get_key
 
 
 async def main() -> None:
-    key = getpass.getpass("Gemini key (hidden as you paste): ").strip()
+    key = get_key("gemini")
     domain = input("Domain (e.g. machine learning and AI)> ").strip() or "machine learning and AI"
     role = input("Target role (e.g. ML engineer)> ").strip()
 
