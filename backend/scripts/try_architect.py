@@ -2,7 +2,8 @@
 try_architect.py - run profiler -> market analyst -> architect on one topic, by hand.
 
 Run from backend/ with the venv active:  python -m scripts.try_architect
-Prints the concept graph in study order and saves the full JSON to scripts/output/.
+Prints progress while the architect works (outline, then details per module), then the
+concept graph in study order, and saves the full JSON to scripts/output/.
 Pick "anthropic" as the provider to compare Claude with Gemini on the same input.
 """
 import asyncio
@@ -43,15 +44,19 @@ async def main() -> None:
     market = (await analyse(topic, role, provider=provider, api_key=key)).value
     print(f"    {len(market.skills)} skills")
 
-    print("3/3 Architect (strong model; can take 1-3 minutes on the free tier)...")
-    r = await build_graph(intake, profile, market, provider=provider, api_key=key)
+    print("3/3 Architect (outline, then details per module; 2-5 minutes on the free tier)...")
+    r = await build_graph(
+        intake, profile, market, provider=provider, api_key=key,
+        on_progress=lambda message: print(f"    {message}"),
+    )
     graph = r.value
 
     by_slug = {c.slug: c for c in graph.concepts}
     titles = {m.slug: m.title for m in graph.modules}
+    models = sorted({c.model for c in r.calls})
     print(f"\n{len(graph.modules)} modules, {len(graph.concepts)} concepts, {len(graph.edges)} edges"
-          f" | model={r.calls[-1].model}{' (FALLBACK)' if r.fallback_used else ''}"
-          f" | {r.seconds}s, {r.tokens_out} tokens out\n")
+          f" | models={', '.join(models)}{' (FALLBACK USED)' if r.fallback_used else ''}"
+          f" | {len(r.calls)} LLM calls, {r.seconds}s of model time, {r.tokens_out} tokens out\n")
 
     current = None
     for i, slug in enumerate(study_order(graph), 1):

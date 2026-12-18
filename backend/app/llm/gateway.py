@@ -11,11 +11,12 @@ Why this file exists:
   translates into its own thinking control; models that can't think simply ignore it.
 The user's key is passed in per call and never stored.
 
-Lessons from bug built in here:
-- Free-tier "strong" models can queue for ~60s or return 503, so strong gets a longer timeout.
-- Timeouts are never retried (retrying multiplies the user's wait); only overloads,
-  rate limits and dropped connections are, with short back-off.
-- temperature is sent only when asked for: it is deprecated for Gemini 3+ models.
+Lessons built in here:
+-: free-tier "strong" models can queue for ~60s or return 503, so strong gets a longer
+  timeout; timeouts are never retried (retrying multiplies the wait); only overloads, rate
+  limits and dropped connections are; temperature is sent only when asked for.
+-: overload spikes often outlast a few seconds. `patience` sets how long to keep
+  retrying: "interactive" (a user is waiting) or "background" (a job can wait ~2 minutes).
 """
 import asyncio
 import time
@@ -29,13 +30,17 @@ import yaml
 
 Tier = Literal["cheap", "strong"]
 Thinking = Literal["low", "medium", "high"]
+Patience = Literal["interactive", "background"]
 
 # backend/app/llm/gateway.py -> parents[2] is backend/
 MODELS_FILE = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
 
 TIMEOUTS: dict[str, float] = {"cheap": 30.0, "strong": 150.0}  # seconds per attempt; free-tier strong took up to 108s
 RETRY_KINDS = {"unavailable", "rate_limit", "connection"}       # worth trying again
-BACKOFF_SECONDS = [2, 5]                                        # waits before retry 1 and 2
+BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before each retry
+    "interactive": [2, 5],           # a person is waiting: give up after ~7 s of waiting
+    "background": [5, 15, 30, 60],   # a job can ride out spikes of up to ~2 minutes
+}
 
 litellm.drop_params = True           # silently skip options a provider or model doesn't support
 litellm.suppress_debug_info = True   # keep LiteLLM's extra hints out of our logs
@@ -126,15 +131,16 @@ async def _call_once(
     )
 
 
-async def _call_with_retries(**call) -> LLMResult:
-    """Retry only failures that retrying can fix, waiting a little longer each time."""
-    for attempt in range(len(BACKOFF_SECONDS) + 1):
+async def _call_with_retries(*, patience: Patience, **call) -> LLMResult:
+    """Retry only failures that retrying can fix, waiting longer each time."""
+    waits = BACKOFF_SECONDS[patience]
+    for attempt in range(len(waits) + 1):
         try:
             return await _call_once(**call)
         except LLMError as err:
-            if err.kind not in RETRY_KINDS or attempt == len(BACKOFF_SECONDS):
+            if err.kind not in RETRY_KINDS or attempt == len(waits):
                 raise
-            await asyncio.sleep(BACKOFF_SECONDS[attempt])
+            await asyncio.sleep(waits[attempt])
     raise LLMError("LLM call failed after retries.")  # not reached; keeps type checkers happy
 
 
@@ -151,12 +157,14 @@ async def complete(
     max_tokens: int = 2048,
     timeout: float | None = None,
     fallback_to_cheap: bool = False,
+    patience: Patience = "interactive",
 ) -> LLMResult:
     """Send one chat request and return the reply text, token counts and time taken.
 
     thinking: None = the model's default; otherwise how hard the model should reason first.
     fallback_to_cheap: if the strong model is overloaded or times out, answer with the
     cheap model instead and mark the result fallback_used=True. Off by default.
+    patience: "interactive" when a user is waiting, "background" inside jobs.
     """
     call = {
         "api_key": api_key,
@@ -165,6 +173,7 @@ async def complete(
         "temperature": temperature,
         "thinking": thinking,
         "max_tokens": max_tokens,
+        "patience": patience,
     }
     model = resolve_model(provider, tier, model_override)
     try:
@@ -174,7 +183,7 @@ async def complete(
             raise
 
     cheap_model = resolve_model(provider, "cheap")
-    # Keep the caller's timeout: a big job (like a whole concept graph) needs it on any model.
+    # Keep the caller's timeout: a big job (like a whole module's details) needs it on any model.
     result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], **call)
     result.fallback_used = True
     return result

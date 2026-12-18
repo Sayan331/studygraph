@@ -2,34 +2,55 @@
 architect.py - the curriculum architect agent ("the interviewer").
 
 Why this file exists:
-- Turns topic + learner profile + market snapshot into a ConceptGraph: modules, concepts with
-  interview questions, and typed edges. Everything later attaches to this graph.
-- Strong tier with medium thinking, plus a long timeout: the output is large (up to ~45 concepts)
-  and quality matters most here. Falls back to the cheap model if the strong one is overloaded.
-- After the schema checks pass, code checks the prerequisites for cycles (toposort). If there is
-  one, the model gets ONE chance to fix it, told exactly which loop it made.
-- study_order() gives the learning order: prerequisites always first; among concepts that are
-  ready, earlier module first, then foundation before core before advanced, then higher market
-  weight first. (Module position was added after: without it the order jumped
-  between modules.)
+- Turns topic + learner profile + market snapshot into a ConceptGraph.
+- Built in steps (asking for the whole graph in one reply made the model compress,
+  merging ideas and stopping early whatever the prompt said):
+    1. Outline: modules, short concepts, edges. Code checks the concept count (a range computed
+       from the profile) and cycles; one repair round if needed.
+    2. Details: one call per module (2 at a time, to respect free-tier rate limits) writes
+       descriptions, relations and interview questions. Code checks every concept got details.
+       A module that fails is retried once more, alone, after the others finish, instead of
+       throwing away the finished work.
+    3. Merge: code joins outline + details into a ConceptGraph; all schema checks run again.
+- Strong tier, medium thinking, long timeout, background patience, cheap fallback.
+- study_order(): prerequisites always first; among ready concepts, earlier module first, then
+  foundation before core before advanced, then higher market weight.
 """
+import asyncio
 import json
+from collections.abc import Callable
 
 from app.algorithms.toposort import CycleError, topological_order
-from app.llm.gateway import Thinking, Tier
-from app.llm.prompts import load_prompt
+from app.llm.gateway import LLMError, LLMResult, Thinking, Tier
+from app.llm.prompts import load_prompt, render
 from app.llm.structured import StructuredResult, generate_structured
-from app.schemas.graph import ConceptGraph, MarketSnapshot
+from app.schemas.graph import (
+    Concept, ConceptDetail, ConceptGraph, ConceptOutline, MarketSnapshot, Module, ModuleDetails,
+)
 from app.schemas.profile import Intake, LearnerProfile
 
 LEVEL_RANK = {"foundation": 0, "core": 1, "advanced": 2}
+DEPTH_RANGES = {"foundation": (15, 30), "core": (25, 40), "advanced": (30, 45)}
+MINUTES_PER_CONCEPT = 35   # rough average, used to fit the concept count to a time budget
+DETAIL_CONCURRENCY = 2     # module detail calls in flight at once (free-tier rate limits)
+
+Progress = Callable[[str], None]
 
 
-def prerequisite_pairs(graph: ConceptGraph) -> list[tuple[str, str]]:
+def concept_range(profile: LearnerProfile) -> tuple[int, int]:
+    """How many concepts to ask for: by depth, capped by the time budget if there is one."""
+    low, high = DEPTH_RANGES[profile.target_depth]
+    if profile.total_hours:
+        high = max(8, min(high, profile.total_hours * 60 // MINUTES_PER_CONCEPT))
+        low = min(low, high)
+    return low, high
+
+
+def prerequisite_pairs(graph: ConceptGraph | ConceptOutline) -> list[tuple[str, str]]:
     return [(e.source, e.target) for e in graph.edges if e.kind == "prerequisite"]
 
 
-def study_order(graph: ConceptGraph) -> list[str]:
+def study_order(graph: ConceptGraph | ConceptOutline) -> list[str]:
     """Concept slugs in learning order. Raises CycleError if prerequisites loop."""
     module_position = {m.slug: i for i, m in enumerate(graph.modules)}
     rank = {
@@ -50,6 +71,64 @@ def _context(intake: Intake, profile: LearnerProfile, market: MarketSnapshot) ->
     )
 
 
+def _outline_problems(outline: ConceptOutline, low: int, high: int) -> list[str]:
+    """Checks only code can do: the concept count, and cycles in the prerequisites."""
+    problems = []
+    n = len(outline.concepts)
+    if not low <= n <= high:
+        problems.append(f"The outline has {n} concepts; it must have between {low} and {high}.")
+    try:
+        study_order(outline)
+    except CycleError as err:
+        problems.append(f"Prerequisite cycle: {' -> '.join(err.cycle)}. Remove or reverse the wrong edge.")
+    return problems
+
+
+async def _outline(context: str, low: int, high: int, settings: dict) -> tuple[ConceptOutline, list[LLMResult]]:
+    """Step 1, with one repair round for count or cycle problems."""
+    system = render("architect_outline", min_concepts=str(low), max_concepts=str(high))
+    result = await generate_structured(ConceptOutline, system=system, user=context, max_tokens=6000, **settings)
+    calls = list(result.calls)
+
+    problems = _outline_problems(result.value, low, high)
+    if not problems:
+        return result.value, calls
+
+    repair = (
+        f"{context}\n\nYour previous outline had these problems:\n"
+        + "\n".join(f"- {p}" for p in problems)
+        + f"\n<draft>\n{result.value.model_dump_json()}\n</draft>\nReturn the full corrected outline."
+    )
+    fixed = await generate_structured(ConceptOutline, system=system, user=repair, max_tokens=6000, **settings)
+    calls += fixed.calls
+    problems = _outline_problems(fixed.value, low, high)
+    if problems:
+        raise LLMError("The architect could not produce a valid outline: " + " ".join(problems), "bad_output")
+    return fixed.value, calls
+
+
+async def _module_details(
+    module: Module, outline: ConceptOutline, context: str, settings: dict
+) -> tuple[dict[str, ConceptDetail], list[LLMResult]]:
+    """Step 2 for one module, with one retry if any concept is missing."""
+    wanted = [c.slug for c in outline.concepts if c.module == module.slug]
+    base = (
+        f"{context}\n<outline>\n{outline.model_dump_json()}\n</outline>\n"
+        f"<module>{module.slug}: {module.title}</module>\n"
+        f"<module_concepts>{json.dumps(wanted)}</module_concepts>"
+    )
+    user, calls, missing = base, [], wanted
+    for _ in (1, 2):
+        result = await generate_structured(ModuleDetails, user=user, **settings)
+        calls += result.calls
+        got = {d.slug: d for d in result.value.concepts}
+        missing = [s for s in wanted if s not in got]
+        if not missing:
+            return {s: got[s] for s in wanted}, calls
+        user = f"{base}\n\nYour previous answer had no details for {missing}. Return details for exactly the listed concepts."
+    raise LLMError(f"No details for {missing} in module '{module.slug}'.", "bad_output")
+
+
 async def build_graph(
     intake: Intake,
     profile: LearnerProfile,
@@ -60,33 +139,67 @@ async def build_graph(
     tier: Tier = "strong",
     model_override: str | None = None,
     thinking: Thinking | None = "medium",
+    on_progress: Progress | None = None,
 ) -> StructuredResult[ConceptGraph]:
-    """Build and validate the concept graph, including one repair round for cycles."""
+    """Outline -> details per module -> merged, validated ConceptGraph."""
+    say = on_progress or (lambda _message: None)
     settings = {
         "provider": provider,
         "api_key": api_key,
-        "system": load_prompt("architect"),
         "tier": tier,
         "model_override": model_override,
         "thinking": thinking,
-        "max_tokens": 16000,      # a full graph is long
-        "timeout": 300,           # big output on a busy free tier
+        "timeout": 300,             # big outputs on a busy free tier
         "fallback_to_cheap": True,
+        "patience": "background",   # this always runs inside a job
     }
-    user = _context(intake, profile, market)
-    result = await generate_structured(ConceptGraph, user=user, **settings)
+    context = _context(intake, profile, market)
+    low, high = concept_range(profile)
 
-    try:
-        study_order(result.value)
-        return result
-    except CycleError as err:
-        repair = (
-            f"{user}\n\nYour previous draft had a prerequisite cycle: {' -> '.join(err.cycle)}.\n"
-            f"<draft>\n{result.value.model_dump_json()}\n</draft>\n"
-            "Return the full corrected graph. Remove or reverse the edge that is wrong so that "
-            "no prerequisites form a loop."
+    say(f"Outlining {low}-{high} concepts...")
+    outline, calls = await _outline(context, low, high, settings)
+    say(f"Outline: {len(outline.modules)} modules, {len(outline.concepts)} concepts. Writing details...")
+
+    detail_settings = {**settings, "system": load_prompt("architect_details"), "max_tokens": 8000}
+    gate = asyncio.Semaphore(DETAIL_CONCURRENCY)
+
+    async def one_module(module: Module):
+        async with gate:
+            found = await _module_details(module, outline, context, detail_settings)
+            say(f"  details done: {module.title}")
+            return found
+
+    # return_exceptions=True: every module finishes, and a failure comes back as a value
+    # instead of cancelling the run and wasting the modules that succeeded.
+    outcomes = await asyncio.gather(*(one_module(m) for m in outline.modules), return_exceptions=True)
+
+    details: dict[str, ConceptDetail] = {}
+    failed: list[Module] = []
+    for module, outcome in zip(outline.modules, outcomes):
+        if isinstance(outcome, LLMError):
+            failed.append(module)
+        elif isinstance(outcome, BaseException):
+            raise outcome  # a real bug, not a provider problem: don't hide it
+        else:
+            found, module_calls = outcome
+            details.update(found)
+            calls += module_calls
+
+    # Second chance for failed modules: one at a time, after the busy moment has usually passed.
+    for module in failed:
+        say(f"  retrying alone: {module.title}")
+        found, module_calls = await _module_details(module, outline, context, detail_settings)
+        details.update(found)
+        calls += module_calls
+        say(f"  details done: {module.title}")
+
+    concepts = [
+        Concept(
+            slug=c.slug, title=c.title, module=c.module, level=c.level,
+            est_minutes=c.est_minutes, market_weight=c.market_weight,
+            **details[c.slug].model_dump(exclude={"slug"}),
         )
-        fixed = await generate_structured(ConceptGraph, user=repair, **settings)
-        study_order(fixed.value)  # still a cycle? CycleError goes up to the caller
-        fixed.calls = result.calls + fixed.calls
-        return fixed
+        for c in outline.concepts
+    ]
+    graph = ConceptGraph(modules=outline.modules, concepts=concepts, edges=outline.edges)
+    return StructuredResult(value=graph, calls=calls)

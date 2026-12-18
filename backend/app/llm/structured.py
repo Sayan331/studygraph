@@ -16,7 +16,7 @@ from typing import Generic, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.llm.gateway import LLMError, LLMResult, Thinking, Tier, complete
+from app.llm.gateway import LLMError, LLMResult, Patience, Thinking, Tier, complete
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -74,6 +74,7 @@ async def generate_structured(
     max_tokens: int = 4096,
     timeout: float | None = None,
     fallback_to_cheap: bool = False,
+    patience: Patience = "interactive",
 ) -> StructuredResult[T]:
     """Ask for JSON matching `schema`; validate; repair once if needed."""
     schema_text = json.dumps(schema.model_json_schema(), separators=(",", ":"))
@@ -102,6 +103,7 @@ async def generate_structured(
             max_tokens=max_tokens,
             timeout=timeout,
             fallback_to_cheap=fallback_to_cheap,
+            patience=patience,
         )
         calls.append(result)
         try:

@@ -4,16 +4,19 @@ graph.py - data shapes for market data and the knowledge graph.
 Why this file exists:
 - ConceptGraph is the contract between agents: the architect writes it, later agents attach
   resources to its concepts, the frontend draws it. Everything refers to it.
+- The architect builds it in two steps (after: one huge reply made the model compress):
+  ConceptOutline (skeleton: modules, short concepts, edges), then ModuleDetails per module
+  (descriptions, relations, interview questions). Code merges them into a ConceptGraph.
 - Concepts and modules are named by slugs (e.g. 'rag.chunking'); the database assigns real IDs
   when saving. LLMs repeat meaningful names reliably, random IDs not.
-- ConceptGraph checks its own references (duplicate slugs, edges to unknown concepts...).
-  Its error messages are written to be sent back to the LLM so it can fix its output.
+- Outline and graph check their references with the same function. Its messages are written to
+  be sent back to the LLM so it can fix its output.
 - Cycle detection lives in algorithms/toposort.py, not here, so it can be tested on its own.
 
 Edge direction: source -> target. For 'prerequisite' it means "learn source before target".
 
-SkillWeight.category (added after reviewing the first market output): job descriptions list
-tools, interviews test fundamentals; separating them stops trendy tools drowning out concepts.
+SkillWeight.category: job descriptions list tools, interviews test fundamentals; separating
+them stops trendy tools drowning out concepts.
 """
 from typing import Literal
 
@@ -47,7 +50,7 @@ class MarketSnapshot(BaseModel):
     sources: list[str] = Field(default_factory=list)
 
 
-# ---------- Knowledge graph ----------
+# ---------- Shared pieces ----------
 
 class InterviewQuestion(BaseModel):
     question: str
@@ -59,6 +62,88 @@ class Module(BaseModel):
     slug: str = Field(pattern=SLUG_PATTERN, max_length=60)
     title: str = Field(min_length=1, max_length=120)
 
+
+class Edge(BaseModel):
+    source: str
+    target: str
+    kind: EdgeKind
+
+
+def find_reference_problems(
+    module_slugs: list[str], concepts: list[tuple[str, str]], edges: list[Edge]
+) -> list[str]:
+    """Shared checks for outlines and graphs. concepts = [(slug, module_slug), ...]."""
+    problems: list[str] = []
+    modules = set(module_slugs)
+    concept_slugs = [slug for slug, _ in concepts]
+    known = set(concept_slugs)
+
+    if len(modules) != len(module_slugs):
+        problems.append("Module slugs must be unique.")
+    duplicates = sorted({s for s in concept_slugs if concept_slugs.count(s) > 1})
+    if duplicates:
+        problems.append(f"Duplicate concept slugs: {duplicates}.")
+
+    for slug, module in concepts:
+        if module not in modules:
+            problems.append(f"Concept '{slug}' names unknown module '{module}'.")
+
+    used_modules = {module for _, module in concepts}
+    for m in module_slugs:
+        if m not in used_modules:
+            problems.append(f"Module '{m}' has no concepts.")
+
+    for e in edges:
+        if e.source not in known or e.target not in known:
+            problems.append(f"Edge '{e.source}' -> '{e.target}' uses a concept that does not exist.")
+        if e.source == e.target:
+            problems.append(f"Edge '{e.source}' points to itself.")
+    return problems
+
+
+# ---------- Step 1: outline ----------
+
+class OutlineConcept(BaseModel):
+    slug: str = Field(pattern=SLUG_PATTERN, max_length=80)
+    title: str = Field(min_length=1, max_length=120)
+    module: str = Field(pattern=SLUG_PATTERN, description="Slug of the module this concept belongs to")
+    level: Depth
+    summary: str = Field(min_length=1, max_length=300, description="One plain sentence saying what it is")
+    est_minutes: int = Field(ge=5, le=600)
+    market_weight: float = Field(default=0.5, ge=0, le=1)
+
+
+class ConceptOutline(BaseModel):
+    modules: list[Module] = Field(min_length=1, max_length=20)
+    concepts: list[OutlineConcept] = Field(min_length=1, max_length=80)
+    edges: list[Edge] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_references(self) -> "ConceptOutline":
+        problems = find_reference_problems(
+            [m.slug for m in self.modules], [(c.slug, c.module) for c in self.concepts], self.edges
+        )
+        if problems:
+            raise ValueError(" ".join(problems))
+        return self
+
+
+# ---------- Step 2: details per module ----------
+
+class ConceptDetail(BaseModel):
+    slug: str = Field(pattern=SLUG_PATTERN, max_length=80)
+    description: str = Field(min_length=1)
+    why_it_matters: str = Field(min_length=1)
+    relates_to_summary: str = Field(min_length=1)
+    key_terms: list[str] = Field(default_factory=list, max_length=10)
+    interview_questions: list[InterviewQuestion] = Field(default_factory=list, max_length=4)
+
+
+class ModuleDetails(BaseModel):
+    concepts: list[ConceptDetail] = Field(min_length=1)
+
+
+# ---------- The merged graph ----------
 
 class Concept(BaseModel):
     slug: str = Field(pattern=SLUG_PATTERN, max_length=80)
@@ -74,12 +159,6 @@ class Concept(BaseModel):
     market_weight: float = Field(default=0.5, ge=0, le=1)
 
 
-class Edge(BaseModel):
-    source: str
-    target: str
-    kind: EdgeKind
-
-
 class ConceptGraph(BaseModel):
     modules: list[Module] = Field(min_length=1, max_length=20)
     concepts: list[Concept] = Field(min_length=1, max_length=80)  # broad topics are split per module in
@@ -87,34 +166,9 @@ class ConceptGraph(BaseModel):
 
     @model_validator(mode="after")
     def check_references(self) -> "ConceptGraph":
-        """Every reference must point at something that exists; slugs must be unique."""
-        problems: list[str] = []
-
-        module_slugs = [m.slug for m in self.modules]
-        concept_slugs = [c.slug for c in self.concepts]
-        modules, concepts = set(module_slugs), set(concept_slugs)
-
-        if len(modules) != len(module_slugs):
-            problems.append("Module slugs must be unique.")
-        duplicates = sorted({s for s in concept_slugs if concept_slugs.count(s) > 1})
-        if duplicates:
-            problems.append(f"Duplicate concept slugs: {duplicates}.")
-
-        for c in self.concepts:
-            if c.module not in modules:
-                problems.append(f"Concept '{c.slug}' names unknown module '{c.module}'.")
-
-        used_modules = {c.module for c in self.concepts}
-        for m in module_slugs:
-            if m not in used_modules:
-                problems.append(f"Module '{m}' has no concepts.")
-
-        for e in self.edges:
-            if e.source not in concepts or e.target not in concepts:
-                problems.append(f"Edge '{e.source}' -> '{e.target}' uses a concept that does not exist.")
-            if e.source == e.target:
-                problems.append(f"Edge '{e.source}' points to itself.")
-
+        problems = find_reference_problems(
+            [m.slug for m in self.modules], [(c.slug, c.module) for c in self.concepts], self.edges
+        )
         if problems:
             raise ValueError(" ".join(problems))
         return self
