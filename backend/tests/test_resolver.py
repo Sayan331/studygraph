@@ -1,0 +1,131 @@
+"""
+test_resolver.py - the resolve_module pipeline end to end with fakes (no network, no database, no LLM).
+
+Proves: segments are saved with the right video and times, gaps are flagged, the second run costs nothing
+(no provider calls, no judge calls), the per-user daily transcript budget is honoured, and no transcript text
+ends up in the saved segments.
+"""
+import asyncio
+import json
+
+import pytest
+
+from app.ingestion.channels import SeedChannel
+from app.ingestion.embedder import FakeEmbedder
+from app.ingestion.ledger import MemoryLedger
+from app.ingestion.transcripts import FixtureProvider
+from app.pipeline import resolver
+from app.pipeline.resolver import ConceptWork, Deps, ModuleWork, ResolveError, resolve_module
+from app.schemas.graph import Concept
+from app.schemas.mapping import ChunkVerdict
+from app.schemas.resources import TranscriptSegment, VideoMeta
+from tests.fakes_resolve import FakeYouTube, MemoryResolveStore
+
+SEED = SeedChannel(name="Chan", handle="@chan", channel_id="UCaaa", title="Chan", uploads_playlist_id="UUaaa", domains=["rag"])
+
+
+def concept(slug, title, desc, level="core"):
+    return Concept(slug=slug, title=title, module="rag", level=level, description=desc, why_it_matters="x", relates_to_summary="y",
+                   key_terms=title.lower().split(), est_minutes=20)
+
+
+CHUNKING = concept("rag.chunking", "Text chunking", "splitting documents into chunks for retrieval")
+SOURDOUGH = concept("rag.sourdough", "Sourdough baking", "fermenting flour and water for bread")
+
+
+def video(vid, title, desc):
+    return VideoMeta(youtube_id=vid, title=title, description=desc, channel_id="UCaaa", duration_s=900, has_captions=True)
+
+
+def transcript(sentence):
+    return [TranscriptSegment(text=sentence, start_s=i * 10.0, end_s=i * 10.0 + 10) for i in range(14)]
+
+
+def rig(concepts=(CHUNKING, SOURDOUGH), today=0):
+    work = ModuleWork(topics=["RAG"], preferred_channels=[], concepts=[ConceptWork(f"id-{c.slug}", c) for c in concepts])
+    store = MemoryResolveStore(work, today)
+    videos = [video("good", "Text chunking for retrieval", "splitting documents into chunks for retrieval, text chunking"),
+              video("other", "Cooking pasta", "boiling water and salt")]
+    provider = FixtureProvider({"good": transcript("we are splitting documents into chunks for retrieval and text chunking works like this."),
+                                "other": transcript("boiling water and salt for pasta.")})
+    deps = Deps(store=store, youtube=FakeYouTube(videos), transcripts=provider, embedder=FakeEmbedder(), ledger=MemoryLedger(),
+                provider="gemini", api_key="k", seeds=[SEED])
+    return deps, store, provider
+
+
+@pytest.fixture
+def judge(monkeypatch):
+    calls = []
+
+    async def fake_judge(concept, chunks, *, provider, api_key):
+        calls.append((concept.slug, [c.chunk_id for c in chunks]))
+        # like a real judge: only the chunking concept is taught by chunks that talk about chunking
+        teaches = concept.slug == "rag.chunking"
+        return {c.chunk_id: ChunkVerdict(ref="", coverage=3 if teaches and "chunk" in c.text else 0, depth="working", clarity=3,
+                                         summary="Explains how documents are split." if teaches and "chunk" in c.text else "")
+                for c in chunks}, "fake-model"
+    monkeypatch.setattr(resolver, "judge_chunks", fake_judge)
+    return calls
+
+
+def run(deps, **kw):
+    return asyncio.run(resolve_module(deps, roadmap_id="r", user_id="u", module_id="m", **kw))
+
+
+def test_resolves_a_module_saves_segments_and_flags_the_gap(judge):
+    deps, store, provider = rig()
+    stages = []
+
+    async def on_stage(name):
+        stages.append(name)
+
+    counts = run(deps, on_stage=on_stage)
+    assert stages == ["scouting", "ingesting", "mapping"]
+    assert provider.calls == ["good"]                                           # only the relevant video cost a credit
+    segs = store.segments["id-rag.chunking"]
+    assert segs and segs[0].youtube_id == "good" and 0 <= segs[0].start_s < segs[0].end_s <= 140
+    assert store.segments["id-rag.sourdough"] == []                             # nothing taught it: a gap
+    assert (counts["concepts_mapped"], counts["concepts_gap"], counts["transcripts_fetched"], counts["videos_considered"]) == (1, 1, 1, 1)
+    assert counts["units_used"] == 0 and counts["credits_used"] == 0            # fakes bypass the ledger: delta must still be computed
+    assert store.candidates["id-rag.chunking"][0].youtube_id == "good"
+
+
+def test_saved_segments_carry_no_transcript_text(judge):
+    deps, store, _ = rig()
+    run(deps)
+    blob = json.dumps([s.model_dump() for s in store.segments["id-rag.chunking"]])
+    assert "splitting documents into chunks for retrieval and text chunking works" not in blob
+
+
+def test_second_run_makes_no_provider_calls_and_no_judge_calls(judge):
+    deps, store, provider = rig()
+    run(deps)
+    first_judge_calls = len(judge)
+    provider.calls.clear()
+    counts = run(deps)
+    assert provider.calls == [] and len(judge) == first_judge_calls
+    assert counts["cache_hits"] == 1 and counts["transcripts_fetched"] == 0 and counts["judge_calls"] == 0
+    assert store.segments["id-rag.chunking"]
+
+
+def test_a_user_who_used_their_daily_transcripts_gets_no_new_fetches(judge):
+    deps, store, provider = rig(today=10)
+    counts = run(deps)
+    assert provider.calls == [] and counts["transcript_budget"] == 0 and counts["concepts_gap"] == 2
+
+
+def test_missing_module_and_empty_module_are_clear_errors(judge):
+    deps, store, _ = rig()
+    store.work = None
+    with pytest.raises(ResolveError) as info:
+        run(deps)
+    assert info.value.kind == "not_found"
+    store.work = ModuleWork(topics=["RAG"], preferred_channels=[], concepts=[])
+    with pytest.raises(ResolveError):
+        run(deps)
+
+
+def test_unmatched_preferred_channel_is_counted_not_fatal(judge):
+    deps, store, _ = rig()
+    store.work.preferred_channels = ["Some Unknown Channel"]
+    assert run(deps)["preferred_unmatched"] == 1
