@@ -87,6 +87,14 @@ class ScoringLimits(BaseModel):
         return self
 
 
+class PathLimits(BaseModel):
+    follow_up_max_minutes: int = Field(gt=0, le=60)
+    follow_ups_per_concept: int = Field(ge=0, le=3)
+    min_overlap_seconds: int = Field(gt=0, le=600)
+    max_vetoes_per_concept: int = Field(ge=0, le=3)
+    why_next_max_chars: int = Field(ge=40, le=1000)
+
+
 class Limits(BaseModel):
     youtube: YouTubeLimits
     supadata: SupadataLimits
@@ -96,6 +104,7 @@ class Limits(BaseModel):
     embedding: EmbeddingLimits
     mapper: MapperLimits
     scoring: ScoringLimits
+    path: PathLimits
 
 
 def load_limits(path: Path = LIMITS_FILE) -> Limits:

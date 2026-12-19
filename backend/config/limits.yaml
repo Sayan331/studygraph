@@ -49,3 +49,10 @@ scoring:                          # segment score; weights must add up to 1
   clarity: 0.2
   preferred_channel: 0.1
   length_penalty_after_minutes: 25
+
+path:                             # choosing segments per module, follow-ups, the educator
+  follow_up_max_minutes: 8        # a follow-up segment (second video that adds something) must be at most this long
+  follow_ups_per_concept: 1       # at most this many follow-ups per concept
+  min_overlap_seconds: 30         # two segments of one video overlapping at least this long count as the same stretch (covers both concepts)
+  max_vetoes_per_concept: 1       # the educator may veto at most this many segments per concept
+  why_next_max_chars: 200         # longer educator lines are cut at a word boundary
