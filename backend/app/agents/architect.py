@@ -21,7 +21,7 @@ Why this file exists:
 """
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel
 
@@ -40,6 +40,7 @@ MINUTES_PER_CONCEPT = 35   # rough average, used to fit the concept count to a t
 DETAIL_CONCURRENCY = 2     # module detail calls in flight at once (free-tier rate limits)
 
 Progress = Callable[[str], None]
+Checkpoint = Callable[["ArchitectProgress"], Awaitable[None]]  # awaited after the outline and each module
 
 
 class ArchitectProgress(BaseModel):
@@ -211,6 +212,7 @@ async def build_graph(
     on_progress: Progress | None = None,
     resume: ArchitectProgress | None = None,
     allow_fallback: bool = True,
+    checkpoint: Checkpoint | None = None,
 ) -> StructuredResult[ConceptGraph]:
     """Outline -> details per module -> merged, validated ConceptGraph.
 
@@ -218,6 +220,9 @@ async def build_graph(
     "strong" if the file says nothing.
     resume: progress from a PartialGraphError; skips the outline and finished modules.
     allow_fallback: False = never switch to the cheap model on strong-tier trouble.
+    checkpoint: async callback given an up-to-date ArchitectProgress after the outline and after
+    every finished module, so a caller that stops this task from outside (a job deadline) can still
+    keep the finished work.
     Raises PartialGraphError (an LLMError) if some modules cannot be finished.
     """
     say = on_progress or (lambda _message: None)
@@ -242,10 +247,18 @@ async def build_graph(
     }
     gate = asyncio.Semaphore(DETAIL_CONCURRENCY)
 
+    async def save_point() -> None:
+        if checkpoint:
+            await checkpoint(ArchitectProgress(outline=outline, details=dict(details)))
+
+    await save_point()
+
     async def one_module(module: Module):
         async with gate:
             found = await _module_details(module, outline, context, detail_settings)
+            details.update(found[0])
             say(f"  details done: {module.title}")
+            await save_point()
             return found
 
     def finished(module: Module) -> bool:
@@ -288,6 +301,7 @@ async def build_graph(
         details.update(found)
         calls += module_calls
         say(f"  details done: {module.title}")
+        await save_point()
 
     if still_failed:
         titles = [m.title for m in still_failed]

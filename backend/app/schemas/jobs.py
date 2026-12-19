@@ -24,5 +24,8 @@ class JobStatus(BaseModel):
     stage: str | None = Field(default=None, description="Which agent is working, e.g. 'architect'")
     counts: dict[str, int] = Field(default_factory=dict, description="Progress numbers, e.g. {'concepts': 24}")
     error: str | None = None
+    error_kind: str | None = Field(
+        default=None, description="Machine-readable cause: 'timeout', 'quota_exhausted', 'deadline', 'auth'..."
+    )
     created_at: datetime
     updated_at: datetime
