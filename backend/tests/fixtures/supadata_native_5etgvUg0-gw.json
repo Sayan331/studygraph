@@ -1,0 +1,543 @@
+{
+ "lang": "en",
+ "availableLangs": [
+  "en"
+ ],
+ "content": [
+  {
+   "text": "What exactly is retrieval augmented generation \nand why is every AI company suddenly talking about  ",
+   "offset": 240,
+   "duration": 4880,
+   "lang": "en"
+  },
+  {
+   "text": "rag? If elements like GPT, Claude, Gemini and Gro \nare already so powerful, then why do we still need  ",
+   "offset": 5120,
+   "duration": 5520,
+   "lang": "en"
+  },
+  {
+   "text": "another architecture on top of them? Today, we are \ngoing to understand the complete architecture of  ",
+   "offset": 10640,
+   "duration": 4080,
+   "lang": "en"
+  },
+  {
+   "text": "RAG in the simplest possible way. And trust me, \nby end of this video, you will understand how  ",
+   "offset": 14720,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "modern AI assistants actually retrieve company \nknowledge, search documents semantically,  ",
+   "offset": 19120,
+   "duration": 4320,
+   "lang": "en"
+  },
+  {
+   "text": "and answers questions with realtime context. \nFirst, let's clear one important misconception.  ",
+   "offset": 23440,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "Drag is not LLM. It's not a framework and it's not \na database either. RAG is simply an architecture  ",
+   "offset": 28160,
+   "duration": 5600,
+   "lang": "en"
+  },
+  {
+   "text": "or a technique that works together with LLM. In \nsimple terms, RAG improves the accuracy of LLM's  ",
+   "offset": 33760,
+   "duration": 5760,
+   "lang": "en"
+  },
+  {
+   "text": "response by retrieving prompt related context \nfrom external data sources before generating the  ",
+   "offset": 39520,
+   "duration": 4640,
+   "lang": "en"
+  },
+  {
+   "text": "answer. That external data source is usually \na vector database and that database stores  ",
+   "offset": 44160,
+   "duration": 4880,
+   "lang": "en"
+  },
+  {
+   "text": "information in something called embeddings. \nDon't worry if these words sound complicated  ",
+   "offset": 49040,
+   "duration": 4480,
+   "lang": "en"
+  },
+  {
+   "text": "right now. We'll understand everything step by \nstep. Let's take a real world example. Suppose  ",
+   "offset": 53520,
+   "duration": 4480,
+   "lang": "en"
+  },
+  {
+   "text": "we build a hospital chat assistant. Now the user \nasks what are the ICU visiting hours. Here is what  ",
+   "offset": 58000,
+   "duration": 5120,
+   "lang": "en"
+  },
+  {
+   "text": "normally happens without the LM hall in it. It \nmay generate a confident but completely incorrect  ",
+   "offset": 63120,
+   "duration": 4960,
+   "lang": "en"
+  },
+  {
+   "text": "answer because the hospital's internal policy was \nnever the part of model's training. [music] So  ",
+   "offset": 68080,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "instead of depending only on the LLM memory track \nretrieves the exact hospital policy first. Here  ",
+   "offset": 72480,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "is how the user prompt first goes to embedding \nmodel like open a text embedding or gem embeddings  ",
+   "offset": 77280,
+   "duration": 5680,
+   "lang": "en"
+  },
+  {
+   "text": "and some other models. This models converts the \nuser query into numerical vector format called  ",
+   "offset": 82960,
+   "duration": 4880,
+   "lang": "en"
+  },
+  {
+   "text": "embeddings. I know you are probably thinking wait \nwhat exactly are the embeddings? Let's simplify  ",
+   "offset": 87840,
+   "duration": 5680,
+   "lang": "en"
+  },
+  {
+   "text": "this. Suppose we have this sentence hello how are \nyou? To humans it looks like simple text but to AI  ",
+   "offset": 93520,
+   "duration": 5360,
+   "lang": "en"
+  },
+  {
+   "text": "systems this text is mathematically represented \nacross hundreds or thousands of dimensions. Each  ",
+   "offset": 98880,
+   "duration": 4640,
+   "lang": "en"
+  },
+  {
+   "text": "dimension captures some hidden meaning of the \nsentence with values ranging from minus1 to + one.  ",
+   "offset": 103520,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "Some of the dimensions are social function. It \nscores based on how it sounds like a greeting,  ",
+   "offset": 108320,
+   "duration": 4240,
+   "lang": "en"
+  },
+  {
+   "text": "a command or a statement. In another dimension, it \nchecks sentiment. Is it a happy, angry or polite  ",
+   "offset": 112560,
+   "duration": 5200,
+   "lang": "en"
+  },
+  {
+   "text": "way? Interrogative dimension, is it asking a \nquestion? In our example, yes, this dimension  ",
+   "offset": 117760,
+   "duration": 4640,
+   "lang": "en"
+  },
+  {
+   "text": "has highest score. Formality dimensions checks \nfor the casual or professional tone. Temporality  ",
+   "offset": 122400,
+   "duration": 5200,
+   "lang": "en"
+  },
+  {
+   "text": "dimension shows the time period, past, present or \nfuture. Now, obviously, modern embedding models  ",
+   "offset": 127600,
+   "duration": 5280,
+   "lang": "en"
+  },
+  {
+   "text": "don't manually defend only these five dimensions. \nThey generate thousands of learned dimensions  ",
+   "offset": 132880,
+   "duration": 4160,
+   "lang": "en"
+  },
+  {
+   "text": "automatically. But conceptually embeddings are \nbasically a mathematical representation of meaning  ",
+   "offset": 137040,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "or even simpler embeddings are numerical \nfingerprints of data and similar meanings  ",
+   "offset": 141760,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "produce similar embeddings. That's the most \nimportant idea. Now once the user query becomes  ",
+   "offset": 146160,
+   "duration": 4480,
+   "lang": "en"
+  },
+  {
+   "text": "a embedding vector the system searches inside a \nvector database. Some popular vector databases  ",
+   "offset": 150640,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "are pine cone VB8 chromg vector. Now here is the \nspecial thing about vector databases. Basically  ",
+   "offset": 155360,
+   "duration": 5920,
+   "lang": "en"
+  },
+  {
+   "text": "traditional databases search using exact words but \nvector databases search using semantic similarity.  ",
+   "offset": 161280,
+   "duration": 5120,
+   "lang": "en"
+  },
+  {
+   "text": "Meaning they don't search for exact text matching. \nThey search for mathematical similar meaning.  ",
+   "offset": 166400,
+   "duration": 4240,
+   "lang": "en"
+  },
+  {
+   "text": "For example, I see wasting time. When can family \nmembers visit IC patients may contain completely  ",
+   "offset": 170640,
+   "duration": 5200,
+   "lang": "en"
+  },
+  {
+   "text": "different words but semantically they mean \nalmost the same thing and embeddings can help the  ",
+   "offset": 175840,
+   "duration": 4320,
+   "lang": "en"
+  },
+  {
+   "text": "database understand that similarity. Now how does \nthe database know which vectors are similar using  ",
+   "offset": 180160,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "math? Mostly something called cosign similarity. \nSmaller angle between the vectors has the higher  ",
+   "offset": 184880,
+   "duration": 4160,
+   "lang": "en"
+  },
+  {
+   "text": "semantic similarity. So the systems retrieve the \nnearest vectors related to the user query. This  ",
+   "offset": 189040,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "process is called approximate nearest neighbor. \nAN search and internally vector databases uses  ",
+   "offset": 193440,
+   "duration": 5120,
+   "lang": "en"
+  },
+  {
+   "text": "indexing algorithms like H and SW. Hierarchical \nnavigable small world is a graph based technique  ",
+   "offset": 198560,
+   "duration": 4880,
+   "lang": "en"
+  },
+  {
+   "text": "offering extremely high search speed with higher \nmemory usage. Whereas inverted tile index is a  ",
+   "offset": 203440,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "clustering based technique that offers lower \nmemory consumption suitable for massive data  ",
+   "offset": 207840,
+   "duration": 4080,
+   "lang": "en"
+  },
+  {
+   "text": "sets. Don't stress too much about these names. \nJust understand these algorithms make semantic  ",
+   "offset": 211920,
+   "duration": 4320,
+   "lang": "en"
+  },
+  {
+   "text": "search extremely fast. Now comes the interesting \npart. how companies actually store documents into  ",
+   "offset": 216240,
+   "duration": 5200,
+   "lang": "en"
+  },
+  {
+   "text": "vector databases because you cannot directly \nstore a 500page PDF as one embedding that would  ",
+   "offset": 221440,
+   "duration": 5120,
+   "lang": "en"
+  },
+  {
+   "text": "destroy semantic meaning. So first companies \ncollect domain knowledge from PDFs, policies,  ",
+   "offset": 226560,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "handbooks, FAQs. Then the text gets cleaned \nby removing headers, footers, page numbers,  ",
+   "offset": 231280,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "author names and all unnecessary things are \nremoved from the text. Next comes one of the most  ",
+   "offset": 236080,
+   "duration": 5040,
+   "lang": "en"
+  },
+  {
+   "text": "important steps in rag chunking. Large documents \nare split into smaller pieces called chunks.  ",
+   "offset": 241120,
+   "duration": 5840,
+   "lang": "en"
+  },
+  {
+   "text": "Each chunk may have 500 tokens with overlap \nof 50 tokens. Wait, why overlap is needed?  ",
+   "offset": 246960,
+   "duration": 5600,
+   "lang": "en"
+  },
+  {
+   "text": "Because context can break between chunks. Like \nin this example, chunk 12 ends with employee  ",
+   "offset": 252560,
+   "duration": 5360,
+   "lang": "en"
+  },
+  {
+   "text": "must submit the form. And in chunk 13, it starts \nwith within five working days. Without overlap,  ",
+   "offset": 257920,
+   "duration": 5280,
+   "lang": "en"
+  },
+  {
+   "text": "both chunks lose meaning individually because \nthe meaning is split across two chunks.  ",
+   "offset": 263200,
+   "duration": 4080,
+   "lang": "en"
+  },
+  {
+   "text": "Overlap reserves semantic continuity without hard \nlimiting. So context isn't lost at boundaries. I  ",
+   "offset": 267280,
+   "duration": 5120,
+   "lang": "en"
+  },
+  {
+   "text": "know you might thinking about duplication of chunk \nresults with overlaps in fixed size chunking. But  ",
+   "offset": 272400,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "there are some dduplication techniques used to \nremove the duplicate chunks from the results  ",
+   "offset": 277120,
+   "duration": 3760,
+   "lang": "en"
+  },
+  {
+   "text": "without losing context. But we are not going \ndeep into these techniques. Now let's focus  ",
+   "offset": 280880,
+   "duration": 4080,
+   "lang": "en"
+  },
+  {
+   "text": "on drag architecture. There are multiple chunking \nstrategies. Fixed size chunking as we have already  ",
+   "offset": 284960,
+   "duration": 5360,
+   "lang": "en"
+  },
+  {
+   "text": "seen this approach. I'm not explaining it fully. \nIn semantic chunking, companies split at natural  ",
+   "offset": 290320,
+   "duration": 4480,
+   "lang": "en"
+  },
+  {
+   "text": "boundaries like paragraph breaks, section headers, \nsentence endings so that no context is missing.  ",
+   "offset": 294800,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "Recursive chunking is actually very clever. \nIt tries splitting by paragraph, new line,  ",
+   "offset": 299600,
+   "duration": 4080,
+   "lang": "en"
+  },
+  {
+   "text": "sentence spaces until the chunk becomes very \nsmall. [music] Now after chunking every chunk is  ",
+   "offset": 303680,
+   "duration": 4240,
+   "lang": "en"
+  },
+  {
+   "text": "sent to the embeddings API and each chunk becomes \nsomething like this. A hundreds of dimensional  ",
+   "offset": 307920,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "vector with ranging the each dimension value from \nminus1 to + one. Then each vector is stored in  ",
+   "offset": 312320,
+   "duration": 4960,
+   "lang": "en"
+  },
+  {
+   "text": "the database along with metadata. So every chunk \nbecomes one searchable semantic row inside the  ",
+   "offset": 317280,
+   "duration": 4400,
+   "lang": "en"
+  },
+  {
+   "text": "vector database. The whole process of extracting \ndata from documents, cleaning text, chunking data,  ",
+   "offset": 321680,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "getting vectors from embedding CTA and storing \nthem in vector DB [snorts] will be completely  ",
+   "offset": 326480,
+   "duration": 3840,
+   "lang": "en"
+  },
+  {
+   "text": "automated and programmed. No human is manually \ndoing all this hoping on each step. Companies  ",
+   "offset": 330320,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "don't just dump everything in one flat table. \nPerhaps they organize the name spaces, schemas  ",
+   "offset": 335120,
+   "duration": 4560,
+   "lang": "en"
+  },
+  {
+   "text": "and collections based on the type of database \nthey are using. At such time system can either  ",
+   "offset": 339680,
+   "duration": 4240,
+   "lang": "en"
+  },
+  {
+   "text": "search across all namespaces with a broader view \nor restrict to relevant namespace with precise  ",
+   "offset": 343920,
+   "duration": 4560,
+   "lang": "en"
+  },
+  {
+   "text": "view. I know initial setup for storing vectors is \nbit complex but this is one time process. Okay,  ",
+   "offset": 348480,
+   "duration": 5680,
+   "lang": "en"
+  },
+  {
+   "text": "now it's time for the context retrieval process. \nDuring search, the vector database retrieves top  ",
+   "offset": 354160,
+   "duration": 4640,
+   "lang": "en"
+  },
+  {
+   "text": "K matching chunks. Usually 5 to 20 chunks with \nranking according to the scores. Then drop chunks  ",
+   "offset": 358800,
+   "duration": 4880,
+   "lang": "en"
+  },
+  {
+   "text": "below the threshold score something like 0.7 or \n0.8 for more accurate results. But still not all  ",
+   "offset": 363680,
+   "duration": 5360,
+   "lang": "en"
+  },
+  {
+   "text": "chunks are perfect. So system applies another step \ncalled reanking. This uses special cross-enccoding  ",
+   "offset": 369040,
+   "duration": 5200,
+   "lang": "en"
+  },
+  {
+   "text": "reanking models. These models deeply analyze \nsemantic relevance and reorder the chunks more  ",
+   "offset": 374240,
+   "duration": 4720,
+   "lang": "en"
+  },
+  {
+   "text": "accurately rather than geometry calculations like \ncoen similarity. Now finally the system prepares  ",
+   "offset": 378960,
+   "duration": 4880,
+   "lang": "en"
+  },
+  {
+   "text": "the final prompt for the LLM. This prompt contains \nuser query retrieved context from the reanker  ",
+   "offset": 383840,
+   "duration": 5200,
+   "lang": "en"
+  },
+  {
+   "text": "chunks system instructions like masking the \nsensitive data and not exposing the unnecessary  ",
+   "offset": 389040,
+   "duration": 4120,
+   "lang": "en"
+  },
+  {
+   "text": "[music] information to the user from the attached \ncontext. Now the LLM no longer depends purely on  ",
+   "offset": 393160,
+   "duration": 4760,
+   "lang": "en"
+  },
+  {
+   "text": "memory. It now has real domain knowledge attached \nto the prompt. And finally the LM generates the  ",
+   "offset": 397920,
+   "duration": 5280,
+   "lang": "en"
+  },
+  {
+   "text": "response using retrieval context. And that entire \npipeline from creating embeddings, vector search,  ",
+   "offset": 403200,
+   "duration": 5680,
+   "lang": "en"
+  },
+  {
+   "text": "semantic retrieval, re-ranking vectors, context \ninjection to final response generation for  ",
+   "offset": 408880,
+   "duration": 4800,
+   "lang": "en"
+  },
+  {
+   "text": "accuracy and preciseness is called retrieval \naugmented generation. This is why modern AI  ",
+   "offset": 413680,
+   "duration": 4960,
+   "lang": "en"
+  },
+  {
+   "text": "assistants can answer company specific questions \neven if that information was not part of the model  ",
+   "offset": 418640,
+   "duration": 4560,
+   "lang": "en"
+  },
+  {
+   "text": "training. And this architecture is becoming \nthe backbone of modern enterprise AI systems.",
+   "offset": 423200,
+   "duration": 4000,
+   "lang": "en"
+  }
+ ],
+ "source": "native"
+}

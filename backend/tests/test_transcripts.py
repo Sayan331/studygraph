@@ -141,3 +141,19 @@ def test_segments_from_content_and_fixture_provider():
     with pytest.raises(NoTranscript):
         asyncio.run(fx.fetch("zzz"))
     assert fx.calls == ["a", "zzz"]
+
+
+def test_real_recorded_response_parses_and_chunks():
+    """tests/fixtures/ holds ONE real Supadata response (recorded 19 Dec 2026, 1 credit): video 5etgvUg0-gw,
+    'What is RAG?' by Code Briefs, licence CC BY (YouTube 'creativeCommon'), 7.1 minutes, native English captions."""
+    import json
+    from pathlib import Path
+    from app.ingestion.chunker import chunk_transcript
+
+    body = json.loads((Path(__file__).parent / "fixtures" / "supadata_native_5etgvUg0-gw.json").read_text(encoding="utf-8"))
+    rig = Rig([httpx.Response(200, json=body)])
+    segments = fetch(rig, "5etgvUg0-gw")
+    assert len(segments) == 89 and segments[0].start_s == pytest.approx(0.24) and 420 < segments[-1].end_s < 430
+    chunks = chunk_transcript(segments)
+    assert 5 <= len(chunks) <= 9 and all(c.end_s - c.start_s <= 90 for c in chunks)
+    assert "\xa0" not in " ".join(c.text for c in chunks) and rig.credits() == 1
