@@ -367,6 +367,55 @@ async def concept_location(session: AsyncSession, concept_id: UUID, user_id: str
     return None if row is None else (row[0], row[1], bool(row[2]))
 
 
+async def module_ids(session: AsyncSession, roadmap_id: str, user_id: str) -> list[str]:
+    """The roadmap's modules in study order (empty if the roadmap is not the user's)."""
+    rows = await session.execute(
+        text("""select m.id from modules m join roadmaps r on r.id = m.roadmap_id
+                where r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid) order by m.position"""),
+        {"r": roadmap_id, "u": user_id})
+    return [str(r[0]) for r in rows]
+
+
+async def module_progress(session: AsyncSession, roadmap_id: str, module_id: str) -> tuple[int, int, int]:
+    """(steps, steps resolved by, steps built by) for one module: the orchestrator's checkpoint."""
+    row = (await session.execute(
+        text("""select count(*), count(*) filter (where p.gap or jsonb_array_length(p.segments) > 0),
+                       count(*) filter (where p.built_at is not null)
+                from path_steps p join concepts c on c.id = p.concept_id
+                where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid)"""),
+        {"r": roadmap_id, "m": module_id})).one()
+    return int(row[0]), int(row[1]), int(row[2])
+
+
+async def is_reviewed(session: AsyncSession, roadmap_id: str) -> bool:
+    row = await session.execute(
+        text("select coalesce(jsonb_array_length(review->'rounds'), 0) > 0 from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})
+    return bool(row.scalar())
+
+
+async def save_review(session: AsyncSession, roadmap_id: str, record_json: str) -> None:
+    await session.execute(text("update roadmaps set review = cast(:v as jsonb) where id = cast(:r as uuid)"), {"v": record_json, "r": roadmap_id})
+
+
+async def load_review_context(session: AsyncSession, roadmap_id: str, user_id: str) -> tuple[dict | None, list[str]]:
+    row = (await session.execute(
+        text("""select r.topics, (select profile from learner_profiles lp where lp.roadmap_id = r.id) as profile
+                from roadmaps r where r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid)"""),
+        {"r": roadmap_id, "u": user_id})).mappings().first()
+    if row is None:
+        return None, []
+    return (_json(row["profile"]) if row["profile"] else None), list(row["topics"])
+
+
+async def interrupt_unfinished_jobs(session: AsyncSession) -> int:
+    """At server start: any job still 'queued' or 'running' lost its process (jobs live in this process's memory). Mark them 'needs_key':
+    the learner's key is never stored, so continuing means sending the same request again with the key. Returns how many were marked."""
+    result = await session.execute(
+        text("""update jobs set status = 'needs_key', error = :e where status in ('queued', 'running')"""),
+        {"e": format_error("interrupted", "The server restarted while this job was running. Send the same request again with your key: finished work is kept and skipped.")})
+    return result.rowcount or 0
+
+
 async def module_exists(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID) -> bool:
     row = (await session.execute(
         text("""select 1 from modules m join roadmaps r on r.id = m.roadmap_id

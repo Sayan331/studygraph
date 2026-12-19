@@ -9,11 +9,14 @@ Why this file exists:
 """
 import logging
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import jobs, keys, nodes, roadmaps
-from app.db.session import check_database
+from app.db import repo
+from app.db.session import SessionLocal, check_database
 from app.settings import get_settings
 from app.version import started_version
 
@@ -29,7 +32,22 @@ if not _log.handlers:
 
 started_version()          # remember which code this process loaded, before anything can change on disk
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """At startup, mark jobs left 'queued'/'running' by a previous process as 'needs_key' (their background task died with it). A database
+    that cannot be reached must not stop the server from starting, so any error here is only logged."""
+    try:
+        async with SessionLocal() as session, session.begin():
+            count = await repo.interrupt_unfinished_jobs(session)
+        if count:
+            logging.getLogger("studygraph").warning("marked %d interrupted job(s) as needs_key", count)
+    except Exception:
+        logging.getLogger("studygraph").exception("could not check for interrupted jobs at startup")
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="StudyGraph API",
     version="0.1.0",
     description="Multi-agent system that turns a topic into an interview-ready study graph.",
