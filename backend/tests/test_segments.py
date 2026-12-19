@@ -3,7 +3,8 @@ test_segments.py - merging judged chunks and the score formula (pure; no network
 """
 import pytest
 
-from app.algorithms.segments import JudgedChunk, depth_match, merge_and_score, score_segment
+from app.algorithms.scoring import depth_match, score_segment
+from app.algorithms.segments import JudgedChunk, merge_and_score
 from app.limits import get_limits
 from app.schemas.mapping import ChunkVerdict
 

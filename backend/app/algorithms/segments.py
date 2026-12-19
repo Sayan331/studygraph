@@ -5,7 +5,7 @@ Why this file exists:
 - The judge scores ~1-minute chunks; a learner wants "minute 12:10 to 15:40", not three separate chunks. Chunks of
   the same video that the judge rated as teaching the concept (coverage >= `min_coverage_for_segment`) and that touch
   or overlap in time are merged into one segment.
-- The score is a formula in code:
+- The score is a formula in code, implemented in `algorithms/scoring.py` (moved there in, no change):
     score = w_cov * coverage/3 + w_depth * depth_match + w_clar * clarity/3 + w_pref * preferred_channel - length_penalty
   Weights come from config/limits.yaml. depth_match is 1 when the video's depth fits the learner level of the concept
   (foundation->intro, core->working, advanced->interview), 0.5 one step away, 0 two steps. The length penalty is 0.01
@@ -14,12 +14,11 @@ Why this file exists:
 """
 from dataclasses import dataclass
 
+from app.algorithms.scoring import DEPTH_ORDER, score_segment
 from app.limits import MapperLimits, ScoringLimits, get_limits
 from app.schemas.graph import Depth
 from app.schemas.mapping import ChunkVerdict, JudgedDepth, Segment
 
-DEPTH_ORDER: list[JudgedDepth] = ["intro", "working", "interview"]
-LEVEL_TO_DEPTH: dict[Depth, JudgedDepth] = {"foundation": "intro", "core": "working", "advanced": "interview"}
 MAX_GAP_SECONDS = 5.0           # chunks this close together (or overlapping) are one stretch
 
 
@@ -31,21 +30,6 @@ class JudgedChunk:
     verdict: ChunkVerdict
     preferred_channel: bool = False
     low_confidence: bool = False
-
-
-def depth_match(video_depth: JudgedDepth, level: Depth) -> float:
-    distance = abs(DEPTH_ORDER.index(video_depth) - DEPTH_ORDER.index(LEVEL_TO_DEPTH[level]))
-    return {0: 1.0, 1: 0.5}.get(distance, 0.0)
-
-
-def score_segment(coverage: float, depth: JudgedDepth, clarity: float, preferred: bool, level: Depth,
-                  length_s: float, weights: ScoringLimits | None = None) -> float:
-    w = weights or get_limits().scoring
-    over_minutes = max(0.0, length_s / 60 - w.length_penalty_after_minutes)
-    penalty = min(0.2, 0.01 * over_minutes)
-    value = (w.coverage * coverage / 3 + w.depth_match * depth_match(depth, level) + w.clarity * clarity / 3
-             + (w.preferred_channel if preferred else 0.0) - penalty)
-    return round(max(0.0, value), 4)
 
 
 def merge_and_score(chunks: list[JudgedChunk], level: Depth, limits: MapperLimits | None = None,
