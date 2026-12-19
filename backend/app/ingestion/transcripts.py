@@ -77,6 +77,7 @@ class SupadataProvider:
         self._limits = limits or get_limits().supadata
         self._sleep, self._clock = sleep, clock
         self._last_request = -1e9
+        self.last_meta: dict = {}          # `source`, `lang`, `availableLangs` of the latest transcript response (for diagnostics)
         self._pace = asyncio.Lock()
 
     async def _send(self, url: str, params: dict | None = None) -> httpx.Response:
@@ -115,7 +116,9 @@ class SupadataProvider:
 
     def _parse(self, response: httpx.Response) -> list[TranscriptSegment]:
         try:
-            content = response.json()["content"]
+            body = response.json()
+            self.last_meta = {k: body.get(k) for k in ("source", "lang", "availableLangs")}
+            content = body["content"]
             if not isinstance(content, list):
                 raise TypeError("content is not a list")
             segments = segments_from_content(content)

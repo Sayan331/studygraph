@@ -36,6 +36,7 @@ class SupadataLimits(BaseModel):
 
 class FunnelLimits(BaseModel):
     chapter_only_per_resolve: int = Field(ge=0, le=20)
+    unflagged_caption_weight: float = Field(gt=0, le=1)
 
 
 class ScoutLimits(BaseModel):

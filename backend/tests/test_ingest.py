@@ -50,11 +50,20 @@ def test_a_video_without_captions_is_remembered_and_never_asked_again():
     assert first.no_transcript == 1 and second.known_without_transcript == 1 and provider.calls == []
 
 
-def test_no_captions_but_chapters_uses_chapters_without_calling_the_provider_and_is_low_confidence():
+def test_the_caption_flag_is_only_a_hint_an_unflagged_video_is_still_fetched():
+    store, provider = MemoryStore(), FixtureProvider({"u": transcript()})
+    stats = run([video("u", captions=False)], store, provider)
+    assert provider.calls == ["u"] and stats.transcripts_fetched == 1 and store.saved["u"]["source"] == "supadata"
+
+
+def test_chapters_are_used_only_after_the_provider_really_has_no_transcript_and_it_is_remembered():
     store, provider = MemoryStore(), FixtureProvider({})
-    stats = run([video("c", captions=False, chapters=4)], store, provider)
-    assert provider.calls == [] and stats.chapters_fallback == 1 and stats.low_confidence == ["c"]
+    first = run([video("c", captions=False, chapters=4)], store, provider)
+    assert provider.calls == ["c"] and first.no_transcript == 1 and first.chapters_fallback == 1 and first.low_confidence == ["c"]
     assert store.saved["c"]["source"] == "chapters"
+    provider.calls.clear()
+    second = run([video("c", captions=False, chapters=4)], store, provider)
+    assert provider.calls == [] and second.cache_hits == 1                      # asked once, never again
 
 
 def test_negative_cache_with_chapters_still_gets_the_chapter_fallback():
@@ -63,9 +72,12 @@ def test_negative_cache_with_chapters_still_gets_the_chapter_fallback():
     assert provider.calls == [] and stats.low_confidence == ["c"]
 
 
-def test_no_captions_and_no_chapters_is_skipped_quietly():
-    stats = run([video("n", captions=False)], MemoryStore(), FixtureProvider({}))
-    assert stats.ready == [] and stats.provider_calls == 0 and stats.failed == 0
+def test_no_transcript_and_no_chapters_is_asked_once_then_remembered():
+    store, provider = MemoryStore(), FixtureProvider({})
+    first = run([video("n", captions=False)], store, provider)
+    provider.calls.clear()
+    second = run([video("n", captions=False)], store, provider)
+    assert first.no_transcript == 1 and first.ready == [] and second.known_without_transcript == 1 and provider.calls == []
 
 
 class Scripted:

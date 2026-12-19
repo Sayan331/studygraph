@@ -185,12 +185,49 @@ def test_zero_budget_warm_run_passes_when_everything_is_cached(judge, monkeypatc
     assert deps.youtube.calls == [] and provider.calls == [] and judge == [] and counts["concepts_mapped"] == 1
 
 
-def test_chapter_only_videos_are_ingested_without_using_transcript_slots_and_cost_no_credit(judge):
+def test_an_unflagged_video_is_asked_for_a_transcript_and_a_real_no_becomes_chapters(judge):
     from app.schemas.resources import Chapter
     deps, store, provider = rig()
     chap = VideoMeta(youtube_id="chap", title="Sourdough baking", description="fermenting flour and water for bread, sourdough baking",
                      channel_id="UCaaa", duration_s=900, has_captions=False, chapters=[Chapter(title=t, start_s=i * 200) for i, t in enumerate(["intro", "chunking", "outro"])])
     deps.youtube.videos.append(chap)
     counts = run(deps)
-    assert counts["chapters_fallback"] == 1 and counts["transcripts_fetched"] == 1 and provider.calls == ["good"]
-    assert store.saved["chap"]["source"] == "chapters"
+    assert provider.calls == ["good", "chap"]                                   # the flag did not stop the question
+    assert counts["no_transcript"] == 1 and counts["chapters_fallback"] == 1 and store.saved["chap"]["source"] == "chapters"
+
+
+def test_an_unflagged_video_with_a_real_transcript_teaches_the_concept(judge):
+    deps, store, provider = rig()
+    deps.youtube.videos[0] = deps.youtube.videos[0].model_copy(update={"has_captions": False})     # YouTube says no captions; Supadata has them
+    counts = run(deps)
+    assert counts["transcripts_fetched"] == 1 and store.segments["id-rag.chunking"][0].youtube_id == "good"
+
+
+def test_a_gap_after_judging_looks_in_the_ai_ml_channels_once(monkeypatch):
+    """A first-tier candidate passes the similarity floor but the judge finds it does not teach the concept: only then the broader
+    channels are listed, their best video is ingested, and the concept is mapped."""
+    async def judge_by_word(concept, chunks, *, provider, api_key):
+        return {c.chunk_id: ChunkVerdict(ref="", coverage=3 if "fermenting" in c.text else 0, depth="working", clarity=3,
+                                         summary="Explains fermentation." if "fermenting" in c.text else "") for c in chunks}, "m"
+    monkeypatch.setattr(resolver, "judge_chunks", judge_by_word)
+    deps, store, provider = rig(concepts=(SOURDOUGH,))
+    deps.seeds = [SEED, SECOND]
+    deps.youtube.videos[:] = [
+        video("decoy", "Sourdough baking", "fermenting flour and water for bread, sourdough baking"),               # looks right, teaches nothing
+        VideoMeta(youtube_id="broadvid", title="Sourdough baking explained", description="fermenting flour and water for bread, sourdough baking",
+                  channel_id="UCbbb", duration_s=900, has_captions=True)]
+    provider.transcripts.clear()
+    provider.transcripts.update({"decoy": transcript("we only mention baking and bread in passing here."),
+                                 "broadvid": transcript("sourdough baking needs fermenting of flour and water overnight.")})
+    counts = run(deps)
+    assert "fallback_concepts" not in counts                                    # it HAD a candidate, so the pre-judging tier did not run
+    assert counts["post_judging_concepts"] == 1 and counts["post_judging_concepts_mapped"] == 1 and ("uploads", "UUbbb") in deps.youtube.calls
+    assert provider.calls == ["decoy", "broadvid"] and store.segments["id-rag.sourdough"][0].youtube_id == "broadvid"
+    assert counts["concepts_mapped"] == 1 and counts["concepts_gap"] == 0
+
+
+def test_no_post_judging_lookup_when_the_concept_already_tried_the_second_tier(judge):
+    deps, store, provider = rig()
+    deps.seeds = [SEED, SECOND]
+    run(deps)                                                    # sourdough has no candidate -> pre-judging tier-2 pass
+    assert "post_judging_concepts" not in run(deps)

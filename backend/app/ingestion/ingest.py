@@ -5,8 +5,10 @@ Why this file exists:
 - After the funnel picks the videos worth a credit, each one must become: transcript -> chunks -> vectors ->
   saved. This module is that pipeline for a list of videos and it enforces the cache rules:
   * already saved (cache hit) or known to have no transcript (negative cache) -> the provider is NOT called;
-  * no captions but chapters exist -> use the chapter titles as a thin, low-confidence transcript (no credit);
+  * the provider has no transcript but chapters exist -> use the chapter titles as a thin, low-confidence transcript (no credit);
   * otherwise ask the provider once, no retries.
+- YouTube's caption flag is NOT used to decide anything here: it is only a hint for ranking. A video the funnel chose is
+  fetched; if the provider really has nothing, chapters (if any) become a low-confidence fallback, otherwise the negative cache is written.
 - It stops early, without losing finished work, when the budget is used up, the provider is rate limited, or two
   fetches fail in a row (a wrong key would otherwise burn through every video). The caller reports `stopped`.
 - The store is an interface (`VideoStore`): `DbStore` for production, `MemoryStore` for tests.
@@ -107,17 +109,13 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
             stats.cache_hits += 1
             stats.ready.append(video.youtube_id)
             continue
-        if state == "none" and not video.chapters:
-            stats.known_without_transcript += 1
-            continue
-        if state == "none" or not video.has_captions:                     # nothing to buy: chapters or skip
+        if state == "none":                                               # asked before, nothing there (negative cache)
             if not video.chapters:
+                stats.known_without_transcript += 1
                 continue
-            await _store_segments(video, chapters_as_segments(video), "chapters", store, embedder)
-            stats.chapters_fallback += 1
-            stats.ready.append(video.youtube_id)
-            stats.low_confidence.append(video.youtube_id)
+            await _chapter_fallback(video, store, embedder, stats)
             continue
+        # Not fetched yet. YouTube's caption flag is only a hint, so the provider is asked either way ( Dec).
         stats.provider_calls += 1
         try:
             segments = await provider.fetch(video.youtube_id)
@@ -129,9 +127,12 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
             stats.stopped = "busy"
             break
         except NoTranscript:
-            await store.save_none(video)
             stats.no_transcript += 1
             failures_in_a_row = 0
+            if video.chapters:
+                await _chapter_fallback(video, store, embedder, stats)     # the saved row means "asked, no transcript"
+            else:
+                await store.save_none(video)
             continue
         except ProviderFailed:
             stats.failed += 1
@@ -145,6 +146,14 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
         stats.transcripts_fetched += 1
         stats.ready.append(video.youtube_id)
     return stats
+
+
+async def _chapter_fallback(video: VideoMeta, store: VideoStore, embedder: Embedder, stats: IngestStats) -> None:
+    """Thin, low-confidence transcript from chapter titles. Only used AFTER the provider said there is no transcript."""
+    await _store_segments(video, chapters_as_segments(video), "chapters", store, embedder)
+    stats.chapters_fallback += 1
+    stats.ready.append(video.youtube_id)
+    stats.low_confidence.append(video.youtube_id)
 
 
 async def _store_segments(video: VideoMeta, segments: list[TranscriptSegment], source: str, store: VideoStore, embedder: Embedder) -> None:

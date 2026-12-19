@@ -19,7 +19,8 @@ supadata:
   poll_timeout_seconds: 240
 
 funnel:
-  chapter_only_per_resolve: 2     # caption-less videos built from chapter titles: 0 credits, but each adds chunks to judge (cheap LLM calls)
+  chapter_only_per_resolve: 2     # videos KNOWN to have no transcript (asked Supadata before) rebuilt from chapter titles: 0 credits, but each adds chunks to judge
+  unflagged_caption_weight: 0.95  # YouTube's caption flag is only a hint (auto captions are often unflagged): unflagged videos compete for credit slots at 95% of their score
 
 scout:
   top_k_per_concept: 3            # candidate videos kept per concept before the funnel

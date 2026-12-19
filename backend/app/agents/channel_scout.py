@@ -45,8 +45,10 @@ def concept_query(concept: Concept) -> str:
 
 
 def is_usable(video: VideoMeta) -> bool:
-    """A transcript can be fetched (captions exist) or at least chapters give a fallback."""
-    return video.has_captions or bool(video.chapters)
+    """Every video can be a candidate. YouTube's caption flag is only a HINT: auto-generated captions are often unflagged
+    but Supadata's native mode still returns them (measured 19 Dec: Karpathy's 133-minute tokenizer video, flag false,
+    full transcript). Only an actual "no transcript" answer from the provider rules a video out."""
+    return True
 
 
 def _dot(a: list[float], b: list[float]) -> float:

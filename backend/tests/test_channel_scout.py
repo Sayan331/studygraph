@@ -48,12 +48,12 @@ def test_keeps_at_most_top_k():
     assert len(run([concept()], catalog, FakeEmbedder(), limits=LIM)[0]["rag.chunking"]) == 2
 
 
-def test_videos_without_captions_or_chapters_are_skipped_but_chapters_alone_are_enough():
+def test_the_caption_flag_does_not_filter_candidates():
     nocap = video("nocap", "Text chunking for retrieval", "splitting documents into chunks", captions=False)
     chap = video("chap", "Text chunking for retrieval", "splitting documents into chunks", captions=False, chapters=("a", "b", "c"))
-    assert not is_usable(nocap) and is_usable(chap)
+    assert is_usable(nocap) and is_usable(chap)
     result, vectors = run([concept()], [nocap, chap], FakeEmbedder(), limits=LIM)
-    assert [c.youtube_id for c in result["rag.chunking"]] == ["chap"] and set(vectors) == {"chap"}
+    assert {c.youtube_id for c in result["rag.chunking"]} == {"nocap", "chap"} and set(vectors) == {"nocap", "chap"}
 
 
 def test_known_vectors_are_not_embedded_again():
