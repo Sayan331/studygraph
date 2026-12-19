@@ -41,6 +41,7 @@ class PathStepView(BaseModel):
     level: Depth
     est_minutes: int | None
     gap: bool
+    built: bool = False                             # False = the path builder has not run for this step yet
     why_next: str
     segments: list[PathSegment]                     # shown to the learner, primary first
     vetoed_segments: list[PathSegment] = Field(default_factory=list)   # removed by the educator, with the reason

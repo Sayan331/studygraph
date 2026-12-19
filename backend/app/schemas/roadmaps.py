@@ -61,6 +61,12 @@ class RoadmapView(BaseModel):
     study_order: list[str]  # concept slugs in the order to study them
 
 
+class BuildPathRequest(BaseModel):
+    """Body of POST /roadmaps/{id}/path: which module's path to build."""
+
+    module_id: UUID
+
+
 class ResolveRequest(BaseModel):
     """Body of POST /roadmaps/{id}/resolve: which module to attach videos to."""
 

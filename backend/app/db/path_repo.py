@@ -1,0 +1,115 @@
+"""
+path_repo.py - database reads and writes for the ordered study path. Raw SQL, same style as repo.py.
+
+Why this file exists: keeps the path builder's SQL in one place. Needs migration 008 (`path_steps.chosen_segments`, `built_at`).
+- `segments` (written by) are a concept's own best candidates: never touched here.
+- `chosen_segments` (written here) are what the learner sees: primary + follow-ups, plus vetoed ones carrying `veto_reason`.
+No transcript text is read or stored anywhere in this file.
+"""
+import json
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.graph import Depth
+from app.schemas.mapping import Segment
+from app.schemas.path import PathSegment, PathStepView, PathView, VideoInfo
+from app.schemas.profile import LearnerProfile
+
+
+@dataclass
+class StepInput:
+    concept_id: str
+    position: int
+    slug: str
+    title: str
+    level: Depth
+    description: str
+    est_minutes: int | None
+    candidates: list[Segment]
+    resolved: bool                  # ran for this concept (it has candidates or was flagged a gap)
+
+
+@dataclass
+class ModuleInput:
+    title: str
+    profile: LearnerProfile | None
+    steps: list[StepInput]
+
+
+@dataclass
+class SavedStep:
+    concept_id: str
+    chosen: list[PathSegment]       # shown first (primary, follow-ups), then vetoed ones with veto_reason
+    gap: bool
+    why_next: str
+
+
+def _json(value):
+    return json.loads(value) if isinstance(value, str) else value
+
+
+async def load_module_input(session: AsyncSession, roadmap_id: str, user_id: str, module_id: str) -> ModuleInput | None:
+    head = (await session.execute(
+        text("""select m.title, (select profile from learner_profiles lp where lp.roadmap_id = r.id) as profile
+                from modules m join roadmaps r on r.id = m.roadmap_id
+                where m.id = cast(:m as uuid) and r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid)"""),
+        {"m": module_id, "r": roadmap_id, "u": user_id})).mappings().first()
+    if head is None:
+        return None
+    rows = (await session.execute(
+        text("""select p.concept_id, p.position, p.segments, p.gap, c.slug, c.title, c.level, c.description, c.est_minutes
+                from path_steps p join concepts c on c.id = p.concept_id
+                where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid) order by p.position"""),
+        {"r": roadmap_id, "m": module_id})).mappings().all()
+    steps = []
+    for row in rows:
+        candidates = [Segment.model_validate({k: v for k, v in item.items() if k in Segment.model_fields}) for item in _json(row["segments"])]
+        steps.append(StepInput(str(row["concept_id"]), row["position"], row["slug"], row["title"], row["level"], row["description"],
+                               row["est_minutes"], candidates, resolved=bool(candidates) or bool(row["gap"])))
+    profile = _json(head["profile"]) if head["profile"] else None
+    return ModuleInput(head["title"], LearnerProfile.model_validate(profile) if profile else None, steps)
+
+
+async def load_videos(session: AsyncSession, youtube_ids: list[str]) -> dict[str, VideoInfo]:
+    if not youtube_ids:
+        return {}
+    rows = (await session.execute(
+        text("select youtube_id, title, coalesce(channel_title, '') as channel_title, duration_s from resources where youtube_id = any(:ids)"),
+        {"ids": list(youtube_ids)})).mappings().all()
+    return {r["youtube_id"]: VideoInfo(**r) for r in rows}
+
+
+async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedStep]) -> None:
+    for step in steps:
+        await session.execute(
+            text("""update path_steps set chosen_segments = cast(:s as jsonb), gap = :gap, why_next = :why, built_at = now()
+                    where roadmap_id = cast(:r as uuid) and concept_id = cast(:c as uuid)"""),
+            {"s": json.dumps([s.model_dump() for s in step.chosen]), "gap": step.gap, "why": step.why_next, "r": roadmap_id, "c": step.concept_id})
+
+
+async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID | None = None) -> PathView | None:
+    """The whole path (or one module's) in study order, or None if the roadmap is not the user's."""
+    owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and user_id = cast(:u as uuid)"),
+                                   {"r": str(roadmap_id), "u": user_id})).first()
+    if owner is None:
+        return None
+    rows = (await session.execute(
+        text("""select p.position, p.gap, p.why_next, p.chosen_segments, (p.built_at is not null) as built,
+                       c.slug, c.title, c.module_id, c.level, c.est_minutes
+                from path_steps p join concepts c on c.id = p.concept_id
+                where p.roadmap_id = cast(:r as uuid) and (cast(:m as uuid) is null or c.module_id = cast(:m as uuid))
+                order by p.position"""),
+        {"r": str(roadmap_id), "m": str(module_id) if module_id else None})).mappings().all()
+    parsed = [[PathSegment.model_validate(item) for item in _json(row["chosen_segments"])] for row in rows]
+    videos = await load_videos(session, sorted({s.youtube_id for segs in parsed for s in segs}))
+    steps = []
+    for row, segs in zip(rows, parsed):
+        shown, vetoed = [s for s in segs if not s.veto_reason], [s for s in segs if s.veto_reason]
+        steps.append(PathStepView(
+            position=row["position"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
+            est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], why_next=row["why_next"], segments=shown, vetoed_segments=vetoed,
+            videos={s.youtube_id: videos[s.youtube_id] for s in segs if s.youtube_id in videos}))
+    return PathView(roadmap_id=roadmap_id, steps=steps)

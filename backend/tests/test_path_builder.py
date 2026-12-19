@@ -1,0 +1,130 @@
+"""
+test_path_builder.py - the build_path pipeline end to end with fakes: set cover, educator, vetoes, gaps, failure handling, no network.
+"""
+import asyncio
+
+import pytest
+
+from app.agents.educator import EducatorResult
+from app.db.path_repo import ModuleInput, StepInput
+from app.ingestion.ledger import BudgetExceeded
+from app.llm.gateway import LLMError
+from app.pipeline.path_builder import BuildError, PathDeps, build_path
+from app.schemas.mapping import Segment
+from app.schemas.path import VideoInfo
+from tests.fakes_path import MemoryPathStore
+
+
+def seg(video, start, end, score, summary=""):
+    return Segment(youtube_id=video, start_s=start, end_s=end, score=score, coverage=2.5, depth="intro", clarity=3.0, summary=summary or video)
+
+
+def step(n, slug, candidates, resolved=True):
+    return StepInput(f"id-{slug}", n, slug, slug.title(), "core", f"about {slug}", 20, candidates, resolved)
+
+
+def module(steps=None):
+    return ModuleInput("NLP basics", None, steps if steps is not None else [
+        step(1, "tokens", [seg("v1", 60, 240, 0.8, "tokens in v1"), seg("v2", 0, 120, 0.6)]),
+        step(2, "embeddings", [seg("v1", 100, 260, 0.7, "embeddings in v1"), seg("v3", 0, 600, 0.9)]),
+        step(3, "decoding", [], resolved=True)])
+
+
+class Scripted:
+    """An educator that answers from a fixed script and remembers what it was asked."""
+
+    def __init__(self, why=None, vetoes=None, fail=None, rejected=0):
+        self.why, self.vetoes, self.fail, self.rejected, self.seen = why or {}, vetoes or {}, fail, rejected, []
+
+    async def __call__(self, profile, module_title, inputs, videos, *, provider, api_key):
+        self.seen.append([i.slug for i in inputs])
+        if self.fail:
+            raise self.fail
+        return EducatorResult(why_next=self.why, vetoes=self.vetoes, segments_reviewed=sum(len(i.segments) for i in inputs),
+                              vetoes_rejected=self.rejected, model="fake")
+
+
+def run(store, educator, **kw):
+    deps = PathDeps(store=store, provider="gemini", api_key="k", educator=educator)
+    return asyncio.run(build_path(deps, roadmap_id="r", user_id="u", module_id="m", **kw))
+
+
+def test_builds_the_path_with_shared_stretch_follow_up_gap_and_why_next():
+    store = MemoryPathStore(module(), {"v1": VideoInfo(youtube_id="v1", title="Tokenizer", channel_title="C")})
+    educator = Scripted(why={"tokens": "Start here.", "embeddings": "Builds on tokens.", "decoding": "Uses both."})
+    counts = run(store, educator)
+    tokens, emb, dec = store.saved["id-tokens"], store.saved["id-embeddings"], store.saved["id-decoding"]
+    assert [s.role for s in tokens.chosen] == ["primary", "follow_up"] and tokens.chosen[0].shared_with == ["embeddings"]
+    assert emb.chosen[0].ref == tokens.chosen[0].ref and emb.chosen[0].summary == "embeddings in v1"
+    assert dec.gap and dec.chosen == [] and not tokens.gap
+    assert (tokens.why_next, emb.why_next, dec.why_next) == ("Start here.", "Builds on tokens.", "Uses both.")
+    assert educator.seen == [["tokens", "embeddings", "decoding"]]                    # the order is the stored order
+    assert counts["steps"] == 3 and counts["gaps"] == 1 and counts["shared_stretches"] == 1 and counts["follow_ups"] == 1
+    assert counts["why_next_written"] == 3 and counts["educator_vetoes"] == 0 and counts["educator_veto_rate_percent"] == 0
+
+
+def test_a_valid_veto_replaces_the_segment_is_stored_with_its_reason_and_the_rate_is_counted():
+    store = MemoryPathStore(module([step(1, "tokens", [seg("v1", 0, 120, 0.9), seg("v2", 0, 120, 0.7)])]))
+    educator = Scripted(vetoes={"tokens": ("v1:0-120", "about something else")})
+    counts = run(store, educator)
+    saved = store.saved["id-tokens"].chosen
+    assert [(s.youtube_id, s.role, s.veto_reason) for s in saved] == [("v2", "primary", ""), ("v1", "primary", "about something else")]
+    assert counts["educator_vetoes"] == 1 and counts["educator_segments_reviewed"] == 2 and counts["educator_veto_rate_percent"] == 50
+
+
+def test_vetoing_the_only_segment_leaves_a_gap_that_keeps_the_reason():
+    store = MemoryPathStore(module([step(1, "tokens", [seg("v1", 0, 120, 0.9)])]))
+    run(store, Scripted(vetoes={"tokens": ("v1:0-120", "wrong concept")}))
+    saved = store.saved["id-tokens"]
+    assert saved.gap and [s.veto_reason for s in saved.chosen] == ["wrong concept"]
+
+
+def test_a_veto_on_a_shared_stretch_updates_the_other_concepts_sharing_note():
+    store = MemoryPathStore(module())
+    run(store, Scripted(vetoes={"embeddings": ("v1:60-240", "does not teach embeddings")}))
+    tokens = store.saved["id-tokens"].chosen[0]
+    assert tokens.shared_with == []                              # embeddings no longer shows that stretch
+
+
+def test_rejected_vetoes_are_counted_and_change_nothing():
+    store = MemoryPathStore(module([step(1, "tokens", [seg("v1", 0, 120, 0.9)])]))
+    counts = run(store, Scripted(rejected=2))
+    assert counts["educator_vetoes_rejected"] == 2 and store.saved["id-tokens"].chosen[0].youtube_id == "v1"
+
+
+@pytest.mark.parametrize("error", [LLMError("busy", "overloaded"), ValueError("bad json")])
+def test_if_the_educator_fails_the_path_is_still_saved_without_lines(error):
+    store = MemoryPathStore(module())
+    counts = run(store, Scripted(fail=error))
+    assert counts["educator_failed"] == 1 and counts["why_next_written"] == 0
+    assert store.saved["id-tokens"].chosen and store.saved["id-tokens"].why_next == ""
+
+
+def test_building_twice_gives_the_same_result_because_candidates_are_never_overwritten():
+    store = MemoryPathStore(module())
+    run(store, Scripted(why={"tokens": "x"}))
+    first = {k: v.model_copy(deep=True) if hasattr(v, "model_copy") else v for k, v in store.saved.items()}
+    run(store, Scripted(why={"tokens": "x"}))
+    assert store.saved == first and store.save_calls == 2
+
+
+def test_an_unresolved_module_or_a_missing_module_is_a_clear_error_and_saves_nothing():
+    store = MemoryPathStore(module([step(1, "tokens", [], resolved=False)]))
+    with pytest.raises(BuildError) as err:
+        run(store, Scripted())
+    assert err.value.kind == "not_resolved" and store.save_calls == 0
+    with pytest.raises(BuildError) as err:
+        run(MemoryPathStore(None), Scripted())
+    assert err.value.kind == "not_found"
+
+
+def test_a_zero_budget_run_refuses_the_educator_loudly_and_saves_nothing(monkeypatch):
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
+    store = MemoryPathStore(module())
+    educator = Scripted()
+    with pytest.raises(BudgetExceeded):
+        run(store, educator)
+    assert educator.seen == [] and store.save_calls == 0
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")      # credits-only block does not stop the educator
+    run(store, educator)
+    assert educator.seen

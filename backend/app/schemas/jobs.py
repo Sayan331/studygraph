@@ -12,7 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-JobKind = Literal["generate", "resolve_module", "regenerate_node"]
+JobKind = Literal["generate", "resolve_module", "regenerate_node", "build_path"]
 JobState = Literal["queued", "running", "needs_key", "done", "failed"]
 
 

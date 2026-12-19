@@ -337,6 +337,16 @@ async def create_resolve_job(session: AsyncSession, roadmap_id: UUID, user_id: s
     return job_id
 
 
+async def create_build_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None) -> UUID:
+    """Insert a queued 'build_path' job (needs migration 008)."""
+    job_id = job_id or uuid4()
+    await session.execute(
+        text("""insert into jobs (id, roadmap_id, user_id, kind, status)
+                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'build_path', 'queued')"""),
+        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id})
+    return job_id
+
+
 async def module_exists(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID) -> bool:
     row = (await session.execute(
         text("""select 1 from modules m join roadmaps r on r.id = m.roadmap_id

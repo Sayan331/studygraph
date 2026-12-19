@@ -6,6 +6,8 @@ Why this file exists:
   X-LLM-Provider, bring-your-own-key), creates the roadmap and a job, starts the pipeline in the
   background and answers at once with the ids. The key is handed to the background task in memory only:
   it is not stored, not logged and not part of any response.
+- POST /roadmaps/{id}/path starts the `build_path` job for one resolved module (choose segments, educator); GET /roadmaps/{id}/path
+  returns the ordered path with timestamped segments and gap slots (never transcript text).
 - GET /roadmaps/{id} returns the whole graph and the study order once the job has finished (or what
   was kept, with status 'failed', if it stopped early).
 """
@@ -16,13 +18,15 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user_id
-from app.db import repo
+from app.db import path_repo, repo
 from app.db.session import get_session
 from app.llm.gateway import load_models
+from app.pipeline.path_runner import run_build_path_job
 from app.pipeline.resolve_runner import run_resolve_job
 from app.pipeline.runner import run_generate_job
 from app.schemas.profile import Intake
-from app.schemas.roadmaps import ResolveRequest, RoadmapCreated, RoadmapView
+from app.schemas.path import PathView
+from app.schemas.roadmaps import BuildPathRequest, ResolveRequest, RoadmapCreated, RoadmapView
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
 
@@ -87,3 +91,46 @@ async def resolve_module(
         provider=provider, api_key=x_llm_key,
     )
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
+
+
+@router.post("/{roadmap_id}/path", status_code=202, response_model=RoadmapCreated)
+async def start_build_path(
+    roadmap_id: UUID,
+    body: BuildPathRequest,
+    background: BackgroundTasks,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> RoadmapCreated:
+    """Start a `build_path` job for one module that has been resolved: pick the segments to watch (set cover), then the educator writes
+    the "why next" lines and may veto a weak segment. Safe to repeat: it rebuilds from the saved candidates."""
+    provider = x_llm_provider.strip().lower()
+    if provider not in load_models():
+        raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
+        raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.has_active_job(session, roadmap_id):
+        raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    job_id = await repo.create_build_job(session, roadmap_id, user_id)
+    await session.commit()
+    background.add_task(
+        run_build_path_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=body.module_id,
+        provider=provider, api_key=x_llm_key,
+    )
+    return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
+
+
+@router.get("/{roadmap_id}/path", response_model=PathView)
+async def get_path(
+    roadmap_id: UUID,
+    module_id: UUID | None = None,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> PathView:
+    """The ordered study path (optionally one module): per step the segments to watch (video, start-end, score, the judge's one-sentence
+    summary), follow-ups, gap flag, the educator's line, and any segment the educator vetoed with its reason."""
+    path = await path_repo.load_path(session, roadmap_id, user_id, module_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Roadmap not found.")
+    return path
