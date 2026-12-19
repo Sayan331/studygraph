@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # Optional for now: only needed from (YouTube ingestion) onwards.
     youtube_api_key: str = ""
     supadata_api_key: str = ""
+    tavily_api_key: str = ""      # web search (provider chosen in config/limits.yaml); empty = not configured
+    serper_api_key: str = ""
 
     # Temporary until sign-in: roadmaps are owned by this Supabase test user.
     dev_user_id: str = ""

@@ -23,6 +23,15 @@ class YouTubeLimits(BaseModel):
     channel_upload_cap: int = Field(gt=0, le=1_000)
     channel_refresh_days: int = Field(gt=0)
     search_fallback_per_roadmap: int = Field(ge=0, le=5)
+    search_daily_cap: int = Field(ge=0, le=80)          # 80 x 100 units = the whole 8,000-unit cap
+
+
+class WebSearchLimits(BaseModel):
+    provider: Literal["tavily", "serper"]
+    monthly_cap: int = Field(ge=0)
+    per_roadmap: int = Field(ge=0, le=50)
+    results_per_search: int = Field(gt=0, le=20)
+    timeout_seconds: float = Field(gt=0)
 
 
 class SupadataLimits(BaseModel):
@@ -99,6 +108,7 @@ class PathLimits(BaseModel):
 
 class Limits(BaseModel):
     youtube: YouTubeLimits
+    web_search: WebSearchLimits
     supadata: SupadataLimits
     funnel: FunnelLimits
     scout: ScoutLimits

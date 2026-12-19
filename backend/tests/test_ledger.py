@@ -128,3 +128,21 @@ def test_supadata_only_zero_mode_blocks_credits_but_not_youtube_units(monkeypatc
     run(ledger.spend("youtube_units", 5))                          # allowed
     with pytest.raises(BudgetExceeded):
         run(ledger.spend("supadata_credits", 1))
+
+
+def test_search_services_have_their_own_caps_and_periods():
+    lim = get_limits()
+    assert cap_for("youtube_searches", lim) == (30, "day")
+    assert cap_for("web_searches", lim) == (lim.web_search.monthly_cap, "month")
+    ledger = MemoryLedger()
+    run(ledger.spend("youtube_searches", 30))
+    with pytest.raises(BudgetExceeded) as info:
+        run(ledger.spend("youtube_searches", 1))
+    assert info.value.service == "youtube_searches" and run(ledger.used("web_searches")) == 0
+
+
+def test_zero_budget_also_refuses_searches(monkeypatch):
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
+    for service in ("youtube_searches", "web_searches"):
+        with pytest.raises(BudgetExceeded):
+            run(MemoryLedger().spend(service, 1))

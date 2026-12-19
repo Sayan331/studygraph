@@ -21,7 +21,7 @@ def test_shipped_file_loads_with_the_agreed_values():
     lim = get_limits()
     assert lim.supadata.credit_cap == 90 and lim.supadata.credit_cap_period == "total"   # strict case until confirmed
     assert lim.supadata.transcripts_per_roadmap == 6 and lim.supadata.transcripts_per_user_per_day == 10
-    assert lim.youtube.daily_unit_cap == 8000 and lim.youtube.search_fallback_per_roadmap == 1
+    assert lim.youtube.daily_unit_cap == 8000 and lim.youtube.search_fallback_per_roadmap == 3
     assert (lim.chunking.min_seconds, lim.chunking.max_seconds, lim.chunking.overlap_seconds) == (60, 90, 15)
     assert lim.embedding.dimensions == 384 and lim.scout.top_k_per_concept == 3 and lim.scout.min_similarity == 0.70
     assert lim.funnel.chapter_only_per_resolve == 2 and lim.funnel.unflagged_caption_weight == 0.95 and lim.mapper.max_chunks_to_judge == 8 and lim.mapper.max_chunks_per_video == 6 and lim.mapper.retrieve_top_chunks == 18 and lim.mapper.candidate_pool == 200

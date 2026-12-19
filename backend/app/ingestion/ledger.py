@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.limits import Limits, get_limits
 
-Service = Literal["youtube_units", "supadata_credits"]
+Service = Literal["youtube_units", "supadata_credits", "youtube_searches", "web_searches"]
 
 
 class BudgetExceeded(Exception):
@@ -63,6 +63,10 @@ def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
         return 0, "total"
     if service == "youtube_units":
         return limits.youtube.daily_unit_cap, "day"
+    if service == "youtube_searches":
+        return limits.youtube.search_daily_cap, "day"             # search.list calls; each also costs 100 youtube_units
+    if service == "web_searches":
+        return limits.web_search.monthly_cap, "month"             # Tavily / Serper queries
     return limits.supadata.credit_cap, limits.supadata.credit_cap_period
 
 
