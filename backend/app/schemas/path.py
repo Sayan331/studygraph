@@ -44,6 +44,7 @@ class PathStepView(BaseModel):
     built: bool = False                             # False = the path builder has not run for this step yet
     why_next: str
     watch_minutes: float = 0.0                      # total length of the segments shown (primary + follow-ups), computed in code
+    time_note: str = ""                             # e.g. "12.8 min of video in an estimated 30 min; the rest is practice and interview questions."
     segments: list[PathSegment]                     # shown to the learner, primary first
     vetoed_segments: list[PathSegment] = Field(default_factory=list)   # removed by the educator, with the reason
     videos: dict[str, VideoInfo] = Field(default_factory=dict)         # title/channel for the videos used above

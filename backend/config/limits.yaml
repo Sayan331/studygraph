@@ -37,7 +37,7 @@ embedding:                        # the database column is vector(384)
   batch_size: 32
 
 mapper:
-  retrieve_top_chunks: 12         # nearest chunks per concept, searched over ALL cached transcripts
+  retrieve_top_chunks: 18         # nearest chunks per concept, searched over ALL cached transcripts
   candidate_pool: 200             # nearest chunks fetched from the vector index before the per-video cap is applied (HNSW ef_search is raised to match)
   max_chunks_per_video: 6         # a long video must not crowd out the others: at most this many of the retrieved chunks come from one video
   max_chunks_to_judge: 8          # per concept per run: at most this many NEW chunks (best similarity first) go to the judge; cached verdicts are free
@@ -54,6 +54,7 @@ path:                             # choosing segments per module, follow-ups, th
   follow_up_max_minutes: 8        # a follow-up segment (second video that adds something) must be at most this long
   follow_ups_per_concept: 1       # at most this many follow-ups per concept
   merge_gap_minutes: 3            # segments of one video for one concept this close together (or touching) merge into one continuous watch range
+  score_tie_margin: 0.05          # primary = highest judge score; among candidates within this margin of the best, the one covering the most concepts per minute wins
   min_overlap_seconds: 30         # two segments of one video overlapping at least this long count as the same stretch (covers both concepts)
   max_vetoes_per_concept: 1       # the educator may veto at most this many segments per concept
   why_next_max_chars: 200         # longer educator lines are cut at a word boundary

@@ -3,9 +3,9 @@ set_cover.py - choose which segments a module's learner actually watches: pure f
 
 Why this file exists:
 - gives every concept its own best 3 segments. Concepts of one module often share a stretch of the same video ("1:16-4:00 explains
-  tokens AND how text becomes IDs"), and a learner should watch that once, not twice. This is greedy weighted set cover:
-  repeatedly pick the candidate stretch that covers the most still-uncovered concepts per minute (weighted by its score), until every
-  concept that has any candidate is covered.
+  tokens AND how text becomes IDs"), and a learner should watch that once, not twice. Primaries are chosen score-first (see below); sharing is what the old greedy set cover was for:
+ each concept's PRIMARY is its highest-scoring candidate; coverage per minute (how many concepts a
+  stretch teaches per minute) only breaks ties among candidates within `path.score_tie_margin` (0.05) of the best score.
 - Only verdicts we already hold are used: concept B counts as covered by a stretch when B has its own
   candidate segment in the same video overlapping it by at least `path.min_overlap_seconds`. No extra LLM calls.
 - Each concept then gets one PRIMARY stretch (the best-scored chosen stretch that covers it, scored with that concept's own judgement) and
@@ -109,45 +109,35 @@ def _combine(group: list[Segment]) -> Segment:
 
 
 def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None = None) -> dict[str, list[PathSegment]]:
-    """{slug: [primary, follow-ups...]} for one module; [] means a gap."""
+    """{slug: [primary, follow-ups...]} for one module; [] means a gap.
+
+    Primary = the concept's highest-scoring (merged) candidate. Only among candidates within `path.score_tie_margin` of that best score does
+    coverage per minute decide: the stretch that also teaches the most other concepts per minute (score first).
+    Then concepts whose primaries overlap in one video are shown the same stretch (watch it once)."""
     limits = limits or get_limits().path
     by_slug = merged_candidates(concepts, limits)                      # nearby pieces of one video are one continuous range
     by_slug = {slug: sorted(segs, key=lambda s: (-s.score, s.youtube_id, s.start_s)) for slug, segs in by_slug.items()}
     pool = [(slug, seg) for slug in sorted(by_slug) for seg in by_slug[slug]]
 
-    def covers(owner: str, seg: Segment) -> set[str]:
-        return {owner} | {slug for slug, other in pool if slug != owner and _overlaps(seg, other, limits.min_overlap_seconds)}
+    def teaches(owner: str, seg: Segment) -> int:
+        return 1 + len({slug for slug, other in pool if slug != owner and _overlaps(seg, other, limits.min_overlap_seconds)})
 
-    cover_of = [covers(owner, seg) for owner, seg in pool]
-    uncovered = {slug for slug, segs in by_slug.items() if segs}
-    selected: list[int] = []
-    while uncovered:
-        best_i, best_key = -1, None
-        for i, (owner, seg) in enumerate(pool):
-            gain = len(cover_of[i] & uncovered)
-            if gain == 0 or i in selected:
-                continue
-            key = (gain * seg.score / _minutes(seg), seg.score)
-            if best_key is None or key > best_key:
-                best_i, best_key = i, key
-        if best_i < 0:
-            break
-        selected.append(best_i)
-        uncovered -= cover_of[best_i]
+    primaries: dict[str, Segment] = {}
+    for slug, segs in by_slug.items():
+        if not segs:
+            continue
+        near = [c for c in segs if segs[0].score - c.score <= limits.score_tie_margin + 1e-9]
+        primaries[slug] = max(near, key=lambda c: (teaches(slug, c) / _minutes(c), c.score, -c.start_s, c.youtube_id))
 
     result: dict[str, list[PathSegment]] = {slug: [] for slug in by_slug}
-    for slug, own_segments in by_slug.items():
-        options = []                                                   # (concept's own judgement, stretch that was chosen)
-        for i in selected:
-            if slug in cover_of[i]:
-                stretch = pool[i][1]
-                own = stretch if pool[i][0] == slug else next(s for s in own_segments if _overlaps(stretch, s, limits.min_overlap_seconds))
-                options.append((own, stretch))
-        if not options:
-            continue
-        own, stretch = min(options, key=lambda o: (-o[0].score, o[1].end_s - o[1].start_s, o[1].youtube_id, o[1].start_s))
+    fixed: list[Segment] = []                                          # stretches already shown to some concept, best-scoring first
+    for slug in sorted(primaries, key=lambda sl: (-primaries[sl].score, sl)):
+        own = primaries[slug]
+        stretch = next((f for f in fixed if _overlaps(own, f, limits.min_overlap_seconds)), own)
+        if stretch is own:
+            fixed.append(own)
         primary = _shown(own, stretch, "primary")
-        follow = [_shown(s, s, "follow_up") for s in _follow_ups(own_segments, stretch, {primary.ref}, limits)]
+        follow = [_shown(s, s, "follow_up") for s in _follow_ups(by_slug[slug], stretch, {primary.ref}, limits)]
         result[slug] = [primary, *follow]
     return refresh_sharing(result)
 

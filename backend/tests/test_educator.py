@@ -8,7 +8,7 @@ from app.agents.educator import EducatorInput, build_user_message, cut_at_word, 
 from app.limits import PathLimits
 from app.schemas.path import EducatorBatch, EducatorStep, PathSegment, VideoInfo
 
-LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=60)
+LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, score_tie_margin=0.05, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=60)
 
 
 def ps(ref, role="primary", summary="Explains tokens."):

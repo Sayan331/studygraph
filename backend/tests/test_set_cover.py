@@ -6,7 +6,7 @@ from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segme
 from app.limits import PathLimits
 from app.schemas.mapping import Segment
 
-LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=200)
+LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, score_tie_margin=0.05, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=200)
 
 
 def seg(video, start, end, score, summary="", depth="intro"):
@@ -19,7 +19,7 @@ def pick(concepts, limits=LIM):
 
 def test_a_stretch_that_teaches_two_concepts_is_chosen_once_and_marked_shared():
     a1, a2 = seg("v1", 60, 240, 0.8, "A in v1"), seg("v2", 0, 120, 0.6)
-    b1, b2 = seg("v1", 100, 260, 0.7, "B in v1"), seg("v3", 0, 600, 0.9)
+    b1, b2 = seg("v1", 100, 260, 0.7, "B in v1"), seg("v3", 0, 600, 0.72)
     out = pick([("a", [a1, a2]), ("b", [b2, b1])])
     assert [s.role for s in out["a"]] == ["primary", "follow_up"] and out["a"][0].ref == stretch_ref(a1)
     assert out["a"][0].shared_with == ["b"]
@@ -115,13 +115,35 @@ def test_a_concept_without_candidates_is_a_gap_and_does_not_break_the_others():
     assert out["c"] == [] and out["a"][0].role == "primary"
 
 
-def test_greedy_takes_the_efficient_short_stretch_first_and_the_long_shared_one_only_where_needed():
-    # a: 4-min shared stretch (also teaches b) or a 1-min own stretch. 1-min: 0.8/1 = 0.8 per minute beats 2 x 0.8 / 4 = 0.4.
-    out = pick([("a", [seg("v1", 0, 240, 0.8), seg("v2", 0, 60, 0.8)]), ("b", [seg("v1", 0, 240, 0.8)])])
-    assert out["a"][0].youtube_id == "v2"                                             # a's primary: the short one
-    assert out["b"][0].youtube_id == "v1" and [s.role for s in out["b"]] == ["primary"]   # b still gets its stretch
-    assert out["a"][1].role == "follow_up" and out["a"][1].ref == out["b"][0].ref        # and a may watch the long one as a follow-up
-    assert out["b"][0].shared_with == ["a"]
+# ---------------------------------------------------------------- primary choice: highest judge score first
+
+def test_the_highest_scoring_candidate_is_the_primary_even_if_it_is_much_longer():
+    out = pick([("a", [seg("v1", 0, 60, 0.60), seg("v2", 0, 600, 0.90)])])               # 1 min at 0.60 vs 10 min at 0.90
+    assert out["a"][0].youtube_id == "v2" and out["a"][0].score == 0.90
+
+
+def test_within_the_tie_margin_the_candidate_covering_more_per_minute_wins():
+    out = pick([("a", [seg("v1", 0, 600, 0.90), seg("v2", 0, 120, 0.86)])])              # 0.04 apart: efficiency decides -> the 2-minute one
+    assert out["a"][0].youtube_id == "v2"
+    out = pick([("a", [seg("v1", 0, 600, 0.90), seg("v2", 0, 120, 0.84)])])              # 0.06 apart: score decides
+    assert out["a"][0].youtube_id == "v1"
+
+
+def test_the_tie_margin_is_inclusive_and_comes_from_config():
+    pair = [("a", [seg("v1", 0, 600, 0.90), seg("v2", 0, 120, 0.85)])]
+    assert pick(pair)["a"][0].youtube_id == "v2"                                          # exactly 0.05 apart counts as a tie
+    assert pick(pair, LIM.model_copy(update={"score_tie_margin": 0.0}))["a"][0].youtube_id == "v1"
+
+
+def test_among_equals_a_stretch_that_teaches_two_concepts_beats_one_that_teaches_one():
+    shared, alone = seg("v1", 0, 180, 0.80), seg("v2", 0, 180, 0.80)
+    out = pick([("a", [alone, shared]), ("b", [seg("v1", 30, 150, 0.70)])])
+    assert out["a"][0].youtube_id == "v1" and out["a"][0].shared_with == ["b"] and out["b"][0].ref == out["a"][0].ref
+
+
+def test_a_concept_does_not_give_up_a_clearly_better_segment_just_to_share():
+    out = pick([("a", [seg("v1", 0, 180, 0.90)]), ("b", [seg("v1", 30, 150, 0.60), seg("v3", 0, 300, 0.90)])])
+    assert out["b"][0].youtube_id == "v3" and out["a"][0].shared_with == [] and out["b"][0].shared_with == []
 
 
 def test_choice_is_deterministic_and_independent_of_input_order():

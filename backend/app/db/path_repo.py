@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.algorithms.timing import time_note
 from app.schemas.graph import Depth
 from app.schemas.mapping import Segment
 from app.schemas.path import PathSegment, PathStepView, PathView, VideoInfo
@@ -111,6 +112,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, modul
         steps.append(PathStepView(
             position=row["position"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
             est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], why_next=row["why_next"],
-            watch_minutes=round(sum(s.end_s - s.start_s for s in shown) / 60, 1), segments=shown, vetoed_segments=vetoed,
+            watch_minutes=(watch := round(sum(s.end_s - s.start_s for s in shown) / 60, 1)),
+            time_note=time_note(watch, row["est_minutes"], bool(row["gap"]) or not shown), segments=shown, vetoed_segments=vetoed,
             videos={s.youtube_id: videos[s.youtube_id] for s in segs if s.youtube_id in videos}))
     return PathView(roadmap_id=roadmap_id, steps=steps)

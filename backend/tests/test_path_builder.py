@@ -26,7 +26,7 @@ def step(n, slug, candidates, resolved=True):
 def module(steps=None):
     return ModuleInput("NLP basics", None, steps if steps is not None else [
         step(1, "tokens", [seg("v1", 60, 240, 0.8, "tokens in v1"), seg("v2", 0, 120, 0.6)]),
-        step(2, "embeddings", [seg("v1", 100, 260, 0.7, "embeddings in v1"), seg("v3", 0, 600, 0.9)]),
+        step(2, "embeddings", [seg("v1", 100, 260, 0.7, "embeddings in v1"), seg("v3", 0, 600, 0.72)]),
         step(3, "decoding", [], resolved=True)])
 
 
