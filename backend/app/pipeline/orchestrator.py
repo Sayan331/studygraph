@@ -79,8 +79,9 @@ def _add(state: RunState, counts: dict[str, Any]) -> dict[str, int]:
     return totals
 
 
-async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str,
+async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str, only_module: str | None = None,
                       on_stage: Callable[[str], Awaitable[None]] | None = None) -> dict[str, Any]:
+    """`only_module` = prepare exactly that module on demand (the learner pressed "Prepare this module"): no eager limit, no review."""
     async def stage(name: str) -> None:
         if on_stage:
             await on_stage(name)
@@ -89,7 +90,12 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str,
     if not everything:
         raise LookupError("This roadmap has no modules yet: plan it first (POST /roadmaps).")
     eager = deps.eager_modules if deps.eager_modules is not None else get_limits().run.eager_modules
-    modules = everything[:eager]            # the rest resolve on demand when the learner opens them (shared transcript library + lazy resolution)
+    if only_module is not None:
+        if only_module not in everything:
+            raise LookupError("That module is not part of this roadmap.")
+        modules = [only_module]
+    else:
+        modules = everything[:eager]        # the rest resolve on demand when the learner opens them (shared transcript library + lazy resolution)
     total = len(modules)
 
     async def run_module(state: RunState) -> RunState:
@@ -118,13 +124,13 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str,
         return {"review": {"rounds": len(record.rounds), "known_gaps": len(record.known_gaps)}}
 
     def more(state: RunState) -> str:
-        return "module" if state["index"] < total else "review"
+        return "module" if state["index"] < total else ("end" if only_module is not None else "review")
 
     graph = StateGraph(RunState)
     graph.add_node("module", run_module)
     graph.add_node("review", review)
     graph.add_conditional_edges(START, lambda s: "module", {"module": "module"})
-    graph.add_conditional_edges("module", more, {"module": "module", "review": "review"})
+    graph.add_conditional_edges("module", more, {"module": "module", "review": "review", "end": END})
     graph.add_edge("review", END)
     final = await graph.compile().ainvoke({"modules": modules, "index": 0, "totals": {}, "stages": {}, "modules_done": 0, "modules_skipped": 0})
 

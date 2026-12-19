@@ -98,3 +98,25 @@ def test_only_the_first_eager_modules_are_processed_the_rest_wait_for_the_learne
 
 def test_the_eager_limit_defaults_to_the_limits_file():
     assert OrchestratorDeps(store=None, resolve=None, fill=None, build=None, review=None).eager_modules is None
+
+
+# ---------------------------------------------------------------- prepare one module on demand (the learner opens a module and presses the button)
+
+def test_only_module_prepares_exactly_that_module_even_beyond_the_eager_limit_and_skips_the_review():
+    w = World(modules=("m1", "m2", "m3", "m4"))
+    counts = asyncio.run(run_roadmap(w.deps(2), roadmap_id="r", user_id="u", only_module="m4"))
+    assert w.calls == [("resolve", "m4"), ("fill", "m4"), ("build", "m4")]
+    assert counts["modules_done"] == 1 and counts["review_rounds"] == 0 and counts["credits_used"] == 1
+
+
+def test_only_module_that_is_not_in_the_roadmap_is_a_lookup_error():
+    w = World()
+    with pytest.raises(LookupError):
+        asyncio.run(run_roadmap(w.deps(2), roadmap_id="r", user_id="u", only_module="nope"))
+    assert w.calls == []
+
+
+def test_only_module_that_is_already_built_does_nothing():
+    w = World(progress={"m2": ModuleProgress(total=4, resolved=4, built=4)})
+    counts = asyncio.run(run_roadmap(w.deps(2), roadmap_id="r", user_id="u", only_module="m2"))
+    assert w.calls == [] and counts["modules_skipped"] == 1

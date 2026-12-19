@@ -61,6 +61,17 @@ class RoadmapView(BaseModel):
     study_order: list[str]  # concept slugs in the order to study them
 
 
+class PrepareEstimate(BaseModel):
+    """GET /roadmaps/{id}/prepare_estimate: what pressing "Prepare this module" can cost, an upper bound in Supadata credits."""
+
+    steps: int
+    already_prepared: bool
+    max_credits: int
+    roadmap_credits_left: int
+    roadmap_credit_cap: int
+    cycle_credits_left: int
+
+
 class BuildPathRequest(BaseModel):
     """Body of POST /roadmaps/{id}/path: which module's path to build."""
 

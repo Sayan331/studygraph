@@ -104,9 +104,9 @@ def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str
 
 async def run_roadmap_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, provider: str, api_key: str, session_factory: SessionFactory | None = None,
-    deps: OrchestratorDeps | None = None, deadline_seconds: float = RUN_DEADLINE_SECONDS,
+    deps: OrchestratorDeps | None = None, deadline_seconds: float = RUN_DEADLINE_SECONDS, module_id: UUID | None = None,
 ) -> None:
-    """Run one whole-roadmap job. Never raises: every outcome ends in the job row."""
+    """Run one whole-roadmap job (or, with `module_id`, prepare just that module on demand). Never raises: every outcome ends in the job row."""
     factory = session_factory or _default_factory()
     records: list[CallRecord] = []
     recorder_token = gateway.call_recorder.set(records)
@@ -139,7 +139,7 @@ async def run_roadmap_job(
         try:
             deps = deps or build_orchestrator(factory, roadmap_id=str(roadmap_id), user_id=user_id, provider=provider, api_key=api_key)
             async with asyncio.timeout(deadline_seconds):
-                counts = await run_roadmap(deps, roadmap_id=str(roadmap_id), user_id=user_id, on_stage=on_stage)
+                counts = await run_roadmap(deps, roadmap_id=str(roadmap_id), user_id=user_id, only_module=str(module_id) if module_id else None, on_stage=on_stage)
             await write(repo.update_job, job_id, status="done", stage="done", counts=counts | tally(records, provider), error=None)
         except (ResolveError, BuildError) as err:
             await fail(err.kind, str(err), counts)

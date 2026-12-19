@@ -22,14 +22,16 @@ from app.db import path_repo, repo
 from app.db.session import get_session
 from app.agents import profiler
 from app.llm.gateway import LLMError, load_models
+from app.limits import get_limits
 from app.pipeline.fill_runner import run_fill_job
+from app.pipeline.prepare import estimate_prepare, prepare_numbers
 from app.pipeline.path_runner import run_build_path_job
 from app.pipeline.resolve_runner import run_resolve_job
 from app.pipeline.run_runner import run_roadmap_job
 from app.pipeline.runner import run_generate_job
 from app.schemas.profile import Intake, ProfilerQuestions
 from app.schemas.path import PathView
-from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, ResolveRequest, RoadmapCreated, RoadmapView
+from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, PrepareEstimate, ResolveRequest, RoadmapCreated, RoadmapView
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
 
@@ -163,6 +165,43 @@ async def start_run(
     job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap")
     await session.commit()
     background.add_task(run_roadmap_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key)
+    return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
+
+
+@router.get("/{roadmap_id}/prepare_estimate", response_model=PrepareEstimate)
+async def prepare_estimate(
+    roadmap_id: UUID, module_id: UUID, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(get_session),
+) -> PrepareEstimate:
+    """What "Prepare this module" can cost at most (Supadata credits) and what is left of the roadmap and monthly budgets. Starts nothing."""
+    if not await repo.module_exists(session, roadmap_id, user_id, module_id):
+        raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    numbers = await prepare_numbers(session, str(roadmap_id), str(module_id))
+    return estimate_prepare(limits=get_limits(), **numbers)
+
+
+@router.post("/{roadmap_id}/prepare", status_code=202, response_model=RoadmapCreated)
+async def prepare_module(
+    roadmap_id: UUID,
+    body: BuildPathRequest,
+    background: BackgroundTasks,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> RoadmapCreated:
+    """The learner pressed "Prepare this module": one job that resolves, fills gaps and builds the path for that one module ( lazy resolution).
+    Same credit caps as every other job; safe to repeat (finished steps are skipped)."""
+    provider = x_llm_provider.strip().lower()
+    if provider not in load_models():
+        raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
+        raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.has_active_job(session, roadmap_id):
+        raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap")
+    await session.commit()
+    background.add_task(run_roadmap_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key,
+                        module_id=body.module_id)
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 

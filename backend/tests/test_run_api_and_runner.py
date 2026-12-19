@@ -96,7 +96,7 @@ def world(monkeypatch):
     monkeypatch.setattr(run_runner.repo, "update_job", update_job)
     monkeypatch.setattr(run_runner.repo, "set_roadmap_status", set_status)
 
-    async def fake_run(deps, *, roadmap_id, user_id, on_stage):
+    async def fake_run(deps, *, roadmap_id, user_id, on_stage, only_module=None):
         await on_stage("module 1/2: resolving")
         if isinstance(w.outcome, BaseException):
             raise w.outcome
@@ -150,3 +150,15 @@ def test_the_startup_sweep_marks_unfinished_jobs_needs_key_and_says_how_to_conti
 
     assert asyncio.run(repo.interrupt_unfinished_jobs(S())) == 2
     assert "needs_key" in seen["sql"] and "'queued', 'running'" in seen["sql"] and seen["error"].startswith("interrupted:") and "same request" in seen["error"]
+
+
+def test_a_module_id_makes_the_run_job_prepare_only_that_module(world, monkeypatch):
+    seen = {}
+
+    async def fake_run(deps, *, roadmap_id, user_id, on_stage, only_module=None):
+        seen["only_module"] = only_module
+        return {"modules_done": 1}
+    monkeypatch.setattr(run_runner, "run_roadmap", fake_run)
+    mid = uuid4()
+    world.run(module_id=mid)
+    assert seen["only_module"] == str(mid)
