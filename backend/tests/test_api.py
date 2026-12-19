@@ -13,10 +13,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api import deps, jobs, roadmaps
+from app.api import jobs, roadmaps
 from app.db.session import get_session
 from app.schemas.jobs import JobStatus
 from app.schemas.roadmaps import RoadmapView
+from tests.authkit import act_as_owner
 
 KEY = "sk-secret-123"
 
@@ -35,11 +36,8 @@ def api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
-    async def fake_user():
-        return "user-1"
-
     app.dependency_overrides[get_session] = fake_session
-    app.dependency_overrides[deps.current_user_id] = fake_user
+    act_as_owner(app, monkeypatch)
     state = type("S", (), {"created": [], "tasks": [], "roadmap": None, "job": None})()
 
     async def create(session, user_id, intake):
@@ -127,9 +125,6 @@ def retry_api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
-    async def fake_user():
-        return "user-1"
-
     async def get_job(session, jid, uid):
         return state.job
 
@@ -150,7 +145,7 @@ def retry_api(monkeypatch):
         state.tasks.append(kwargs)
 
     app.dependency_overrides[get_session] = fake_session
-    app.dependency_overrides[deps.current_user_id] = fake_user
+    act_as_owner(app, monkeypatch)
     for name, fn in (("get_job", get_job), ("load_resume_state", load_state), ("has_active_job", has_active),
                      ("create_job", create_job), ("set_roadmap_status", set_status)):
         monkeypatch.setattr(jobs.repo, name, fn)

@@ -11,10 +11,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api import deps, roadmaps
+from app.api import roadmaps
 from app.db.session import get_session
 from app.limits import get_limits
 from app.pipeline.prepare import estimate_prepare
+from tests.authkit import act_as_owner
 
 LIM = get_limits()          # credits_per_roadmap 12, transcripts_per_roadmap 6, gap_fill.transcripts_per_run 2, cycle cap 90
 
@@ -70,11 +71,8 @@ def api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
-    async def fake_user():
-        return "user-1"
-
     app.dependency_overrides[get_session] = fake_session
-    app.dependency_overrides[deps.current_user_id] = fake_user
+    act_as_owner(app, monkeypatch)
     st = type("S", (), {"exists": True, "active": False, "jobs": [], "tasks": [], "numbers": dict(steps=4, resolved=0, built=0, roadmap_credits_used=3, cycle_credits_used=12)})()
 
     async def module_exists(session, rid, uid, mid):

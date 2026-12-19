@@ -9,48 +9,13 @@ It also pins the caching rules: keys are reused; an unknown `kid` causes at most
 import asyncio
 import json
 import time
-from uuid import uuid4
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 
 from app.auth import AuthError, JwksCache, parse_bearer, verify_token
-
-ISSUER = "https://example.supabase.co/auth/v1"
-KID = "key-1"
-
-
-def make_key(kid: str = KID):
-    private = ec.generate_private_key(ec.SECP256R1())
-    jwk = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(private.public_key()))
-    jwk.update({"kid": kid, "alg": "ES256", "use": "sig"})
-    return private, jwk
-
-
-class Clock:
-    def __init__(self):
-        self.now = 1000.0
-
-    def __call__(self):
-        return self.now
-
-
-class Server:
-    """A fake JWKS endpoint that counts how often it is asked."""
-
-    def __init__(self, *jwks):
-        self.keys = list(jwks)
-        self.calls = 0
-        self.down = False
-
-    async def __call__(self):
-        self.calls += 1
-        if self.down:
-            raise ConnectionError("down")
-        return {"keys": self.keys}
-
+from tests.authkit import ISSUER, KID, Clock, Server, claims, make_key, sign
 
 @pytest.fixture
 def world():
@@ -58,17 +23,6 @@ def world():
     server, clock = Server(jwk), Clock()
     cache = JwksCache(fetch=server, clock=clock)
     return type("W", (), {"private": private, "server": server, "clock": clock, "cache": cache})()
-
-
-def claims(**over):
-    base = {"sub": str(uuid4()), "aud": "authenticated", "iss": ISSUER, "role": "authenticated", "email": "a@example.com",
-            "exp": int(time.time()) + 3600, "iat": int(time.time())}
-    base.update(over)
-    return {k: v for k, v in base.items() if v is not None}
-
-
-def sign(private, payload, *, kid=KID, alg="ES256"):
-    return jwt.encode(payload, private, algorithm=alg, headers={"kid": kid} if kid else {})
 
 
 def run(coro):

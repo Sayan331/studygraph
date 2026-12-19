@@ -21,10 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.schemas.progress import ProgressSaved, ProgressSummary, RoadmapListItem, percent_of, summarize
 
 
-async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str) -> ProgressSummary:
-    """This learner's progress in one roadmap. The caller has already checked that the roadmap is theirs."""
+async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> ProgressSummary:
+    """This learner's progress in one roadmap (`user_id` None = anonymous: nothing done). The caller has already checked access to the roadmap."""
     args = {"r": str(roadmap_id), "u": user_id}
     total = (await session.execute(text("select count(*) from concepts where roadmap_id = cast(:r as uuid)"), {"r": args["r"]})).scalar()
+    if user_id is None:
+        return summarize(int(total or 0), [])
     rows = (await session.execute(
         text("""select concept_id from progress
                 where user_id = cast(:u as uuid) and roadmap_id = cast(:r as uuid) and status = 'done' and segment_ref = ''"""), args)).all()
@@ -32,10 +34,11 @@ async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str) ->
 
 
 async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, user_id: str, done: bool) -> ProgressSaved | None:
-    """Tick or untick one concept for this learner. None if the concept is not in a roadmap of theirs (the API answers 404)."""
+    """Tick or untick one concept for this learner. None if the concept is not in a roadmap they may use: their own, or the public sample (where the
+    row is stored under THEIR id, never the sample owner's). The API answers 404."""
     owned = (await session.execute(
         text("""select 1 from concepts c join roadmaps r on r.id = c.roadmap_id
-                where c.id = cast(:c as uuid) and c.roadmap_id = cast(:r as uuid) and r.user_id = cast(:u as uuid)"""),
+                where c.id = cast(:c as uuid) and c.roadmap_id = cast(:r as uuid) and (r.user_id = cast(:u as uuid) or r.is_sample)"""),
         {"c": str(concept_id), "r": str(roadmap_id), "u": user_id})).first()
     if owned is None:
         return None
@@ -49,7 +52,7 @@ async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, us
 
 
 async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapListItem]:
-    """The learner's roadmaps, newest first, each with its module, prepared-module and progress counts."""
+    """The learner's own roadmaps, newest first (the public sample is never listed), each with its module, prepared-module and progress counts."""
     rows = (await session.execute(
         text("""select r.id, r.title, r.topics, r.status, r.created_at,
                        (select count(*) from modules m where m.roadmap_id = r.id) as modules,
@@ -62,7 +65,7 @@ async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapList
                        (select count(*) from progress g where g.roadmap_id = r.id and g.user_id = r.user_id
                                                           and g.status = 'done' and g.segment_ref = '') as done
                 from roadmaps r
-                where r.user_id = cast(:u as uuid)
+                where r.user_id = cast(:u as uuid) and not r.is_sample
                 order by r.created_at desc"""),
         {"u": user_id})).mappings().all()
     return [RoadmapListItem(id=row["id"], title=row["title"], topics=list(row["topics"]), status=row["status"], created_at=row["created_at"],

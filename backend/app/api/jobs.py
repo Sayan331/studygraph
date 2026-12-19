@@ -16,6 +16,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.access import require_writable
 from app.api.deps import current_user_id
 from app.db import repo
 from app.db.session import get_session
@@ -55,6 +56,7 @@ async def retry_job(
     old = await repo.get_job(session, job_id, user_id)
     if old is None:
         raise HTTPException(status_code=404, detail="Job not found.")
+    await require_writable(session, old.roadmap_id, user_id)           # the public sample is read-only, even for its owner
     if old.status not in ("failed", "needs_key"):
         raise HTTPException(status_code=409, detail=f"Only a failed job can be retried (this one is {old.status}).")
     saved = await repo.load_resume_state(session, old.roadmap_id, user_id)

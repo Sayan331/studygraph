@@ -102,9 +102,10 @@ async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedSt
             {"s": json.dumps([s.model_dump() for s in step.chosen] + [f.model_dump() for f in step.fallback]), "gap": step.gap, "why": step.why_next, "r": roadmap_id, "c": step.concept_id})
 
 
-async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID | None = None) -> PathView | None:
-    """The whole path (or one module's) in study order, or None if the roadmap is not the user's."""
-    owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and user_id = cast(:u as uuid)"),
+async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None, module_id: UUID | None = None) -> PathView | None:
+    """The whole path (or one module's) in study order, for the roadmap's owner or, for the public sample, for anybody (`user_id` None = anonymous).
+    None if the roadmap does not exist or is someone else's. The `done` flags are always the VIEWER's own."""
+    owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and (user_id = cast(:u as uuid) or is_sample)"),
                                    {"r": str(roadmap_id), "u": user_id})).first()
     if owner is None:
         return None

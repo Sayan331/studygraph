@@ -1,0 +1,367 @@
+"""
+test_route_access.py -: who may call EVERY route, in one table (.
+
+Three things are checked, with the real FastAPI app and an in-memory fake of the database that behaves like our SQL does (returns nothing for a
+roadmap that is not yours):
+1. INVENTORY: every route of the app is in the table below. A new endpoint cannot ship without someone deciding who may call it: this test fails first.
+2. MATRIX: for every route, as anonymous / a signed-in stranger / the owner, on a private roadmap and on the sample:
+   - not signed in -> 401 (except the public reads: /health, /models and the sample's roadmap and path)
+   - someone else's private data -> 404 (never 403: that would confirm it exists), identical to a roadmap that does not exist
+   - the sample: readable by anyone, progress ticks allowed for any signed-in user (stored under THEIR id), every other write 403, even for its owner
+   - the owner's own private roadmap: success, and background jobs receive the VERIFIED user id
+3. REAL TOKENS: the same app with the real auth dependency and a fake key server: a valid token gets in, a forged or missing one does not.
+The real SQL filters are proved against the database by `python -m scripts.smoke_ownership_db`.
+"""
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from app.api import deps, jobs, keys, nodes, roadmaps
+from app.auth import JwksCache
+from app.db import path_repo, progress_repo, repo
+from app.db.repo import RoadmapAccess
+from app.db.session import get_session
+from app.main import app
+from app.schemas.jobs import JobStatus
+from app.schemas.path import PathView
+from app.schemas.progress import ProgressSaved, RoadmapListItem, summarize
+from app.schemas.roadmaps import PrepareEstimate, RoadmapView
+from tests.authkit import ISSUER, Clock, Server, claims, make_key, sign
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+OWNER, STRANGER = str(uuid4()), str(uuid4())
+KEY_HEADER = {"X-LLM-Key": "sk-test-123"}
+
+
+class Roadmap:
+    def __init__(self, sample: bool):
+        self.id, self.module, self.concept, self.job = uuid4(), uuid4(), uuid4(), uuid4()
+        self.sample = sample
+
+
+PRIVATE, SAMPLE = Roadmap(False), Roadmap(True)
+
+
+# ---------------------------------------------------------------- the table: every route and who may call it
+# kind -> expected status for (private roadmap, sample roadmap) per caller; "ok" means any 2xx.
+#   public    : everyone, everywhere
+#   signed_in : needs a signed-in user, no roadmap involved
+#   read      : private: anon 401, stranger 404, owner ok | sample: everyone ok
+#   progress  : private: anon 401, stranger 404, owner ok | sample: anon 401, any signed-in user ok
+#   write     : private: anon 401, stranger 404, owner ok | sample: anon 401, everyone else 403
+#   job       : anon 401, stranger 404, owner ok (jobs belong to their owner)
+#   job_retry : like job, but a job of the sample is refused with 403 even for its owner
+EXPECT = {
+    "public":    {"anon": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
+    "signed_in": {"anon": (401, 401), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
+    "read":      {"anon": (401, "ok"), "stranger": (404, "ok"), "owner": ("ok", "ok")},
+    "progress":  {"anon": (401, 401), "stranger": (404, "ok"), "owner": ("ok", "ok")},
+    "write":     {"anon": (401, 401), "stranger": (404, 403), "owner": ("ok", 403)},
+    "job":       {"anon": (401, 401), "stranger": (404, 404), "owner": ("ok", "ok")},
+    "job_retry": {"anon": (401, 401), "stranger": (404, 404), "owner": ("ok", 403)},
+}
+
+# (method, path exactly as the app declares it) -> (kind, body factory, extra headers)
+ROUTES = {
+    ("GET", "/health"): ("public", None, {}),
+    ("GET", "/health/db"): ("public", None, {}),
+    ("GET", "/models"): ("public", None, {}),
+    ("POST", "/keys/test"): ("signed_in", None, KEY_HEADER),
+    ("POST", "/roadmaps/profile"): ("signed_in", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
+    ("POST", "/roadmaps"): ("signed_in", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
+    ("GET", "/roadmaps"): ("signed_in", None, {}),
+    ("GET", "/roadmaps/{roadmap_id}"): ("read", None, {}),
+    ("GET", "/roadmaps/{roadmap_id}/path"): ("read", None, {}),
+    ("PUT", "/roadmaps/{roadmap_id}/progress/{concept_id}"): ("progress", lambda r: {"done": True}, {}),
+    ("POST", "/roadmaps/{roadmap_id}/resolve"): ("write", lambda r: {"module_id": str(r.module)}, KEY_HEADER),
+    ("POST", "/roadmaps/{roadmap_id}/path"): ("write", lambda r: {"module_id": str(r.module)}, KEY_HEADER),
+    ("POST", "/roadmaps/{roadmap_id}/run"): ("write", None, KEY_HEADER),
+    ("POST", "/roadmaps/{roadmap_id}/prepare"): ("write", lambda r: {"module_id": str(r.module)}, KEY_HEADER),
+    ("POST", "/roadmaps/{roadmap_id}/fill_gaps"): ("write", lambda r: {"module_id": str(r.module)}, KEY_HEADER),
+    ("GET", "/roadmaps/{roadmap_id}/prepare_estimate"): ("write", None, {}),
+    ("POST", "/nodes/{concept_id}/regenerate"): ("write", None, KEY_HEADER),
+    ("GET", "/jobs/{job_id}"): ("job", None, {}),
+    ("POST", "/jobs/{job_id}/retry"): ("job_retry", None, KEY_HEADER),
+}
+
+
+def real_routes() -> set[tuple[str, str]]:
+    """Every (method, path) the app serves. This FastAPI version keeps included routers as nested objects, so walk them (adding any include prefix);
+    the walk must find routes in more than one router or the inventory test below would pass on an empty set."""
+    found: set[tuple[str, str]] = set()
+
+    def walk(routes, prefix: str) -> None:
+        for r in routes:
+            if isinstance(r, APIRoute):
+                found.update((m, prefix + r.path) for m in r.methods if m not in ("HEAD", "OPTIONS"))
+            elif hasattr(r, "original_router"):
+                walk(r.original_router.routes, prefix + (r.include_context.prefix or ""))
+
+    walk(app.routes, "")
+    return found
+
+
+def test_every_route_is_in_the_access_table():
+    """If this fails you added (or renamed) an endpoint: add it to ROUTES with the kind of access it needs, and write down who may call it."""
+    assert real_routes() == set(ROUTES), f"missing from the table: {sorted(real_routes() - set(ROUTES))}; in the table but not in the app: {sorted(set(ROUTES) - real_routes())}"
+
+
+# ---------------------------------------------------------------- the fake world
+
+class World:
+    def __init__(self):
+        self.identity: str | None = None
+        self.tasks: list[dict] = []
+        self.saved_progress: list[tuple[str, str, bool]] = []
+        self.by_id = {r.id: r for r in (PRIVATE, SAMPLE)}
+
+    def of(self, rid) -> Roadmap | None:
+        return self.by_id.get(UUID(str(rid)))
+
+    def access(self, rid, user) -> RoadmapAccess | None:
+        r = self.of(rid)
+        if r is None:
+            return None
+        owner = user is not None and user == OWNER
+        return RoadmapAccess(is_owner=owner, is_sample=r.sample) if (owner or r.sample) else None
+
+
+def view(r: Roadmap) -> RoadmapView:
+    return RoadmapView(id=r.id, title="t", topics=["t"], status="ready", learner_profile=None, modules=[], concepts=[], edges=[], study_order=[], is_sample=r.sample)
+
+
+@pytest.fixture
+def world(monkeypatch):
+    for name in ("APP_ENV", "ALLOW_DEV_BYPASS", "DEV_USER_ID"):
+        monkeypatch.delenv(name, raising=False)
+    w = World()
+
+    class FakeSession:
+        @asynccontextmanager
+        async def begin(self):
+            yield
+
+        async def commit(self):
+            pass
+
+        async def execute(self, *a, **k):
+            raise AssertionError("a route reached the database without going through a faked repo function")
+
+    async def session():
+        yield FakeSession()
+
+    async def optional_user():
+        return w.identity
+
+    app.dependency_overrides[get_session] = session
+    app.dependency_overrides[deps.optional_user_id] = optional_user
+
+    async def roadmap_access(s, rid, uid):
+        return w.access(rid, uid)
+
+    async def load_roadmap(s, rid, viewer):
+        return view(w.of(rid)) if w.access(rid, viewer) else None
+
+    async def load_path(s, rid, viewer, module_id=None):
+        return PathView(roadmap_id=rid, steps=[]) if w.access(rid, viewer) else None
+
+    async def module_exists(s, rid, uid, mid):
+        r = w.of(rid)
+        a = w.access(rid, uid)
+        return bool(r and a and a.is_owner and r.module == mid)
+
+    async def module_ids(s, rid, uid):
+        a = w.access(rid, uid)
+        return [str(w.of(rid).module)] if a and a.is_owner else []
+
+    async def concept_location(s, cid, uid):
+        for r in w.by_id.values():
+            if r.concept == cid and uid == OWNER:
+                return (r.id, r.module, False)
+        return None
+
+    async def roadmap_of_concept(s, cid):
+        return next((r.id for r in w.by_id.values() if r.concept == cid), None)
+
+    async def get_job(s, jid, uid):
+        for r in w.by_id.values():
+            if r.job == jid and uid == OWNER:
+                return JobStatus(id=jid, roadmap_id=r.id, kind="generate", status="failed", created_at=NOW, updated_at=NOW)
+        return None
+
+    async def load_resume_state(s, rid, uid):
+        return type("R", (), {"intake": object()})()
+
+    async def no(*a, **k):
+        return False
+
+    async def new_job(s, rid, uid, *a, **k):
+        return uuid4()
+
+    async def create_roadmap_and_job(s, uid, intake):
+        return uuid4(), uuid4()
+
+    async def noop(*a, **k):
+        return None
+
+    async def set_done(s, rid, cid, uid, done):
+        if not w.access(rid, uid):
+            return None
+        w.saved_progress.append((uid, str(cid), done))
+        return ProgressSaved(concept_id=cid, done=done, updated_at=NOW, progress=summarize(1, [cid] if done else []))
+
+    async def list_roadmaps(s, uid):
+        return [RoadmapListItem(id=PRIVATE.id, title="t", topics=["t"], status="ready", created_at=NOW, modules=1, prepared_modules=1, concepts=1, done=0, percent=0)] if uid == OWNER else []
+
+    async def prepare_numbers(s, rid, mid):
+        return {"steps": 1, "resolved": 1, "built": 1, "roadmap_credits_used": 0, "cycle_credits_used": 0}
+
+    def estimate(**k):
+        return PrepareEstimate(steps=1, already_prepared=True, max_credits=0, roadmap_credits_left=1, roadmap_credit_cap=1, cycle_credits_left=1)
+
+    async def ask_questions(intake, provider, api_key):
+        return type("Q", (), {"value": type("V", (), {"questions": ["q"], "model_dump": lambda self: {}})()})()
+
+    async def complete(**k):
+        return type("C", (), {"model": "m", "text": "ok", "tokens_in": 1, "tokens_out": 1, "seconds": 0.1})()
+
+    async def db_ok():
+        return {"database": True, "pgvector": True}
+
+    def task(name):
+        async def run(**kwargs):
+            w.tasks.append({"task": name, **kwargs})
+        return run
+
+    for mod, name, fn in [
+        (repo, "roadmap_access", roadmap_access), (repo, "load_roadmap", load_roadmap), (path_repo, "load_path", load_path),
+        (repo, "module_exists", module_exists), (repo, "module_ids", module_ids), (repo, "concept_location", concept_location),
+        (repo, "roadmap_of_concept", roadmap_of_concept), (repo, "get_job", get_job),
+        (repo, "load_resume_state", load_resume_state), (repo, "has_active_job", no), (repo, "create_resolve_job", new_job),
+        (repo, "create_build_job", new_job), (repo, "create_fill_job", new_job), (repo, "create_job", new_job),
+        (repo, "create_roadmap_and_job", create_roadmap_and_job), (repo, "set_roadmap_status", noop),
+        (progress_repo, "set_done", set_done), (progress_repo, "list_roadmaps", list_roadmaps),
+        (roadmaps, "prepare_numbers", prepare_numbers), (roadmaps, "estimate_prepare", estimate),
+        (roadmaps.profiler, "ask_questions", ask_questions), (keys, "complete", complete),
+        (roadmaps, "run_resolve_job", task("resolve")), (roadmaps, "run_build_path_job", task("build_path")),
+        (roadmaps, "run_roadmap_job", task("run")), (roadmaps, "run_fill_job", task("fill")), (roadmaps, "run_generate_job", task("generate")),
+        (jobs, "run_generate_job", task("retry")), (nodes, "run_fill_job", task("regenerate")),
+        (__import__("app.main", fromlist=["x"]), "check_database", db_ok),
+    ]:
+        monkeypatch.setattr(mod, name, fn)
+    yield w
+    app.dependency_overrides.clear()
+
+
+WHO = {"anon": None, "stranger": STRANGER, "owner": OWNER}
+
+
+def call(client: TestClient, method: str, template: str, target: Roadmap, extra_headers: dict, body):
+    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job)
+    if template == "/roadmaps/{roadmap_id}/prepare_estimate":
+        path += f"?module_id={target.module}"
+    return client.request(method, path, json=body(target) if body else None, headers=extra_headers)
+
+
+def status_matches(actual: int, expected) -> bool:
+    return 200 <= actual < 300 if expected == "ok" else actual == expected
+
+
+CASES = [(route, who, target) for route in ROUTES for who in WHO for target in ("private", "sample")]
+
+
+@pytest.mark.parametrize("route,who,target", CASES, ids=[f"{m} {p} | {w} | {t}" for (m, p), w, t in CASES])
+def test_access_matrix(world, route, who, target):
+    method, template = route
+    kind, body, headers = ROUTES[route]
+    if kind in ("public", "signed_in") and target == "sample":
+        pytest.skip("no roadmap involved: the private case is the whole test")
+    world.identity = WHO[who]
+    roadmap = PRIVATE if target == "private" else SAMPLE
+    response = call(TestClient(app), method, template, roadmap, headers, body)
+    expected = EXPECT[kind][who][0 if target == "private" else 1]
+    assert status_matches(response.status_code, expected), f"expected {expected}, got {response.status_code}: {response.text[:200]}"
+
+
+def test_a_stranger_cannot_tell_a_private_roadmap_from_one_that_does_not_exist(world):
+    world.identity = STRANGER
+    c = TestClient(app)
+    for template, method, body in [("/roadmaps/{}", "GET", None), ("/roadmaps/{}/path", "GET", None)]:
+        real = c.request(method, template.format(PRIVATE.id))
+        missing = c.request(method, template.format(uuid4()))
+        assert (real.status_code, real.json()) == (missing.status_code, missing.json()) == (404, {"detail": real.json()["detail"]})
+    real = c.put(f"/roadmaps/{PRIVATE.id}/progress/{PRIVATE.concept}", json={"done": True})
+    missing = c.put(f"/roadmaps/{uuid4()}/progress/{uuid4()}", json={"done": True})
+    assert (real.status_code, real.json()) == (missing.status_code, missing.json())
+    real = c.get(f"/jobs/{PRIVATE.job}")
+    missing = c.get(f"/jobs/{uuid4()}")
+    assert (real.status_code, real.json()) == (missing.status_code, missing.json())
+
+
+def test_anonymous_and_signed_in_see_the_sample_without_the_test_intake(world):
+    for identity in (None, STRANGER):
+        world.identity = identity
+        r = TestClient(app).get(f"/roadmaps/{SAMPLE.id}")
+        assert r.status_code == 200 and r.json()["is_sample"] is True and r.json()["learner_profile"] is None
+
+
+def test_progress_on_the_sample_is_stored_under_the_callers_own_id(world):
+    world.identity = STRANGER
+    r = TestClient(app).put(f"/roadmaps/{SAMPLE.id}/progress/{SAMPLE.concept}", json={"done": True})
+    assert r.status_code == 200
+    assert world.saved_progress == [(STRANGER, str(SAMPLE.concept), True)]          # not the sample owner's id
+
+
+def test_background_jobs_receive_the_verified_user_id_not_a_body_field(world):
+    world.identity = OWNER
+    c = TestClient(app)
+    for template, body in [("/roadmaps/{}/resolve", {"module_id": str(PRIVATE.module), "user_id": STRANGER}),
+                           ("/roadmaps/{}/path", {"module_id": str(PRIVATE.module)}), ("/roadmaps/{}/prepare", {"module_id": str(PRIVATE.module)}),
+                           ("/roadmaps/{}/fill_gaps", {"module_id": str(PRIVATE.module)}), ("/roadmaps/{}/run", None)]:
+        assert c.post(template.format(PRIVATE.id), json=body, headers=KEY_HEADER).status_code == 202
+    assert c.post(f"/nodes/{PRIVATE.concept}/regenerate", headers=KEY_HEADER).status_code == 202
+    assert c.post(f"/jobs/{PRIVATE.job}/retry", headers=KEY_HEADER).status_code == 202
+    assert c.post("/roadmaps", json={"topics": ["RAG"]}, headers=KEY_HEADER).status_code == 202
+    assert len(world.tasks) == 8 and {t["user_id"] for t in world.tasks} == {OWNER}
+
+
+def test_a_refused_write_starts_nothing(world):
+    for identity in (STRANGER, OWNER, None):
+        world.identity = identity
+        c = TestClient(app)
+        c.post(f"/roadmaps/{SAMPLE.id}/run", headers=KEY_HEADER)
+        c.post(f"/roadmaps/{SAMPLE.id}/prepare", json={"module_id": str(SAMPLE.module)}, headers=KEY_HEADER)
+        c.post(f"/nodes/{SAMPLE.concept}/regenerate", headers=KEY_HEADER)
+        if identity != OWNER:
+            c.post(f"/roadmaps/{PRIVATE.id}/run", headers=KEY_HEADER)                  # someone else's private roadmap
+    assert world.tasks == []
+
+
+def test_the_sample_is_never_in_my_roadmaps(world):
+    world.identity = OWNER
+    assert all(item["id"] != str(SAMPLE.id) for item in TestClient(app).get("/roadmaps").json()["roadmaps"])
+
+
+# ---------------------------------------------------------------- real tokens through the real dependency
+
+def test_real_tokens_through_the_real_app(world, monkeypatch):
+    private, jwk = make_key()
+    keys_cache = JwksCache(fetch=Server(jwk), clock=Clock())
+    monkeypatch.setattr(deps, "default_keys", lambda: keys_cache)
+    monkeypatch.setattr(deps, "expected_issuer", lambda: ISSUER)
+    app.dependency_overrides.pop(deps.optional_user_id)                  # use the real dependency now
+    c = TestClient(app)
+    assert c.get("/roadmaps").status_code == 401
+    assert c.get(f"/roadmaps/{SAMPLE.id}").status_code == 200                                              # the sample needs no login
+    assert c.get(f"/roadmaps/{PRIVATE.id}").status_code == 401                                             # a private roadmap without a login: 401, not 404
+    good = {"Authorization": f"Bearer {sign(private, claims(sub=OWNER))}"}
+    assert c.get(f"/roadmaps/{PRIVATE.id}", headers=good).status_code == 200
+    other = {"Authorization": f"Bearer {sign(private, claims(sub=STRANGER))}"}
+    assert c.get(f"/roadmaps/{PRIVATE.id}", headers=other).status_code == 404
+    forged = {"Authorization": f"Bearer {sign(make_key()[0], claims(sub=OWNER))}"}
+    assert c.get(f"/roadmaps/{PRIVATE.id}", headers=forged).status_code == 401
+    assert c.get(f"/roadmaps/{SAMPLE.id}", headers=forged).status_code == 401                              # a forged token is not "anonymous", even on a public page

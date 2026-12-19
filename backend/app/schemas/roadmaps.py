@@ -61,6 +61,7 @@ class RoadmapView(BaseModel):
     edges: list[EdgeView]
     study_order: list[str]  # concept slugs in the order to study them
     progress: ProgressSummary = Field(default_factory=ProgressSummary)   # this learner's done concepts
+    is_sample: bool = False  # the public, read-only sample roadmap: anyone may read it, nobody may change it
 
 
 class PrepareEstimate(BaseModel):

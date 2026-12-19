@@ -18,7 +18,8 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user_id
+from app.api.access import require_writable
+from app.api.deps import current_user_id, optional_user_id
 from app.db import path_repo, progress_repo, repo
 from app.db.session import get_session
 from app.agents import profiler
@@ -38,11 +39,19 @@ from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, PrepareEstim
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
 
 
+def _not_visible(viewer_id: str | None) -> HTTPException:
+    """What to answer when a roadmap is not readable by this caller: 'sign in' for an anonymous visitor, 'not found' for a signed-in one."""
+    if viewer_id is None:
+        return HTTPException(status_code=401, detail="Please sign in to open this roadmap.", headers={"WWW-Authenticate": "Bearer"})
+    return HTTPException(status_code=404, detail="Roadmap not found.")
+
+
 @router.post("/profile", response_model=ProfilerQuestions)
 async def profile_questions(
     intake: Intake,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    _user_id: str = Depends(current_user_id),            # sign-in required: strangers must not use our server as a free LLM proxy
 ) -> ProfilerQuestions:
     """Step 1 of the intake: the profiler's first pass (one cheap call). Stores nothing: no roadmap or job exists until POST /roadmaps."""
     provider = x_llm_provider.strip().lower()
@@ -103,12 +112,14 @@ async def set_progress(
 @router.get("/{roadmap_id}", response_model=RoadmapView)
 async def get_roadmap(
     roadmap_id: UUID,
-    user_id: str = Depends(current_user_id),
+    viewer_id: str | None = Depends(optional_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapView:
-    roadmap = await repo.load_roadmap(session, roadmap_id, user_id)
+    """The roadmap for its owner, or the public sample for anybody. Anything else: 401 if nobody is signed in, otherwise 404 (the same answer as for a
+    roadmap that does not exist, so a stranger learns nothing)."""
+    roadmap = await repo.load_roadmap(session, roadmap_id, viewer_id)
     if roadmap is None:
-        raise HTTPException(status_code=404, detail="Roadmap not found.")
+        raise _not_visible(viewer_id)
     return roadmap
 
 
@@ -127,6 +138,7 @@ async def resolve_module(
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
@@ -155,6 +167,7 @@ async def start_build_path(
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
@@ -182,6 +195,7 @@ async def start_run(
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    await require_writable(session, roadmap_id, user_id)
     if not await repo.module_ids(session, str(roadmap_id), user_id):
         raise HTTPException(status_code=404, detail="Roadmap not found, or it has no modules yet (plan it first with POST /roadmaps).")
     if await repo.has_active_job(session, roadmap_id):
@@ -197,6 +211,7 @@ async def prepare_estimate(
     roadmap_id: UUID, module_id: UUID, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(get_session),
 ) -> PrepareEstimate:
     """What "Prepare this module" can cost at most (Supadata credits) and what is left of the roadmap and monthly budgets. Starts nothing."""
+    await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     numbers = await prepare_numbers(session, str(roadmap_id), str(module_id))
@@ -218,6 +233,7 @@ async def prepare_module(
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
@@ -244,6 +260,7 @@ async def start_fill_gaps(
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
@@ -259,12 +276,12 @@ async def start_fill_gaps(
 async def get_path(
     roadmap_id: UUID,
     module_id: UUID | None = None,
-    user_id: str = Depends(current_user_id),
+    viewer_id: str | None = Depends(optional_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> PathView:
     """The ordered study path (optionally one module): per step the segments to watch (video, start-end, score, the judge's one-sentence
     summary), follow-ups, gap flag, the educator's line, and any segment the educator vetoed with its reason."""
-    path = await path_repo.load_path(session, roadmap_id, user_id, module_id)
+    path = await path_repo.load_path(session, roadmap_id, viewer_id, module_id)
     if path is None:
-        raise HTTPException(status_code=404, detail="Roadmap not found.")
+        raise _not_visible(viewer_id)
     return path

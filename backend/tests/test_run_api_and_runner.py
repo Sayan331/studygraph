@@ -9,12 +9,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api import deps, roadmaps
+from app.api import roadmaps
 from app.db import repo
 from app.db.session import get_session
 from app.ingestion.ledger import BudgetExceeded
 from app.llm.gateway import LLMError
 from app.pipeline import run_runner
+from tests.authkit import act_as_owner
 
 KEY = "sk-secret-123"
 
@@ -32,9 +33,6 @@ def api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
-    async def fake_user():
-        return "user-1"
-
     async def module_ids(s, r, u):
         return state.modules
 
@@ -49,7 +47,7 @@ def api(monkeypatch):
         state.tasks.append(kw)
 
     app.dependency_overrides[get_session] = fake_session
-    app.dependency_overrides[deps.current_user_id] = fake_user
+    act_as_owner(app, monkeypatch)
     monkeypatch.setattr(roadmaps.repo, "module_ids", module_ids)
     monkeypatch.setattr(roadmaps.repo, "has_active_job", has_active)
     monkeypatch.setattr(roadmaps.repo, "create_fill_job", create)

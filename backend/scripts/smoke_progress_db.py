@@ -4,7 +4,7 @@ load_path) against the real database and ROLL BACK.
 
 Why this file exists: the unit tests use a recording fake; this proves the SQL itself is valid against the real `progress` table from
 migration 001 (no new migration is needed). It ticks two concepts of the sample roadmap inside a transaction that is always rolled back, then
-checks the table has the same number of rows as before. It also proves another learner cannot tick this learner's concepts.
+checks the table has the same number of rows as before. It also proves another learner cannot tick this learner's concepts (the sample is flagged private inside the transaction for that: see below).
 No quota is used. Run from backend/:  python -m scripts.smoke_progress_db
 """
 import asyncio
@@ -28,6 +28,9 @@ async def main() -> None:
     user = get_settings().dev_user_id
     async with SessionLocal() as session:
         before = await count_rows(session)
+        # Since the sample is public (anyone may tick it, and it is not listed). To test the PRIVATE-roadmap rules this script flags it private
+        # inside the transaction; the rollback at the end restores it.
+        await session.execute(text("update roadmaps set is_sample = false where id = cast(:r as uuid)"), {"r": str(ROADMAP)})
         c1, c2 = [UUID(str(r[0])) for r in (await session.execute(
             text("select id from concepts where roadmap_id = cast(:r as uuid) order by slug limit 2"), {"r": str(ROADMAP)})).all()]
         first = await progress_repo.set_done(session, ROADMAP, c1, user, True)

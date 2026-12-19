@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.access import require_writable
 from app.api.deps import current_user_id
 from app.db import repo
 from app.db.session import get_session
@@ -34,6 +35,10 @@ async def regenerate_node(
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    owning_roadmap = await repo.roadmap_of_concept(session, concept_id)
+    if owning_roadmap is None:
+        raise HTTPException(status_code=404, detail="Concept not found.")
+    await require_writable(session, owning_roadmap, user_id)            # 404 if not theirs, 403 for the read-only sample
     where = await repo.concept_location(session, concept_id, user_id)
     if where is None:
         raise HTTPException(status_code=404, detail="Concept not found.")

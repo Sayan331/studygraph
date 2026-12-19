@@ -9,13 +9,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api import deps, nodes, roadmaps
+from app.api import nodes, roadmaps
 from app.db.session import get_session
 from app.ingestion.ledger import BudgetExceeded
 from app.llm.gateway import LLMError
 from app.pipeline import fill_runner
 from app.pipeline.resolver import ResolveError
 from app.schemas.jobs import JobStatus
+from tests.authkit import act_as_owner
 
 KEY = "sk-secret-123"
 
@@ -34,9 +35,6 @@ def api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
-    async def fake_user():
-        return "user-1"
-
     async def create(session, rid, uid, kind="fill_gaps", job_id=None):
         state.created.append(kind)
         return uuid4()
@@ -45,12 +43,13 @@ def api(monkeypatch):
         state.tasks.append(kwargs)
 
     app.dependency_overrides[get_session] = fake_session
-    app.dependency_overrides[deps.current_user_id] = fake_user
+    act_as_owner(app, monkeypatch)
     for module in (roadmaps, nodes):
         monkeypatch.setattr(module.repo, "has_active_job", lambda s, r: _async(state.active))
         monkeypatch.setattr(module.repo, "create_fill_job", create)
     monkeypatch.setattr(roadmaps.repo, "module_exists", lambda s, r, u, m: _async(state.module_ok))
     monkeypatch.setattr(nodes.repo, "concept_location", lambda s, c, u: _async(state.where))
+    monkeypatch.setattr(nodes.repo, "roadmap_of_concept", lambda s, c: _async(uuid4()))          # which roadmap the concept is in (access is faked by act_as_owner)
     monkeypatch.setattr(roadmaps, "run_fill_job", task)
     monkeypatch.setattr(nodes, "run_fill_job", task)
     return TestClient(app), state
