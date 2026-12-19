@@ -1,0 +1,76 @@
+/**
+ * api.ts - the single fetch wrapper for the backend.
+ * Why: every request goes through here so that (1) the BYOK headers are attached in one place, (2) every reply is validated with zod,
+ * (3) errors become one ApiError with the backend's own "detail" text, which is safe to show (the backend never echoes keys).
+ */
+import type { ZodType } from "zod";
+import { API_URL } from "./config";
+import { jobStatus, keyTestResult, modelsView, pathView, prepareEstimate, profilerQuestions, roadmapCreated, roadmapView, type Intake, type JobStatus, type KeyTestResult, type ModelsView, type PathView, type PrepareEstimate, type RoadmapView, type RoadmapCreated } from "./schemas";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type Options = { method?: "GET" | "POST"; body?: unknown; headers?: Record<string, string> };
+
+export async function request<T>(path: string, schema: ZodType<T>, options: Options = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: options.method ?? "GET",
+      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Cannot reach the StudyGraph server. Is it running? (The free server may need about a minute to wake up.)");
+  }
+  if (!response.ok) throw new ApiError(response.status, await errorText(response));
+  return schema.parse(await response.json());
+}
+
+async function errorText(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail;
+    if (Array.isArray(body.detail)) return "Some fields are missing or invalid.";
+  } catch {
+    /* not JSON: fall through */
+  }
+  return `The server answered with an error (${response.status}).`;
+}
+
+export const getModels = (): Promise<ModelsView> => request("/models", modelsView);
+
+export const testKey = (headers: Record<string, string>): Promise<KeyTestResult> => request("/keys/test", keyTestResult, { method: "POST", headers });
+
+/** Step 1 of the intake: the profiler's follow-up questions (stores nothing on the server). */
+export const getProfileQuestions = (intake: Intake, headers: Record<string, string>): Promise<string[]> =>
+  request("/roadmaps/profile", profilerQuestions, { method: "POST", body: intake, headers }).then((r) => r.questions);
+
+/** Step 2: create the roadmap and start the planning job; `intake.answers` carries the answers to step 1's questions. */
+export const createRoadmap = (intake: Intake, headers: Record<string, string>): Promise<RoadmapCreated> =>
+  request("/roadmaps", roadmapCreated, { method: "POST", body: intake, headers });
+
+export const getJob = (jobId: string): Promise<JobStatus> => request(`/jobs/${jobId}`, jobStatus);
+
+export const retryJob = (jobId: string, headers: Record<string, string>): Promise<RoadmapCreated> =>
+  request(`/jobs/${jobId}/retry`, roadmapCreated, { method: "POST", headers });
+
+export const getRoadmap = (id: string): Promise<RoadmapView> => request(`/roadmaps/${id}`, roadmapView);
+
+export const getPath = (id: string): Promise<PathView> => request(`/roadmaps/${id}/path`, pathView);
+
+/** Look for a video again for one concept (409 from the server if it already has one). */
+export const regenerateNode = (conceptId: string, headers: Record<string, string>): Promise<RoadmapCreated> =>
+  request(`/nodes/${conceptId}/regenerate`, roadmapCreated, { method: "POST", headers });
+
+/** What "Prepare this module" can cost at most (Supadata credits) and what is left; starts nothing. */
+export const getPrepareEstimate = (roadmapId: string, moduleId: string): Promise<PrepareEstimate> =>
+  request(`/roadmaps/${roadmapId}/prepare_estimate?module_id=${encodeURIComponent(moduleId)}`, prepareEstimate);
+
+/** Start the one-module job: find videos, fill gaps, build the path. */
+export const prepareModule = (roadmapId: string, moduleId: string, headers: Record<string, string>): Promise<RoadmapCreated> =>
+  request(`/roadmaps/${roadmapId}/prepare`, roadmapCreated, { method: "POST", body: { module_id: moduleId }, headers });

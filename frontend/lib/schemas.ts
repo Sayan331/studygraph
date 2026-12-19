@@ -1,0 +1,83 @@
+/**
+ * schemas.ts - the shapes of API replies, checked at runtime with zod.
+ * Why: TypeScript types vanish when the app runs; if the backend changes a field, zod fails loudly at the boundary instead of a
+ * component crashing later with "undefined". One schema per endpoint we call. Mirrors backend/app/schemas and app/api/models.py.
+ */
+import { z } from "zod";
+
+export const modelOption = z.object({ id: z.string(), label: z.string(), thinking: z.boolean(), note: z.string(), cost_hint: z.string().default("") });
+export const providerModels = z.object({ default_cheap: z.string(), default_strong: z.string(), live_verified: z.boolean().default(true), models: z.array(modelOption) });
+export const modelsView = z.object({ providers: z.record(z.string(), providerModels), thinking_levels: z.array(z.string()) });
+export type ModelsView = z.infer<typeof modelsView>;
+export type ProviderModels = z.infer<typeof providerModels>;
+
+export const keyTestResult = z.object({
+  ok: z.boolean(), provider: z.string(), model: z.string(), reply: z.string(), tokens_in: z.number(), tokens_out: z.number(), seconds: z.number(),
+});
+export type KeyTestResult = z.infer<typeof keyTestResult>;
+
+export const goals = ["placement", "job_switch", "curiosity"] as const;
+export type Goal = (typeof goals)[number];
+
+/** What the learner types (mirrors backend `Intake`; `answers` are the profiler's follow-up answers). */
+export type Intake = {
+  topics: string[]; goal: Goal; target_role: string; background: string; weekly_hours: number; deadline_days: number | null;
+  preferred_channels: string[]; known_topics: string[]; answers: { question: string; answer: string }[];
+};
+
+export const profilerQuestions = z.object({ questions: z.array(z.string()) });
+export const roadmapCreated = z.object({ roadmap_id: z.string(), job_id: z.string() });
+export type RoadmapCreated = z.infer<typeof roadmapCreated>;
+
+export const jobStatus = z.object({
+  id: z.string(), roadmap_id: z.string(), kind: z.string(), status: z.enum(["queued", "running", "needs_key", "done", "failed"]),
+  stage: z.string().nullable(), counts: z.record(z.string(), z.unknown()), error: z.string().nullable(), error_kind: z.string().nullable(),
+  created_at: z.string(), updated_at: z.string(),
+});
+export type JobStatus = z.infer<typeof jobStatus>;
+
+// ---------------------------------------------------------------- roadmap and path views (GET /roadmaps/{id}, GET /roadmaps/{id}/path)
+
+export const interviewQuestion = z.object({ question: z.string(), follow_ups: z.array(z.string()), strong_answer_includes: z.array(z.string()) });
+
+export const concept = z.object({
+  id: z.string(), slug: z.string(), title: z.string(), module_id: z.string(), level: z.enum(["foundation", "core", "advanced"]),
+  description: z.string(), why_it_matters: z.string(), relates_to_summary: z.string(), key_terms: z.array(z.string()),
+  interview_questions: z.array(interviewQuestion), est_minutes: z.number(), market_weight: z.number().nullable().optional(),
+});
+export type Concept = z.infer<typeof concept>;
+
+export const roadmapView = z.object({
+  id: z.string(), title: z.string(), topics: z.array(z.string()), status: z.string(),
+  learner_profile: z.object({ feasibility_note: z.string().optional(), total_hours: z.number().nullable().optional(), target_depth: z.string().optional() }).passthrough().nullable(),
+  modules: z.array(z.object({ id: z.string(), title: z.string(), position: z.number() })),
+  concepts: z.array(concept),
+  edges: z.array(z.object({ source: z.string(), target: z.string(), kind: z.string() })),
+  study_order: z.array(z.string()),
+});
+export type RoadmapView = z.infer<typeof roadmapView>;
+
+export const segment = z.object({
+  youtube_id: z.string(), start_s: z.number(), end_s: z.number(), score: z.number(), coverage: z.number(), summary: z.string(),
+  role: z.string(), low_confidence: z.boolean().optional(), ref: z.string(), shared_with: z.array(z.string()).optional(),
+});
+export type Segment = z.infer<typeof segment>;
+
+export const fallbackItem = z.object({ kind: z.enum(["article", "note"]), title: z.string(), url: z.string(), domain: z.string().default(""), section: z.string(), summary: z.string() });
+export type FallbackItem = z.infer<typeof fallbackItem>;
+
+export const pathStep = z.object({
+  position: z.number(), concept_id: z.string(), concept_slug: z.string(), concept_title: z.string(), module_id: z.string(), level: z.string(),
+  est_minutes: z.number(), gap: z.boolean(), built: z.boolean(), why_next: z.string(), watch_minutes: z.number(), time_note: z.string(),
+  segments: z.array(segment), fallback: z.array(fallbackItem),
+  videos: z.record(z.string(), z.object({ youtube_id: z.string(), title: z.string(), channel_title: z.string(), duration_s: z.number().nullable().optional() })),
+});
+export type PathStep = z.infer<typeof pathStep>;
+
+export const prepareEstimate = z.object({
+  steps: z.number(), already_prepared: z.boolean(), max_credits: z.number(), roadmap_credits_left: z.number(), roadmap_credit_cap: z.number(), cycle_credits_left: z.number(),
+});
+export type PrepareEstimate = z.infer<typeof prepareEstimate>;
+
+export const pathView = z.object({ roadmap_id: z.string(), steps: z.array(pathStep) });
+export type PathView = z.infer<typeof pathView>;
