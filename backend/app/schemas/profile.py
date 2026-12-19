@@ -21,6 +21,13 @@ Depth = Literal["foundation", "core", "advanced"]
 Feasibility = Literal["comfortable", "tight", "unrealistic"]
 
 
+class ProfilerAnswer(BaseModel):
+    """One follow-up question the profiler asked and the learner's answer to it (two-step intake)."""
+
+    question: str = Field(min_length=1, max_length=300)
+    answer: str = Field(max_length=1000)
+
+
 class Intake(BaseModel):
     """What the learner tells us when starting a roadmap."""
 
@@ -32,6 +39,7 @@ class Intake(BaseModel):
     deadline_days: int | None = Field(default=None, ge=1, le=1000, description="Days until the interview or goal, if known")
     preferred_channels: list[str] = Field(default_factory=list, max_length=10, description="YouTube channel names or @handles")
     known_topics: list[str] = Field(default_factory=list, max_length=30, description="Topics the learner says they already know")
+    answers: list[ProfilerAnswer] = Field(default_factory=list, max_length=4, description="Answers to the profiler's follow-up questions (step 2 of the intake)")
 
 
 class ProfilerQuestions(BaseModel):

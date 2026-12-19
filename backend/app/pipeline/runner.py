@@ -174,7 +174,8 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                 profile_value = saved.profile
                 log.info("job %s resume: reusing the saved learner profile", job_id)
             else:
-                profile = await profiler.build_profile(intake, {}, provider=provider, api_key=api_key)
+                answers = {a.question: a.answer for a in intake.answers if a.answer.strip()}
+                profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key)
                 profile_value = profile.value
                 await write(repo.save_learner_profile, roadmap_id, user_id, profile_value)
 

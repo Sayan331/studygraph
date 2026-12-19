@@ -23,7 +23,7 @@ async def ask_questions(intake: Intake, *, provider: str, api_key: str) -> Struc
         provider=provider,
         api_key=api_key,
         system=load_prompt("profiler_questions"),
-        user=f"<intake>\n{intake.model_dump_json(indent=2)}\n</intake>",
+        user=f"<intake>\n{intake.model_dump_json(indent=2, exclude={'answers'})}\n</intake>",
         tier="cheap",
         max_tokens=1024,
     )
@@ -42,7 +42,7 @@ async def build_profile(
         api_key=api_key,
         system=load_prompt("profiler"),
         user=(
-            f"<intake>\n{intake.model_dump_json(indent=2)}\n</intake>\n\n"
+            f"<intake>\n{intake.model_dump_json(indent=2, exclude={'answers'})}\n</intake>\n\n"
             f"<answers>\n{answers_text}\n</answers>"
         ),
         tier="cheap",

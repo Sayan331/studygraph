@@ -73,6 +73,7 @@ def world(monkeypatch):
 
     async def fake_profile(intake, answers, *, provider, api_key):
         w.keys_seen.append(api_key)
+        w.answers_seen = answers
         _call("cheap")
         return Result("PROFILE", [])
 
@@ -100,9 +101,10 @@ def world(monkeypatch):
     w.factory = fake_session
 
     def run(**extra):
+        kw = {"intake": Intake(topics=["RAG"]), **extra}
         asyncio.run(runner.run_generate_job(
-            job_id=uuid4(), roadmap_id=uuid4(), user_id="u", intake=Intake(topics=["RAG"]), provider="gemini",
-            api_key=SECRET, session_factory=fake_session, **extra))
+            job_id=uuid4(), roadmap_id=uuid4(), user_id="u", provider="gemini",
+            api_key=SECRET, session_factory=fake_session, **kw))
     w.run = run
     return w
 
@@ -280,3 +282,15 @@ def test_failed_job_still_reports_every_request_it_made(world):
 def test_outline_is_not_saved_again_on_resume(resumable):
     resumable.run(resume=True)
     assert "save_outline" not in [n for n, *_ in resumable.log]
+
+
+def test_the_followup_answers_in_the_intake_reach_the_profiler_as_question_to_answer(world):
+    from app.schemas.profile import ProfilerAnswer
+    world.run(intake=Intake(topics=["RAG"], answers=[ProfilerAnswer(question="Do you know Python?", answer="Yes, 2 years"),
+                                                      ProfilerAnswer(question="Hours per week?", answer="12")]))
+    assert world.answers_seen == {"Do you know Python?": "Yes, 2 years", "Hours per week?": "12"}
+
+
+def test_no_answers_means_an_empty_dict(world):
+    world.run()
+    assert world.answers_seen == {}

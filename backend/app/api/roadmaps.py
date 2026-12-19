@@ -20,17 +20,36 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import current_user_id
 from app.db import path_repo, repo
 from app.db.session import get_session
-from app.llm.gateway import load_models
+from app.agents import profiler
+from app.llm.gateway import LLMError, load_models
 from app.pipeline.fill_runner import run_fill_job
 from app.pipeline.path_runner import run_build_path_job
 from app.pipeline.resolve_runner import run_resolve_job
 from app.pipeline.run_runner import run_roadmap_job
 from app.pipeline.runner import run_generate_job
-from app.schemas.profile import Intake
+from app.schemas.profile import Intake, ProfilerQuestions
 from app.schemas.path import PathView
 from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, ResolveRequest, RoadmapCreated, RoadmapView
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
+
+
+@router.post("/profile", response_model=ProfilerQuestions)
+async def profile_questions(
+    intake: Intake,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+) -> ProfilerQuestions:
+    """Step 1 of the intake: the profiler's first pass (one cheap call). Stores nothing: no roadmap or job exists until POST /roadmaps."""
+    provider = x_llm_provider.strip().lower()
+    if provider not in load_models():
+        raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    try:
+        result = await profiler.ask_questions(intake, provider=provider, api_key=x_llm_key)
+    except LLMError as err:
+        status = 429 if err.kind == "quota_exhausted" else 400
+        raise HTTPException(status_code=status, detail=str(err).replace(x_llm_key, "[key]")) from None
+    return result.value
 
 
 @router.post("", status_code=202, response_model=RoadmapCreated)
