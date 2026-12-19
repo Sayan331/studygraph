@@ -1,0 +1,15 @@
+/**
+ * new/page.tsx - the New roadmap screen. The form is a client component; Suspense is required because it reads the address (?job=...).
+ */
+import { Suspense } from "react";
+import { NewRoadmap } from "@/components/NewRoadmap";
+
+export default function NewPage() {
+  return (
+    <section className="mx-auto max-w-2xl px-5 py-10">
+      <h1 className="text-3xl font-bold">New roadmap</h1>
+      <p className="mt-2 text-muted">Tell us the topic and where you are starting from. We plan the concepts, then find the best video segments for each.</p>
+      <div className="mt-8"><Suspense fallback={<p className="text-muted">Loading…</p>}><NewRoadmap /></Suspense></div>
+    </section>
+  );
+}
