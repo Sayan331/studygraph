@@ -60,3 +60,24 @@ test("phone: Path is the default, graph centres on the selected node", async ({ 
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/04-panel-expanded-phone.png` });
 });
+
+test("path checkboxes: custom box, purple when checked, 44px tap target on a phone, visible keyboard focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/r/${ID}`);
+  const box = page.getByRole("checkbox", { name: "Mark Tokens and Subword Tokenization as done" });
+  await expect(box).toBeAttached({ timeout: 20000 });
+  const target = box.locator("xpath=..");
+  const size = await target.boundingBox();
+  expect(size!.width).toBeGreaterThanOrEqual(44);
+  expect(size!.height).toBeGreaterThanOrEqual(44);
+  await target.click();
+  await expect(box).toBeChecked();
+  const drawn = target.locator("span").first();
+  await expect.poll(() => drawn.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(107, 76, 235)");   // #6B4CEB (after the colour transition)
+  await box.focus();
+  await page.keyboard.press("Space");
+  await expect(box).not.toBeChecked();
+  expect(await drawn.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");               // focus ring shows (keyboard)
+  await target.click();
+  await page.screenshot({ path: "../test-output/screens/04-path-checked-phone.png" });
+});

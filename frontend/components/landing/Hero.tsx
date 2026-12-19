@@ -11,7 +11,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { SAMPLE_ROADMAP_ID } from "../Header";
 import { GraphView } from "../graph/GraphView";
 import { Reveal } from "./Reveal";
-import { firstModuleSlugs, HERO_CONCEPT, sampleRoadmap, samplePath } from "@/lib/landing";
+import { heroPicture, sampleRoadmap, samplePath } from "@/lib/landing";
 import { useMounted } from "@/lib/useMounted";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 
@@ -20,8 +20,7 @@ const noop = () => {};
 export function Hero() {
   const ready = useMounted();
   const phone = useMediaQuery(PHONE_QUERY);
-  // Desktop fits the whole first module; a phone fits only the lit chain inside it, so labels stay readable.
-  const fit = phone ? ["nlp-foundations.tokens-and-tokenization", "nlp-foundations.transformer-architecture", HERO_CONCEPT] : firstModuleSlugs();
+  const pic = heroPicture(phone === true);
   return (
     <section className="relative overflow-hidden pb-24 pt-16 sm:pt-24" aria-labelledby="hero-title">
       <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -51,13 +50,13 @@ export function Hero() {
                 <span aria-hidden className="flex gap-1.5"><i className="size-2.5 rounded-full bg-white/15" /><i className="size-2.5 rounded-full bg-white/15" /><i className="size-2.5 rounded-full bg-white/15" /></span>
                 <span className="ml-2 truncate">Sample roadmap · <span className="capitalize">{sampleRoadmap.title}</span></span>
               </div>
-              <div className="h-[340px] overflow-hidden rounded-[22px] bg-bg sm:h-[460px] lg:h-[520px]">
-                {ready && phone !== null ? <ReactFlowProvider><GraphView roadmap={sampleRoadmap} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
-                  readOnly={{ highlight: HERO_CONCEPT, fitSlugs: fit, padding: 0.1, shrink: phone ? 0.78 : 0.82, maxZoom: 1.35 }} /></ReactFlowProvider>
+              <div className="h-[250px] overflow-hidden rounded-[22px] bg-bg sm:h-[380px] lg:h-[420px]">
+                {ready && phone !== null ? <ReactFlowProvider><GraphView roadmap={pic.roadmap} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
+                  readOnly={{ highlight: pic.highlight, fitSlugs: pic.fit, padding: 0.04, shrink: 0.94, maxZoom: 1.4 }} /></ReactFlowProvider>
                   : <div className="grid h-full place-items-center text-sm text-muted" role="status">Loading the sample graph…</div>}
               </div>
             </div>
-            <figcaption className="mt-5 text-sm text-muted">The real sample roadmap, first module. LLM Decoding Strategies is selected, so everything it builds on stays lit.</figcaption>
+            <figcaption className="mt-5 text-sm text-muted">{pic.caption}</figcaption>
           </figure>
         </Reveal>
       </div>

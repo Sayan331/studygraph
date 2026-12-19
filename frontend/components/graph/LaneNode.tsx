@@ -11,7 +11,7 @@ export type LaneFlowNode = Node<LaneNodeData, "lane">;
 
 export function LaneNode({ data }: NodeProps<LaneFlowNode>) {
   return (
-    <div aria-hidden className="pointer-events-none rounded-3xl" style={{ width: data.width, height: data.height, background: moduleColor(data.moduleIndex, 55, 60), opacity: 0.07 }}>
+    <div aria-hidden className="pointer-events-none rounded-3xl" style={{ width: data.width, height: data.height, background: `color-mix(in srgb, ${moduleColor(data.moduleIndex, 60, 70)} 4%, #18171d)`, border: "0.8px solid rgba(255,255,255,0.06)" }}>
     </div>
   );
 }

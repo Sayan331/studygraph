@@ -59,7 +59,7 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   const lanes: Lane[] = [];
   let y = 16;
   modules.forEach((m, i) => {
-    const height = LANE_TITLE_H + rowsInLane[i]! * ROW_H + 8;
+    const height = LANE_TITLE_H + rowsInLane[i]! * ROW_H + 18;      // room under the last row so two-line labels never touch the lane edge
     lanes.push({ moduleId: m.id, title: m.title, index: i, x: 6, y, width: width - 12, height });
     y += height + LANE_PAD;
   });

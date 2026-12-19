@@ -4,7 +4,7 @@
  * Why: this is the phone default (a graph does not fit a phone) and a calm way to study on desktop. Checkboxes are saved in this browser only
  * until sign-in arrives. A step with no resource says so plainly instead of looking empty.
  */
-import { Network } from "lucide-react";
+import { Check, Network } from "lucide-react";
 import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
 import { moduleStates } from "@/lib/modules";
@@ -49,7 +49,11 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
                       <p className="text-xs text-muted">{s.level} · est. {s.est_minutes} min{s.watch_minutes > 0 ? ` · ${Number(s.watch_minutes.toFixed(1))} min video` : ""}</p>
                     </div>
                     <button type="button" onClick={() => onShowInGraph(s.concept_slug)} aria-label={`Show ${s.concept_title} in the graph`} title="Show in graph" className="rounded-full p-2 text-muted hover:bg-panel2"><Network size={18} aria-hidden /></button>
-                    <label className="flex cursor-pointer items-center"><input type="checkbox" className="size-5 accent-[#6b4ceb]" checked={done.has(s.concept_slug)} onChange={() => toggle(s.concept_slug)} aria-label={`Mark ${s.concept_title} as done`} /></label>
+                    <label className="grid size-11 shrink-0 cursor-pointer place-items-center sm:size-9" title="Mark as done">
+                      {/* A real checkbox (keyboard and screen readers) drawn as a custom box: 44px tap target on phones, purple when checked. */}
+                      <input type="checkbox" className="peer sr-only" checked={done.has(s.concept_slug)} onChange={() => toggle(s.concept_slug)} aria-label={`Mark ${s.concept_title} as done`} />
+                      <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
+                    </label>
                   </div>
                   {s.why_next && <p className="mt-2.5 line-clamp-2 text-[13px] text-muted">{s.why_next}</p>}
                   <div className="mt-3"><Resources step={s} compact /></div>

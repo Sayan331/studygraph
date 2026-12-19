@@ -28,6 +28,26 @@ export function subRoadmap(r: RoadmapView, moduleIds: string[]): RoadmapView {
   return { ...r, modules: r.modules.filter((m) => keep.has(m.id)), concepts, edges: r.edges.filter((e) => slugs.has(e.source) && slugs.has(e.target)), study_order: r.study_order.filter((s) => slugs.has(s)) };
 }
 
+/** A roadmap reduced to the named concepts (and the edges between them), for a small, readable picture on a phone. */
+export function pickRoadmap(r: RoadmapView, slugs: string[]): RoadmapView {
+  const keep = new Set(slugs);
+  const concepts = r.concepts.filter((c) => keep.has(c.slug));
+  const modules = new Set(concepts.map((c) => c.module_id));
+  return { ...r, modules: r.modules.filter((m) => modules.has(m.id)), concepts, edges: r.edges.filter((e) => keep.has(e.source) && keep.has(e.target)), study_order: r.study_order.filter((s) => keep.has(s)) };
+}
+
+/** What the hero frame shows. Only module 1 is drawn, so the lit chain ends inside the frame and the view can fit the whole lane
+ * (title, every node and every label). A phone gets the first two columns only (Tokens -> Transformer), so labels stay readable. */
+export function heroPicture(phone: boolean): { roadmap: RoadmapView; highlight: string; fit: string[]; caption: string } {
+  const first = sampleRoadmap.modules.slice().sort((a, b) => a.position - b.position)[0]!;
+  const roadmap = phone
+    ? pickRoadmap(sampleRoadmap, ["nlp-foundations.tokens-and-tokenization", "nlp-foundations.text-embeddings", "nlp-foundations.transformer-architecture"])
+    : subRoadmap(sampleRoadmap, [first.id]);
+  const highlight = phone ? "nlp-foundations.transformer-architecture" : HERO_CONCEPT;
+  const title = sampleRoadmap.concepts.find((c) => c.slug === highlight)?.title ?? "";
+  return { roadmap, highlight, fit: [`lane-${first.id}`], caption: `The real sample roadmap, ${phone ? "start of the " : ""}first module. ${title} is selected, so everything it builds on stays lit.` };
+}
+
 export type SegmentStats = { concepts: number; videos: number; segmentMinutes: number; videoMinutes: number; percent: number };
 
 /** Minutes of video the sample roadmap asks you to watch (primary segments) against the full length of the videos they come from. */
