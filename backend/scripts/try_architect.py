@@ -81,6 +81,8 @@ async def main() -> None:
     print(f"\n{len(graph.modules)} modules, {len(graph.concepts)} concepts, {len(graph.edges)} edges"
           f" | models={', '.join(models)}{' (FALLBACK USED)' if r.fallback_used else ''}"
           f" | {len(r.calls)} LLM calls, {r.seconds}s of model time, {r.tokens_out} tokens out\n")
+    for i, call in enumerate(r.calls, 1):
+        print(f"  call {i}: {call.describe()}")
 
     current = None
     for i, slug in enumerate(study_order(graph), 1):

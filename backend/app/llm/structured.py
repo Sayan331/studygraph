@@ -7,6 +7,9 @@ Why this file exists:
 - If the reply is broken (bad JSON, missing fields, broken references), the specific problems
   are sent back to the model ONCE to fix. A second failure raises LLMError(kind="bad_output")
   rather than letting half-valid data into the system.
+- A reply cut off at max_tokens (finish_reason "length") raises kind="truncated" at once, with
+  NO repair call: the repair prompt would contain the cut-off text, grow the input, and hit the
+  same limit again, burning a slow strong request.
 - Every LLM call made is returned too, so callers can count tokens and time.
 """
 import json
@@ -106,6 +109,13 @@ async def generate_structured(
             patience=patience,
         )
         calls.append(result)
+        if result.finish_reason == "length":
+            raise LLMError(
+                f"The model's reply was cut off at the {max_tokens}-token limit "
+                f"({result.reasoning_tokens} of {result.tokens_out} output tokens were hidden thinking). "
+                "Raise max_tokens or lower the thinking level.",
+                "truncated",
+            )
         try:
             return StructuredResult(value=schema.model_validate(_parse(result.text)), calls=calls)
         except (json.JSONDecodeError, ValidationError) as exc:

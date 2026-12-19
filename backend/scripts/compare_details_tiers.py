@@ -46,6 +46,8 @@ def metrics(graph, seconds: float, calls) -> dict[str, object]:
         "wall seconds": round(seconds),
         "LLM calls": len(calls),
         "tokens out": sum(c.tokens_out for c in calls),
+        "thinking tokens": sum(c.reasoning_tokens for c in calls),
+        "calls cut off (length)": sum(1 for c in calls if c.finish_reason == "length"),
         "questions/concept": round(len(qs) / len(cs), 2),
         "concepts with 0 questions": sum(1 for c in cs if not c.interview_questions),
         "follow-ups/question": round(sum(len(q.follow_ups) for q in qs) / n, 2),
@@ -78,6 +80,8 @@ async def main() -> None:
         outline_file.write_text(outline.model_dump_json(indent=2), encoding="utf-8")
         print(f"Outline: {len(outline.modules)} modules, {len(outline.concepts)} concepts "
               f"(models: {', '.join(sorted({c.model for c in calls}))})")
+        for i, call in enumerate(calls, 1):
+            print(f"  outline call {i}: {call.describe()}")
 
     results: dict[str, dict[str, object]] = {}
     for tier in ("strong", "cheap"):
@@ -105,4 +109,5 @@ async def main() -> None:
     print(json.dumps({"outline_concepts": len(outline.concepts)}))
 
 
-asyncio.run(main())
+if __name__ == "__main__":   # so importing INTAKE or metrics does not start a live run
+    asyncio.run(main())

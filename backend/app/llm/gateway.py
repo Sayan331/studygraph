@@ -80,7 +80,7 @@ class LLMError(Exception):
     def __init__(self, message: str, kind: str = "other", retry_after: float | None = None) -> None:
         super().__init__(message)
         # auth, not_found, rate_limit, quota_exhausted, timeout, unavailable, connection,
-        # bad_output, other
+        # bad_output, truncated (raised by structured.py), other
         self.kind = kind
         self.retry_after = retry_after  # seconds the provider asked us to wait, if it said
 
@@ -93,6 +93,13 @@ class LLMResult:
     tokens_out: int
     seconds: float
     fallback_used: bool = False
+    finish_reason: str | None = None   # "stop" = finished; "length" = cut off at max_tokens
+    reasoning_tokens: int = 0          # hidden thinking tokens, if the provider reports them
+
+    def describe(self) -> str:
+        """One safe line for logs: model, finish reason and token counts (never keys or text)."""
+        return (f"{self.model} | finish={self.finish_reason} | in={self.tokens_in} "
+                f"out={self.tokens_out} (thinking={self.reasoning_tokens}) | {self.seconds}s")
 
 
 @lru_cache
@@ -157,8 +164,11 @@ async def _call_once(
         raise LLMError(f"LLM call failed ({type(exc).__name__}).") from None
 
     usage = getattr(response, "usage", None)
+    details = getattr(usage, "completion_tokens_details", None)
     return LLMResult(
         text=response.choices[0].message.content or "",
+        finish_reason=getattr(response.choices[0], "finish_reason", None),
+        reasoning_tokens=getattr(details, "reasoning_tokens", 0) or 0,
         model=model,
         tokens_in=getattr(usage, "prompt_tokens", 0) or 0,
         tokens_out=getattr(usage, "completion_tokens", 0) or 0,
