@@ -54,6 +54,15 @@ def select_channels(topics: list[str], seeds: list[SeedChannel]) -> list[SeedCha
     return chosen or list(seeds)
 
 
+def fallback_channels(topics: list[str], seeds: list[SeedChannel]) -> list[SeedChannel]:
+    """Second tier ( as changed 19 Dec): for a RAG-type topic, the broader `ai-ml` channels that are not already in the
+    first tier. They are only looked at for concepts the first tier could not match. Other topics have no second tier."""
+    if "rag" not in domains_for_topics(topics):
+        return []
+    first = {c.channel_id for c in select_channels(topics, seeds)}
+    return [c for c in seeds if "ai-ml" in c.domains and c.channel_id not in first]
+
+
 def match_preferred(names: list[str], seeds: list[SeedChannel]) -> tuple[list[SeedChannel], list[str]]:
     """Match the learner's preferred channels ('@handle' or a name) to seed channels without spending YouTube units.
     Returns (matched seeds, leftovers). A leftover '@handle' can be looked up by the caller (1 unit each);

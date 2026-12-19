@@ -53,6 +53,14 @@ class DbResolveStore(DbStore):
         async with self.session_factory() as session, session.begin():
             await rr.upsert_videos(session, items)
 
+    async def load_catalog(self, channel_ids, max_age_days):
+        async with self.session_factory() as session:
+            return await rr.load_catalog(session, channel_ids, max_age_days)
+
+    async def mark_channels_fetched(self, channel_ids) -> None:
+        async with self.session_factory() as session, session.begin():
+            await rr.mark_channels_fetched(session, channel_ids)
+
     async def save_candidates(self, roadmap_id, concept_id, candidates: list[Candidate]) -> None:
         async with self.session_factory() as session, session.begin():
             await rr.save_candidates(session, roadmap_id, concept_id, [(c.youtube_id, c.similarity, c.signals) for c in candidates])

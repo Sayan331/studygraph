@@ -1,7 +1,7 @@
 """
 test_channels.py - seed channel loading and selection (pure; reads the real config/channels.yaml).
 """
-from app.ingestion.channels import domains_for_topics, load_seed_channels, match_preferred, select_channels
+from app.ingestion.channels import domains_for_topics, fallback_channels, load_seed_channels, match_preferred, select_channels
 
 
 def test_shipped_seed_list_is_complete_and_has_real_ids():
@@ -30,3 +30,11 @@ def test_preferred_channels_match_by_handle_or_name_and_report_leftovers():
     matched, left = match_preferred(["@StatQuest", "krish naik", "@someoneelse", "Some Name", "campusx"], seeds)
     assert [m.name for m in matched] == ["StatQuest", "Krish Naik", "CampusX"]
     assert left == ["@someoneelse", "Some Name"]
+
+
+def test_rag_topics_have_an_ai_ml_second_tier_that_excludes_the_first_tier():
+    seeds = load_seed_channels()
+    first = {c.name for c in select_channels(["RAG"], seeds)}
+    second = {c.name for c in fallback_channels(["RAG"], seeds)}
+    assert second and not (first & second) and "3Blue1Brown" in second and "LangChain" not in second
+    assert fallback_channels(["machine learning and AI"], seeds) == [] and fallback_channels(["Rust"], seeds) == []

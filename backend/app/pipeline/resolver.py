@@ -22,7 +22,7 @@ from app.agents.channel_scout import Candidate, concept_query, is_usable, scout
 from app.agents.segment_judge import JudgeChunk, concept_key, judge_chunks
 from app.algorithms.funnel import select_videos
 from app.algorithms.segments import JudgedChunk, merge_and_score
-from app.ingestion.channels import SeedChannel, load_seed_channels, match_preferred, select_channels
+from app.ingestion.channels import SeedChannel, fallback_channels, load_seed_channels, match_preferred, select_channels
 from app.ingestion.embedder import Embedder
 from app.ingestion.ingest import IngestStats, VideoStore, ingest_videos
 from app.ingestion.ledger import BudgetExceeded, Ledger
@@ -76,6 +76,8 @@ class ResolveStore(VideoStore, Protocol):
     async def load_work(self, roadmap_id: str, user_id: str, module_id: str) -> ModuleWork | None: ...
     async def transcripts_fetched_today(self, user_id: str) -> int: ...
     async def known_vectors(self, youtube_ids: list[str]) -> dict[str, list[float]]: ...
+    async def load_catalog(self, channel_ids: list[str], max_age_days: int) -> dict[str, list[VideoMeta]]: ...
+    async def mark_channels_fetched(self, channel_ids: list[str]) -> None: ...
     async def save_catalog(self, items: list[tuple[VideoMeta, list[float]]]) -> None: ...
     async def save_candidates(self, roadmap_id: str, concept_id: str, candidates: list[Candidate]) -> None: ...
     async def retrieve(self, query_vector: list[float], youtube_ids: list[str], limit: int) -> list[RetrievedChunk]: ...
@@ -104,27 +106,35 @@ class ResolveError(Exception):
         self.kind = kind
 
 
-async def _build_catalog(deps: Deps, channels: list[tuple[str, str]], counts: dict[str, int]) -> list[VideoMeta]:
-    """Videos from the given (channel_id, uploads_playlist_id) pairs. A failing channel is skipped; a spent daily
-    budget stops the catalogue early and the run continues with what was found."""
+async def _build_catalog(deps: Deps, channels: list[tuple[str, str]], counts: dict[str, int]) -> tuple[list[VideoMeta], list[str]]:
+    """Videos from the given (channel_id, uploads_playlist_id) pairs. Channels listed within `channel_refresh_days` are read
+    from the database (0 YouTube units). A failing channel is skipped; a spent daily budget stops the listing early and the
+    run continues with what was found. Returns (videos, channel ids that were freshly listed)."""
     cap = get_limits().youtube.channel_upload_cap
+    cached = await deps.store.load_catalog([c for c, _ in channels], get_limits().youtube.channel_refresh_days)
     found: dict[str, VideoMeta] = {}
+    listed: list[str] = []
     for channel_id, playlist in channels:
+        if channel_id in cached:
+            counts["channels_from_cache"] = counts.get("channels_from_cache", 0) + 1
+            found.update({v.youtube_id: v for v in cached[channel_id]})
+            continue
         try:
             ids = await deps.youtube.list_upload_ids(playlist, cap)
             for video in await deps.youtube.video_details(ids):
                 if MIN_VIDEO_SECONDS <= video.duration_s <= MAX_VIDEO_SECONDS:
                     found[video.youtube_id] = video
+            listed.append(channel_id)
         except BudgetExceeded:
             counts["catalog_stopped_by_budget"] = 1
             break
         except YouTubeError as exc:
             log.warning("channel %s skipped: %s", channel_id, exc)
             counts["channels_failed"] = counts.get("channels_failed", 0) + 1
-    return list(found.values())
+    return list(found.values()), listed
 
 
-async def _pick_channels(deps: Deps, work: ModuleWork, counts: dict[str, int]) -> tuple[list[tuple[str, str]], set[str]]:
+async def _pick_channels(deps: Deps, work: ModuleWork, counts: dict[str, int]) -> tuple[list[tuple[str, str]], list[tuple[str, str]], set[str]]:
     chosen = select_channels(work.topics, deps.seeds)
     matched, leftovers = match_preferred(work.preferred_channels, deps.seeds)
     extra: list[ChannelInfo] = []
@@ -142,7 +152,8 @@ async def _pick_channels(deps: Deps, work: ModuleWork, counts: dict[str, int]) -
     pairs: dict[str, str] = {c.channel_id: c.uploads_playlist_id for c in matched}      # preferred first
     pairs.update({c.channel_id: c.uploads_playlist_id for c in extra if c.uploads_playlist_id})
     pairs.update({c.channel_id: c.uploads_playlist_id for c in chosen})
-    return list(pairs.items()), preferred_ids
+    second = {c.channel_id: c.uploads_playlist_id for c in fallback_channels(work.topics, deps.seeds) if c.channel_id not in pairs}
+    return list(pairs.items()), list(second.items()), preferred_ids
 
 
 async def resolve_module(
@@ -166,13 +177,31 @@ async def resolve_module(
 
     # 1. scout -----------------------------------------------------------------------------------------------
     await stage("scouting")
-    channel_pairs, preferred_ids = await _pick_channels(deps, work, counts)
-    catalog = await _build_catalog(deps, channel_pairs, counts)
-    counts["videos_in_catalog"] = len(catalog)
+    channel_pairs, second_pairs, preferred_ids = await _pick_channels(deps, work, counts)
     concepts = [w.concept for w in work.concepts]
+    catalog, listed = await _build_catalog(deps, channel_pairs, counts)
+    counts["videos_in_catalog"] = len(catalog)
     candidates, vectors = await scout(concepts, catalog, deps.embedder, preferred_ids,
                                       known_vectors=await deps.store.known_vectors([v.youtube_id for v in catalog]))
+    # Second tier (changed 19 Dec): concepts nothing in the first-tier channels matched look in the broader channels.
+    unmatched = [c for c in concepts if not candidates.get(c.slug)]
+    if unmatched and second_pairs:
+        units_before = await deps.ledger.used("youtube_units")
+        extra_catalog, extra_listed = await _build_catalog(deps, second_pairs, counts)
+        counts["fallback_units"] = await deps.ledger.used("youtube_units") - units_before
+        counts["fallback_concepts"] = len(unmatched)
+        known = await deps.store.known_vectors([v.youtube_id for v in extra_catalog])
+        extra_candidates, extra_vectors = await scout(unmatched, extra_catalog, deps.embedder, preferred_ids, known_vectors=known)
+        for slug, found in extra_candidates.items():
+            candidates[slug] = found
+        counts["fallback_concepts_matched"] = sum(1 for found in extra_candidates.values() if found)
+        known_ids = {v.youtube_id for v in catalog}
+        catalog += [v for v in extra_catalog if v.youtube_id not in known_ids]
+        vectors.update(extra_vectors)
+        listed += extra_listed
+        counts["videos_in_catalog"] = len(catalog)
     await deps.store.save_catalog([(v, vectors[v.youtube_id]) for v in catalog if v.youtube_id in vectors])
+    await deps.store.mark_channels_fetched(listed)
     for w in work.concepts:
         await deps.store.save_candidates(roadmap_id, w.id, candidates.get(w.concept.slug, []))
     by_id = {v.youtube_id: v for v in catalog}

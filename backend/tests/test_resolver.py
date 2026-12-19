@@ -129,3 +129,36 @@ def test_unmatched_preferred_channel_is_counted_not_fatal(judge):
     deps, store, _ = rig()
     store.work.preferred_channels = ["Some Unknown Channel"]
     assert run(deps)["preferred_unmatched"] == 1
+
+
+def test_warm_run_reads_the_catalogue_from_the_database_and_calls_youtube_zero_times(judge):
+    deps, store, _ = rig()
+    run(deps)
+    assert deps.youtube.calls                                   # the first run listed the channel
+    deps.youtube.calls.clear()
+    counts = run(deps)
+    assert deps.youtube.calls == [] and counts["channels_from_cache"] == 1 and counts["concepts_mapped"] == 1
+
+
+SECOND = SeedChannel(name="Broad", handle="@broad", channel_id="UCbbb", title="Broad", uploads_playlist_id="UUbbb", domains=["ai-ml"])
+
+
+def test_concepts_nothing_matched_in_the_rag_channels_look_in_the_ai_ml_channels(judge):
+    deps, store, provider = rig()
+    deps.seeds = [SEED, SECOND]
+    broad = VideoMeta(youtube_id="broadvid", title="Sourdough baking", description="fermenting flour and water for bread, sourdough baking",
+                      channel_id="UCbbb", duration_s=900, has_captions=True)
+    deps.youtube.videos.append(broad)
+    provider.transcripts["broadvid"] = transcript("sourdough baking needs flour and water fermenting for bread.")
+    counts = run(deps)
+    assert counts["fallback_concepts"] == 1 and counts["fallback_concepts_matched"] == 1
+    assert ("uploads", "UUbbb") in deps.youtube.calls
+    assert [c.youtube_id for c in store.candidates["id-rag.sourdough"]] == ["broadvid"]
+    assert [c.youtube_id for c in store.candidates["id-rag.chunking"]] == ["good"]       # tier 1 result untouched
+
+
+def test_no_second_tier_lookup_when_every_concept_matched_in_the_first_tier(judge):
+    deps, store, _ = rig(concepts=(CHUNKING,))
+    deps.seeds = [SEED, SECOND]
+    counts = run(deps)
+    assert "fallback_concepts" not in counts and ("uploads", "UUbbb") not in deps.youtube.calls

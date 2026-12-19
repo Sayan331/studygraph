@@ -79,7 +79,7 @@ async def main() -> None:
             cand = (await s.execute(text("select count(*) from concept_candidates where roadmap_id = cast(:r as uuid)"), {"r": ROADMAP})).scalar()
             print("concept_candidates rows:", cand)
         again = await resolve_module(deps, roadmap_id=ROADMAP, user_id=user_id, module_id=module_id)
-        print("second run: cache_hits", again["cache_hits"], "transcripts_fetched", again["transcripts_fetched"], "judge_calls", again["judge_calls"])
+        print("second run: channels_from_cache", again.get("channels_from_cache"), "youtube listing calls", len(fake_yt.calls) if hasattr(fake_yt, "calls") else "n/a", "| cache_hits", again["cache_hits"], "transcripts_fetched", again["transcripts_fetched"], "judge_calls", again["judge_calls"])
     finally:
         async with SessionLocal() as s, s.begin():
             await s.execute(text("delete from resources where youtube_id like 'SMOKE%'"))

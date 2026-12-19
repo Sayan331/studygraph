@@ -50,16 +50,17 @@ async def video_states(session: AsyncSession, youtube_ids: list[str]) -> dict[st
 async def upsert_video(session: AsyncSession, video: VideoMeta, meta_embedding: list[float] | None = None) -> str:
     """Insert or refresh a video's metadata (never touches its transcript fields). Returns the resource id."""
     row = await session.execute(
-        text("""insert into resources (kind, url, youtube_id, title, channel_id, channel_title, duration_s, description, chapters, meta_embedding)
-                values ('video', :url, :yt, :title, :ch, :chtitle, :dur, :desc, cast(:chapters as jsonb), cast(:emb as extensions.vector))
+        text("""insert into resources (kind, url, youtube_id, title, channel_id, channel_title, duration_s, description, chapters, has_captions, meta_embedding)
+                values ('video', :url, :yt, :title, :ch, :chtitle, :dur, :desc, cast(:chapters as jsonb), :caps, cast(:emb as extensions.vector))
                 on conflict (youtube_id) do update set
                   title = excluded.title, channel_id = excluded.channel_id, channel_title = excluded.channel_title,
                   duration_s = excluded.duration_s, description = excluded.description, chapters = excluded.chapters,
+                  has_captions = excluded.has_captions,
                   meta_embedding = coalesce(excluded.meta_embedding, resources.meta_embedding)
                 returning id"""),
         {"url": video.url, "yt": video.youtube_id, "title": video.title, "ch": video.channel_id, "chtitle": video.channel_title,
          "dur": video.duration_s, "desc": video.description, "chapters": json.dumps([c.model_dump() for c in video.chapters]),
-         "emb": to_pgvector(meta_embedding) if meta_embedding else None})
+         "caps": video.has_captions, "emb": to_pgvector(meta_embedding) if meta_embedding else None})
     return str(row.mappings().first()["id"])
 
 
@@ -110,15 +111,16 @@ async def upsert_videos(session: AsyncSession, items: list[tuple[VideoMeta, list
     if not items:
         return
     await session.execute(
-        text("""insert into resources (kind, url, youtube_id, title, channel_id, channel_title, duration_s, description, chapters, meta_embedding)
-                values ('video', :url, :yt, :title, :ch, :chtitle, :dur, :desc, cast(:chapters as jsonb), cast(:emb as extensions.vector))
+        text("""insert into resources (kind, url, youtube_id, title, channel_id, channel_title, duration_s, description, chapters, has_captions, meta_embedding)
+                values ('video', :url, :yt, :title, :ch, :chtitle, :dur, :desc, cast(:chapters as jsonb), :caps, cast(:emb as extensions.vector))
                 on conflict (youtube_id) do update set
                   title = excluded.title, channel_id = excluded.channel_id, channel_title = excluded.channel_title,
                   duration_s = excluded.duration_s, description = excluded.description, chapters = excluded.chapters,
+                  has_captions = excluded.has_captions,
                   meta_embedding = coalesce(excluded.meta_embedding, resources.meta_embedding)"""),
         [{"url": v.url, "yt": v.youtube_id, "title": v.title, "ch": v.channel_id, "chtitle": v.channel_title, "dur": v.duration_s,
           "desc": v.description, "chapters": json.dumps([c.model_dump() for c in v.chapters]),
-          "emb": to_pgvector(vec) if vec else None} for v, vec in items])
+          "caps": v.has_captions, "emb": to_pgvector(vec) if vec else None} for v, vec in items])
 
 
 async def known_vectors(session: AsyncSession, youtube_ids: list[str]) -> dict[str, list[float]]:
@@ -163,3 +165,32 @@ async def save_judgements(session: AsyncSession, concept_key: str, verdicts: dic
                 values (:k, :c, :cov, :d, :cl, :ev, :m) on conflict (concept_key, chunk_id) do nothing"""),
         [{"k": concept_key, "c": cid, "cov": v.coverage, "d": v.depth, "cl": v.clarity, "ev": v.summary, "m": model}
          for cid, v in verdicts.items()])
+
+
+async def load_catalog(session: AsyncSession, channel_ids: list[str], max_age_days: int) -> dict[str, list[VideoMeta]]:
+    """Cached catalogue per channel, only for channels listed within `max_age_days` that have saved videos
+    (a channel row alone, e.g. from verify_channels, does not count as a listed catalogue)."""
+    if not channel_ids:
+        return {}
+    fresh = await session.execute(
+        text("select channel_id from channels where channel_id = any(:ids) and fetched_at > now() - make_interval(days => :d)"),
+        {"ids": list(channel_ids), "d": max_age_days})
+    fresh_ids = [r[0] for r in fresh.all()]
+    if not fresh_ids:
+        return {}
+    rows = await session.execute(
+        text("""select youtube_id, title, coalesce(description, '') as description, channel_id, coalesce(channel_title, '') as channel_title,
+                       coalesce(duration_s, 0) as duration_s, chapters, has_captions
+                from resources where channel_id = any(:ids) and kind = 'video'"""), {"ids": fresh_ids})
+    out: dict[str, list[VideoMeta]] = {}
+    for r in rows.mappings().all():
+        chapters = r["chapters"] if isinstance(r["chapters"], list) else json.loads(r["chapters"] or "[]")
+        out.setdefault(r["channel_id"], []).append(VideoMeta(
+            youtube_id=r["youtube_id"], title=r["title"], description=r["description"], channel_id=r["channel_id"],
+            channel_title=r["channel_title"], duration_s=r["duration_s"], has_captions=r["has_captions"], chapters=chapters))
+    return out
+
+
+async def mark_channels_fetched(session: AsyncSession, channel_ids: list[str]) -> None:
+    if channel_ids:
+        await session.execute(text("update channels set fetched_at = now() where channel_id = any(:ids)"), {"ids": list(channel_ids)})

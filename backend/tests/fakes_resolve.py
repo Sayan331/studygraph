@@ -18,6 +18,7 @@ class MemoryResolveStore(MemoryStore):
         self.judgements: dict[tuple[str, int], ChunkVerdict] = {}
         self.segments: dict[str, list[Segment]] = {}
         self.chunks: list[RetrievedChunk] = []
+        self.fresh_channels: set[str] = set()
 
     async def load_work(self, roadmap_id, user_id, module_id):
         return self.work
@@ -27,6 +28,12 @@ class MemoryResolveStore(MemoryStore):
 
     async def known_vectors(self, youtube_ids):
         return {v: self.vectors[v] for v in youtube_ids if v in self.vectors}
+
+    async def load_catalog(self, channel_ids, max_age_days):
+        return {c: [v for v in self.videos.values() if v.channel_id == c] for c in channel_ids if c in self.fresh_channels}
+
+    async def mark_channels_fetched(self, channel_ids):
+        self.fresh_channels |= set(channel_ids)
 
     async def save_catalog(self, items):
         for video, vector in items:
