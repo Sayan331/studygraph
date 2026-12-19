@@ -4,7 +4,7 @@
  */
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { Header } from "@/components/Header";
+import { AppHeader } from "@/components/AppHeader";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = { title: "StudyGraph", description: "Interview-ready study roadmaps with the exact video segments that teach each concept." };
@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="min-h-dvh">
         <Providers>
-          <Header />
+          <AppHeader />
           <main>{children}</main>
         </Providers>
       </body>

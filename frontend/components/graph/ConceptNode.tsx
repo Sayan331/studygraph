@@ -13,7 +13,7 @@ import { moduleColor } from "@/lib/theme";
 
 export type ConceptNodeData = {
   slug: string; title: string; level: string; minutes: number; radius: number; moduleIndex: number; status: ConceptStatus;
-  selected: boolean; dimmed: boolean; inChain: boolean; onSelect: (slug: string) => void;
+  selected: boolean; dimmed: boolean; inChain: boolean; readOnly?: boolean; onSelect: (slug: string) => void;
 };
 export type ConceptFlowNode = Node<ConceptNodeData, "concept">;
 
@@ -33,10 +33,10 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className="relative">
       <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
-      <button type="button" aria-label={label} aria-pressed={d.selected} title={label}
+      <button type="button" aria-label={label} aria-pressed={d.selected} title={label} tabIndex={d.readOnly ? -1 : 0} aria-hidden={d.readOnly || undefined} style={{ width: size, height: size, ...(d.readOnly ? { pointerEvents: "none" as const } : {}) }}
         onClick={() => d.onSelect(d.slug)}
         onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) rf.setCenter(positionAbsoluteX + d.radius, positionAbsoluteY + d.radius, { zoom: rf.getZoom(), duration: 200 }); }}
-        className="block rounded-full" style={{ width: size, height: size }}>
+        className="block rounded-full">
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden style={{ overflow: "visible", filter: d.inChain ? `drop-shadow(0 0 7px ${color})` : undefined }}>
           <defs><linearGradient id={gid} x1="0" x2="1" y1="0" y2="0"><stop offset="0.5" stopColor={color} /><stop offset="0.5" stopColor="#111936" /></linearGradient></defs>
           {d.selected && <circle cx={d.radius} cy={d.radius} r={d.radius + 6} fill="none" stroke="#fff" strokeWidth={2.5} />}

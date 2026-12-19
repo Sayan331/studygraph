@@ -10,7 +10,7 @@
 import { Background, BackgroundVariant, ControlButton, Controls, MarkerType, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Maximize2, Minus, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleStates } from "@/lib/modules";
 import { chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
@@ -21,17 +21,30 @@ import { Legend } from "./Legend";
 
 const nodeTypes = { concept: ConceptNode, lane: LaneNode, laneTitle: LaneTitleNode };
 
-type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onSelect: (slug: string | null) => void; onPrepareModule: (moduleId: string) => void; phone: boolean };
+/** Read-only display (the landing page): no panning, zooming, minimap, controls or legend; `highlight` is lit as if selected and the view fits its chain. */
+export type ReadOnlyView = { highlight: string; fitSlugs?: string[]; padding?: number; maxZoom?: number; shrink?: number };   // shrink < 1 zooms out a little after fitting, to leave a margin for labels
+type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onSelect: (slug: string | null) => void; onPrepareModule: (moduleId: string) => void; phone: boolean; readOnly?: ReadOnlyView };
 
-function Inner({ roadmap, steps, selected, onSelect, onPrepareModule, phone }: Props) {
+function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModule, phone, readOnly }: Props) {
   const rf = useReactFlow();
+  const selected = readOnly ? readOnly.highlight : selectedProp;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => { if (e) setBox({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const boxWidth = box.w, boxHeight = box.h;
   const layout = useMemo(() => layoutGraph(roadmap), [roadmap]);
   const stepBySlug = useMemo(() => new Map(steps.map((s) => [s.concept_slug, s])), [steps]);
   const chain = useMemo(() => (selected ? chainOf(roadmap, selected) : null), [roadmap, selected]);
   const concepts = useMemo(() => new Map(roadmap.concepts.map((c) => [c.slug, c])), [roadmap]);
   const moduleOf = useMemo(() => new Map(layout.nodes.map((n) => [n.slug, n.moduleIndex])), [layout]);
 
-  const waitingModules = useMemo(() => new Set(moduleStates(roadmap, steps).filter((m) => !m.prepared).map((m) => m.moduleId)), [roadmap, steps]);
+  const waitingModules = useMemo(() => new Set(readOnly ? [] : moduleStates(roadmap, steps).filter((m) => !m.prepared).map((m) => m.moduleId)), [roadmap, steps, readOnly]);
 
   const nodes = useMemo<Node[]>(() => {
     const lanes: Node[] = layout.lanes.flatMap((l) => [
@@ -44,11 +57,11 @@ function Inner({ roadmap, steps, selected, onSelect, onPrepareModule, phone }: P
       return {
         id: n.slug, type: "concept", position: { x: n.x - n.radius, y: n.y - n.radius }, draggable: false, selectable: false, focusable: false, zIndex: chain?.has(n.slug) ? 3 : 1,
         data: { slug: n.slug, title: c.title, level: c.level, minutes: c.est_minutes, radius: radiusFor(c.est_minutes), moduleIndex: n.moduleIndex, status: conceptStatus(stepBySlug.get(n.slug)),
-          selected: selected === n.slug, dimmed: chain !== null && !chain.has(n.slug), inChain: chain?.has(n.slug) ?? false, onSelect },
+          selected: selected === n.slug, dimmed: chain !== null && !chain.has(n.slug), inChain: chain?.has(n.slug) ?? false, readOnly: !!readOnly, onSelect },
       };
     });
     return [...lanes, ...concept];
-  }, [layout, roadmap.study_order, concepts, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule]);
+  }, [layout, roadmap.study_order, concepts, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule, readOnly]);
 
   const edges = useMemo<Edge[]>(() => roadmap.edges.map((e) => {
     const inChain = chain !== null && chain.has(e.source) && chain.has(e.target);
@@ -66,16 +79,33 @@ function Inner({ roadmap, steps, selected, onSelect, onPrepareModule, phone }: P
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
+    if (readOnly) return;                                     // read-only views are fitted by React Flow itself (fitView props below)
     opened.current = true;
     const first = layout.lanes[0];
     const target = layout.nodes.find((n) => n.slug === (selected ?? roadmap.study_order[0]));
     if (phone && target) void rf.setCenter(target.x, target.y, { zoom: 0.8 });
     else if (first) void rf.fitView({ nodes: [{ id: `lane-${first.moduleId}` }], padding: 0.04, maxZoom: 1.1 });
-  }, [rf, layout, phone, selected, roadmap.study_order]);
+  }, [rf, layout, phone, selected, roadmap.study_order, readOnly]);
+
+  // Read-only pictures (landing page): fit the lit concepts once the nodes have sizes, and again whenever the frame changes size.
+  const fitSlugs = readOnly ? (readOnly.fitSlugs ?? [...(chain ?? [])]).join("|") : "";
+  const fitPadding = readOnly?.padding ?? 0.12, fitMax = readOnly?.maxZoom ?? 1.2;
+  useEffect(() => {
+    if (!readOnly || boxWidth === 0 || boxHeight === 0) return;
+    const shrink = readOnly.shrink ?? 1;
+    const fit = () => void rf.fitView({ nodes: fitSlugs.split("|").map((id) => ({ id })), padding: fitPadding, maxZoom: fitMax, duration: 0 }).then(() => {
+      if (shrink === 1) return;
+      const v = rf.getViewport();
+      void rf.setViewport({ x: boxWidth / 2 - (boxWidth / 2 - v.x) * shrink, y: boxHeight / 2 - (boxHeight / 2 - v.y) * shrink, zoom: v.zoom * shrink });
+    });
+    fit();
+    const timers = [setTimeout(fit, 120), setTimeout(fit, 500), setTimeout(fit, 1200)];     // React Flow may still be settling node sizes; fitting again is harmless
+    return () => timers.forEach(clearTimeout);
+  }, [rf, readOnly, boxWidth, boxHeight, fitSlugs, fitPadding, fitMax]);
 
   // Selecting a concept brings it to the middle (the phone sheet covers the bottom, so aim a little higher).
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || readOnly) return;
     const n = layout.nodes.find((x) => x.slug === selected);
     if (n) {
       const zoom = Math.max(rf.getZoom(), phone ? 0.8 : 0.75);
@@ -83,21 +113,24 @@ function Inner({ roadmap, steps, selected, onSelect, onPrepareModule, phone }: P
       const sheetShift = phone ? (window.innerHeight * 0.15) / zoom : 0;
       void rf.setCenter(n.x, n.y + sheetShift, { zoom, duration: 350 });
     }
-  }, [selected, layout, rf, phone]);
+  }, [selected, layout, rf, phone, readOnly]);
 
   return (
+    <div ref={boxRef} className="size-full">
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={0.15} maxZoom={1.6} proOptions={{ hideAttribution: true }}
       nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} onPaneClick={() => onSelect(null)}
-      aria-label="Knowledge graph of concepts. Use Tab to move between concepts and Enter to open one.">
+      {...(readOnly ? { panOnDrag: false, zoomOnScroll: false, zoomOnPinch: false, zoomOnDoubleClick: false, panOnScroll: false, preventScrolling: false, role: "img" } : {})}
+      aria-label={readOnly ? "Picture of a knowledge graph: concepts connected by prerequisites, with one chain highlighted." : "Knowledge graph of concepts. Use Tab to move between concepts and Enter to open one."}>
       <Background variant={BackgroundVariant.Dots} gap={28} size={1} color="#26325f" />
-      {!phone && <MiniMap pannable zoomable ariaLabel="Minimap" nodeColor={(n) => (n.type === "concept" ? moduleColor((n.data as { moduleIndex: number }).moduleIndex, 60) : "transparent")} maskColor="rgba(10,15,31,0.7)" style={{ background: "#0d1430", border: "1px solid #1d2748" }} />}
-      <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-right" aria-label="Graph zoom controls">
+      {!phone && !readOnly && <MiniMap pannable zoomable ariaLabel="Minimap" nodeColor={(n) => (n.type === "concept" ? moduleColor((n.data as { moduleIndex: number }).moduleIndex, 60) : "transparent")} maskColor="rgba(10,15,31,0.7)" style={{ background: "#0d1430", border: "1px solid #1d2748" }} />}
+      {!readOnly && <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-right" aria-label="Graph zoom controls">
         <ControlButton onClick={() => void rf.zoomIn({ duration: 200 })} aria-label="Zoom in" title="Zoom in"><Plus size={16} aria-hidden /></ControlButton>
         <ControlButton onClick={() => void rf.zoomOut({ duration: 200 })} aria-label="Zoom out" title="Zoom out"><Minus size={16} aria-hidden /></ControlButton>
         <ControlButton onClick={() => void rf.fitView({ padding: 0.04, duration: 300 })} aria-label="Fit whole graph on screen" title="Fit whole graph"><Maximize2 size={15} aria-hidden /></ControlButton>
-      </Controls>
-      {!phone && <Legend />}
+      </Controls>}
+      {!phone && !readOnly && <Legend />}
     </ReactFlow>
+    </div>
   );
 }
 

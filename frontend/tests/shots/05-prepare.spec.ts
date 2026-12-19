@@ -7,8 +7,8 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const roadmap = JSON.parse(fs.readFileSync(path.join(__dirname, "../fixtures/roadmap.json"), "utf-8"));
-const fullPath = JSON.parse(fs.readFileSync(path.join(__dirname, "../fixtures/path.json"), "utf-8"));
+const roadmap = JSON.parse(fs.readFileSync(path.join(__dirname, "../../lib/sample/roadmap.json"), "utf-8"));
+const fullPath = JSON.parse(fs.readFileSync(path.join(__dirname, "../../lib/sample/path.json"), "utf-8"));
 const ID = roadmap.id as string;
 const SHOTS = "../test-output/screens";
 const FAKE = { state: { provider: "gemini", keys: { gemini: "AIza-FAKE" }, choices: {} }, version: 0 };

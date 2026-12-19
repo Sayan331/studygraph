@@ -1,7 +1,7 @@
 /** graphModel.test.ts - layout (columns by prerequisite depth, one lane per module), status, chain, label wrapping, on the real sample roadmap. */
 import { describe, expect, it } from "vitest";
-import roadmapJson from "../fixtures/roadmap.json";
-import pathJson from "../fixtures/path.json";
+import roadmapJson from "../../lib/sample/roadmap.json";
+import pathJson from "../../lib/sample/path.json";
 import { chainOf, conceptStatus, layoutGraph, wrapTitle } from "@/lib/graphModel";
 import { pathView, roadmapView } from "@/lib/schemas";
 
