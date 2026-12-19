@@ -10,7 +10,7 @@ Why this file exists:
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import keys
+from app.api import jobs, keys, roadmaps
 from app.db.session import check_database
 from app.settings import get_settings
 
@@ -32,6 +32,8 @@ app.add_middleware(
 )
 
 app.include_router(keys.router)
+app.include_router(roadmaps.router)
+app.include_router(jobs.router)
 
 
 @app.get("/health")

@@ -1,0 +1,60 @@
+"""
+roadmaps.py - start a roadmap and read it back.
+
+Why this file exists:
+- POST /roadmaps takes the learner's intake plus their own LLM key (headers X-LLM-Key and
+  X-LLM-Provider, bring-your-own-key), creates the roadmap and a job, starts the pipeline in the
+  background and answers at once with the ids. The key is handed to the background task in memory only:
+  it is not stored, not logged and not part of any response.
+- GET /roadmaps/{id} returns the whole graph and the study order once the job has finished (or what
+  was kept, with status 'failed', if it stopped early).
+"""
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import current_user_id
+from app.db import repo
+from app.db.session import get_session
+from app.llm.gateway import load_models
+from app.pipeline.runner import run_generate_job
+from app.schemas.profile import Intake
+from app.schemas.roadmaps import RoadmapCreated, RoadmapView
+
+router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
+
+
+@router.post("", status_code=202, response_model=RoadmapCreated)
+async def create_roadmap(
+    intake: Intake,
+    background: BackgroundTasks,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> RoadmapCreated:
+    """Create the roadmap and its job, start the pipeline in the background, return the ids."""
+    provider = x_llm_provider.strip().lower()
+    if provider not in load_models():
+        raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    async with session.begin():
+        roadmap_id, job_id = await repo.create_roadmap_and_job(session, user_id, intake)
+    background.add_task(
+        run_generate_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id,
+        intake=intake, provider=provider, api_key=x_llm_key,
+    )
+    return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
+
+
+@router.get("/{roadmap_id}", response_model=RoadmapView)
+async def get_roadmap(
+    roadmap_id: UUID,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> RoadmapView:
+    roadmap = await repo.load_roadmap(session, roadmap_id, user_id)
+    if roadmap is None:
+        raise HTTPException(status_code=404, detail="Roadmap not found.")
+    return roadmap
