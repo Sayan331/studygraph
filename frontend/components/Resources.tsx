@@ -1,0 +1,51 @@
+/**
+ * Resources.tsx - what a concept offers to learn from: video segments (link to the exact second), articles, or a StudyGraph note.
+ * Why: the node panel and the Path view show the same thing the same way. Articles and notes are clearly labelled so nobody mistakes a
+ * generated note for a source; only http(s) links are rendered as links.
+ */
+import { ExternalLink, FileText, Play, Sparkles } from "lucide-react";
+import { clock, safeHref, youtubeUrl } from "@/lib/format";
+import type { PathStep } from "@/lib/schemas";
+
+export function Resources({ step, compact = false }: { step: PathStep; compact?: boolean }) {
+  const chip = "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold";
+  return (
+    <ul className="space-y-2" aria-label="Resources">
+      {step.segments.map((g) => {
+        const v = step.videos[g.youtube_id];
+        return (
+          <li key={g.ref} className="flex items-start gap-3 rounded-xl bg-panel2 p-3">
+            <span className={`${chip} bg-[#3d7bff] text-white`}><Play size={12} aria-hidden />Video</span>
+            <span className="min-w-0 text-sm leading-snug">
+              <a className="font-semibold underline decoration-line underline-offset-2 hover:decoration-accent" href={youtubeUrl(g.youtube_id, g.start_s)} target="_blank" rel="noreferrer">
+                {v?.title ?? g.youtube_id}<ExternalLink size={12} className="ml-1 inline" aria-label="opens YouTube in a new tab" />
+              </a>
+              <br /><span className="text-muted">{v?.channel_title ?? "YouTube"} · {clock(g.start_s)}–{clock(g.end_s)}{g.role === "follow_up" ? " · follow-up" : ""}</span>
+              {!compact && <><br /><span className="text-muted">{g.summary}</span></>}
+            </span>
+          </li>
+        );
+      })}
+      {step.fallback.map((f) => {
+        const href = safeHref(f.url);
+        return f.kind === "article" ? (
+          <li key={f.url || f.title} className="flex items-start gap-3 rounded-xl bg-panel2 p-3">
+            <span className={`${chip} bg-[#2a3770] text-[#cfd8ff]`}><FileText size={12} aria-hidden />Article</span>
+            <span className="min-w-0 text-sm leading-snug">
+              {href ? <a className="font-semibold underline decoration-line underline-offset-2 hover:decoration-accent" href={href} target="_blank" rel="noreferrer">{f.title}<ExternalLink size={12} className="ml-1 inline" aria-label="opens in a new tab" /></a> : <b>{f.title}</b>}
+              {f.section && <><br /><span className="text-muted">Section: {f.section}</span></>}
+              {!compact && <><br /><span className="text-muted">{f.summary}</span></>}
+            </span>
+          </li>
+        ) : (
+          <li key={`note-${f.title}`} className="flex items-start gap-3 rounded-xl border border-dashed border-[#6f7fc4] p-3">
+            <span className={`${chip} border border-dashed border-[#6f7fc4] text-[#aab5e8]`}><Sparkles size={12} aria-hidden />Note</span>
+            <span className="min-w-0 text-sm leading-snug"><b>Written by StudyGraph</b> (not from a source)
+              {!compact ? <><br /><span className="text-muted">{f.summary}</span></> : <><br /><span className="text-muted">No video found yet.</span></>}</span>
+          </li>
+        );
+      })}
+      {step.segments.length === 0 && step.fallback.length === 0 && <li className="rounded-xl border border-line p-3 text-sm text-muted">Nothing prepared for this concept yet.</li>}
+    </ul>
+  );
+}

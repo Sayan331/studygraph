@@ -1,0 +1,1184 @@
+{
+ "roadmap_id": "b03300fa-df93-4e8b-ae31-86a673012a23",
+ "steps": [
+  {
+   "position": 1,
+   "concept_id": "6d702af8-afd7-4e25-ba37-8741c776893d",
+   "concept_slug": "nlp-foundations.tokens-and-tokenization",
+   "concept_title": "Tokens and Subword Tokenization",
+   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
+   "level": "foundation",
+   "est_minutes": 25,
+   "gap": false,
+   "built": true,
+   "why_next": "This first step opens up how raw human text is converted into the numerical format required for all subsequent natural language processing tasks.",
+   "watch_minutes": 5.5,
+   "time_note": "5.5 min of video in an estimated 25 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "615-yWyS1n0",
+     "start_s": 76.72000122070312,
+     "end_s": 165.72000122070312,
+     "score": 0.9,
+     "coverage": 3.0,
+     "depth": "intro",
+     "clarity": 3.0,
+     "summary": "Explains how tokenization breaks text into subword units and maps them to numerical IDs.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "615-yWyS1n0:76-165",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    },
+    {
+     "youtube_id": "zduSFxRajkE",
+     "start_s": 0.03999999910593033,
+     "end_s": 243.31900024414062,
+     "score": 0.9,
+     "coverage": 3.0,
+     "depth": "intro",
+     "clarity": 3.0,
+     "summary": "Introduces tokens as fundamental units of large language models and discusses vocabulary sizes using the GPT-2 paper.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "zduSFxRajkE:0-243",
+     "role": "follow_up",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "615-yWyS1n0": {
+     "youtube_id": "615-yWyS1n0",
+     "title": "What Is LLM Inference? How AI Models Generate Responses",
+     "channel_title": "IBM Technology",
+     "duration_s": 466
+    },
+    "zduSFxRajkE": {
+     "youtube_id": "zduSFxRajkE",
+     "title": "Let's build the GPT Tokenizer",
+     "channel_title": "Andrej Karpathy",
+     "duration_s": 8015
+    }
+   }
+  },
+  {
+   "position": 2,
+   "concept_id": "5696a1a3-ff75-4528-9473-95aaf6893cf2",
+   "concept_slug": "nlp-foundations.text-embeddings",
+   "concept_title": "Dense Text Embeddings",
+   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
+   "level": "foundation",
+   "est_minutes": 35,
+   "gap": false,
+   "built": true,
+   "why_next": "Building directly on tokenized text inputs, this step unlocks how semantic meaning is captured in high-dimensional vector spaces for downstream retrieval.",
+   "watch_minutes": 3.0,
+   "time_note": "3 min of video in an estimated 35 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "lR931Iz8Z6U",
+     "start_s": 3595.280029296875,
+     "end_s": 3683.199951171875,
+     "score": 0.9,
+     "coverage": 3.0,
+     "depth": "intro",
+     "clarity": 3.0,
+     "summary": "Explains high-dimensional vector embeddings as coordinates in a vector space where semantic similarity is represented by proximity.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "lR931Iz8Z6U:3595-3683",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    },
+    {
+     "youtube_id": "rXFV1ivDe6c",
+     "start_s": 377.80999755859375,
+     "end_s": 467.5190124511719,
+     "score": 0.9,
+     "coverage": 3.0,
+     "depth": "intro",
+     "clarity": 3.0,
+     "summary": "Explains how embeddings solve the semantic gap by placing sentences with similar meanings close together in vector space.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "rXFV1ivDe6c:377-467",
+     "role": "follow_up",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "lR931Iz8Z6U": {
+     "youtube_id": "lR931Iz8Z6U",
+     "title": "Vector Databases Full Course for Beginners \u2013 Embeddings, Similarity Search & ChromaDB",
+     "channel_title": "freeCodeCamp.org",
+     "duration_s": 5973
+    },
+    "rXFV1ivDe6c": {
+     "youtube_id": "rXFV1ivDe6c",
+     "title": "Are Vector Databases Still Needed? RAG, AI Agents & Search",
+     "channel_title": "IBM Technology",
+     "duration_s": 601
+    }
+   }
+  },
+  {
+   "position": 3,
+   "concept_id": "a5a06f39-67f9-40bc-8f18-c8bcdc7e98c9",
+   "concept_slug": "nlp-foundations.transformer-architecture",
+   "concept_title": "Transformer Architecture and Self-Attention",
+   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
+   "level": "foundation",
+   "est_minutes": 45,
+   "gap": false,
+   "built": true,
+   "why_next": "Building on token and embedding representations, this step unlocks the core neural architecture that powers modern large language models.",
+   "watch_minutes": 4.2,
+   "time_note": "4.2 min of video in an estimated 45 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "zxQyTK8quyY",
+     "start_s": 828.7789916992188,
+     "end_s": 917.9400024414062,
+     "score": 0.8,
+     "coverage": 3.0,
+     "depth": "working",
+     "clarity": 3.0,
+     "summary": "Explains how self-attention calculates word similarities and uses weights for queries and keys.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "zxQyTK8quyY:828-917",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    },
+    {
+     "youtube_id": "zxQyTK8quyY",
+     "start_s": 1203.9599609375,
+     "end_s": 1369.6199951171875,
+     "score": 0.8,
+     "coverage": 3.0,
+     "depth": "working",
+     "clarity": 3.0,
+     "summary": "Explains parallel computation of queries, keys, and values in self-attention.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "zxQyTK8quyY:1203-1369",
+     "role": "follow_up",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "zxQyTK8quyY": {
+     "youtube_id": "zxQyTK8quyY",
+     "title": "Transformer Neural Networks, ChatGPT's foundation, Clearly Explained!!!",
+     "channel_title": "StatQuest with Josh Starmer",
+     "duration_s": 2175
+    }
+   }
+  },
+  {
+   "position": 4,
+   "concept_id": "9079d565-4029-473f-86a3-08a972e59416",
+   "concept_slug": "nlp-foundations.llm-decoding-strategies",
+   "concept_title": "LLM Decoding Strategies",
+   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
+   "level": "foundation",
+   "est_minutes": 30,
+   "gap": false,
+   "built": true,
+   "why_next": "Building on the foundational transformer architecture, this step explains how models generate final text outputs using various sampling and decoding strategies.",
+   "watch_minutes": 5.0,
+   "time_note": "5 min of video in an estimated 30 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "HaG3max27X0",
+     "start_s": 75.70700073242188,
+     "end_s": 377.60699462890625,
+     "score": 0.8,
+     "coverage": 3.0,
+     "depth": "working",
+     "clarity": 3.0,
+     "summary": "Explains the transition from prefill token distribution to greedy decoding and token selection.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "HaG3max27X0:75-377",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "HaG3max27X0": {
+     "youtube_id": "HaG3max27X0",
+     "title": "LLM Inference: Prefill, Decoding, KV Caching, Sampling & Latency",
+     "channel_title": "64TechBits",
+     "duration_s": 666
+    }
+   }
+  },
+  {
+   "position": 5,
+   "concept_id": "c3c8cc0c-a02e-4519-9353-9b3d708feb93",
+   "concept_slug": "vector-storage-indexing.vector-similarity-metrics",
+   "concept_title": "Vector Similarity Metrics",
+   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "level": "foundation",
+   "est_minutes": 30,
+   "gap": false,
+   "built": true,
+   "why_next": "Understanding vector similarity metrics opens up the ability to mathematically compare semantic text meanings in high-dimensional space.",
+   "watch_minutes": 12.8,
+   "time_note": "12.8 min of video in an estimated 30 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "lR931Iz8Z6U",
+     "start_s": 1929.678955078125,
+     "end_s": 2695.35888671875,
+     "score": 0.9,
+     "coverage": 3.0,
+     "depth": "intro",
+     "clarity": 3.0,
+     "summary": "Recaps the differences and use cases between cosine similarity and Euclidean distance.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "lR931Iz8Z6U:1929-2695",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "lR931Iz8Z6U": {
+     "youtube_id": "lR931Iz8Z6U",
+     "title": "Vector Databases Full Course for Beginners \u2013 Embeddings, Similarity Search & ChromaDB",
+     "channel_title": "freeCodeCamp.org",
+     "duration_s": 5973
+    }
+   }
+  },
+  {
+   "position": 6,
+   "concept_id": "83d4d015-9f2e-41a7-85c4-946d61716953",
+   "concept_slug": "vector-storage-indexing.exact-vs-approximate-nearest-neighbors",
+   "concept_title": "Exact vs Approximate Nearest Neighbors",
+   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": false,
+   "built": true,
+   "why_next": "Building on similarity metrics, this explains why exact search fails at scale and introduces approximate methods for speed.",
+   "watch_minutes": 6.7,
+   "time_note": "6.7 min of video in an estimated 35 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "lR931Iz8Z6U",
+     "start_s": 973.5189819335938,
+     "end_s": 1060.5589599609375,
+     "score": 0.6333,
+     "coverage": 2.0,
+     "depth": "intro",
+     "clarity": 3.0,
+     "summary": "Explains that vector databases avoid brute-force search and use approximate nearest neighbor search techniques for speed.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "lR931Iz8Z6U:973-1060",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    },
+    {
+     "youtube_id": "rhZgXNdhWDY",
+     "start_s": 1947.678955078125,
+     "end_s": 2260.319091796875,
+     "score": 0.6501,
+     "coverage": 2.5,
+     "depth": "intro",
+     "clarity": 2.0,
+     "summary": "Explains the computational slowness of exact nearest neighbor search and introduces trading precision for speed using approximate methods.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "rhZgXNdhWDY:1947-2260",
+     "role": "follow_up",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "lR931Iz8Z6U": {
+     "youtube_id": "lR931Iz8Z6U",
+     "title": "Vector Databases Full Course for Beginners \u2013 Embeddings, Similarity Search & ChromaDB",
+     "channel_title": "freeCodeCamp.org",
+     "duration_s": 5973
+    },
+    "rhZgXNdhWDY": {
+     "youtube_id": "rhZgXNdhWDY",
+     "title": "Retrieval Augmented Generation (RAG) Explained: Embedding, Sentence BERT, Vector Database (HNSW)",
+     "channel_title": "Umar Jamil",
+     "duration_s": 2964
+    }
+   }
+  },
+  {
+   "position": 7,
+   "concept_id": "1e4109d4-219c-403b-b98e-cb869569309e",
+   "concept_slug": "vector-storage-indexing.ann-indexing-hnsw",
+   "concept_title": "HNSW Graph Indexing",
+   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": false,
+   "built": true,
+   "why_next": "This builds on approximate nearest neighbor concepts by providing a concrete graph-based indexing structure for logarithmic search times.",
+   "watch_minutes": 6.5,
+   "time_note": "6.5 min of video in an estimated 40 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "rhZgXNdhWDY",
+     "start_s": 2396.118896484375,
+     "end_s": 2783.800048828125,
+     "score": 0.8333,
+     "coverage": 3.0,
+     "depth": "working",
+     "clarity": 2.0,
+     "summary": "Explains how skip-lists and navigable small world graphs combine to form hierarchical navigable small world graphs for vector search and insertion.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "rhZgXNdhWDY:2396-2783",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "rhZgXNdhWDY": {
+     "youtube_id": "rhZgXNdhWDY",
+     "title": "Retrieval Augmented Generation (RAG) Explained: Embedding, Sentence BERT, Vector Database (HNSW)",
+     "channel_title": "Umar Jamil",
+     "duration_s": 2964
+    }
+   }
+  },
+  {
+   "position": 8,
+   "concept_id": "2d426ba9-670b-4a31-b616-f2c21d116127",
+   "concept_slug": "vector-storage-indexing.ann-indexing-ivf",
+   "concept_title": "Inverted File (IVF) and Vector Quantization",
+   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "Following HNSW, this explores an alternative partitioning approach using inverted file indexing and vector quantization for efficient scaling.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "Building Retrieval-Augmented Generation (RAG) Systems: Architecture, Internals, and Best Practices | CodingPanCake",
+     "url": "https://www.codingpancake.com/2026/07/building-retrieval-augmented-generation.html",
+     "section": "3.3 IVF-PQ (Inverted File Index with Product Quantization)",
+     "summary": "This page explains how IVF partitions vector spaces into Voronoi clusters using K-Means clustering, and how query execution uses nprobe to search only the closest clusters to skip most of the dataset.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Mastering Vector Databases for High Performance Retrieval Augmented Generation and Scalable AI Architectures | martinuke0's Blog",
+     "url": "https://martinuke0.github.io/posts/2026-03-10-mastering-vector-databases-for-high-performance-retrieval-augmented-generation-and-scalable-ai-architectures",
+     "section": "Inverted File (IVF) + Product Quantization (PQ)",
+     "summary": "The article outlines how IVF clusters the vector space into coarse centroids using k-means and assigns vectors to their nearest centroid to form inverted lists.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 9,
+   "concept_id": "4587a4a8-0f36-43e0-ac3d-1838cd42342b",
+   "concept_slug": "vector-storage-indexing.vector-databases",
+   "concept_title": "Vector Databases and Metadata Filtering",
+   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "Building on all previous indexing methods, this covers how vector databases persist embeddings and integrate metadata filtering for practical applications.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "RAG question-answering process - LLM Foundations: Vector Databases for Caching and Retrieval Augmented Generation (RAG) Video Tutorial | LinkedIn Learning, formerly Lynda.com",
+     "url": "https://www.linkedin.com/learning/llm-foundations-vector-databases-for-caching-and-retrieval-augmented-generation-rag/rag-question-answering-process",
+     "section": "RAG question-answering process",
+     "summary": "This page explains how scalar filters based on metadata like product or user IDs are combined with vector similarity searches to query a knowledge base.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Retrieval Augmented Generation Explained (RAG Guide)",
+     "url": "https://pineflake.com/article/retrieval-augmented-generation-explained",
+     "section": "Vector database: where retrieval scales",
+     "summary": "The guide highlights metadata filtering as an essential feature for vector databases to restrict retrieval to specific subsets of documents.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 10,
+   "concept_id": "10d26f0e-0d71-4c32-a022-b2ea106ee21a",
+   "concept_slug": "document-processing.fixed-size-chunking",
+   "concept_title": "Fixed-Size and Sliding Window Chunking",
+   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
+   "level": "foundation",
+   "est_minutes": 25,
+   "gap": true,
+   "built": true,
+   "why_next": "As your introduction to document preparation, this foundational step opens up basic text segmentation methods needed for downstream vector storage.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 25 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "Medium",
+     "url": "https://medium.com/@hariprasannaa2001/chunking-for-rag-sliding-windows-structure-aware-splits-and-what-actually-works-dfdafcc79c9a",
+     "section": "Sliding window chunking: the baseline",
+     "summary": "This article explains fixed-size and sliding window chunking as a baseline approach, describing how token-based windows and 10\u201325% overlaps prevent important phrases from being lost at boundaries.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "How RAG Works: Architecture, Chunking & Retrieval in 2026",
+     "url": "https://www.braincuber.com/blog/how-rag-works-architecture-chunking-retrieval-explained",
+     "section": "Chunking Strategies That Actually Matter",
+     "summary": "The page provides a comparison table and overview of fixed-size and sliding window chunking, highlighting typical token sizes and 10\u201320% overlaps for maintaining context.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 11,
+   "concept_id": "9321e03c-b302-4c51-b5de-57997957ab69",
+   "concept_slug": "document-processing.semantic-chunking",
+   "concept_title": "Semantic and Structural Chunking",
+   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "Building directly on the basic size limits learned previously, this step unlocks advanced context-aware boundary detection for better retrieval.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "Principles of RAG: Retrieval-Augmented Generation | Easy-Vibe Tutorial",
+     "url": "https://datawhalechina.github.io/easy-vibe/en/appendix/8-artificial-intelligence/rag.html",
+     "section": "2. Text Chunking: Fitting the Elephant into the Refrigerator",
+     "summary": "This page introduces semantic chunking as a strategy that maintains thematic coherence and complete semantics for complex documents, though it notes that it requires high computational cost and embedding models.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "RAG Architecture Explained: How Retrieval-Augmented Generation Actually Works",
+     "url": "https://bigdataboutique.com/blog/rag-architecture-explained-how-retrieval-augmented-generation-works#when-not-to-use-rag",
+     "section": "Contextual Chunking",
+     "summary": "This article explains semantic chunking as a method that splits documents at natural topic shifts and boundaries rather than relying on arbitrary token limits.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 12,
+   "concept_id": "5ca14c15-c621-4316-b44a-ecb1348853bf",
+   "concept_slug": "document-processing.metadata-enrichment",
+   "concept_title": "Chunk Metadata Enrichment",
+   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
+   "level": "core",
+   "est_minutes": 30,
+   "gap": true,
+   "built": true,
+   "why_next": "Following text chunking, this step integrates contextual properties to enhance the searchability and filtering of your chunks.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 30 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "Advanced Chunking Strategies for Retrieval\u2011Augmented Generation | ASOasis - All about Tech",
+     "url": "https://asoasis.tech/articles/2026-03-29-0854-retrieval-augmented-generation-advanced-chunking",
+     "section": "A Quick Refresher on the RAG Loop",
+     "summary": "This article outlines the advanced RAG loop, noting how document chunks should be segmented and enriched with metadata during the ingestion phase.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "RAG Application Tutorial 2025: Build Production-Ready Retrieval Augmented Generation Systems \u00b7 System Debug",
+     "url": "https://sysdebug.com/posts/rag-application-tutorial-production-guide",
+     "section": "Basic RAG Implementation with LangChain",
+     "summary": "This tutorial explains how raw documents are split into chunks and how tracking metadata is added during the ingestion process prior to vector storage.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 13,
+   "concept_id": "d44d4218-a434-4656-8939-e2e89e7d92f6",
+   "concept_slug": "document-processing.document-parsing-and-layout",
+   "concept_title": "Document Parsing and Layout Extraction",
+   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "Synthesizing the upstream chunking and enrichment strategies, this final step ensures raw multi-format documents are properly structured before processing.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "RAG vs Fine-Tuning: How to Choose Knowledge-Enhanced AI | Unstructured",
+     "url": "https://unstructured.io/insights/llm-fine-tuning-explained-a-developer-s-guide",
+     "section": "",
+     "summary": "The article explains how to partition documents into structured elements like titles, paragraphs, tables, and images to preserve layout meaning for downstream chunking.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Retrieval-Augmented Generation | Machinoai",
+     "url": "https://www.machinoai.in/concepts/rag?page=3",
+     "section": "Parse the document",
+     "summary": "This section outlines how a document ingestion pipeline parses content to extract structural elements such as headings, paragraphs, lists, and tables while cleaning normal text noise.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 14,
+   "concept_id": "dfe5a6d3-fbb4-4ba8-bae4-0c03fca7d472",
+   "concept_slug": "retrieval-ranking.lexical-search-bm25",
+   "concept_title": "Lexical Keyword Search and BM25",
+   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "level": "foundation",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "This foundational step opens up the module by establishing how baseline keyword matching works before moving to semantic approaches.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "What is RAG? Retrieval augmented generation explained | Elastic",
+     "url": "https://www.elastic.co/what-is/retrieval-augmented-generation",
+     "section": "How does retrieval work in RAG?",
+     "summary": "This page explains that BM25 is a lexical ranking function scoring documents based on term frequency and term rarity across the index, effectively catching exact terms that embeddings might miss.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Hybrid Search RAG - Keyword Based BM25 Ranking Algorithm | Ashutosh Anand Tiwari \u2014 Digital Garden",
+     "url": "https://heyashu.in/blog/bm25-hybrid-search-rag-sparse-vs-dense-retrieval",
+     "section": "",
+     "summary": "The article describes lexical search as matching exact words or keywords from a user query using scoring methods like BM25 rather than relying on semantic vectors.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 15,
+   "concept_id": "bcd75565-d76a-4837-9435-9e391f302184",
+   "concept_slug": "retrieval-ranking.dense-vector-retrieval",
+   "concept_title": "Dense Vector Retrieval",
+   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": false,
+   "built": true,
+   "why_next": "Building on lexical keyword search, this step introduces vector-based semantic retrieval to capture conceptual meaning beyond exact word matches.",
+   "watch_minutes": 2.9,
+   "time_note": "2.9 min of video in an estimated 35 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "rhZgXNdhWDY",
+     "start_s": 1725.0799560546875,
+     "end_s": 1812.8399658203125,
+     "score": 0.9,
+     "coverage": 3.0,
+     "depth": "working",
+     "clarity": 3.0,
+     "summary": "Explains how both queries and documents are converted into vectors and matched using cosine similarity scores to retrieve relevant context.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "rhZgXNdhWDY:1725-1812",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    },
+    {
+     "youtube_id": "lR931Iz8Z6U",
+     "start_s": 567.4400024414062,
+     "end_s": 652.7999877929688,
+     "score": 0.7333,
+     "coverage": 2.0,
+     "depth": "working",
+     "clarity": 3.0,
+     "summary": "Explains how query embeddings are matched against a vector database using similarity scores to retrieve relevant results.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "lR931Iz8Z6U:567-652",
+     "role": "follow_up",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "rhZgXNdhWDY": {
+     "youtube_id": "rhZgXNdhWDY",
+     "title": "Retrieval Augmented Generation (RAG) Explained: Embedding, Sentence BERT, Vector Database (HNSW)",
+     "channel_title": "Umar Jamil",
+     "duration_s": 2964
+    },
+    "lR931Iz8Z6U": {
+     "youtube_id": "lR931Iz8Z6U",
+     "title": "Vector Databases Full Course for Beginners \u2013 Embeddings, Similarity Search & ChromaDB",
+     "channel_title": "freeCodeCamp.org",
+     "duration_s": 5973
+    }
+   }
+  },
+  {
+   "position": 16,
+   "concept_id": "3b184295-01ee-47e8-869e-a099dca771ae",
+   "concept_slug": "retrieval-ranking.hybrid-search-reciprocal-rank-fusion",
+   "concept_title": "Hybrid Search and Reciprocal Rank Fusion",
+   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "Combining the lexical search from the first step and the dense retrieval from the second, this step teaches how to merge both paradigms using RRF.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "What is RAG? Retrieval augmented generation explained | Elastic",
+     "url": "https://www.elastic.co/what-is/retrieval-augmented-generation",
+     "section": "How does retrieval work in RAG?",
+     "summary": "This article explains how hybrid search combines BM25 keyword matching with vector search, using Reciprocal Rank Fusion (RRF) to merge the results by rank.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Hybrid Search and Reciprocal Rank Fusion - Retrieval-Augmented Generation (RAG): Complete Beginner-to-Advanced Course",
+     "url": "https://www.bytes4dev.com/byteSheets/rag-complete-course/rag-retrieval/rag-hybrid-rrf",
+     "section": "",
+     "summary": "This guide covers how hybrid search merges lexical and vector results, and explains how Reciprocal Rank Fusion avoids scale differences by combining lists using rank positions.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 17,
+   "concept_id": "87bad712-4884-461c-a5b3-acc435b8fc15",
+   "concept_slug": "retrieval-ranking.cross-encoder-reranking",
+   "concept_title": "Cross-Encoder Reranking",
+   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "Building on the retrieved candidate lists from hybrid search, this step introduces cross-encoders to rerank and refine top-k results for higher precision.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "Reranking Retrieval Results: RAG Guide",
+     "url": "https://pineflake.com/article/reranking-retrieval-results",
+     "section": "How rerankers work: cross-encoders vs bi-encoders",
+     "summary": "Explains how cross-encoder models process query-document pairs together in a single transformer pass to enable full attention between all tokens, providing superior accuracy for a two-stage retrieval pipeline.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "RAG explained: how retrieval-augmented generation works, step by step - DEV Community",
+     "url": "https://dev.to/byd_tech/rag-explained-how-retrieval-augmented-generation-works-step-by-step-8fo",
+     "section": "Reranking",
+     "summary": "Describes the core architectural trade-off between fast bi-encoders and accurate cross-encoders, showing how the latter is used to score a short initial candidate list.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 18,
+   "concept_id": "91241604-e50a-418f-8fa0-86886ef6a3bd",
+   "concept_slug": "retrieval-ranking.query-decomposition-and-expansion",
+   "concept_title": "Query Rewriting, Expansion, and Decomposition",
+   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "Using the retrieval mechanisms established so far, this step teaches how to preprocess and rewrite user queries to improve search coverage.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "RAG \u2013 \u8b93 AI \u4f7f\u7528\u81ea\u5df1\u7684\u7814\u7a76\u8cc7\u6599",
+     "url": "https://cclin.cc/retrieval-augmented-generation",
+     "section": "\u67e5\u8a62\u8655\u7406\u3001\u7be9\u9078\u8207\u7d50\u679c\u6392\u5e8f",
+     "summary": "Explains how query rewriting, expansion, and decomposition are used in RAG systems to transform conversational inputs, add synonyms or related entities, and split complex comparisons into distinct sub-queries.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Query Rewriting in RAG Complete Guide 2026: Improve Retrieval Accuracy",
+     "url": "https://amitguptablogs.com/query-rewriting-in-rag-complete-guide-2026",
+     "section": "Query Rewriting vs Query Expansion vs Query Decomposition",
+     "summary": "Compares query rewriting, expansion, multi-query generation, and decomposition, offering clear definitions and examples for how each technique modifies the search formulation.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 19,
+   "concept_id": "177f1fa5-5569-4a75-b4f3-b7ba179f27b0",
+   "concept_slug": "retrieval-ranking.hyde-hypothetical-document-embeddings",
+   "concept_title": "Hypothetical Document Embeddings (HyDE)",
+   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "level": "advanced",
+   "est_minutes": 30,
+   "gap": true,
+   "built": true,
+   "why_next": "Building on standard vector retrieval and query expansion, this advanced step uses hypothetical documents to bridge the linguistic gap between queries and passages.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 30 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "article",
+     "title": "Zero-to-Hero HyDE Tutorial: Master Hypothetical Document Embeddings for Superior RAG | martinuke0's Blog",
+     "url": "https://martinuke0.github.io/posts/2026-01-04-zero-to-hero-hyde-tutorial-master-hypothetical-document-embeddings-for-superior-rag",
+     "section": "The HyDE Workflow: Query \u2192 Hallucination \u2192 Embedding \u2192 Retrieval",
+     "summary": "This tutorial breaks down the HyDE pipeline step-by-step, showing how a user query is turned into a generated hypothetical document, embedded into a vector, and used for document retrieval.",
+     "source": "web_search"
+    },
+    {
+     "kind": "article",
+     "title": "Hypothetical Document Embeddings (HyDE): Smarter Retrieval in RAG",
+     "url": "https://blogs.sumanprasad.in/hypothetical-document-embeddings-hyde-smarter-retrieval-in-rag",
+     "section": "How HyDE Works (Step-by-Step)",
+     "summary": "This article explains how HyDE improves standard RAG retrieval by introducing a generation step that turns a query into a hypothetical document before performing semantic search.",
+     "source": "web_search"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 20,
+   "concept_id": "bec272e3-cde7-4c06-82e2-c1eedbd3c309",
+   "concept_slug": "context-generation.rag-prompt-templates",
+   "concept_title": "Context-Augmented Prompt Engineering",
+   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
+   "level": "foundation",
+   "est_minutes": 30,
+   "gap": false,
+   "built": true,
+   "why_next": "This opening step introduces prompt templates, unlocking the ability to structure retrieved context and user queries into a predictable format for the LLM.",
+   "watch_minutes": 1.5,
+   "time_note": "1.5 min of video in an estimated 30 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "rhZgXNdhWDY",
+     "start_s": 749.47998046875,
+     "end_s": 839.3200073242188,
+     "score": 0.6667,
+     "coverage": 2.0,
+     "depth": "intro",
+     "clarity": 2.0,
+     "summary": "Explains how a prompt template combines system instructions, retrieved context, and queries for an LLM.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "rhZgXNdhWDY:749-839",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "rhZgXNdhWDY": {
+     "youtube_id": "rhZgXNdhWDY",
+     "title": "Retrieval Augmented Generation (RAG) Explained: Embedding, Sentence BERT, Vector Database (HNSW)",
+     "channel_title": "Umar Jamil",
+     "duration_s": 2964
+    }
+   }
+  },
+  {
+   "position": 21,
+   "concept_id": "06dabb24-f5b1-47cf-b26a-4b18153859f0",
+   "concept_slug": "context-generation.context-window-optimization",
+   "concept_title": "Context Window Management and Packing",
+   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "Building on the structured prompts from the first step, this teaches you how to manage token limits and organize chunks to avoid positional bias in long contexts.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "Context window management and packing involves efficiently organizing and limiting the text tokens sent to a language model to prevent exceeding hard token limits while preserving critical information. This mechanism works by carefully selecting, trimming, and ordering retrieved chunks of data to counteract positional bias, which is the tendency of models to ignore information buried in the middle of long prompts. A common mistake is blindly concatenating retrieved documents without regard for this lost in the middle phenomenon or token economy, leading to degraded accuracy and bloated API costs. When asked how to handle context length constraints in a production retrieval augmented...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 22,
+   "concept_id": "6b8f12f3-aef6-4a14-a039-f1322c27e1c9",
+   "concept_slug": "context-generation.mitigating-hallucinations",
+   "concept_title": "Hallucination Control Techniques",
+   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "Following context packing, this step introduces hallucination control techniques to ensure the model strictly grounds its outputs in the provided passages.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "Hallucination control techniques are methods used to constrain large language model outputs strictly to provided reference passages through grounded prompt constraints and fallback rules. By enforcing strict verification logic and citation enforcement, these approaches reduce the likelihood of the model generating plausible-sounding false information. A common trade-off is that setting the temperature too low to prevent creative generation can degrade the natural fluidity and helpfulness of the response. Developers must also avoid relying solely on prompt instructions without programmatic validation layers to catch ungrounded claims. To prevent hallucinations effectively in a production...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 23,
+   "concept_id": "494b2a01-2775-4424-93a0-4e48ea9da5b2",
+   "concept_slug": "context-generation.llm-quantization-and-local-inference",
+   "concept_title": "Local LLMs and Quantization Formats",
+   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
+   "level": "core",
+   "est_minutes": 45,
+   "gap": true,
+   "built": true,
+   "why_next": "Having learned how to format and control generation, this final step enables you to run optimized local LLMs using compressed weight formats like GGUF.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 45 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "Local LLM quantization is the process of compressing large open-source language models by using lower-precision weight formats, allowing them to run efficiently on standard consumer or edge hardware. This works by converting high-precision floating-point weights, such as FP16, down to lower bit representations like INT4 using formats like GGUF or AWQ. A common trade-off with this approach is a slight degradation in generation quality and output perplexity in exchange for drastically reduced memory footprints and faster inference speeds. A frequent mistake during deployment is neglecting memory bandwidth limits, which often bottleneck performance even when the compressed model easily fits...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 24,
+   "concept_id": "1f390b03-dd22-4700-9be1-8edf15e2060c",
+   "concept_slug": "rag-evaluation.generation-evaluation-metrics",
+   "concept_title": "RAG Triad Metrics",
+   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "Understanding generation evaluation metrics opens up your ability to measure the quality of RAG outputs and catch hallucinations effectively.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "RAG triad metrics are a framework used to evaluate the quality of a retrieval-augmented generation system by examining the relationships between the user query, the retrieved context, and the generated answer. The framework consists of three core components: context relevance, which measures if the retrieved information actually addresses the query; faithfulness, which checks if the generated answer is strictly derived from the context without bringing in outside assumptions; and answer relevance, which ensures the response directly answers the user prompt. A common mistake in production is evaluating only the final answer while ignoring whether the retrieved context was noisy or irrelevant...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 25,
+   "concept_id": "4e41a476-4791-4944-82b2-0d54bcf24239",
+   "concept_slug": "rag-evaluation.llm-as-a-judge",
+   "concept_title": "LLM-as-a-Judge and Ragas Framework",
+   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "Building on generation metrics, this step introduces LLM-as-a-judge patterns to automate reference-free evaluations of your RAG pipeline outputs.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "The LLM-as-a-judge pattern employs a powerful language model to automatically score and critique the outputs of retrieval-augmented generation pipelines using predefined evaluation rubrics. Frameworks like Ragas operationalize this approach by enabling continuous, reference-free testing to track quality metrics such as faithfulness and answer relevance. A common mistake is relying on an uncalibrated judge model that exhibits positional bias or fails to correlate well with human judgment. To avoid this, teams should validate their automated metrics against human ground-truth labels and select robust, capable model checkpoints for the evaluation task. When asked how to scale evaluation for a...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 26,
+   "concept_id": "28bf56ad-afda-4cde-95a1-8ed0fbf42b6e",
+   "concept_slug": "rag-evaluation.retrieval-evaluation-metrics",
+   "concept_title": "Retrieval Evaluation Metrics",
+   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": false,
+   "built": true,
+   "why_next": "Following generation assessment, this step unlocks your ability to evaluate the underlying search and retrieval performance before inputs reach the language model.",
+   "watch_minutes": 1.5,
+   "time_note": "1.5 min of video in an estimated 35 min; the rest is practice and interview questions.",
+   "segments": [
+    {
+     "youtube_id": "rhZgXNdhWDY",
+     "start_s": 2170.679931640625,
+     "end_s": 2260.319091796875,
+     "score": 0.5667,
+     "coverage": 2.0,
+     "depth": "intro",
+     "clarity": 2.0,
+     "summary": "Explains recall as a retrieval evaluation metric measuring the proportion of relevant items retrieved.",
+     "preferred_channel": false,
+     "low_confidence": false,
+     "ref": "rhZgXNdhWDY:2170-2260",
+     "role": "primary",
+     "shared_with": [],
+     "veto_reason": ""
+    }
+   ],
+   "fallback": [],
+   "vetoed_segments": [],
+   "videos": {
+    "rhZgXNdhWDY": {
+     "youtube_id": "rhZgXNdhWDY",
+     "title": "Retrieval Augmented Generation (RAG) Explained: Embedding, Sentence BERT, Vector Database (HNSW)",
+     "channel_title": "Umar Jamil",
+     "duration_s": 2964
+    }
+   }
+  },
+  {
+   "position": 27,
+   "concept_id": "618b59c1-2efb-49b3-adaa-cf7cb8902875",
+   "concept_slug": "rag-evaluation.rag-observability-and-tracing",
+   "concept_title": "RAG Observability and Step Tracing",
+   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
+   "level": "core",
+   "est_minutes": 35,
+   "gap": true,
+   "built": true,
+   "why_next": "With both generation and retrieval metrics established, step tracing unlocks complete visibility into intermediate execution steps, latencies, and component failures.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 35 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "RAG observability and step tracing refer to the practice of monitoring every intermediate component, input, output, and token count across an execution graph. This mechanism works by wrapping retrieval, embedding, and generation stages in distinct spans to record exact latency and cost metrics in real time. A common mistake is only logging the final generated response, which hides critical degradation points like poor retrieval precision or slow vector searches. Engineers utilize this granular visibility to systematically isolate bottlenecks and debug complex production failures. When asked about production reliability, you can explain that implementing comprehensive step tracing transforms...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 28,
+   "concept_id": "82c2db99-b3ee-4bb6-be96-23b8cdcff5b1",
+   "concept_slug": "production-deployment.orchestration-with-langchain",
+   "concept_title": "RAG Orchestration with LangChain",
+   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
+   "level": "core",
+   "est_minutes": 45,
+   "gap": true,
+   "built": true,
+   "why_next": "This opening step builds on your Python background to unlock the core RAG orchestration capabilities needed to connect language models and data components.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 45 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "RAG orchestration with LangChain is a framework approach that simplifies building language model applications by chaining together prompts, retrievers, and memory components. It works by providing standardized interfaces for document loaders, text splitters, and retrieval chains to rapidly assemble end-to-end workflows without writing custom boilerplate API code. A common mistake when using these abstractions is treating them as black boxes, which often leads to debugging difficulties when underlying prompt contexts or retrieval queries fail. Engineers should handle orchestration frameworks as modular pipelines where each step, from ingestion to generation, can be inspected and tuned...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 29,
+   "concept_id": "1aff3a71-f5ea-46b0-971e-dced0105349b",
+   "concept_slug": "production-deployment.data-indexing-with-llamaindex",
+   "concept_title": "Data Ingestion and Indexing with LlamaIndex",
+   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
+   "level": "core",
+   "est_minutes": 45,
+   "gap": true,
+   "built": true,
+   "why_next": "Following LangChain orchestration, this step introduces specialized data ingestion pipelines and indexing structures to efficiently connect custom data sources.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 45 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "Data ingestion and indexing with LlamaIndex is a framework-driven approach designed to connect custom enterprise data sources to large language models. The process works by using data connectors to pull messy formats like PDFs or databases, parsing them into standardized document nodes, generating vector embeddings, and organizing them into efficient retrieval structures. A common mistake during implementation is failing to optimize the chunk size during parsing, which can lead to fragmented context or exceeding token limits during retrieval. LlamaIndex streamlines this entire workflow by abstracting away the complex orchestration between document loaders, embedding models, and vector...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 30,
+   "concept_id": "69662564-6ad2-44d8-8e79-3fe59615f6a2",
+   "concept_slug": "production-deployment.serving-rag-apis-fastapi",
+   "concept_title": "Async API Serving with FastAPI",
+   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
+   "level": "core",
+   "est_minutes": 45,
+   "gap": true,
+   "built": true,
+   "why_next": "Building on the orchestrators and indexers covered previously, this step equips you to expose your RAG pipelines as scalable, asynchronous web microservices.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 45 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "FastAPI is a modern, high-performance Python web framework that leverages native asynchronous programming and automatic data validation to build scalable API microservices. It works by utilizing standard Python async and await keywords alongside Uvicorn as an ASGI server to handle concurrent client requests efficiently without blocking the main event loop. A common mistake in these applications is performing heavy synchronous operations or blocking database queries directly inside an async endpoint, which stalls the event loop and ruins concurrency. Machine learning engineers use FastAPI to serve complex retrieval-augmented generation pipelines because it seamlessly supports streaming token...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  },
+  {
+   "position": 31,
+   "concept_id": "458b22d1-e570-466e-bfc3-2d1a4bfa478e",
+   "concept_slug": "production-deployment.containerizing-rag-services",
+   "concept_title": "Containerizing RAG Microservices",
+   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
+   "level": "core",
+   "est_minutes": 40,
+   "gap": true,
+   "built": true,
+   "why_next": "With your FastAPI microservices ready, this final step teaches you to containerize the entire application for reproducible and reliable production deployments.",
+   "watch_minutes": 0.0,
+   "time_note": "No video found yet for this concept; estimated 40 min in total, all of it practice and reading.",
+   "segments": [],
+   "fallback": [
+    {
+     "kind": "note",
+     "title": "Written by StudyGraph",
+     "url": "",
+     "section": "",
+     "summary": "Containerizing retrieval-augmented generation microservices involves packaging your application code, embedding models, and runtime dependencies into a reproducible Docker container to guarantee deployment consistency across environments. This process typically utilizes base images and multi-stage builds to optimize image size by separating heavy compilation tools from the final production runtime. A common mistake is bundling large model weights directly into the container image, which bloats storage and slows down deployment cycles instead of mounting them dynamically from persistent storage or object stores. Effective containerization eliminates environment discrepancy bugs, ensuring...",
+     "source": "studygraph"
+    }
+   ],
+   "vetoed_segments": [],
+   "videos": {}
+  }
+ ]
+}
