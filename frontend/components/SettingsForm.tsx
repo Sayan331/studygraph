@@ -20,6 +20,15 @@ const THINKING_HELP: Record<ThinkingLevel, string> = {
 
 const field = "mt-1 w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base";
 
+/** Menu text for a model: its label plus the relative cost hint from models.yaml, e.g. "Claude Opus 5.5 (…) · most expensive". */
+export function optionText(m: { label: string; cost_hint: string } | undefined, fallback = ""): string {
+  if (!m) return fallback;
+  return m.cost_hint ? `${m.label} · ${m.cost_hint}` : m.label;
+}
+
+const PROVIDER_LABELS: Record<string, string> = { gemini: "Google Gemini (free tier available)", anthropic: "Anthropic Claude (paid)", openai: "OpenAI ChatGPT (paid)" };
+const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p;
+
 export function SettingsForm() {
   const hydrated = useHydrated();
   const s = useSettings();
@@ -37,7 +46,6 @@ export function SettingsForm() {
   const prov = models.data.providers[s.provider] ?? models.data.providers[providers[0] ?? ""];
   const choice = s.choices[s.provider] ?? EMPTY_CHOICE;
   const key = s.keys[s.provider] ?? "";
-  const modelLabel = (id: string) => prov?.models.find((m) => m.id === id)?.label ?? id;
   const strongInfo = prov?.models.find((m) => m.id === (choice.strongModel || prov.default_strong));
 
   return (
@@ -46,7 +54,7 @@ export function SettingsForm() {
         <h2 id="h-provider" className="text-lg font-semibold">Provider and key</h2>
         <label className="mt-3 block text-sm" htmlFor="provider">Provider</label>
         <select id="provider" className={field} value={s.provider} onChange={(e) => { s.setProvider(e.target.value); test.reset(); }}>
-          {providers.map((p) => <option key={p} value={p}>{p === "gemini" ? "Google Gemini (free tier available)" : p === "anthropic" ? "Anthropic Claude (paid)" : p}</option>)}
+          {providers.map((p) => <option key={p} value={p}>{providerLabel(p)}</option>)}
         </select>
 
         <label className="mt-4 block text-sm" htmlFor="apikey">API key</label>
@@ -82,11 +90,12 @@ export function SettingsForm() {
           <div key={k}>
             <label className="mt-4 block text-sm" htmlFor={k}>{label}</label>
             <select id={k} className={field} value={choice[k]} onChange={(e) => s.setChoice(s.provider, { [k]: e.target.value })}>
-              <option value="">Default ({modelLabel(def ?? "")})</option>
-              {prov?.models.filter((m) => m.id !== def).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              <option value="">Default ({optionText(prov?.models.find((m) => m.id === def), def ?? "")})</option>
+              {prov?.models.filter((m) => m.id !== def).map((m) => <option key={m.id} value={m.id}>{optionText(m)}</option>)}
             </select>
           </div>
         ))}
+        {prov && !prov.live_verified && <p role="note" className="mt-3 rounded-lg border border-line bg-panel p-3 text-sm">Not live-verified: this provider is wired up and tested with mocks only, because it has not been run with a real key yet. It may need small fixes.</p>}
         {strongInfo?.note && <p className="mt-2 text-sm text-muted">{strongInfo.label}: {strongInfo.note}</p>}
       </section>
 

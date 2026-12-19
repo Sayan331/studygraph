@@ -17,7 +17,7 @@ test("settings: key, models, thinking, test key", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Provider and key" })).toBeVisible();
   await page.getByLabel("API key").fill(FAKE_KEY);
-  await page.getByLabel("Deep model", { exact: true }).selectOption({ label: "Gemini Flash (latest alias)" });
+  await page.getByLabel("Deep model", { exact: true }).selectOption({ label: "Gemini Flash (latest alias) · balanced" });
   await page.getByLabel("How hard the deep model reasons before answering").selectOption("high");
   await page.getByRole("button", { name: "Test key" }).click();
   await expect(page.getByText("Key works")).toBeVisible();
@@ -40,4 +40,17 @@ test("settings: key, models, thinking, test key", async ({ page }) => {
 
   await page.getByRole("button", { name: "Remove key" }).click();
   expect(await page.evaluate(() => localStorage.getItem("studygraph.settings.v1"))).not.toContain(FAKE_KEY);
+});
+
+test("settings: OpenAI is offered, flagged not live-verified, and models show cost hints", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByLabel("Provider", { exact: true }).selectOption("openai");
+  await expect(page.getByRole("note")).toContainText("Not live-verified");
+  await expect(page.getByLabel("Deep model", { exact: true }).locator("option", { hasText: "GPT-5.6 Sol" })).toHaveText(/most expensive/);
+  await expect(page.getByLabel("Fast model", { exact: true }).locator("option").first()).toContainText("cheapest");
+  await page.screenshot({ path: "../test-output/screens/02-settings-openai-desktop.png", fullPage: true });
+  await page.getByLabel("Provider", { exact: true }).selectOption("anthropic");
+  await expect(page.getByRole("note")).toHaveCount(0);                     // the flag is only for OpenAI
+  await expect(page.getByLabel("Deep model", { exact: true }).locator("option", { hasText: "Claude Opus 5.5" })).toHaveText(/most expensive/);
+  await page.screenshot({ path: "../test-output/screens/02-settings-anthropic-desktop.png", fullPage: true });
 });

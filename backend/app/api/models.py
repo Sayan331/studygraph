@@ -27,11 +27,13 @@ class ModelOption(BaseModel):
     label: str
     thinking: bool
     note: str = ""
+    cost_hint: str = ""          # cheapest | low cost | balanced | high cost | most expensive (relative, from models.yaml)
 
 
 class ProviderModels(BaseModel):
     default_cheap: str
     default_strong: str
+    live_verified: bool = True    # false: wired and tested with mocks only (OpenAI, 20 Dec 2026)
     models: list[ModelOption]
 
 
@@ -45,17 +47,17 @@ def _options(provider: str) -> list[ModelOption]:
     cfg: dict[str, Any] = load_models()[provider]
     out: dict[str, ModelOption] = {}
     for tier in ("cheap", "strong"):
-        out[cfg[tier]] = ModelOption(id=cfg[tier], label=cfg[tier].split("/", 1)[-1], thinking=False)
+        out[cfg[tier]] = ModelOption(id=cfg[tier], label=cfg[tier].split("/", 1)[-1], thinking=False)  # replaced by the allow-list entry below when present
     for entry in cfg.get("allowed", []) or []:
         out[entry["model"]] = ModelOption(id=entry["model"], label=entry.get("label", entry["model"]), thinking=bool(entry.get("thinking", False)),
-                                          note=entry.get("note", "") or "")
+                                          note=entry.get("note", "") or "", cost_hint=entry.get("cost_hint", "") or "")
     return list(out.values())
 
 
 @router.get("", response_model=ModelsView)
 async def list_models() -> ModelsView:
     """Every configured provider with its default models and the models a learner may pick instead."""
-    providers = {name: ProviderModels(default_cheap=cfg["cheap"], default_strong=cfg["strong"], models=_options(name))
+    providers = {name: ProviderModels(default_cheap=cfg["cheap"], default_strong=cfg["strong"], live_verified=cfg.get("live_verified", True) is not False, models=_options(name))
                  for name, cfg in load_models().items() if isinstance(cfg, dict) and "cheap" in cfg and "strong" in cfg}
     return ModelsView(providers=providers, thinking_levels=THINKING_LEVELS)
 
