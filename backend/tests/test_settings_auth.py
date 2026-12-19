@@ -63,3 +63,11 @@ def test_a_typo_in_app_env_is_rejected():
     for bad in ("Local ", "dev", "staging", ""):
         with pytest.raises(ValidationError):
             make(app_env=bad)
+
+
+def test_a_startup_error_never_echoes_the_settings():
+    """pydantic normally prints `input_value=...` (the whole settings dict, truncated). With the database URL and keys in there, that is a leak waiting to happen."""
+    with pytest.raises(ValidationError) as caught:
+        Settings(_env_file=None, database_url="postgresql://user:SECRET-PASSWORD@host/db", supabase_url="https://x.supabase.co", allow_dev_bypass=True)
+    text = str(caught.value)
+    assert "SECRET-PASSWORD" not in text and "input_value" not in text

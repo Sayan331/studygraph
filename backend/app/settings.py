@@ -21,6 +21,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",  # unknown lines in .env are ignored, not errors
+        hide_input_in_errors=True,  # a startup error must never echo the settings (they hold the database URL and keys)
     )
 
     # Required: min_length=1 means an empty value counts as missing.
