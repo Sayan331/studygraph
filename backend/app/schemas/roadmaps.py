@@ -67,6 +67,12 @@ class BuildPathRequest(BaseModel):
     module_id: UUID
 
 
+class FillGapsRequest(BaseModel):
+    """Body of POST /roadmaps/{id}/fill_gaps: which module's gaps to fill."""
+
+    module_id: UUID
+
+
 class ResolveRequest(BaseModel):
     """Body of POST /roadmaps/{id}/resolve: which module to attach videos to."""
 

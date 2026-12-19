@@ -12,7 +12,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import jobs, keys, roadmaps
+from app.api import jobs, keys, nodes, roadmaps
 from app.db.session import check_database
 from app.settings import get_settings
 from app.version import started_version
@@ -47,6 +47,7 @@ app.add_middleware(
 app.include_router(keys.router)
 app.include_router(roadmaps.router)
 app.include_router(jobs.router)
+app.include_router(nodes.router)
 
 
 @app.get("/health")

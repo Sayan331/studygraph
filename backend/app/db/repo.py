@@ -347,6 +347,26 @@ async def create_build_job(session: AsyncSession, roadmap_id: UUID, user_id: str
     return job_id
 
 
+async def create_fill_job(session: AsyncSession, roadmap_id: UUID, user_id: str, kind: str = "fill_gaps", job_id: UUID | None = None) -> UUID:
+    """Insert a queued 'fill_gaps' (or 'regenerate_node') job (needs migration 009)."""
+    job_id = job_id or uuid4()
+    await session.execute(
+        text("""insert into jobs (id, roadmap_id, user_id, kind, status)
+                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), :kind, 'queued')"""),
+        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id, "kind": kind})
+    return job_id
+
+
+async def concept_location(session: AsyncSession, concept_id: UUID, user_id: str) -> tuple[UUID, UUID, bool] | None:
+    """(roadmap_id, module_id, has_video) of a concept the user owns, or None. `has_video`: the step already has a video segment."""
+    row = (await session.execute(
+        text("""select c.roadmap_id, c.module_id, (not p.gap) as has_video
+                from concepts c join roadmaps r on r.id = c.roadmap_id join path_steps p on p.concept_id = c.id
+                where c.id = cast(:c as uuid) and r.user_id = cast(:u as uuid)"""),
+        {"c": str(concept_id), "u": user_id})).first()
+    return None if row is None else (row[0], row[1], bool(row[2]))
+
+
 async def module_exists(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID) -> bool:
     row = (await session.execute(
         text("""select 1 from modules m join roadmaps r on r.id = m.roadmap_id
