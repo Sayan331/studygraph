@@ -36,6 +36,7 @@ class SupadataLimits(BaseModel):
 
 class ScoutLimits(BaseModel):
     top_k_per_concept: int = Field(gt=0, le=10)
+    min_similarity: float = Field(gt=0, lt=1)
 
 
 class ChunkingLimits(BaseModel):

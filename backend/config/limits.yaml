@@ -20,6 +20,7 @@ supadata:
 
 scout:
   top_k_per_concept: 3            # candidate videos kept per concept before the funnel
+  min_similarity: 0.6             # below this cosine similarity a video is not a candidate (bge-small: related ~0.8, unrelated ~0.45)
 
 chunking:                         #
   min_seconds: 60
