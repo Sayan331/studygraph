@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/*
+ * globals.css - the StudyGraph look: dark "constellation" theme (the chosen design, 20 Dec 2026).
+ * Colours are CSS variables so the graph, panels and buttons share one palette; module hues are set in lib/theme.ts.
+ */
+:root {
+  --bg: #0a0f1f;
+  --panel: #0d1430;
+  --panel-2: #141d44;
+  --line: #1d2748;
+  --text: #e6ebff;
+  --muted: #9aa6d6;
+  --accent: #6aa6ff;
+  --ok: #4ade80;
+  --warn: #f5b942;
+  --bad: #ff7b7b;
+}
+
+html, body { background: var(--bg); color: var(--text); }
+body { font-family: Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel-2);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+}
+
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
