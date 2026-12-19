@@ -1,0 +1,107 @@
+# channels.yaml - curated seed channels per domain.
+# Written by scripts/verify_channels.py: every entry was confirmed with the YouTube API
+# (channels.list forHandle) on 2026-12-19; the channel id is what the scout uses.
+# The learner's own preferred channels always rank before these. Re-run the script after editing candidates.
+channels:
+- name: Krish Naik
+  handle: '@krishnaik06'
+  channel_id: UCNU_lfiiWBdtULKOw6X0Dig
+  title: Krish Naik
+  uploads_playlist_id: UUNU_lfiiWBdtULKOw6X0Dig
+  domains:
+  - ai-ml
+  - rag
+- name: CampusX
+  handle: '@campusx-official'
+  channel_id: UCCWi3hpnq_Pe03nGxuS7isg
+  title: CampusX
+  uploads_playlist_id: UUCWi3hpnq_Pe03nGxuS7isg
+  domains:
+  - ai-ml
+- name: 3Blue1Brown
+  handle: '@3blue1brown'
+  channel_id: UCYO_jab_esuFRV4b17AJtAw
+  title: 3Blue1Brown
+  uploads_playlist_id: UUYO_jab_esuFRV4b17AJtAw
+  domains:
+  - ai-ml
+- name: Andrej Karpathy
+  handle: '@AndrejKarpathy'
+  channel_id: UCXUPKJO5MZQN11PqgIvyuvQ
+  title: Andrej Karpathy
+  uploads_playlist_id: UUXUPKJO5MZQN11PqgIvyuvQ
+  domains:
+  - ai-ml
+- name: StatQuest
+  handle: '@statquest'
+  channel_id: UCtYLUTtgS3k1Fg4y5tAhLbw
+  title: StatQuest with Josh Starmer
+  uploads_playlist_id: UUtYLUTtgS3k1Fg4y5tAhLbw
+  domains:
+  - ai-ml
+- name: Umar Jamil
+  handle: '@umarjamilai'
+  channel_id: UCtAcpQcYerN8xxZJYTfWBMw
+  title: Umar Jamil
+  uploads_playlist_id: UUtAcpQcYerN8xxZJYTfWBMw
+  domains:
+  - ai-ml
+- name: Yannic Kilcher
+  handle: '@YannicKilcher'
+  channel_id: UCZHmQk67mSJgfCCTn7xBfew
+  title: Yannic Kilcher
+  uploads_playlist_id: UUZHmQk67mSJgfCCTn7xBfew
+  domains:
+  - ai-ml
+- name: DeepLearning.AI
+  handle: '@Deeplearningai'
+  channel_id: UCcIXc5mJsHVYTZR1maL5l9w
+  title: DeepLearningAI
+  uploads_playlist_id: UUcIXc5mJsHVYTZR1maL5l9w
+  domains:
+  - ai-ml
+  - rag
+- name: IBM Technology
+  handle: '@IBMTechnology'
+  channel_id: UCKWaEZ-_VweaEx1j62do_vQ
+  title: IBM Technology
+  uploads_playlist_id: UUKWaEZ-_VweaEx1j62do_vQ
+  domains:
+  - ai-ml
+  - rag
+- name: freeCodeCamp
+  handle: '@freecodecamp'
+  channel_id: UC8butISFwT-Wl7EV0hUK0BQ
+  title: freeCodeCamp.org
+  uploads_playlist_id: UU8butISFwT-Wl7EV0hUK0BQ
+  domains:
+  - ai-ml
+  - rag
+- name: LangChain
+  handle: '@LangChain'
+  channel_id: UCC-lyoTfSrcJzA1ab3APAgw
+  title: LangChain
+  uploads_playlist_id: UUC-lyoTfSrcJzA1ab3APAgw
+  domains:
+  - rag
+- name: James Briggs
+  handle: '@jamesbriggs'
+  channel_id: UCv83tO5cePwHMt1952IVVHw
+  title: James Briggs
+  uploads_playlist_id: UUv83tO5cePwHMt1952IVVHw
+  domains:
+  - rag
+- name: Sam Witteveen
+  handle: '@samwitteveenai'
+  channel_id: UC55ODQSvARtgSyc8ThfiepQ
+  title: Sam Witteveen
+  uploads_playlist_id: UU55ODQSvARtgSyc8ThfiepQ
+  domains:
+  - rag
+- name: sentdex
+  handle: '@sentdex'
+  channel_id: UCfzlCWGWYyIQ0aLC5w48gBQ
+  title: sentdex
+  uploads_playlist_id: UUfzlCWGWYyIQ0aLC5w48gBQ
+  domains:
+  - ai-ml
