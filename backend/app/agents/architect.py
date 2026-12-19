@@ -25,6 +25,7 @@ from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel
 
+from app import testing_hooks
 from app.algorithms.toposort import CycleError, topological_order
 from app.llm.gateway import LLMError, LLMResult, Thinking, Tier, details_tier_for
 from app.llm.prompts import load_prompt, render
@@ -142,6 +143,7 @@ async def _module_details(
     module: Module, outline: ConceptOutline, context: str, settings: dict
 ) -> tuple[dict[str, ConceptDetail], list[LLMResult]]:
     """Step 2 for one module, with one retry if any concept is missing."""
+    testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)   # no-op unless the test variable is set
     wanted = [c.slug for c in outline.concepts if c.module == module.slug]
     base = (
         f"{context}\n<outline>\n{outline.model_dump_json()}\n</outline>\n"

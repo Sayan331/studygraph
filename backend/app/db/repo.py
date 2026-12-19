@@ -13,11 +13,18 @@ Things a beginner may find surprising:
   real slugs.
 - The job's error is stored as "<kind>: <message>" in the single `error` column and split again on
   reading, to avoid a schema change.
+- Resuming a failed job needs the outline back, but 001 stores neither module slugs nor the outline's
+  one-line concept summaries. `save_partial` therefore keeps the summary of a concept WITHOUT details in its
+  `relates_to_summary` column (description '' marks "details missing"), and `load_resume_state` rebuilds
+  the outline with module slugs `module-<position>` and, for finished concepts, the first sentence of
+  the description as the summary. The outline is context for the details prompt, so this is enough.
 - The learner's LLM key never reaches this file.
 - The market snapshot goes to the shared `market_snapshots` table (one row per analysis, not tied to a
   roadmap); a roadmap does not point at it.
 """
 import json
+import re
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,7 +32,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.architect import ArchitectProgress, study_order
-from app.schemas.graph import ConceptGraph, Edge, MarketSnapshot
+from app.schemas.graph import (
+    ConceptDetail, ConceptGraph, ConceptOutline, Edge, MarketSnapshot, Module, OutlineConcept,
+)
 from app.schemas.jobs import JobStatus
 from app.schemas.profile import Intake, LearnerProfile
 from app.schemas.roadmaps import ConceptView, EdgeView, ModuleView, RoadmapView
@@ -45,18 +54,33 @@ async def create_roadmap_and_job(session: AsyncSession, user_id: str, intake: In
     """Insert the roadmap (status 'planning') and its 'generate' job (status 'queued')."""
     roadmap_id, job_id = uuid4(), uuid4()
     await session.execute(
-        text("""insert into roadmaps (id, user_id, title, topics, status, preferred_channels)
+        text("""insert into roadmaps (id, user_id, title, topics, status, preferred_channels, intake)
                 values (cast(:id as uuid), cast(:uid as uuid), :title, cast(:topics as text[]), 'planning',
-                        cast(:channels as text[]))"""),
+                        cast(:channels as text[]), cast(:intake as jsonb))"""),
         {"id": str(roadmap_id), "uid": user_id, "title": ", ".join(intake.topics)[:200],
-         "topics": intake.topics, "channels": intake.preferred_channels},
+         "topics": intake.topics, "channels": intake.preferred_channels, "intake": intake.model_dump_json()},
     )
+    job_id = await create_job(session, roadmap_id, user_id, job_id)
+    return roadmap_id, job_id
+
+
+async def create_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None) -> UUID:
+    """Insert a queued 'generate' job for an existing roadmap (the first job, or a retry)."""
+    job_id = job_id or uuid4()
     await session.execute(
         text("""insert into jobs (id, roadmap_id, user_id, kind, status)
                 values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'generate', 'queued')"""),
         {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id},
     )
-    return roadmap_id, job_id
+    return job_id
+
+
+async def has_active_job(session: AsyncSession, roadmap_id: UUID) -> bool:
+    """True while a job of this roadmap is queued or running (a retry would run twice at once)."""
+    row = (await session.execute(
+        text("select 1 from jobs where roadmap_id = cast(:rid as uuid) and status in ('queued', 'running') limit 1"),
+        {"rid": str(roadmap_id)})).first()
+    return row is not None
 
 
 async def set_roadmap_status(session: AsyncSession, roadmap_id: UUID, status: str) -> None:
@@ -201,14 +225,18 @@ async def save_graph(session: AsyncSession, roadmap_id: UUID, graph: ConceptGrap
 async def save_partial(session: AsyncSession, roadmap_id: UUID, progress: ArchitectProgress) -> None:
     """Keep finished work after a failure or deadline: the outline plus the details that exist.
 
-    Concepts without details get description '' (the API shows that as "details missing").
+    Concepts without details get description '' (the API shows that as "details missing") and keep the
+    outline's one-line summary in relates_to_summary, so the outline can be rebuilt on resume.
     """
     outline = progress.outline
     concepts = []
     for oc in outline.concepts:
         row = oc.model_dump(mode="json", exclude={"summary"})
         detail = progress.details.get(oc.slug)
-        row.update(detail.model_dump(mode="json", exclude={"slug"}) if detail else {"description": ""})
+        row.update(
+            detail.model_dump(mode="json", exclude={"slug"}) if detail
+            else {"description": "", "relates_to_summary": oc.summary}   # see the module docstring
+        )
         concepts.append(row)
     await _write_graph(
         session, roadmap_id, [(m.slug, m.title) for m in outline.modules], concepts, outline.edges, study_order(outline)
@@ -247,4 +275,72 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, user_id: str) ->
                                  "key_terms": list(c["key_terms"])}) for c in concepts],
         edges=[EdgeView(**e) for e in edges],
         study_order=[s[0] for s in steps],
+    )
+
+
+
+# ---------------------------------------------------------------- resume
+
+@dataclass
+class ResumeState:
+    """What a retry can reuse. Any part may be missing if the job failed early."""
+
+    intake: Intake | None
+    profile: LearnerProfile | None
+    progress: ArchitectProgress | None
+
+
+def first_sentence(text_: str, limit: int = 300) -> str:
+    """The outline's `summary` for a finished concept: the first sentence of its description."""
+    sentence = re.split(r"(?<=[.!?])\s", text_.strip(), maxsplit=1)[0]
+    return (sentence if len(sentence) <= limit else sentence[: limit - 1].rstrip() + "…") or "Concept"
+
+
+async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: str) -> ResumeState | None:
+    """Everything saved for this roadmap that a retry can reuse; None if it is not the user's."""
+    rid = {"rid": str(roadmap_id), "uid": user_id}
+    head = (await session.execute(
+        text("select intake from roadmaps where id = cast(:rid as uuid) and user_id = cast(:uid as uuid)"), rid)
+    ).first()
+    if head is None:
+        return None
+    intake_json = _json(head[0])
+    profile_row = (await session.execute(
+        text("select profile from learner_profiles where roadmap_id = cast(:rid as uuid)"), rid)).first()
+    profile_json = _json(profile_row[0]) if profile_row else None
+
+    modules = (await session.execute(
+        text("select id, title, position from modules where roadmap_id = cast(:rid as uuid) order by position"), rid)
+    ).mappings().all()
+    progress = None
+    if modules:
+        slug_of = {m["id"]: f"module-{m['position']}" for m in modules}
+        rows = (await session.execute(
+            text("""select slug, title, module_id, level, description, why_it_matters, relates_to_summary, key_terms,
+                           interview_questions, est_minutes, market_weight
+                    from concepts where roadmap_id = cast(:rid as uuid) order by slug"""), rid)).mappings().all()
+        edges = (await session.execute(
+            text("""select s.slug as source, t.slug as target, e.kind
+                    from concept_edges e join concepts s on s.id = e.source_id join concepts t on t.id = e.target_id
+                    where e.roadmap_id = cast(:rid as uuid)"""), rid)).mappings().all()
+        outline = ConceptOutline(
+            modules=[Module(slug=slug_of[m["id"]], title=m["title"]) for m in modules],
+            concepts=[OutlineConcept(
+                slug=c["slug"], title=c["title"], module=slug_of[c["module_id"]], level=c["level"],
+                summary=(first_sentence(c["description"]) if c["description"] else c["relates_to_summary"] or c["title"]),
+                est_minutes=c["est_minutes"] or 30, market_weight=c["market_weight"]) for c in rows],
+            edges=[Edge(**e) for e in edges],
+        )
+        details = {
+            c["slug"]: ConceptDetail(
+                slug=c["slug"], description=c["description"], why_it_matters=c["why_it_matters"] or "-",
+                relates_to_summary=c["relates_to_summary"] or "-", key_terms=list(c["key_terms"]),
+                interview_questions=_json(c["interview_questions"]))
+            for c in rows if c["description"]
+        }
+        progress = ArchitectProgress(outline=outline, details=details)
+    return ResumeState(
+        intake=Intake.model_validate(intake_json) if intake_json else None,
+        profile=LearnerProfile.model_validate(profile_json) if profile_json else None,
+        progress=progress,
     )

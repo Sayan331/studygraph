@@ -84,10 +84,12 @@ def test_save_partial_leaves_unfinished_concepts_without_details():
     assert [p["pos"] for p in s.inserted("path_steps")[0]] == [1, 2]
 
 
-def test_create_roadmap_and_job_never_sees_a_key():
+def test_create_roadmap_and_job_saves_the_whole_intake():
     s = FakeSession()
-    rid, jid = asyncio.run(repo.create_roadmap_and_job(s, str(uuid4()), Intake(topics=["RAG", "LLMs"])))
+    intake = Intake(topics=["RAG", "LLMs"], target_role="ML engineer", weekly_hours=12)
+    rid, jid = asyncio.run(repo.create_roadmap_and_job(s, str(uuid4()), intake))
     assert s.inserted("roadmaps")[0]["title"] == "RAG, LLMs" and s.inserted("jobs")[0]["rid"] == str(rid)
+    assert Intake.model_validate_json(s.inserted("roadmaps")[0]["intake"]) == intake
     assert "'planning'" in s.calls[0][0] and "'queued'" in s.calls[1][0]
 
 
@@ -111,3 +113,82 @@ def test_error_text_round_trip_and_get_job():
     job = asyncio.run(repo.get_job(FakeSession(row), jid, str(uuid4())))
     assert (job.error_kind, job.error, job.counts) == ("deadline", "too slow", {"concepts": 3})
     assert asyncio.run(repo.get_job(FakeSession(None), jid, str(uuid4()))) is None
+
+
+class QueueSession:
+    """Returns the next prepared result for each execute() call, in order."""
+
+    def __init__(self, *results):
+        self.results = list(results)
+
+    async def execute(self, statement, params=None):
+        return self.results.pop(0)
+
+
+class Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def first(self):
+        return self.rows[0] if self.rows else None
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+
+def test_has_active_job():
+    assert asyncio.run(repo.has_active_job(QueueSession(Rows([(1,)])), uuid4())) is True
+    assert asyncio.run(repo.has_active_job(QueueSession(Rows([])), uuid4())) is False
+
+
+def test_partial_save_then_resume_state_round_trip():
+    """What save_partial writes is exactly what load_resume_state needs to rebuild the outline."""
+    outline = ConceptOutline(
+        modules=[Module(slug="m", title="M")],
+        concepts=[OutlineConcept(slug=x, title=x.upper(), module="m", level="core", summary=f"Summary of {x}.", est_minutes=30)
+                  for x in "ab"],
+        edges=[Edge(source="a", target="b", kind="prerequisite")],
+    )
+    done = ConceptDetail(slug="a", description="First sentence. Second sentence.", why_it_matters="w",
+                         relates_to_summary="r", key_terms=["t"])
+    writer = FakeSession()
+    asyncio.run(repo.save_partial(writer, uuid4(), ArchitectProgress(outline=outline, details={"a": done})))
+    stored = {c["slug"]: c for c in writer.inserted("concepts")[0]}
+    assert stored["b"]["description"] == "" and stored["b"]["rel"] == "Summary of b."      # summary kept for the unfinished one
+
+    mid = writer.inserted("modules")[0][0]["id"]
+    concept_rows = [
+        {"slug": c["slug"], "title": c["title"], "module_id": mid, "level": c["level"], "description": c["description"],
+         "why_it_matters": c["why"], "relates_to_summary": c["rel"], "key_terms": c["terms"],
+         "interview_questions": c["qs"], "est_minutes": c["minutes"], "market_weight": c["weight"]}
+        for c in stored.values()
+    ]
+    session = QueueSession(
+        Rows([('{"topics": ["RAG"], "target_role": "ML engineer"}',)]),   # roadmaps.intake as asyncpg returns it (text)
+        Rows([]),                                                         # no learner profile saved
+        Rows([{"id": mid, "title": "M", "position": 1}]),
+        Rows(concept_rows),
+        Rows([{"source": "a", "target": "b", "kind": "prerequisite"}]),
+    )
+    state = asyncio.run(repo.load_resume_state(session, uuid4(), "u"))
+    assert state.intake.target_role == "ML engineer" and state.profile is None
+    got = {c.slug: c for c in state.progress.outline.concepts}
+    assert got["a"].summary == "First sentence." and got["b"].summary == "Summary of b."
+    assert state.progress.outline.modules[0].slug == "module-1" and got["a"].module == "module-1"
+    assert set(state.progress.details) == {"a"} and state.progress.details["a"].key_terms == ["t"]
+    assert [(e.source, e.target) for e in state.progress.outline.edges] == [("a", "b")]
+
+
+def test_resume_state_without_intake_or_graph():
+    session = QueueSession(Rows([("{}",)]), Rows([]), Rows([]))
+    state = asyncio.run(repo.load_resume_state(session, uuid4(), "u"))
+    assert state.intake is None and state.profile is None and state.progress is None
+    assert asyncio.run(repo.load_resume_state(QueueSession(Rows([])), uuid4(), "u")) is None   # not this user's
+
+
+def test_first_sentence_is_capped():
+    assert repo.first_sentence("One. Two.") == "One."
+    assert len(repo.first_sentence("x" * 500)) <= 300

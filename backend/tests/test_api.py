@@ -100,3 +100,97 @@ def test_get_job_and_roadmap_404_then_data(api):
     state.roadmap = RoadmapView(id=uuid4(), title="RAG", topics=["RAG"], status="ready", learner_profile=None,
                                 modules=[], concepts=[], edges=[], study_order=["a", "b"])
     assert client.get(f"/roadmaps/{state.roadmap.id}").json()["study_order"] == ["a", "b"]
+
+
+# ---------------------------------------------------------------- POST /jobs/{id}/retry
+
+@pytest.fixture
+def retry_api(monkeypatch):
+    from app.db.repo import ResumeState
+    from app.schemas.profile import Intake
+
+    app = FastAPI()
+    app.include_router(jobs.router)
+    state = type("S", (), {})()
+    state.committed, state.tasks, state.new_status = 0, [], []
+    state.roadmap_id = uuid4()
+    now = datetime.now(timezone.utc)
+    state.job = JobStatus(id=uuid4(), roadmap_id=state.roadmap_id, kind="generate", status="failed", stage="architect",
+                          counts={}, error="boom", error_kind="deadline", created_at=now, updated_at=now)
+    state.saved = ResumeState(intake=Intake(topics=["RAG"]), profile=None, progress=None)
+    state.active = False
+
+    class FakeSession:
+        async def commit(self):
+            state.committed += 1
+
+    async def fake_session():
+        yield FakeSession()
+
+    async def fake_user():
+        return "user-1"
+
+    async def get_job(session, jid, uid):
+        return state.job
+
+    async def load_state(session, rid, uid):
+        return state.saved
+
+    async def has_active(session, rid):
+        return state.active
+
+    async def create_job(session, rid, uid, job_id=None):
+        state.new_job = uuid4()
+        return state.new_job
+
+    async def set_status(session, rid, status):
+        state.new_status.append(status)
+
+    async def task(**kwargs):
+        state.tasks.append(kwargs)
+
+    app.dependency_overrides[get_session] = fake_session
+    app.dependency_overrides[deps.current_user_id] = fake_user
+    for name, fn in (("get_job", get_job), ("load_resume_state", load_state), ("has_active_job", has_active),
+                     ("create_job", create_job), ("set_roadmap_status", set_status)):
+        monkeypatch.setattr(jobs.repo, name, fn)
+    monkeypatch.setattr(jobs, "run_generate_job", task)
+    return TestClient(app), state
+
+
+def _retry(client, **headers):
+    return client.post(f"/jobs/{uuid4()}/retry", headers={"X-LLM-Key": KEY, **headers})
+
+
+def test_retry_starts_a_resuming_job_with_the_key_in_memory_only(retry_api):
+    client, state = retry_api
+    r = _retry(client)
+    assert r.status_code == 202 and KEY not in r.text
+    assert r.json() == {"roadmap_id": str(state.roadmap_id), "job_id": str(state.new_job)}
+    task = state.tasks[0]
+    assert task["resume"] is True and task["api_key"] == KEY and task["job_id"] == state.new_job
+    assert "intake" not in task                                   # the runner reads it from the database
+    assert state.new_status == ["planning"] and state.committed == 1
+
+
+def test_retry_is_refused_when_it_would_be_wrong(retry_api):
+    client, state = retry_api
+    assert client.post(f"/jobs/{uuid4()}/retry").status_code == 422                       # no key header
+    assert _retry(client, **{"X-LLM-Provider": "nope"}).status_code == 400
+    state.job = state.job.model_copy(update={"status": "running"})
+    assert _retry(client).status_code == 409                                              # only failed jobs
+    state.job = state.job.model_copy(update={"status": "done"})
+    assert _retry(client).status_code == 409
+    state.job = state.job.model_copy(update={"status": "needs_key"})                     # a wrong key can be fixed
+    state.active = True
+    assert _retry(client).status_code == 409                                              # another job is running
+    state.active = False
+    state.saved = state.saved.__class__(intake=None, profile=None, progress=None)
+    assert _retry(client).status_code == 409                                              # old roadmap: no intake saved
+    assert state.tasks == [] and state.committed == 0
+
+
+def test_retry_unknown_job_is_404(retry_api):
+    client, state = retry_api
+    state.job = None
+    assert _retry(client).status_code == 404

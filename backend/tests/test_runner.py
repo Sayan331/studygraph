@@ -12,6 +12,7 @@ import pytest
 
 from app.agents.architect import ArchitectProgress, PartialGraphError
 from app.llm.gateway import LLMError, LLMResult, resolve_model
+from app.db.repo import ResumeState
 from app.pipeline import runner
 from app.schemas.graph import Concept, ConceptDetail, ConceptGraph, ConceptOutline, Module, OutlineConcept
 from app.schemas.profile import Intake
@@ -182,3 +183,67 @@ def test_key_goes_to_the_agents_but_never_into_a_write(world):
     world.run()
     assert world.keys_seen == [SECRET] * 3
     assert SECRET not in repr(world.log)
+
+
+# ---------------------------------------------------------------- resume
+
+@pytest.fixture
+def resumable(world, monkeypatch):
+    """`world` plus a fake saved state; `world.saved` is what the database 'holds'."""
+    world.saved = ResumeState(
+        intake=Intake(topics=["RAG"], target_role="ML engineer"), profile="SAVED-PROFILE",
+        progress=ArchitectProgress(outline=_outline(), details={"a": _detail("a")}))
+    world.market_in_db = "SAVED-MARKET"
+    world.resume_arg = "unset"
+
+    async def load_state(_session, roadmap_id, user_id):
+        return world.saved
+
+    async def load_market(_session, domain):
+        return world.market_in_db
+
+    async def fake_build_graph(intake, profile, market, *, provider, api_key, on_progress, checkpoint, resume=None, **_):
+        world.resume_arg, world.seen_profile, world.seen_market, world.seen_intake = resume, profile, market, intake
+        await checkpoint(resume)
+        return Result(_graph(), [_call(resolve_model("gemini", "strong"))])
+
+    monkeypatch.setattr(runner.repo, "load_resume_state", load_state)
+    monkeypatch.setattr(runner.repo, "load_latest_market_snapshot", load_market)
+    monkeypatch.setattr(runner.architect, "build_graph", fake_build_graph)
+    world.profile_calls = []
+
+    async def counting_profile(intake, answers, *, provider, api_key):
+        world.profile_calls.append(intake)
+        return Result("NEW-PROFILE", [_call("cheap")])
+    monkeypatch.setattr(runner.profiler, "build_profile", counting_profile)
+    return world
+
+
+def test_resume_reuses_saved_work_and_only_hands_the_architect_what_is_missing(resumable):
+    resumable.run(resume=True)
+    assert resumable.profile_calls == []                                   # profile not rebuilt
+    assert resumable.seen_profile == "SAVED-PROFILE" and resumable.seen_market == "SAVED-MARKET"
+    assert resumable.seen_intake.target_role == "ML engineer"               # intake came from the database
+    assert resumable.resume_arg.details.keys() == {"a"}                     # saved progress handed over
+    names = [n for n, *_ in resumable.log]
+    assert "save_learner_profile" not in names and "save_market_snapshot" not in names and "save_graph" in names
+    last = _job_updates(resumable)[-1]
+    assert last["status"] == "done" and last["counts"]["llm_calls"] == 1    # only the architect call ran
+
+
+def test_resume_rebuilds_a_missing_profile_and_market(resumable, monkeypatch):
+    resumable.saved.profile = None
+    resumable.market_in_db = None
+    resumable.run(resume=True)
+    assert len(resumable.profile_calls) == 1 and resumable.seen_profile == "NEW-PROFILE"
+    assert resumable.seen_market == "MARKET"                                # the fake analyst ran
+    names = [n for n, *_ in resumable.log]
+    assert "save_learner_profile" in names and "save_market_snapshot" in names
+
+
+def test_resume_without_saved_intake_fails_cleanly(resumable):
+    resumable.saved = ResumeState(intake=None, profile=None, progress=None)
+    resumable.run(resume=True)
+    last = _job_updates(resumable)[-1]
+    assert last["status"] == "failed" and last["error"].startswith("not_resumable: ")
+    assert resumable.profile_calls == []

@@ -14,6 +14,8 @@ Things a beginner may find surprising:
 - A background job must open its OWN database sessions. The request's session is closed once the
   response has been sent.
 - The learner's key is a plain function argument: it is never written to the database or the logs.
+- A retry (`resume=True`) reads the saved intake, profile, market snapshot and architect progress back
+  from the database and only does what is missing; the learner passes just their key again.
 - Every database write here is its own short transaction, so a job's status is visible to pollers
   immediately and a crash cannot leave a half-saved roadmap.
 """
@@ -72,10 +74,15 @@ def _default_factory() -> SessionFactory:
 
 
 async def run_generate_job(
-    *, job_id: UUID, roadmap_id: UUID, user_id: str, intake, provider: str, api_key: str,
-    session_factory: SessionFactory | None = None, deadline_seconds: float = JOB_DEADLINE_SECONDS,
+    *, job_id: UUID, roadmap_id: UUID, user_id: str, intake=None, provider: str, api_key: str,
+    resume: bool = False, session_factory: SessionFactory | None = None,
+    deadline_seconds: float = JOB_DEADLINE_SECONDS,
 ) -> None:
-    """Run the whole pipeline. Never raises: every outcome ends in the job row (done or failed)."""
+    """Run the whole pipeline. Never raises: every outcome ends in the job row (done or failed).
+
+    resume=True: take the intake and everything already saved from the database (`intake` is ignored)
+    and build only what is missing.
+    """
     factory = session_factory or _default_factory()
     state = _JobState()
 
@@ -119,23 +126,45 @@ async def run_generate_job(
 
     started = asyncio.get_running_loop().time()
     await write(repo.update_job, job_id, status="running", stage="profiler")
+    saved = None
+    if resume:
+        async with factory() as session:
+            saved = await repo.load_resume_state(session, roadmap_id, user_id)
+        if saved is None or saved.intake is None:
+            await fail("not_resumable", "This roadmap has no saved intake, so it cannot be retried. Start a new one.")
+            return
+        intake = saved.intake
+        state.progress = saved.progress
     try:
         async with asyncio.timeout(deadline_seconds) as limit:
-            profile = await profiler.build_profile(intake, {}, provider=provider, api_key=api_key)
-            state.calls += profile.calls
-            await write(repo.save_learner_profile, roadmap_id, user_id, profile.value)
+            if saved and saved.profile:
+                profile_value = saved.profile
+                log.info("job %s resume: reusing the saved learner profile", job_id)
+            else:
+                profile = await profiler.build_profile(intake, {}, provider=provider, api_key=api_key)
+                state.calls += profile.calls
+                profile_value = profile.value
+                await write(repo.save_learner_profile, roadmap_id, user_id, profile_value)
 
             await stage("market_analyst")
             domain = ", ".join(intake.topics)
-            market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key)
-            state.calls += market.calls
-            await write(repo.save_market_snapshot, market.value)
+            market_value = None
+            if resume:
+                async with factory() as session:
+                    market_value = await repo.load_latest_market_snapshot(session, domain)
+            if market_value is None:
+                market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key)
+                state.calls += market.calls
+                market_value = market.value
+                await write(repo.save_market_snapshot, market_value)
+            else:
+                log.info("job %s resume: reusing the saved market snapshot", job_id)
 
             await stage("architect")
             graph = await architect.build_graph(
-                intake, profile.value, market.value, provider=provider, api_key=api_key,
+                intake, profile_value, market_value, provider=provider, api_key=api_key,
                 on_progress=lambda message: log.info("job %s architect: %s", job_id, message),
-                checkpoint=checkpoint,
+                checkpoint=checkpoint, resume=saved.progress if saved else None,
             )
             state.calls += graph.calls
 

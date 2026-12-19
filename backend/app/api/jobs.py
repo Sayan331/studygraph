@@ -6,16 +6,23 @@ Why this file exists:
   (queued/running/needs_key/done/failed), the stage (profiler, market_analyst, architect, saving, done),
   progress counts, and, for a failed job, `error_kind` (e.g. 'deadline', 'quota_exhausted', 'auth') with
   a safe message.
+- POST /jobs/{id}/retry restarts a failed (or needs_key) job: it makes a NEW job for the same roadmap
+  that reuses the saved intake, profile, outline and finished modules and builds only what is missing.
+  The learner sends their key again (same headers as POST /roadmaps); it is never stored.
 """
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user_id
 from app.db import repo
 from app.db.session import get_session
+from app.llm.gateway import load_models
+from app.pipeline.runner import run_generate_job
 from app.schemas.jobs import JobStatus
+from app.schemas.roadmaps import RoadmapCreated
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -30,3 +37,37 @@ async def get_job(
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
     return job
+
+
+@router.post("/{job_id}/retry", status_code=202, response_model=RoadmapCreated)
+async def retry_job(
+    job_id: UUID,
+    background: BackgroundTasks,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> RoadmapCreated:
+    """Start a new job that resumes the roadmap of a failed job."""
+    provider = x_llm_provider.strip().lower()
+    if provider not in load_models():
+        raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    old = await repo.get_job(session, job_id, user_id)
+    if old is None:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    if old.status not in ("failed", "needs_key"):
+        raise HTTPException(status_code=409, detail=f"Only a failed job can be retried (this one is {old.status}).")
+    saved = await repo.load_resume_state(session, old.roadmap_id, user_id)
+    if saved is None or saved.intake is None:
+        raise HTTPException(status_code=409, detail="This roadmap has no saved intake, so it cannot be retried.")
+    # The reads above already opened this session's transaction, so commit the writes explicitly.
+    if await repo.has_active_job(session, old.roadmap_id):
+        raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    new_job_id = await repo.create_job(session, old.roadmap_id, user_id)
+    await repo.set_roadmap_status(session, old.roadmap_id, "planning")
+    await session.commit()
+    background.add_task(
+        run_generate_job, job_id=new_job_id, roadmap_id=old.roadmap_id, user_id=user_id,
+        provider=provider, api_key=x_llm_key, resume=True,
+    )
+    return RoadmapCreated(roadmap_id=old.roadmap_id, job_id=new_job_id)
