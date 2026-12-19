@@ -62,9 +62,12 @@ async def report() -> None:
                   f"  depth={seg['depth']} {'(low confidence)' if seg['low_confidence'] else ''}\n        {seg['summary']}")
 
 
+LOOP = asyncio.new_event_loop()      # one loop for every database call (the connection pool belongs to the loop that made it)
+
+
 def main() -> None:
-    key = get_key()
-    before = asyncio.run(ledger())
+    key = get_key("gemini")
+    before = LOOP.run_until_complete(ledger())
     status, roadmap = call("GET", f"/roadmaps/{ROADMAP}")
     modules = sorted(roadmap["modules"], key=lambda m: m["position"])
     module = modules[MODULE_NUMBER - 1]
@@ -84,11 +87,11 @@ def main() -> None:
     else:
         sys.exit("Gave up waiting (the job may still be running; check GET /jobs/" + job_id + ").")
     print("\nfinal:", job["status"], "| error:", job.get("error"), "\ncounts:", json.dumps(job["counts"]))
-    after = asyncio.run(ledger())
+    after = LOOP.run_until_complete(ledger())
     print("ledger after:", after)
     if job["status"] == "done":
-        asyncio.run(report())
-    asyncio.run(engine.dispose())
+        LOOP.run_until_complete(report())
+    LOOP.run_until_complete(engine.dispose())
 
 
 main()
