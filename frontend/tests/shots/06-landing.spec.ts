@@ -54,10 +54,11 @@ test("phone landing page: nothing overflows sideways, menu works", async ({ page
   await expect(page.locator(".react-flow__node-concept").first()).toBeVisible({ timeout: 15000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${SHOTS}/07-landing-hero-phone.png` });                              // first screen, menu closed
   await page.getByText("Menu", { exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Settings" })).toBeVisible();
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: `${SHOTS}/07-landing-hero-phone.png` });
+  await page.screenshot({ path: `${SHOTS}/07-landing-menu-phone.png` });
   await page.keyboard.press("Escape");
   await page.locator("figure").first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(900);                                                  // let the fade-in finish

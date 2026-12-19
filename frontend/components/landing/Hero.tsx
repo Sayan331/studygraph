@@ -22,28 +22,30 @@ export function Hero() {
   const phone = useMediaQuery(PHONE_QUERY);
   const pic = heroPicture(phone === true);
   return (
-    <section className="relative overflow-hidden pb-24 pt-16 sm:pt-24" aria-labelledby="hero-title">
+    <section className="relative overflow-hidden pb-24 pt-10 sm:pt-12" aria-labelledby="hero-title">
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className="absolute left-1/2 top-0 h-[900px] w-[720px] -translate-x-1/2" style={{ background: "radial-gradient(45% 60% at 50% 0%, rgba(107,76,235,.55), rgba(107,76,235,.18) 45%, transparent 75%)" }} />
-        {/* The horizon arc: only the top of a wide ellipse shows (the wrapper clips it), fading out to the sides, behind the top half of the frame. */}
-        <div className="absolute inset-x-0 top-[560px] h-[300px] overflow-hidden sm:top-[600px] sm:h-[340px]" style={{ maskImage: "linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent)" }}>
-          <div className="absolute left-1/2 top-0 h-[1100px] w-[1800px] -translate-x-1/2 rounded-[50%]"
-            style={{ background: "radial-gradient(50% 50% at 50% 50%, #121116 92%, rgba(107,76,235,.6) 95.5%, rgba(205,193,255,.95) 96.6%, rgba(107,76,235,.4) 98%, transparent 100%)" }} />
-        </div>
       </div>
 
       <div className="relative mx-auto max-w-6xl px-5 text-center sm:px-8">
         <Reveal>
           <span className="pill">Stop tutorial hell</span>
-          <h1 id="hero-title" className="h1-display mx-auto mt-8 max-w-4xl text-balance">Learn exactly what interviewers ask, minute by minute</h1>
+          <h1 id="hero-title" className="h1-display mx-auto mt-6 max-w-4xl text-balance">Learn exactly what interviewers ask, minute by minute</h1>
           <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted">Tell StudyGraph your topic. It maps the concepts you need and finds the exact video minutes that teach each one, in the order you should learn them.</p>
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/new" className="btn-primary">Build your roadmap</Link>
             <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className="btn-secondary">Try the sample</Link>
           </div>
         </Reveal>
 
-        <Reveal delay={0.12} className="mx-auto mt-20 max-w-5xl">
+        <div className="relative mx-auto mt-12 max-w-5xl sm:mt-14">
+        {/* The horizon arc is attached to the frame: only the top of a wide ellipse shows (the wrapper clips it), fading out to the sides, and its
+            peak sits just above the frame's top edge, so the frame peeks in under the arc on the first screen at any size. */}
+        <div aria-hidden className="pointer-events-none absolute -top-6 left-1/2 h-[340px] w-screen -translate-x-1/2 overflow-hidden" style={{ maskImage: "linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent)" }}>
+          <div className="absolute left-1/2 top-0 h-[1100px] w-[1800px] -translate-x-1/2 rounded-[50%]"
+            style={{ background: "radial-gradient(50% 50% at 50% 50%, #121116 92%, rgba(107,76,235,.6) 95.5%, rgba(205,193,255,.95) 96.6%, rgba(107,76,235,.4) 98%, transparent 100%)" }} />
+        </div>
+        <Reveal delay={0.12} eager className="relative">
           <figure>
             <div className="overflow-hidden rounded-[28px] border-[0.8px] border-white/20 bg-[#16141c] p-2 shadow-[0_40px_120px_rgba(0,0,0,.6)]">
               <div className="flex items-center gap-2 px-4 pb-2.5 pt-1.5 text-left text-xs text-muted">
@@ -59,6 +61,7 @@ export function Hero() {
             <figcaption className="mt-5 text-sm text-muted">{pic.caption}</figcaption>
           </figure>
         </Reveal>
+        </div>
       </div>
     </section>
   );

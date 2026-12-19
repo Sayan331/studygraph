@@ -9,12 +9,13 @@ import type { ReactNode } from "react";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
-export function Reveal({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
+/** `eager`: fire as soon as any part is visible (for the hero frame, which peeks into the first screen); the default waits until it is 18% into the screen. */
+export function Reveal({ children, delay = 0, className, eager = false }: { children: ReactNode; delay?: number; className?: string; eager?: boolean }) {
   const reduced = useReducedMotion();
   if (reduced) return <div className={className}>{children}</div>;
   return (
     <motion.div className={className} initial={{ opacity: 0, y: 48, scale: 1.04 }} whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={{ once: true, margin: "0px 0px -18% 0px" }} transition={{ duration: 0.8, delay, ease: EASE }}>
+      viewport={{ once: true, margin: eager ? "0px" : "0px 0px -18% 0px" }} transition={{ duration: 0.8, delay, ease: EASE }}>
       {children}
     </motion.div>
   );
