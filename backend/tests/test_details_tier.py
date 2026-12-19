@@ -69,3 +69,13 @@ def test_anthropic_details_strong(seen):
 def test_explicit_details_tier_overrides_the_config(seen):
     _build("gemini", details_tier="strong")
     assert seen["details"][0]["tier"] == "strong"
+
+
+def test_educator_tier_real_config_and_defaults(monkeypatch):
+    assert gateway.educator_tier_for("gemini") == "cheap"
+    assert gateway.educator_tier_for("anthropic") == "strong"
+    monkeypatch.setattr(gateway, "load_models", lambda: {"a": {"cheap": "x", "strong": "y"}, "b": {"educator_tier": "medium"},
+                                                          "c": {"details_tier": "cheap"}})
+    assert gateway.educator_tier_for("a") == "strong" and gateway.educator_tier_for("b") == "strong"
+    assert gateway.educator_tier_for("c") == "strong"          # independent of details_tier
+    assert gateway.educator_tier_for("unknown") == "strong"

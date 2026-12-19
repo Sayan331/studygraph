@@ -6,6 +6,8 @@
 #
 # details_tier (optional, per provider): which tier writes the architect's per-module details.
 # Missing = "strong". The outline always uses the strong tier. Decision Dec 2026.
+# educator_tier (optional, per provider): which tier runs the educator (one call per module that writes the "why this comes next"
+# lines and may veto a segment). Missing = "strong". Same pattern as details_tier; approved 20 Dec 2026.
 
 gemini:
   # Measured on the free tier, 18 Dec 2026 (scripts/llm_probe.py, 2 runs each):
@@ -20,11 +22,15 @@ gemini:
   # the 19 Dec comparison showed structurally identical but thinner cheap details. Cheap saves
   # ~8 strong requests per roadmap.
   details_tier: cheap
+  # The educator is a short, structured judgement over summaries we already hold; on the free tier the strong model costs a scarce daily
+  # request and 30-110 s per call, so the cheap tier does it. Compare quality on the maintainer's own key before changing.
+  educator_tier: cheap
 
 anthropic:
   cheap: anthropic/claude-haiku-5-5
   strong: anthropic/claude-sonnet-5-5
   details_tier: strong
+  educator_tier: strong
 
 # Filled in and tested when someone first uses these providers with a real key:
 # openai:

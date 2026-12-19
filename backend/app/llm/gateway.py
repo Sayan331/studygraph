@@ -165,13 +165,20 @@ def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str
     return models[provider][tier]
 
 
-def details_tier_for(provider: str) -> Tier:
-    """Tier that writes architect module details for this provider (models.yaml `details_tier`).
-
-    Missing or unrecognised -> "strong".
-    """
-    value = load_models().get(provider, {}).get("details_tier", "strong")
+def _configured_tier(provider: str, key: str) -> Tier:
+    """A per-provider tier setting from models.yaml; missing or unrecognised -> "strong"."""
+    value = load_models().get(provider, {}).get(key, "strong")
     return value if value in ("cheap", "strong") else "strong"  # type: ignore[return-value]
+
+
+def details_tier_for(provider: str) -> Tier:
+    """Tier that writes architect module details for this provider (models.yaml `details_tier`)."""
+    return _configured_tier(provider, "details_tier")
+
+
+def educator_tier_for(provider: str) -> Tier:
+    """Tier the educator (one call per module: `why_next` lines and vetoes) uses for this provider (models.yaml `educator_tier`)."""
+    return _configured_tier(provider, "educator_tier")
 
 
 async def _call_once(*, fallback: bool = False, **request) -> LLMResult:
