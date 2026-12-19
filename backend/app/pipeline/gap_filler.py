@@ -12,6 +12,8 @@ Why this file exists:
   (ledger `web_searches`). The LLM only judges snippets and writes short text.
 - A failed search or a refused cap never stops the job: that concept simply falls to the next stage. Quota errors are counted.
 - Idempotent: concepts that already have a fallback are skipped unless `refill=True` (used by POST /nodes/{id}/regenerate).
+- `video_only=True` (the review loop's retry of an article-only gap): only the library and the YouTube-search stages run, for concepts that
+  already have a fallback; no web search and no note, and a concept that still finds no video keeps its article untouched.
 - Returns integer counts plus `outcomes` ({concept slug: stage}) so a report can say what each gap got and from where.
 """
 import logging
@@ -48,7 +50,8 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 
 async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: str, refill: bool = False,
-                    only_concept_ids: set[str] | None = None, on_stage: Callable[[str], Awaitable[None]] | None = None) -> dict[str, Any]:
+                    only_concept_ids: set[str] | None = None, video_only: bool = False,
+                    on_stage: Callable[[str], Awaitable[None]] | None = None) -> dict[str, Any]:
     async def stage(name: str) -> None:
         if on_stage:
             await on_stage(name)
@@ -58,7 +61,7 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     work = await base.store.load_work(roadmap_id, user_id, module_id)
     if work is None:
         raise resolver.ResolveError("not_found", "That module does not exist in this roadmap.")
-    wanted = await base.store.gap_concept_ids(roadmap_id, module_id, refill)
+    wanted = await base.store.gap_concept_ids(roadmap_id, module_id, refill or video_only)
     if only_concept_ids is not None:
         wanted &= only_concept_ids
     gaps: list[ConceptWork] = [w for w in work.concepts if w.id in wanted]
@@ -81,16 +84,18 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
 
     # 1. library ---------------------------------------------------------------------------------------------
     await stage("library")
-    mapped = await resolver.map_concepts(base, roadmap_id, gaps, set(), counts, {"judge_calls": 0})
+    mapped = await resolver.map_concepts(base, roadmap_id, gaps, set(), counts, {"judge_calls": 0}, save_empty=not video_only)
     for w in gaps:
         if w.concept.slug in mapped:
             outcomes[w.concept.slug] = "library"
             bump("stage_library")
 
     # 3. web articles ----------------------------------------------------------------------------------------
-    if left():
+    if left() and not video_only:
         await stage("articles")
-    if left() and deps.search is None:
+    if video_only:
+        pass
+    elif left() and deps.search is None:
         counts["web_search_unavailable"] = 1
     elif left():
         for w in left():
@@ -153,16 +158,16 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
         stats = await ingest_videos([best], base.store, base.transcripts, base.embedder)
         credits_left -= stats.provider_calls
         counts["transcripts_fetched"] = counts.get("transcripts_fetched", 0) + stats.transcripts_fetched
-        newly = await resolver.map_concepts(base, roadmap_id, [w], set(), counts, {"judge_calls": 0})
+        newly = await resolver.map_concepts(base, roadmap_id, [w], set(), counts, {"judge_calls": 0}, save_empty=not video_only)
         if w.concept.slug in newly:
             outcomes[w.concept.slug] = "youtube_search"
             bump("stage_youtube_search")
     counts["youtube_searches"] = searches
 
     # 5. the labelled note -----------------------------------------------------------------------------------------
-    if left():
+    if left() and not video_only:
         await stage("notes")
-    for w in left():
+    for w in ([] if video_only else left()):
         try:
             note = await agent.run_note_writer(w.concept, provider=base.provider, api_key=base.api_key)
         except (LLMError, ValueError) as err:

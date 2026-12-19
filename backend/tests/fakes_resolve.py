@@ -70,6 +70,7 @@ class MemoryResolveStore(MemoryStore):
 
     async def save_segments(self, roadmap_id, concept_id, segments):
         self.segments[concept_id] = segments
+        self.fallback.pop(concept_id, None)              # like the database: the same jsonb column holds both, so saving segments replaces any fallback
 
     async def gap_concept_ids(self, roadmap_id, module_id, include_filled=False):
         base = self.gap_ids if self.gap_ids is not None else {w.id for w in self.work.concepts if not self.segments.get(w.id)}

@@ -172,9 +172,10 @@ def diversify(chunks: list[RetrievedChunk], per_video: int, limit: int) -> list[
 
 
 async def map_concepts(deps: Deps, roadmap_id: str, works: list[ConceptWork], preferred_ids: set[str], counts: dict[str, int],
-                       totals: dict[str, int]) -> set[str]:
+                       totals: dict[str, int], save_empty: bool = True) -> set[str]:
     """Map concepts to segments from ALL cached transcripts (retrieve -> judge fresh chunks -> merge and score -> save). Returns the
-    slugs that got at least one segment. Used by the resolve job and by the gap filler, so both behave the same."""
+    slugs that got at least one segment. `save_empty=False` leaves a concept with no result untouched (the gap filler's video-only retry
+    must not wipe the article a concept already has). Used by the resolve job and by the gap filler, so both behave the same."""
     limits = get_limits()
     mapped: set[str] = set()
     query_vectors = await deps.embedder.embed([concept_query(w.concept) for w in works])
@@ -198,7 +199,8 @@ async def map_concepts(deps: Deps, roadmap_id: str, works: list[ConceptWork], pr
         judged = [JudgedChunk(c.youtube_id, c.start_s, c.end_s, verdicts[c.chunk_id], c.channel_id in preferred_ids, c.low_confidence)
                   for c in chunks if c.chunk_id in verdicts]          # chunks over the judge cap are not used this run
         segments = merge_and_score(judged, w.concept.level)
-        await deps.store.save_segments(roadmap_id, w.id, segments)
+        if segments or save_empty:
+            await deps.store.save_segments(roadmap_id, w.id, segments)
         if segments:
             mapped.add(w.concept.slug)
     return mapped

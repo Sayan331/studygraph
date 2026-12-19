@@ -206,3 +206,35 @@ def test_the_roadmap_credit_cap_stops_the_youtube_search_stage(fakes):
     deps.resolve.credits_left = none_left
     counts = go(deps)
     assert deps.resolve.youtube.calls == [] and counts["youtube_search_skipped_no_credits"] == 1 and counts["outcomes"] == {"rag.hnsw": "note"}
+
+
+# ---------------------------------------------------------------- video_only mode (review loop's retry of article-only gaps)
+
+def with_article(store, cid="id-rag.hnsw"):
+    store.fallback[cid] = [FallbackItem(kind="article", title="HNSW guide", url="https://blog.example/hnsw", summary="Our summary.")]
+
+
+def test_video_only_finds_a_video_for_an_article_only_concept_and_makes_no_web_search_and_no_note(fakes):
+    good = video("hnswv", "HNSW graph indexing", "graph based approximate nearest neighbour index hnsw")
+    search = FakeSearch(article_results())
+    deps, store, provider, ledger = rig(search=search, videos=[good])
+    with_article(store)
+    counts = go(deps, only_concept_ids={"id-rag.hnsw"}, video_only=True)
+    assert counts["outcomes"] == {"rag.hnsw": "youtube_search"} and search.queries == [] and fakes["notes"] == 0 and fakes["articles"] == 0
+    assert store.segments["id-rag.hnsw"] and "id-rag.hnsw" not in store.fallback            # the video replaced the article
+
+
+def test_video_only_keeps_the_article_when_no_video_is_found(fakes):
+    deps, store, provider, ledger = rig(concepts=(SOURDOUGH,), search=FakeSearch(article_results()), videos=[video("v", "Cooking pasta", "boiling water")])
+    with_article(store, "id-rag.sourdough")
+    counts = go(deps, only_concept_ids={"id-rag.sourdough"}, video_only=True)
+    assert counts["outcomes"] == {} and store.fallback["id-rag.sourdough"][0].kind == "article" and fakes["notes"] == 0
+    assert counts["youtube_searches"] == 1                                    # it did try
+
+
+def test_video_only_without_credits_changes_nothing_and_spends_nothing(fakes, monkeypatch):
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
+    deps, store, provider, ledger = rig(search=FakeSearch(article_results()), videos=[video("hnswv", "HNSW graph indexing", "hnsw")])
+    with_article(store)
+    counts = go(deps, only_concept_ids={"id-rag.hnsw"}, video_only=True)
+    assert deps.resolve.youtube.calls == [] and store.fallback["id-rag.hnsw"][0].kind == "article" and counts["youtube_search_skipped_no_credits"] == 1

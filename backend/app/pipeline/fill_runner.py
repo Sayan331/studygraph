@@ -40,7 +40,7 @@ def build_gap_deps(factory: SessionFactory, provider: str, api_key: str, roadmap
 
 async def run_fill_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, module_id: UUID, provider: str, api_key: str, refill: bool = False,
-    only_concept_ids: set[str] | None = None, session_factory: SessionFactory | None = None, deps: GapDeps | None = None,
+    only_concept_ids: set[str] | None = None, video_only: bool = False, session_factory: SessionFactory | None = None, deps: GapDeps | None = None,
     deadline_seconds: float = FILL_DEADLINE_SECONDS,
 ) -> None:
     factory = session_factory or _default_factory()
@@ -75,7 +75,7 @@ async def run_fill_job(
             deps = deps or build_gap_deps(factory, provider, api_key, str(roadmap_id))
             async with asyncio.timeout(deadline_seconds):
                 counts = await fill_gaps(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), refill=refill,
-                                         only_concept_ids=only_concept_ids, on_stage=on_stage)
+                                         only_concept_ids=only_concept_ids, video_only=video_only, on_stage=on_stage)
             await write(repo.update_job, job_id, status="done", stage="done", counts=counts | tally(records, provider), error=None)
         except ResolveError as err:
             await fail(err.kind, str(err), counts)

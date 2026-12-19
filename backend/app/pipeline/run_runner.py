@@ -86,8 +86,8 @@ def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str
     async def build(module_id: str) -> dict:
         return await build_path(path_deps, module_id=module_id, **kw)
 
-    async def review_fill(module_id: str, concept_ids: set[str]) -> dict[str, str]:
-        return (await fill_gaps(gap_deps, module_id=module_id, only_concept_ids=concept_ids, **kw))["outcomes"]
+    async def review_fill(module_id: str, concept_ids: set[str], video_only: bool = False) -> dict[str, str]:
+        return (await fill_gaps(gap_deps, module_id=module_id, only_concept_ids=concept_ids, video_only=video_only, **kw))["outcomes"]
 
     async def rebuild(module_id: str) -> None:
         await build_path(path_deps, module_id=module_id, **kw)

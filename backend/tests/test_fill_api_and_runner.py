@@ -121,7 +121,7 @@ def world(monkeypatch):
         w.log.append(kwargs)
     monkeypatch.setattr(fill_runner.repo, "update_job", update_job)
 
-    async def fake_fill(deps, *, roadmap_id, user_id, module_id, refill, only_concept_ids, on_stage):
+    async def fake_fill(deps, *, roadmap_id, user_id, module_id, refill, only_concept_ids, video_only, on_stage):
         w.args = (refill, only_concept_ids)
         await on_stage("library")
         if isinstance(w.outcome, BaseException):

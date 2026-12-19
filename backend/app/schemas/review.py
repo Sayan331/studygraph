@@ -30,6 +30,7 @@ class ReviewRound(BaseModel):
     verdict: str = ""
     issues: list[ReviewIssue] = Field(default_factory=list)
     routed_to_gap_filler: list[str] = Field(default_factory=list)       # concept slugs sent to the gap filler this round
+    video_retries: list[str] = Field(default_factory=list)              # article-only gaps retried for a VIDEO this round (max per roadmap in limits.yaml)
     filled: dict[str, str] = Field(default_factory=dict)                 # slug -> stage that gave it something
     model: str = ""
     failed: str = ""                                                      # set if the reviewer call itself failed

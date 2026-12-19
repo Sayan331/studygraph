@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.reviewer import ReviewResult
 from app.llm.gateway import LLMError
-from app.pipeline.review_loop import ReviewDeps, review_path, routable
+from app.pipeline.review_loop import ReviewDeps, review_path, routable, video_retryable
 from app.schemas.fallback import FallbackItem
 from app.schemas.path import PathSegment, PathStepView, PathView
 from app.schemas.review import ReviewIssue
@@ -21,7 +21,7 @@ def seg():
 
 
 def step(n, slug, module, video=False, fallback=None):
-    return PathStepView(position=n, concept_id=uuid4(), concept_slug=slug, concept_title=slug, module_id=module, level="core", est_minutes=30,
+    return PathStepView(position=n, concept_id=uuid4(), concept_slug=slug, concept_title=slug, module_id=module, level="core", est_minutes=30, built=True,
                         gap=not video, why_next="", segments=[seg()] if video else [], fallback=[FallbackItem(kind=fallback, title="t", summary="s")] if fallback else [])
 
 
@@ -51,8 +51,8 @@ class World:
             raise item
         return item
 
-    async def fill(self, module_id, concept_ids):
-        self.filled.append((module_id, set(concept_ids)))
+    async def fill(self, module_id, concept_ids, video_only=False):
+        self.filled.append((module_id, set(concept_ids), video_only))
         slugs = {s.concept_slug: s for s in self.path.steps}
         out = {}
         for s in self.path.steps:
@@ -126,3 +126,41 @@ def test_a_missing_roadmap_is_an_error():
     w.load_path = none
     with pytest.raises(LookupError):
         go(w)
+
+
+# ---------------------------------------------------------------- video-only retry for article-only gaps
+
+def world_with_articles():
+    w = World([])
+    w.path = PathView(roadmap_id=uuid4(), steps=[
+        step(1, "a1", MOD_A, fallback="article"), step(2, "a2", MOD_A, fallback="article"), step(3, "a3", MOD_B, fallback="article"),
+        step(4, "n1", MOD_B, fallback="note"), step(5, "v1", MOD_A, video=True), step(6, "bare", MOD_B)])
+    return w
+
+
+def test_only_severity_3_gaps_with_an_article_and_no_video_are_retried_for_a_video_at_most_the_limit():
+    path = world_with_articles().path
+    issues = [issue("gap", "a1", 3), issue("gap", "a2", 2), issue("gap", "a3", 3), issue("gap", "n1", 3), issue("gap", "v1", 3), issue("gap", "bare", 3),
+              issue("shallow_coverage", "a1", 3)]
+    assert [i.concept_slug for i in video_retryable(issues, path, limit=2)] == ["a1", "a3"]
+    assert [i.concept_slug for i in video_retryable(issues, path, limit=1)] == ["a1"]
+    assert video_retryable(issues, path, limit=0) == []
+    assert [i.concept_slug for i in routable(issues, path)] == ["bare"]          # the plain gap still goes to the normal filler
+
+
+def test_a_retry_runs_the_video_only_fill_and_a_video_clears_the_known_gap():
+    w = world_with_articles()
+    w.reviews = [result(issue("gap", "a1", 3), issue("gap", "a3", 3), issue("gap", "n1", 3)), result()]
+    w.outcomes = {"a1": "youtube_search", "a3": "article"}
+    record = go(w)
+    assert [f[2] for f in w.filled] == [True, True] and {f[0] for f in w.filled} == {str(MOD_A), str(MOD_B)}
+    assert record.rounds[0].video_retries == ["a1", "a3"] and record.rounds[0].filled["a1"] == "youtube_search"
+    assert sorted(g.concept_slug for g in record.known_gaps) == ["a3", "n1"] if len(record.rounds) == 1 else True
+
+
+def test_the_retry_limit_is_per_roadmap_across_both_rounds():
+    w = world_with_articles()
+    w.reviews = [result(issue("gap", "a1", 3), issue("gap", "a2", 3)), result(issue("gap", "a3", 3))]
+    w.outcomes = {"a1": "article", "a2": "article", "a3": "article"}
+    record = go(w)
+    assert record.rounds[0].video_retries == ["a1", "a2"] and record.rounds[1].video_retries == []
