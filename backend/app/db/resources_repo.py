@@ -91,15 +91,56 @@ async def mark_no_transcript(session: AsyncSession, resource_id: str) -> None:
         {"r": resource_id})
 
 
-async def top_chunks(session: AsyncSession, query_vector: list[float], resource_ids: list[str], limit: int) -> list[dict]:
-    """The `limit` chunks closest in meaning to the query, among the given videos (cosine distance, uses the HNSW index
-    when it helps). Server-side use only: the text must not leave the backend."""
+async def top_chunks(session: AsyncSession, query_vector: list[float], youtube_ids: list[str], limit: int) -> list[dict]:
+    """The `limit` chunks closest in meaning to the query, among the given videos (cosine distance, the HNSW index
+    helps when it can). Server-side use only: the text must not leave the backend."""
     rows = await session.execute(
-        text("""select id, resource_id, start_s, end_s, text, 1 - (embedding <=> cast(:q as extensions.vector)) as similarity
-                from transcript_chunks where resource_id = any(cast(:ids as uuid[]))
-                order by embedding <=> cast(:q as extensions.vector) limit :n"""),
-        {"q": to_pgvector(query_vector), "ids": resource_ids, "n": limit})
+        text("""select c.id as chunk_id, r.youtube_id, coalesce(r.channel_id, '') as channel_id, c.start_s, c.end_s, c.text,
+                       1 - (c.embedding <=> cast(:q as extensions.vector)) as similarity,
+                       (r.transcript_source = 'chapters') as low_confidence
+                from transcript_chunks c join resources r on r.id = c.resource_id
+                where r.youtube_id = any(:ids)
+                order by c.embedding <=> cast(:q as extensions.vector) limit :n"""),
+        {"q": to_pgvector(query_vector), "ids": list(youtube_ids), "n": limit})
     return [dict(r) for r in rows.mappings().all()]
+
+
+async def upsert_videos(session: AsyncSession, items: list[tuple[VideoMeta, list[float] | None]]) -> None:
+    """Bulk version of upsert_video for catalogues (one round trip instead of one per video)."""
+    if not items:
+        return
+    await session.execute(
+        text("""insert into resources (kind, url, youtube_id, title, channel_id, channel_title, duration_s, description, chapters, meta_embedding)
+                values ('video', :url, :yt, :title, :ch, :chtitle, :dur, :desc, cast(:chapters as jsonb), cast(:emb as extensions.vector))
+                on conflict (youtube_id) do update set
+                  title = excluded.title, channel_id = excluded.channel_id, channel_title = excluded.channel_title,
+                  duration_s = excluded.duration_s, description = excluded.description, chapters = excluded.chapters,
+                  meta_embedding = coalesce(excluded.meta_embedding, resources.meta_embedding)"""),
+        [{"url": v.url, "yt": v.youtube_id, "title": v.title, "ch": v.channel_id, "chtitle": v.channel_title, "dur": v.duration_s,
+          "desc": v.description, "chapters": json.dumps([c.model_dump() for c in v.chapters]),
+          "emb": to_pgvector(vec) if vec else None} for v, vec in items])
+
+
+async def known_vectors(session: AsyncSession, youtube_ids: list[str]) -> dict[str, list[float]]:
+    """Cached metadata vectors (resources.meta_embedding), so known videos are not embedded again."""
+    if not youtube_ids:
+        return {}
+    rows = await session.execute(
+        text("select youtube_id, meta_embedding::text as v from resources where youtube_id = any(:ids) and meta_embedding is not null"),
+        {"ids": list(youtube_ids)})
+    return {r["youtube_id"]: [float(x) for x in r["v"].strip("[]").split(",")] for r in rows.mappings().all()}
+
+
+async def save_candidates(session: AsyncSession, roadmap_id: str, concept_id: str, candidates: list[tuple[str, float, dict]]) -> None:
+    """Replace a concept's scout result. `candidates` = [(youtube_id, score, signals)]; videos must already exist."""
+    await session.execute(text("delete from concept_candidates where concept_id = cast(:c as uuid)"), {"c": concept_id})
+    if not candidates:
+        return
+    await session.execute(
+        text("""insert into concept_candidates (roadmap_id, concept_id, resource_id, score, signals)
+                select cast(:r as uuid), cast(:c as uuid), id, :score, cast(:sig as jsonb) from resources where youtube_id = :yt
+                on conflict (concept_id, resource_id) do update set score = excluded.score, signals = excluded.signals"""),
+        [{"r": roadmap_id, "c": concept_id, "yt": yt, "score": score, "sig": json.dumps(signals)} for yt, score, signals in candidates])
 
 
 async def get_judgements(session: AsyncSession, concept_key: str, chunk_ids: list[int]) -> dict[int, ChunkVerdict]:

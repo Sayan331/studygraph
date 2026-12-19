@@ -59,3 +59,9 @@ class RoadmapView(BaseModel):
     concepts: list[ConceptView]
     edges: list[EdgeView]
     study_order: list[str]  # concept slugs in the order to study them
+
+
+class ResolveRequest(BaseModel):
+    """Body of POST /roadmaps/{id}/resolve: which module to attach videos to."""
+
+    module_id: UUID

@@ -19,9 +19,10 @@ from app.api.deps import current_user_id
 from app.db import repo
 from app.db.session import get_session
 from app.llm.gateway import load_models
+from app.pipeline.resolve_runner import run_resolve_job
 from app.pipeline.runner import run_generate_job
 from app.schemas.profile import Intake
-from app.schemas.roadmaps import RoadmapCreated, RoadmapView
+from app.schemas.roadmaps import ResolveRequest, RoadmapCreated, RoadmapView
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
 
@@ -58,3 +59,31 @@ async def get_roadmap(
     if roadmap is None:
         raise HTTPException(status_code=404, detail="Roadmap not found.")
     return roadmap
+
+
+@router.post("/{roadmap_id}/resolve", status_code=202, response_model=RoadmapCreated)
+async def resolve_module(
+    roadmap_id: UUID,
+    body: ResolveRequest,
+    background: BackgroundTasks,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> RoadmapCreated:
+    """Start a `resolve_module` job: find videos and attach timestamped segments to the module's concepts.
+    Posting the same request again after a failure resumes from the cache."""
+    provider = x_llm_provider.strip().lower()
+    if provider not in load_models():
+        raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
+    if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
+        raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.has_active_job(session, roadmap_id):
+        raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    job_id = await repo.create_resolve_job(session, roadmap_id, user_id)
+    await session.commit()
+    background.add_task(
+        run_resolve_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=body.module_id,
+        provider=provider, api_key=x_llm_key,
+    )
+    return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)

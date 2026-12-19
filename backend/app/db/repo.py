@@ -323,3 +323,55 @@ async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: st
         profile=LearnerProfile.model_validate(profile_json) if profile_json else None,
         progress=progress,
     )
+
+
+# ---------------------------------------------------------------- resolving
+
+async def create_resolve_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None) -> UUID:
+    """Insert a queued 'resolve_module' job."""
+    job_id = job_id or uuid4()
+    await session.execute(
+        text("""insert into jobs (id, roadmap_id, user_id, kind, status)
+                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'resolve_module', 'queued')"""),
+        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id})
+    return job_id
+
+
+async def module_exists(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID) -> bool:
+    row = (await session.execute(
+        text("""select 1 from modules m join roadmaps r on r.id = m.roadmap_id
+                where m.id = cast(:m as uuid) and r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid)"""),
+        {"m": str(module_id), "r": str(roadmap_id), "u": user_id})).first()
+    return row is not None
+
+
+async def load_module_rows(session: AsyncSession, roadmap_id: str, user_id: str, module_id: str) -> dict | None:
+    """Raw rows for resolving one module: the roadmap's topics, intake and the module's concepts (None if not the user's)."""
+    head = (await session.execute(
+        text("""select r.topics, r.intake from roadmaps r join modules m on m.roadmap_id = r.id
+                where r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid) and m.id = cast(:m as uuid)"""),
+        {"r": roadmap_id, "u": user_id, "m": module_id})).mappings().first()
+    if head is None:
+        return None
+    concepts = (await session.execute(
+        text("""select id, slug, title, level, description, why_it_matters, relates_to_summary, key_terms, est_minutes
+                from concepts where roadmap_id = cast(:r as uuid) and module_id = cast(:m as uuid) order by slug"""),
+        {"r": roadmap_id, "m": module_id})).mappings().all()
+    return {"topics": list(head["topics"]), "intake": _json(head["intake"]) or {}, "concepts": [dict(c) for c in concepts]}
+
+
+async def transcripts_fetched_today(session: AsyncSession, user_id: str) -> int:
+    """Transcripts this user's resolve jobs fetched today (for the per-user daily cap)."""
+    row = await session.execute(
+        text("""select coalesce(sum((counts->>'transcripts_fetched')::int), 0) from jobs
+                where user_id = cast(:u as uuid) and kind = 'resolve_module' and created_at >= date_trunc('day', now())"""),
+        {"u": user_id})
+    return int(row.scalar())
+
+
+async def save_path_segments(session: AsyncSession, roadmap_id: str, concept_id: str, segments: list[dict]) -> None:
+    """Write a concept's segments onto its path step; no segments = gap (the UI shows a gap, not a bad match)."""
+    await session.execute(
+        text("""update path_steps set segments = cast(:s as jsonb), gap = :gap
+                where roadmap_id = cast(:r as uuid) and concept_id = cast(:c as uuid)"""),
+        {"s": json.dumps(segments), "gap": not segments, "r": roadmap_id, "c": concept_id})

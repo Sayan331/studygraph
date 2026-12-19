@@ -38,7 +38,7 @@ async def main() -> None:
             mid = await rr.video_states(session, ["SMOKE_TEST_01"])
             await rr.save_transcript(session, rid, segments, chunks, vectors)
             after = await rr.video_states(session, ["SMOKE_TEST_01"])
-            hits = await rr.top_chunks(session, query, [rid], 3)
+            hits = await rr.top_chunks(session, query, ["SMOKE_TEST_01"], 3)
             await rr.mark_no_transcript(session, rid)
             marked = await rr.video_states(session, ["SMOKE_TEST_01"])
             print("states: before", before, "| after upsert", mid, "| after save", after, "| after mark_no_transcript", marked)
