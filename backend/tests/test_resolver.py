@@ -162,3 +162,24 @@ def test_no_second_tier_lookup_when_every_concept_matched_in_the_first_tier(judg
     deps.seeds = [SEED, SECOND]
     counts = run(deps)
     assert "fallback_concepts" not in counts and ("uploads", "UUbbb") not in deps.youtube.calls
+
+
+def test_zero_budget_run_refuses_judge_calls(judge, monkeypatch):
+    """Fakes bypass the ledger, so only the judge refusal is visible here; YouTube and Supadata refusals are in test_ledger.py."""
+    from app.ingestion.ledger import BudgetExceeded
+    deps, store, provider = rig()
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
+    with pytest.raises(BudgetExceeded, match="llm_judge_calls"):
+        run(deps)
+    assert judge == []                                             # the judge was never called
+
+
+def test_zero_budget_warm_run_passes_when_everything_is_cached(judge, monkeypatch):
+    deps, store, provider = rig()
+    run(deps)                                                      # cold run, normal budget
+    deps.youtube.calls.clear()
+    provider.calls.clear()
+    judge.clear()
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
+    counts = run(deps)                                             # warm run: must need nothing
+    assert deps.youtube.calls == [] and provider.calls == [] and judge == [] and counts["concepts_mapped"] == 1

@@ -25,7 +25,7 @@ from app.algorithms.segments import JudgedChunk, merge_and_score
 from app.ingestion.channels import SeedChannel, fallback_channels, load_seed_channels, match_preferred, select_channels
 from app.ingestion.embedder import Embedder
 from app.ingestion.ingest import IngestStats, VideoStore, ingest_videos
-from app.ingestion.ledger import BudgetExceeded, Ledger
+from app.ingestion.ledger import BudgetExceeded, Ledger, zero_budget
 from app.ingestion.transcripts import TranscriptProvider
 from app.ingestion.youtube import YouTubeError
 from app.limits import get_limits
@@ -237,6 +237,8 @@ async def resolve_module(
         verdicts = await deps.store.get_judgements(key, [c.chunk_id for c in chunks])
         todo = [JudgeChunk(c.chunk_id, c.start_s, c.end_s, c.text) for c in chunks if c.chunk_id not in verdicts]
         if todo:
+            if zero_budget():                      # a judge call spends a free-tier LLM request: refuse in a no-spend run
+                raise BudgetExceeded("llm_judge_calls", 0, len(todo), 0)
             fresh, model = await judge_chunks(w.concept, todo, provider=deps.provider, api_key=deps.api_key)
             judge_calls += 1
             await deps.store.save_judgements(key, fresh, model)

@@ -96,3 +96,27 @@ def test_db_ledger_locks_checks_then_writes_and_refuses_at_the_cap():
     assert store["amount"] == 90
     run(ledger.refund("supadata_credits", 1))
     assert store["amount"] == 89
+
+
+def test_zero_budget_mode_refuses_every_spend_and_every_provider_call(monkeypatch):
+    import httpx
+    from app.ingestion.transcripts import SupadataProvider
+    from app.ingestion.youtube import YouTubeClient
+
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, json={})
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    ledger = MemoryLedger()
+    with pytest.raises(BudgetExceeded):
+        run(ledger.spend("youtube_units", 1))
+    with pytest.raises(BudgetExceeded):
+        run(YouTubeClient("k", ledger, http).channel_by_handle("@x"))
+    with pytest.raises(BudgetExceeded):
+        run(SupadataProvider("k", ledger, http).fetch("abc"))
+    assert sent == []                                              # nothing left the machine
+    monkeypatch.delenv("STUDYGRAPH_ZERO_BUDGET")
+    run(ledger.spend("youtube_units", 1))                          # and normal mode is unaffected

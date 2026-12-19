@@ -13,6 +13,7 @@ Things a beginner may find surprising:
 - "Check, then add" is two steps, so two jobs could both pass the check. The database version takes a lock
   (pg_advisory_xact_lock) around both steps, so the cap really holds when jobs run at the same time.
 """
+import os
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import date
@@ -40,8 +41,20 @@ class Ledger(Protocol):
     async def used(self, service: Service) -> int: ...
 
 
+ZERO_BUDGET_VARIABLE = "STUDYGRAPH_ZERO_BUDGET"
+
+
+def zero_budget() -> bool:
+    """True when the server was started with STUDYGRAPH_ZERO_BUDGET=1: a proof run that must spend NOTHING. Every YouTube unit,
+    every Supadata credit and every LLM judge call is then refused with a clear error, so a cache that does not work fails
+    loudly instead of spending quota."""
+    return os.environ.get(ZERO_BUDGET_VARIABLE) == "1"
+
+
 def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
-    """(cap, period) for a service; period is 'day', 'month' or 'total'."""
+    """(cap, period) for a service; period is 'day', 'month' or 'total'. Zero budget mode makes every cap 0."""
+    if zero_budget():
+        return 0, "total"
     if service == "youtube_units":
         return limits.youtube.daily_unit_cap, "day"
     return limits.supadata.credit_cap, limits.supadata.credit_cap_period
