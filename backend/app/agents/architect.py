@@ -26,7 +26,7 @@ from collections.abc import Callable
 from pydantic import BaseModel
 
 from app.algorithms.toposort import CycleError, topological_order
-from app.llm.gateway import LLMError, LLMResult, Thinking, Tier
+from app.llm.gateway import LLMError, LLMResult, Thinking, Tier, details_tier_for
 from app.llm.prompts import load_prompt, render
 from app.llm.structured import StructuredResult, generate_structured
 from app.schemas.graph import (
@@ -108,6 +108,7 @@ def _outline_problems(outline: ConceptOutline, low: int, high: int) -> list[str]
 # max_tokens counts hidden thinking too. On 19 Dec the strong model used 3,497 thinking
 # tokens, leaving ~2,500 of 6,000 for a JSON that needs ~3,600. 10,000 leaves room for both.
 OUTLINE_MAX_TOKENS = 10000
+DETAILS_MAX_TOKENS = 12000  # 8000 left ~2,800 tokens beside thinking for a 4-5 concept module
 OUTLINE_TIMEOUT = 240  # seconds per attempt; ~110 tokens/s means a full 10k reply is ~90 s plus queueing
 
 
@@ -213,7 +214,8 @@ async def build_graph(
 ) -> StructuredResult[ConceptGraph]:
     """Outline -> details per module -> merged, validated ConceptGraph.
 
-    details_tier: tier for step 2 (default: same as `tier`).
+    details_tier: tier for step 2. Default: the provider's `details_tier` in models.yaml,
+    "strong" if the file says nothing.
     resume: progress from a PartialGraphError; skips the outline and finished modules.
     allow_fallback: False = never switch to the cheap model on strong-tier trouble.
     Raises PartialGraphError (an LLMError) if some modules cannot be finished.
@@ -235,8 +237,8 @@ async def build_graph(
         say(f"Outline: {len(outline.modules)} modules, {len(outline.concepts)} concepts. Writing details...")
 
     detail_settings = {
-        **settings, "tier": details_tier or tier,
-        "system": load_prompt("architect_details"), "max_tokens": 8000,
+        **settings, "tier": details_tier or details_tier_for(provider),
+        "system": load_prompt("architect_details"), "max_tokens": DETAILS_MAX_TOKENS,
     }
     gate = asyncio.Semaphore(DETAIL_CONCURRENCY)
 

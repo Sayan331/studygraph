@@ -3,6 +3,9 @@
 # we change one line here instead of editing code.
 # Names use LiteLLM's "provider/model" format.
 # Users can override any agent's model in their settings.
+#
+# details_tier (optional, per provider): which tier writes the architect's per-module details.
+# Missing = "strong". The outline always uses the strong tier. Decision Dec 2026.
 
 gemini:
   # Measured on the free tier, 18 Dec 2026 (scripts/llm_probe.py, 2 runs each):
@@ -13,10 +16,15 @@ gemini:
   #   pointed at the most congested model. Re-probe before changing this.
   cheap: gemini/gemini-flash-lite-latest
   strong: gemini/gemini-3.5-flash
+  # Free tier: strong has a daily request cap and 1-2 minute latency, and
+  # the 19 Dec comparison showed structurally identical but thinner cheap details. Cheap saves
+  # ~8 strong requests per roadmap.
+  details_tier: cheap
 
 anthropic:
   cheap: anthropic/claude-haiku-5-5
   strong: anthropic/claude-sonnet-5-5
+  details_tier: strong
 
 # Filled in and tested when someone first uses these providers with a real key:
 # openai:
