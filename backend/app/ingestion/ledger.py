@@ -1,0 +1,110 @@
+"""
+ledger.py - counts every unit of a shared, limited quota BEFORE it is spent, and refuses at the cap.
+
+Why this file exists:
+- Two free quotas are shared by every user and are the project's scarcest resources: YouTube Data API units
+  (10,000 a day) and Supadata transcript credits (100 in total, or per month: unconfirmed).
+  `spend()` is called before each billable request; if the cap would be exceeded it raises `BudgetExceeded` and
+  the request is never made. `refund()` gives units back when a provider says it did not charge (a 5xx).
+- Caps come from config/limits.yaml. The database ledger is the table `api_usage` (migration 006).
+- `MemoryLedger` has the same behaviour without a database, for tests.
+
+Things a beginner may find surprising:
+- "Check, then add" is two steps, so two jobs could both pass the check. The database version takes a lock
+  (pg_advisory_xact_lock) around both steps, so the cap really holds when jobs run at the same time.
+"""
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from datetime import date
+from typing import Literal, Protocol
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.limits import Limits, get_limits
+
+Service = Literal["youtube_units", "supadata_credits"]
+
+
+class BudgetExceeded(Exception):
+    """A quota cap would be crossed; nothing was spent."""
+
+    def __init__(self, service: str, used: int, wanted: int, cap: int) -> None:
+        super().__init__(f"The {service} budget is used up ({used} of {cap} spent, {wanted} more needed).")
+        self.service, self.used, self.wanted, self.cap = service, used, wanted, cap
+
+
+class Ledger(Protocol):
+    async def spend(self, service: Service, amount: int) -> None: ...
+    async def refund(self, service: Service, amount: int) -> None: ...
+    async def used(self, service: Service) -> int: ...
+
+
+def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
+    """(cap, period) for a service; period is 'day', 'month' or 'total'."""
+    if service == "youtube_units":
+        return limits.youtube.daily_unit_cap, "day"
+    return limits.supadata.credit_cap, limits.supadata.credit_cap_period
+
+
+class MemoryLedger:
+    """Same rules, kept in a dict (one pretend day/month), for tests."""
+
+    def __init__(self, limits: Limits | None = None) -> None:
+        self.limits = limits or get_limits()
+        self.amounts: dict[str, int] = {}
+
+    async def used(self, service: Service) -> int:
+        return self.amounts.get(service, 0)
+
+    async def spend(self, service: Service, amount: int) -> None:
+        cap, _ = cap_for(service, self.limits)
+        used = self.amounts.get(service, 0)
+        if used + amount > cap:
+            raise BudgetExceeded(service, used, amount, cap)
+        self.amounts[service] = used + amount
+
+    async def refund(self, service: Service, amount: int) -> None:
+        self.amounts[service] = max(0, self.amounts.get(service, 0) - amount)
+
+
+class DbLedger:
+    """The api_usage table. Every call is its own short transaction on a session from `session_factory`."""
+
+    def __init__(self, session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], limits: Limits | None = None) -> None:
+        self.session_factory = session_factory
+        self.limits = limits or get_limits()
+
+    _SUM = {
+        "day": "day = current_date",
+        "month": "day >= date_trunc('month', current_date)::date",
+        "total": "true",
+    }
+
+    async def _used(self, session: AsyncSession, service: Service) -> int:
+        _, period = cap_for(service, self.limits)
+        row = await session.execute(
+            text(f"select coalesce(sum(amount), 0) from api_usage where service = :s and {self._SUM[period]}"), {"s": service})
+        return int(row.scalar())
+
+    async def used(self, service: Service) -> int:
+        async with self.session_factory() as session:
+            return await self._used(session, service)
+
+    async def spend(self, service: Service, amount: int) -> None:
+        cap, _ = cap_for(service, self.limits)
+        async with self.session_factory() as session, session.begin():
+            await session.execute(text("select pg_advisory_xact_lock(hashtext(:k))"), {"k": f"ledger:{service}"})
+            used = await self._used(session, service)
+            if used + amount > cap:
+                raise BudgetExceeded(service, used, amount, cap)
+            await session.execute(
+                text("""insert into api_usage (day, service, amount) values (current_date, :s, :n)
+                        on conflict (day, service) do update set amount = api_usage.amount + excluded.amount"""),
+                {"s": service, "n": amount})
+
+    async def refund(self, service: Service, amount: int) -> None:
+        async with self.session_factory() as session, session.begin():
+            await session.execute(
+                text("update api_usage set amount = greatest(0, amount - :n) where day = current_date and service = :s"),
+                {"s": service, "n": amount})

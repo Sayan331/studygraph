@@ -30,3 +30,33 @@ class Chunk(BaseModel):
     start_s: float
     end_s: float
     text: str
+
+
+class Chapter(BaseModel):
+    title: str
+    start_s: float = Field(ge=0)
+
+
+class ChannelInfo(BaseModel):
+    channel_id: str
+    handle: str | None = None
+    title: str
+    uploads_playlist_id: str | None = None
+
+
+class VideoMeta(BaseModel):
+    """What the YouTube Data API tells us about one video (no transcript)."""
+
+    youtube_id: str
+    title: str
+    description: str = ""
+    channel_id: str
+    channel_title: str = ""
+    duration_s: int = Field(ge=0)
+    published_at: str | None = None
+    has_captions: bool = False          # contentDetails.caption: captions exist, so a transcript fetch can work
+    chapters: list[Chapter] = Field(default_factory=list)
+
+    @property
+    def url(self) -> str:
+        return f"https://www.youtube.com/watch?v={self.youtube_id}"
