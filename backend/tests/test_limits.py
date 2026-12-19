@@ -23,7 +23,7 @@ def test_shipped_file_loads_with_the_agreed_values():
     assert lim.supadata.transcripts_per_roadmap == 6 and lim.supadata.transcripts_per_user_per_day == 10
     assert lim.youtube.daily_unit_cap == 8000 and lim.youtube.search_fallback_per_roadmap == 1
     assert (lim.chunking.min_seconds, lim.chunking.max_seconds, lim.chunking.overlap_seconds) == (60, 90, 15)
-    assert lim.embedding.dimensions == 384 and lim.scout.top_k_per_concept == 3
+    assert lim.embedding.dimensions == 384 and lim.scout.top_k_per_concept == 3 and lim.scout.min_similarity == 0.70
     assert lim.funnel.chapter_only_per_resolve == 2
 
 

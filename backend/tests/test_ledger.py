@@ -120,3 +120,11 @@ def test_zero_budget_mode_refuses_every_spend_and_every_provider_call(monkeypatc
     assert sent == []                                              # nothing left the machine
     monkeypatch.delenv("STUDYGRAPH_ZERO_BUDGET")
     run(ledger.spend("youtube_units", 1))                          # and normal mode is unaffected
+
+
+def test_supadata_only_zero_mode_blocks_credits_but_not_youtube_units(monkeypatch):
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
+    ledger = MemoryLedger()
+    run(ledger.spend("youtube_units", 5))                          # allowed
+    with pytest.raises(BudgetExceeded):
+        run(ledger.spend("supadata_credits", 1))

@@ -23,7 +23,7 @@ funnel:
 
 scout:
   top_k_per_concept: 3            # candidate videos kept per concept before the funnel
-  min_similarity: 0.6             # below this cosine similarity a video is not a candidate (bge-small: related ~0.8, unrelated ~0.45)
+  min_similarity: 0.70            # below this cosine similarity a video is not a candidate (bge-small: related ~0.8, unrelated ~0.45). Was 0.6; live proof 19 Dec: 74% of chunks in the 0.60-0.70 band were judged irrelevant
 
 chunking:                         #
   min_seconds: 60

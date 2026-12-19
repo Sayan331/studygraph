@@ -51,9 +51,15 @@ def zero_budget() -> bool:
     return os.environ.get(ZERO_BUDGET_VARIABLE) == "1"
 
 
+def zero_credits() -> bool:
+    """True for STUDYGRAPH_ZERO_BUDGET=1 or =supadata. The value `supadata` blocks only Supadata credits (YouTube units and
+    LLM calls still work): for a run that must never buy a transcript, whatever the funnel decides."""
+    return os.environ.get(ZERO_BUDGET_VARIABLE) in ("1", "supadata")
+
+
 def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
     """(cap, period) for a service; period is 'day', 'month' or 'total'. Zero budget mode makes every cap 0."""
-    if zero_budget():
+    if zero_budget() or (service == "supadata_credits" and zero_credits()):
         return 0, "total"
     if service == "youtube_units":
         return limits.youtube.daily_unit_cap, "day"
