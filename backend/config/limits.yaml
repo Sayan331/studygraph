@@ -1,0 +1,43 @@
+# limits.yaml - every budget and tuning number for in one place.
+# Why: quotas change (providers, plans); code reads these values, nothing is hard-coded.
+# Read by app/limits.py, which rejects nonsense values at startup.
+
+youtube:
+  daily_unit_cap: 8000            # stop at 80% of the 10,000 units/day free quota
+  channel_upload_cap: 150         # newest videos read per channel (3 units to list + 3 for metadata)
+  channel_refresh_days: 7         # re-list a channel's uploads at most this often
+  search_fallback_per_roadmap: 1  # search.list costs 100 units: at most this many per roadmap
+
+supadata:
+  # 100 free credits; their pages say both "per month" and "one-time". Until the maintainer confirms
+  # the dashboard, assume the stricter case: "total" counts credits over all time; use "month" if it renews.
+  credit_cap: 90                  # keep 10 of the 100 in reserve
+  credit_cap_period: total        # total | month
+  transcripts_per_roadmap: 6
+  transcripts_per_user_per_day: 10
+  poll_interval_seconds: 1.5      # async jobs (videos over 20 minutes); polling is free
+  poll_timeout_seconds: 240
+
+scout:
+  top_k_per_concept: 3            # candidate videos kept per concept before the funnel
+
+chunking:                         #
+  min_seconds: 60
+  max_seconds: 90
+  overlap_seconds: 15
+
+embedding:                        # the database column is vector(384)
+  model: BAAI/bge-small-en-v1.5
+  dimensions: 384
+  batch_size: 32
+
+mapper:
+  retrieve_top_chunks: 12         # chunks per concept sent to the judge
+  min_coverage_for_segment: 2     # below this a concept is a "gap"
+
+scoring:                          # segment score; weights must add up to 1
+  coverage: 0.5
+  depth_match: 0.2
+  clarity: 0.2
+  preferred_channel: 0.1
+  length_penalty_after_minutes: 25

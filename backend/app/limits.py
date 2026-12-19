@@ -1,0 +1,99 @@
+"""
+limits.py - loads and checks config/limits.yaml (budgets and tuning numbers for).
+
+Why this file exists:
+- Quotas (YouTube units, Supadata credits) and tuning numbers (chunk sizes, scoring weights) live in one
+  YAML file the maintainer can edit. This module turns it into typed, validated objects, so a typo or a nonsense
+  value (a negative cap, weights that do not add up) stops the app at startup with a clear message instead
+  of causing a silent overspend later.
+- `get_limits()` reads the file once and reuses the result.
+"""
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, Field, model_validator
+
+LIMITS_FILE = Path(__file__).resolve().parents[1] / "config" / "limits.yaml"
+
+
+class YouTubeLimits(BaseModel):
+    daily_unit_cap: int = Field(gt=0, le=10_000)
+    channel_upload_cap: int = Field(gt=0, le=1_000)
+    channel_refresh_days: int = Field(gt=0)
+    search_fallback_per_roadmap: int = Field(ge=0, le=5)
+
+
+class SupadataLimits(BaseModel):
+    credit_cap: int = Field(ge=0)
+    credit_cap_period: Literal["total", "month"]
+    transcripts_per_roadmap: int = Field(ge=0)
+    transcripts_per_user_per_day: int = Field(ge=0)
+    poll_interval_seconds: float = Field(gt=0)
+    poll_timeout_seconds: float = Field(gt=0)
+
+
+class ScoutLimits(BaseModel):
+    top_k_per_concept: int = Field(gt=0, le=10)
+
+
+class ChunkingLimits(BaseModel):
+    min_seconds: int = Field(gt=0)
+    max_seconds: int = Field(gt=0)
+    overlap_seconds: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def sizes_make_sense(self) -> "ChunkingLimits":
+        if self.min_seconds > self.max_seconds:
+            raise ValueError("chunking.min_seconds must not be larger than max_seconds")
+        if self.overlap_seconds >= self.min_seconds:
+            raise ValueError("chunking.overlap_seconds must be smaller than min_seconds")
+        return self
+
+
+class EmbeddingLimits(BaseModel):
+    model: str = Field(min_length=1)
+    dimensions: Literal[384]   # the vector(384) columns in 001_init.sql and 006 fix this
+    batch_size: int = Field(gt=0, le=256)
+
+
+class MapperLimits(BaseModel):
+    retrieve_top_chunks: int = Field(gt=0, le=50)
+    min_coverage_for_segment: int = Field(ge=1, le=3)
+
+
+class ScoringLimits(BaseModel):
+    coverage: float = Field(ge=0, le=1)
+    depth_match: float = Field(ge=0, le=1)
+    clarity: float = Field(ge=0, le=1)
+    preferred_channel: float = Field(ge=0, le=1)
+    length_penalty_after_minutes: int = Field(gt=0)
+
+    @model_validator(mode="after")
+    def weights_add_up(self) -> "ScoringLimits":
+        total = self.coverage + self.depth_match + self.clarity + self.preferred_channel
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError(f"scoring weights must add up to 1, they add up to {total:g}")
+        return self
+
+
+class Limits(BaseModel):
+    youtube: YouTubeLimits
+    supadata: SupadataLimits
+    scout: ScoutLimits
+    chunking: ChunkingLimits
+    embedding: EmbeddingLimits
+    mapper: MapperLimits
+    scoring: ScoringLimits
+
+
+def load_limits(path: Path = LIMITS_FILE) -> Limits:
+    """Read and validate a limits file (a different path is used by tests)."""
+    with path.open(encoding="utf-8") as f:
+        return Limits.model_validate(yaml.safe_load(f) or {})
+
+
+@lru_cache
+def get_limits() -> Limits:
+    return load_limits()
