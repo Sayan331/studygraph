@@ -1,0 +1,153 @@
+"""
+test_youtube.py - YouTube client with a fake HTTP layer. Responses are SYNTHETIC (hand-built in the documented
+API v3 shape), not recorded: no quota was spent writing these tests.
+
+Why: unit accounting must be exact (the daily cap is shared), the key must never leak into errors, and the
+duration and chapter parsers decide which videos the scout can use.
+"""
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from app.ingestion.ledger import BudgetExceeded, MemoryLedger
+from app.ingestion.youtube import YouTubeClient, YouTubeError, parse_chapters, parse_duration, parse_video
+
+KEY = "SECRET-KEY-123"
+
+
+@pytest.mark.parametrize("text,seconds", [("PT1H2M3S", 3723), ("PT45S", 45), ("PT10M", 600), ("PT2H", 7200), ("P0D", 0), ("P1DT1H", 90000)])
+def test_parse_duration(text, seconds):
+    assert parse_duration(text) == seconds
+
+
+@pytest.mark.parametrize("bad", ["", "1:02:03", "PT-5S", "hello"])
+def test_parse_duration_rejects_garbage(bad):
+    with pytest.raises(ValueError):
+        parse_duration(bad)
+
+
+DESC = """In this video we cover RAG.
+
+00:00 Intro
+02:30 - Chunking strategies
+(10:05) Embeddings
+1:02:15 | Evaluation
+Links: https://example.com"""
+
+
+def test_parse_chapters_reads_various_timestamp_styles():
+    chapters = parse_chapters(DESC, duration_s=4000)
+    assert [(c.start_s, c.title) for c in chapters] == [(0, "Intro"), (150, "Chunking strategies"), (605, "Embeddings"), (3735, "Evaluation")]
+
+
+@pytest.mark.parametrize("desc", [
+    "00:00 Intro\n01:00 Only two",                                   # fewer than 3
+    "01:00 A\n02:00 B\n03:00 C",                                    # does not start at 0:00
+    "00:00 A\n05:00 B\n03:00 C",                                    # times go backwards
+    "see you at 12:30 tomorrow",                                    # a timestamp inside prose is not a chapter line
+    "",
+])
+def test_parse_chapters_follows_youtubes_rules(desc):
+    assert parse_chapters(desc) == []
+
+
+def test_parse_chapters_ignores_chapters_beyond_the_video_length():
+    assert parse_chapters("00:00 A\n01:00 B\n99:00 C", duration_s=300) == []
+
+
+def video_item(vid, caption="true", duration="PT20M"):
+    return {"id": vid, "snippet": {"title": f"Title {vid}", "description": DESC, "channelId": "UCx", "channelTitle": "Chan",
+                                   "publishedAt": "2026-01-01T00:00:00Z"},
+            "contentDetails": {"duration": duration, "caption": caption}}
+
+
+def test_parse_video_maps_fields():
+    v = parse_video(video_item("abc", caption="false", duration="PT2H"))
+    assert (v.youtube_id, v.duration_s, v.has_captions, v.channel_id) == ("abc", 7200, False, "UCx")
+    assert len(v.chapters) == 4 and v.url.endswith("abc")
+
+
+class Fake:
+    """Records requests and answers from a function."""
+
+    def __init__(self, answer):
+        self.requests, self.answer = [], answer
+
+    def client(self, ledger):
+        def handler(request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            return self.answer(request)
+        return YouTubeClient(KEY, ledger, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+def ok(payload):
+    return httpx.Response(200, json=payload)
+
+
+def test_channel_by_handle_costs_one_unit_and_sends_the_key():
+    fake, ledger = Fake(lambda r: ok({"items": [{"id": "UC1", "snippet": {"title": "T"}, "contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]})), MemoryLedger()
+    info = asyncio.run(fake.client(ledger).channel_by_handle("@t"))
+    assert (info.channel_id, info.uploads_playlist_id) == ("UC1", "UU1")
+    assert asyncio.run(ledger.used("youtube_units")) == 1
+    assert fake.requests[0].url.params["key"] == KEY and fake.requests[0].url.params["forHandle"] == "@t"
+
+
+def test_unknown_handle_returns_none():
+    assert asyncio.run(Fake(lambda r: ok({})).client(MemoryLedger()).channel_by_handle("@nobody")) is None
+
+
+def test_upload_listing_pages_until_the_cap_and_counts_one_unit_per_page():
+    def answer(request):
+        token = request.url.params.get("pageToken")
+        n = int(request.url.params["maxResults"])
+        start = 0 if token is None else 50
+        items = [{"contentDetails": {"videoId": f"v{start + i}"}} for i in range(n)]
+        return ok({"items": items, "nextPageToken": "next"})
+    fake, ledger = Fake(answer), MemoryLedger()
+    ids = asyncio.run(fake.client(ledger).list_upload_ids("UU1", cap=120))
+    assert len(ids) == 120 and len(fake.requests) == 3 and asyncio.run(ledger.used("youtube_units")) == 3
+
+
+def test_upload_listing_stops_when_there_is_no_next_page():
+    fake = Fake(lambda r: ok({"items": [{"contentDetails": {"videoId": "a"}}]}))
+    assert asyncio.run(fake.client(MemoryLedger()).list_upload_ids("UU1", cap=150)) == ["a"] and len(fake.requests) == 1
+
+
+def test_video_details_batches_of_50_and_removes_duplicates():
+    fake = Fake(lambda r: ok({"items": [video_item(i) for i in r.url.params["id"].split(",")]}))
+    ledger = MemoryLedger()
+    ids = [f"v{i}" for i in range(120)] + ["v0", "v1"]
+    videos = asyncio.run(fake.client(ledger).video_details(ids))
+    assert len(videos) == 120 and len(fake.requests) == 3 and asyncio.run(ledger.used("youtube_units")) == 3
+
+
+def test_search_is_the_expensive_fallback_and_counted_at_100_units():
+    fake = Fake(lambda r: ok({"items": [{"id": {"videoId": "x"}}, {"id": {"kind": "channel"}}]}))
+    ledger = MemoryLedger()
+    assert asyncio.run(fake.client(ledger).search_video_ids("rag")) == ["x"]
+    assert asyncio.run(ledger.used("youtube_units")) == 100
+
+
+def test_nothing_is_sent_once_the_daily_cap_is_reached():
+    fake, ledger = Fake(lambda r: ok({})), MemoryLedger()
+    asyncio.run(ledger.spend("youtube_units", 7950))
+    with pytest.raises(BudgetExceeded):
+        asyncio.run(fake.client(ledger).search_video_ids("rag"))
+    assert fake.requests == []
+
+
+def test_errors_never_contain_the_key_or_url():
+    body = {"error": {"errors": [{"reason": "quotaExceeded"}]}}
+    fake = Fake(lambda r: httpx.Response(403, json=body))
+    with pytest.raises(YouTubeError) as info:
+        asyncio.run(fake.client(MemoryLedger()).channel_by_handle("@t"))
+    assert "403" in str(info.value) and "quotaExceeded" in str(info.value)
+    assert KEY not in str(info.value) and "googleapis" not in str(info.value)
+
+    def boom(request):
+        raise httpx.ConnectError(f"cannot reach {request.url}")
+    with pytest.raises(YouTubeError) as info2:
+        asyncio.run(Fake(boom).client(MemoryLedger()).channel_by_handle("@t"))
+    assert KEY not in str(info2.value) and "ConnectError" in str(info2.value)
