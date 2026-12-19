@@ -62,6 +62,7 @@ def main() -> None:
     _, path = call("GET", f"/roadmaps/{ROADMAP}/path?module_id={module['id']}")
     for step in path["steps"]:
         print(f"\n{step['position']}. {step['concept_title']}  [{step['level']}]" + ("   [GAP]" if step["gap"] else ""))
+        print(f"   watch: {step['watch_minutes']} min of video vs concept estimate {step['est_minutes']} min")
         print(f"   why next: {step['why_next'] or '(none)'}")
         for seg in step["segments"]:
             video = step["videos"].get(seg["youtube_id"], {})
