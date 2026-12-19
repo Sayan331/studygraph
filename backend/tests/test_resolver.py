@@ -292,3 +292,12 @@ def test_a_long_video_cannot_crowd_a_shorter_cached_video_out_of_mapping(judge, 
     _prefill(store, "short", "a quick note on chunking, then pasta water and salt and boiling and more cooking talk.")
     run(deps)
     assert "short" in {s.youtube_id for s in store.segments["id-rag.chunking"]}      # without the per-video cap the long video fills all 3 slots
+
+
+def test_job_counts_say_how_many_fetches_were_sync_and_async(judge):
+    deps, store, provider = rig()
+    provider.fetch_log = [{"video": "a", "path": "sync"}, {"video": "b", "path": "async"}, {"video": "c", "path": "async"}]
+    counts = run(deps)
+    assert counts["fetches_sync"] == 1 and counts["fetches_async"] == 2
+    deps2, _, _ = rig()                                           # a provider without a log (fixtures, fakes): zero, not a crash
+    assert run(deps2)["fetches_sync"] == 0

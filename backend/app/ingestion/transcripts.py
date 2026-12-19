@@ -24,15 +24,18 @@ Supadata behaviour (from its documentation, read 19 Dec 2026):
 The API key goes in a header and is never part of any error message.
 """
 import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 import httpx
 
-from app.ingestion.ledger import Ledger
+from app.ingestion.ledger import BudgetExceeded, Ledger
 from app.limits import SupadataLimits, get_limits
 from app.schemas.resources import TranscriptSegment
+
+log = logging.getLogger("studygraph.supadata")
 
 BASE = "https://api.supadata.ai/v1/transcript"
 
@@ -77,6 +80,7 @@ class SupadataProvider:
         self._limits = limits or get_limits().supadata
         self._sleep, self._clock = sleep, clock
         self._last_request = -1e9
+        self.fetch_log: list[dict] = []   # one entry per fetch: video, path (sync | async), polls, seconds, outcome (proves which branch ran)
         self.last_meta: dict = {}          # `source`, `lang`, `availableLangs` of the latest transcript response (for diagnostics)
         self._pace = asyncio.Lock()
 
@@ -92,6 +96,26 @@ class SupadataProvider:
             raise ProviderFailed(f"Supadata request failed: {type(exc).__name__}") from None
 
     async def fetch(self, youtube_id: str) -> list[TranscriptSegment]:
+        started = self._clock()
+        entry = {"video": youtube_id, "path": "sync", "polls": 0, "seconds": 0.0, "outcome": "ok"}
+        self.fetch_log.append(entry)
+        try:
+            return await self._fetch(youtube_id, entry)
+        except NoTranscript:
+            entry["outcome"] = "no_transcript"
+            raise
+        except BudgetExceeded:
+            self.fetch_log.pop()                                       # refused before any request: not a fetch
+            raise
+        except (ProviderFailed, ProviderBusy):
+            entry["outcome"] = "failed"
+            raise
+        finally:
+            if self.fetch_log and self.fetch_log[-1] is entry:
+                entry["seconds"] = round(self._clock() - started, 1)
+                log.info("supadata fetch %s: %s path, %d polls, %.1fs, %s", youtube_id, entry["path"], entry["polls"], entry["seconds"], entry["outcome"])
+
+    async def _fetch(self, youtube_id: str, entry: dict) -> list[TranscriptSegment]:
         await self._ledger.spend("supadata_credits", 1)               # reserve; raises BudgetExceeded at the cap
         try:
             response = await self._send(BASE, {"url": f"https://www.youtube.com/watch?v={youtube_id}",
@@ -103,7 +127,8 @@ class SupadataProvider:
         if status == 200:
             return self._parse(response)
         if status == 202:
-            return await self._poll(response)
+            entry["path"] = "async"                                     # a long video: Supadata answered "accepted" and we poll for it
+            return await self._poll(response, entry)
         if status == 206:
             raise NoTranscript(f"Video {youtube_id} has no captions.")
         if status == 429:
@@ -128,7 +153,7 @@ class SupadataProvider:
             raise NoTranscript("Supadata returned an empty transcript.")
         return segments
 
-    async def _poll(self, first: httpx.Response) -> list[TranscriptSegment]:
+    async def _poll(self, first: httpx.Response, entry: dict | None = None) -> list[TranscriptSegment]:
         try:
             job_id = first.json()["jobId"]
         except (KeyError, ValueError):
@@ -136,6 +161,8 @@ class SupadataProvider:
         deadline = self._clock() + self._limits.poll_timeout_seconds
         while True:
             await self._sleep(self._limits.poll_interval_seconds)
+            if entry is not None:
+                entry["polls"] += 1
             response = await self._send(f"{BASE}/{job_id}")
             if response.status_code >= 500:
                 raise ProviderFailed(f"Supadata answered HTTP {response.status_code} while polling.")

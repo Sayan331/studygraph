@@ -309,6 +309,9 @@ async def resolve_module(
         await funnel_ingest_map(retry, {w.concept.slug: extra_candidates.get(w.concept.slug, []) for w in retry}, pool)
         counts["post_judging_concepts_mapped"] = len(mapped_slugs) - before
 
+    fetches = getattr(deps.transcripts, "fetch_log", [])        # the Supadata provider records which branch each fetch took
+    totals["fetches_sync"] = sum(1 for e in fetches if e["path"] == "sync")
+    totals["fetches_async"] = sum(1 for e in fetches if e["path"] == "async")
     counts.update(totals)
     counts.update(concepts_mapped=len(mapped_slugs), concepts_gap=len(work.concepts) - len(mapped_slugs),
                   units_used=await deps.ledger.used("youtube_units") - youtube_before,

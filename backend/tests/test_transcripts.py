@@ -157,3 +157,32 @@ def test_real_recorded_response_parses_and_chunks():
     chunks = chunk_transcript(segments)
     assert 5 <= len(chunks) <= 9 and all(c.end_s - c.start_s <= 90 for c in chunks)
     assert "\xa0" not in " ".join(c.text for c in chunks) and rig.credits() == 1
+
+
+# ---------------------------------------------------------------- which path each fetch took (sync 200 or async 202 + polling)
+
+def test_every_fetch_records_whether_it_was_sync_or_async_and_how_many_polls():
+    rig = Rig([httpx.Response(200, json=CONTENT)])
+    provider = rig.provider()
+    asyncio.run(provider.fetch("short1"))
+    rig.answers = [httpx.Response(202, json={"jobId": "J1"}), httpx.Response(200, json={"status": "queued"}),
+                   httpx.Response(200, json={"status": "completed", **CONTENT})]
+    asyncio.run(provider.fetch("long1"))
+    assert [(e["video"], e["path"], e["polls"]) for e in provider.fetch_log] == [("short1", "sync", 0), ("long1", "async", 2)]
+    assert provider.fetch_log[1]["seconds"] >= 3.0                                  # two polls of 1.5 s on the fake clock
+
+
+def test_a_failed_async_fetch_is_still_recorded_as_async():
+    rig = Rig([httpx.Response(202, json={"jobId": "J1"}), httpx.Response(200, json={"status": "failed"})])
+    provider = rig.provider()
+    with pytest.raises(ProviderFailed):
+        asyncio.run(provider.fetch("long2"))
+    assert [(e["video"], e["path"], e["outcome"]) for e in provider.fetch_log] == [("long2", "async", "failed")]
+
+
+def test_no_captions_answer_is_recorded_as_sync_with_outcome_none():
+    rig = Rig([httpx.Response(206, json={})])
+    provider = rig.provider()
+    with pytest.raises(NoTranscript):
+        asyncio.run(provider.fetch("none1"))
+    assert [(e["path"], e["outcome"]) for e in provider.fetch_log] == [("sync", "no_transcript")]
