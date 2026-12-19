@@ -16,7 +16,9 @@ Why this file exists:
 
 Supadata behaviour (from its documentation, read 19 Dec 2026):
 - 200: `content` is a list of {text, offset (ms), duration (ms), lang}. We convert to seconds.
-- 202: the video is long (> 20 min); the body holds a `jobId` and we poll `GET /v1/transcript/{jobId}` (polling
+- 202: the documentation says this is for long videos (> 20 min), BUT measured 20 Dec 2026: in `mode=native` Supadata answered a 100-minute
+  and a 49-minute video with 200 (sync, 4-6 s), so the 202 branch is handled and tested but has never been seen live. `fetch_log` records
+  which branch each fetch took. If it comes: the body holds a `jobId` and we poll `GET /v1/transcript/{jobId}` (polling
   is free) until `completed` or `failed`, within `poll_timeout_seconds`.
 - 206: the video has no captions -> `NoTranscript` (credit kept: the docs are unclear whether it is charged,
   and we assume the stricter case).
