@@ -1,0 +1,70 @@
+"""
+progress_repo.py - database reads and writes for learner progress and the "My roadmaps" list.
+
+Why this file exists:
+- The `progress` table was created in migration 001 (one row per user + concept; `segment_ref = ''` means "the whole concept") and its
+  read-own-rows policy in 002; all writes go through the backend. So needs no new migration, only this code.
+- Like repo.py, no function here commits: the caller decides the transaction.
+
+Things a beginner may find surprising:
+- Unticking a concept does not delete its row: it sets `status = 'not_started'`. That keeps the row's `updated_at` ("when did this last
+  change") and means ticking and unticking the same box twice is just two upserts of one row.
+- "Done" always means `status = 'done' AND segment_ref = ''`. Segment-level progress (a finer grain the table allows) is not used yet.
+- Percentages come from `percent_of` in Python, never from SQL or the browser.
+- A module counts as "prepared" when it has at least one path step and every step has `built_at` set (the same rule the Path view uses).
+"""
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.progress import ProgressSaved, ProgressSummary, RoadmapListItem, percent_of, summarize
+
+
+async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str) -> ProgressSummary:
+    """This learner's progress in one roadmap. The caller has already checked that the roadmap is theirs."""
+    args = {"r": str(roadmap_id), "u": user_id}
+    total = (await session.execute(text("select count(*) from concepts where roadmap_id = cast(:r as uuid)"), {"r": args["r"]})).scalar()
+    rows = (await session.execute(
+        text("""select concept_id from progress
+                where user_id = cast(:u as uuid) and roadmap_id = cast(:r as uuid) and status = 'done' and segment_ref = ''"""), args)).all()
+    return summarize(int(total or 0), [row[0] for row in rows])
+
+
+async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, user_id: str, done: bool) -> ProgressSaved | None:
+    """Tick or untick one concept for this learner. None if the concept is not in a roadmap of theirs (the API answers 404)."""
+    owned = (await session.execute(
+        text("""select 1 from concepts c join roadmaps r on r.id = c.roadmap_id
+                where c.id = cast(:c as uuid) and c.roadmap_id = cast(:r as uuid) and r.user_id = cast(:u as uuid)"""),
+        {"c": str(concept_id), "r": str(roadmap_id), "u": user_id})).first()
+    if owned is None:
+        return None
+    updated_at = (await session.execute(
+        text("""insert into progress (user_id, roadmap_id, concept_id, segment_ref, status)
+                values (cast(:u as uuid), cast(:r as uuid), cast(:c as uuid), '', :st)
+                on conflict (user_id, concept_id, segment_ref) do update set status = excluded.status, updated_at = now()
+                returning updated_at"""),
+        {"u": user_id, "r": str(roadmap_id), "c": str(concept_id), "st": "done" if done else "not_started"})).scalar()
+    return ProgressSaved(concept_id=concept_id, done=done, updated_at=updated_at, progress=await load_summary(session, roadmap_id, user_id))
+
+
+async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapListItem]:
+    """The learner's roadmaps, newest first, each with its module, prepared-module and progress counts."""
+    rows = (await session.execute(
+        text("""select r.id, r.title, r.topics, r.status, r.created_at,
+                       (select count(*) from modules m where m.roadmap_id = r.id) as modules,
+                       (select count(*) from modules m
+                         where m.roadmap_id = r.id
+                           and exists (select 1 from path_steps p join concepts c on c.id = p.concept_id where c.module_id = m.id)
+                           and not exists (select 1 from path_steps p join concepts c on c.id = p.concept_id
+                                           where c.module_id = m.id and p.built_at is null)) as prepared_modules,
+                       (select count(*) from concepts c where c.roadmap_id = r.id) as concepts,
+                       (select count(*) from progress g where g.roadmap_id = r.id and g.user_id = r.user_id
+                                                          and g.status = 'done' and g.segment_ref = '') as done
+                from roadmaps r
+                where r.user_id = cast(:u as uuid)
+                order by r.created_at desc"""),
+        {"u": user_id})).mappings().all()
+    return [RoadmapListItem(id=row["id"], title=row["title"], topics=list(row["topics"]), status=row["status"], created_at=row["created_at"],
+                            modules=int(row["modules"]), prepared_modules=int(row["prepared_modules"]), concepts=int(row["concepts"]),
+                            done=int(row["done"]), percent=percent_of(int(row["done"]), int(row["concepts"]))) for row in rows]

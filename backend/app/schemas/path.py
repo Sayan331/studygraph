@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from app.schemas.fallback import FallbackItem
 from app.schemas.graph import Depth
 from app.schemas.mapping import Segment
+from app.schemas.progress import ProgressSummary
 
 Role = Literal["primary", "follow_up"]
 
@@ -44,6 +45,7 @@ class PathStepView(BaseModel):
     est_minutes: int | None
     gap: bool
     built: bool = False                             # False = the path builder has not run for this step yet
+    done: bool = False                              # this learner marked the concept done
     why_next: str
     watch_minutes: float = 0.0                      # total length of the segments shown (primary + follow-ups), computed in code
     time_note: str = ""                             # e.g. "12.8 min of video in an estimated 30 min; the rest is practice and interview questions."
@@ -56,6 +58,7 @@ class PathStepView(BaseModel):
 class PathView(BaseModel):
     roadmap_id: UUID
     steps: list[PathStepView]
+    progress: ProgressSummary = Field(default_factory=ProgressSummary)   # whole roadmap, even when `module_id` filters the steps
 
 
 # ---- the educator's answer (validated, then reconciled by code)

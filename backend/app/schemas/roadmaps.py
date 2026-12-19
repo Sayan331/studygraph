@@ -9,10 +9,11 @@ Why this file exists:
 """
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.graph import Depth, EdgeKind, InterviewQuestion
 from app.schemas.profile import LearnerProfile
+from app.schemas.progress import ProgressSummary
 
 
 class RoadmapCreated(BaseModel):
@@ -59,6 +60,7 @@ class RoadmapView(BaseModel):
     concepts: list[ConceptView]
     edges: list[EdgeView]
     study_order: list[str]  # concept slugs in the order to study them
+    progress: ProgressSummary = Field(default_factory=ProgressSummary)   # this learner's done concepts
 
 
 class PrepareEstimate(BaseModel):

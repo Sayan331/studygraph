@@ -8,6 +8,7 @@ Why this file exists:
   it is not stored, not logged and not part of any response.
 - POST /roadmaps/{id}/path starts the `build_path` job for one resolved module (choose segments, educator); GET /roadmaps/{id}/path
   returns the ordered path with timestamped segments and gap slots (never transcript text).
+- GET /roadmaps lists the learner's roadmaps ("My roadmaps"); PUT /roadmaps/{id}/progress/{concept_id} ticks or unticks one concept for them.
 - GET /roadmaps/{id} returns the whole graph and the study order once the job has finished (or what
   was kept, with status 'failed', if it stopped early).
 """
@@ -18,7 +19,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user_id
-from app.db import path_repo, repo
+from app.db import path_repo, progress_repo, repo
 from app.db.session import get_session
 from app.agents import profiler
 from app.llm.gateway import LLMError, load_models
@@ -31,6 +32,7 @@ from app.pipeline.run_runner import run_roadmap_job
 from app.pipeline.runner import run_generate_job
 from app.schemas.profile import Intake, ProfilerQuestions
 from app.schemas.path import PathView
+from app.schemas.progress import ProgressSaved, ProgressUpdate, RoadmapList
 from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, PrepareEstimate, ResolveRequest, RoadmapCreated, RoadmapView
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
@@ -74,6 +76,28 @@ async def create_roadmap(
         intake=intake, provider=provider, api_key=x_llm_key,
     )
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
+
+
+@router.get("", response_model=RoadmapList)
+async def list_my_roadmaps(user_id: str = Depends(current_user_id), session: AsyncSession = Depends(get_session)) -> RoadmapList:
+    """The current learner's roadmaps, newest first, with topic, date, status, prepared modules and progress. Empty list = none yet."""
+    return RoadmapList(roadmaps=await progress_repo.list_roadmaps(session, user_id))
+
+
+@router.put("/{roadmap_id}/progress/{concept_id}", response_model=ProgressSaved)
+async def set_progress(
+    roadmap_id: UUID,
+    concept_id: UUID,
+    body: ProgressUpdate,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> ProgressSaved:
+    """Mark one concept done (`{"done": true}`) or not done. Repeating the same request is harmless. The answer carries the roadmap's new totals."""
+    saved = await progress_repo.set_done(session, roadmap_id, concept_id, user_id, body.done)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Concept not found in this roadmap.")
+    await session.commit()
+    return saved
 
 
 @router.get("/{roadmap_id}", response_model=RoadmapView)

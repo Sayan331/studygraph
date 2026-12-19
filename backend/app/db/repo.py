@@ -30,6 +30,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.architect import ArchitectProgress, study_order
+from app.db import progress_repo
 from app.schemas.graph import (
     ConceptDetail, ConceptGraph, ConceptOutline, Edge, MarketSnapshot,
 )
@@ -277,6 +278,7 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, user_id: str) ->
                                  "key_terms": list(c["key_terms"])}) for c in concepts],
         edges=[EdgeView(**e) for e in edges],
         study_order=[s[0] for s in steps],
+        progress=await progress_repo.load_summary(session, roadmap_id, user_id),
     )
 
 
