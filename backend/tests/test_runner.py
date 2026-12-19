@@ -76,7 +76,7 @@ def world(monkeypatch):
         _call("cheap")
         return Result("PROFILE", [])
 
-    async def fake_market(domain, role, *, provider, api_key):
+    async def fake_market(domain, role, *, provider, api_key, search=None):
         w.keys_seen.append(api_key)
         _call("cheap")
         return Result("MARKET", [])

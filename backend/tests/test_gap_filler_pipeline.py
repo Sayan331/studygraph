@@ -186,3 +186,12 @@ def test_stages_are_reported_in_order(fakes):
 
     go(deps, on_stage=on_stage)
     assert seen == ["library", "articles"]
+
+
+def test_the_youtube_search_is_skipped_when_no_supadata_credit_is_left_so_no_units_are_wasted(fakes, monkeypatch):
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")                   # credits blocked, everything else allowed
+    good = video("hnswv", "HNSW graph indexing", "hnsw")
+    deps, store, provider, ledger = rig(search=FakeSearch([]), videos=[good])
+    counts = go(deps)
+    assert deps.resolve.youtube.calls == [] and counts["youtube_search_skipped_no_credits"] == 1 and asyncio.run(ledger.used("youtube_searches")) == 0
+    assert counts["outcomes"] == {"rag.hnsw": "note"}

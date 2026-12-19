@@ -22,7 +22,7 @@ from typing import Any
 from app.agents import gap_filler as agent
 from app.agents.channel_scout import concept_query
 from app.ingestion.ingest import ingest_videos
-from app.ingestion.ledger import BudgetExceeded, zero_budget
+from app.ingestion.ledger import BudgetExceeded, cap_for, zero_budget
 from app.ingestion.transcripts import ProviderFailed
 from app.ingestion.websearch import WebSearchProvider
 from app.ingestion.youtube import YouTubeError
@@ -119,7 +119,11 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     # 4. YouTube search + transcript ---------------------------------------------------------------------------
     searches = 0
     credits_left = limits.gap_fill.transcripts_per_run
-    if left():
+    cap, _ = cap_for("supadata_credits", limits)
+    if left() and cap - await base.ledger.used("supadata_credits") <= 0:         # a search could not be followed by a transcript: do not spend 100 units
+        counts["youtube_search_skipped_no_credits"] = 1
+        credits_left = 0
+    if left() and credits_left > 0:
         await stage("youtube_search")
     for w in left():
         if searches >= limits.youtube.search_fallback_per_roadmap or credits_left <= 0:

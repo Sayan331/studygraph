@@ -34,6 +34,19 @@ from app.db import repo
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError, resolve_model
 
+def market_search(factory):
+    """Web search for the market analyst, or None when no key is configured: then the snapshot stays model-knowledge only.
+    Capped at two searches per roadmap and counted in the shared ledger (`web_searches`)."""
+    from app.ingestion.ledger import DbLedger
+    from app.ingestion.websearch import LimitedSearch, SearchNotConfigured, make_web_search
+    from app.settings import get_settings
+    settings = get_settings()
+    try:
+        return LimitedSearch(make_web_search(DbLedger(factory), settings.tavily_api_key, settings.serper_api_key), market_analyst.QUERIES)
+    except SearchNotConfigured:
+        return None
+
+
 log = logging.getLogger("studygraph.runner")
 
 JOB_DEADLINE_SECONDS = 900   # 15 min for the whole job; a normal Gemini run takes ~5-10 min
@@ -172,7 +185,8 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                 async with factory() as session:
                     market_value = await repo.load_latest_market_snapshot(session, domain)
             if market_value is None:
-                market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key)
+                market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
+                                                      search=market_search(factory))
                 market_value = market.value
                 await write(repo.save_market_snapshot, market_value)
             else:
