@@ -38,6 +38,8 @@ embedding:                        # the database column is vector(384)
 
 mapper:
   retrieve_top_chunks: 12         # nearest chunks per concept, searched over ALL cached transcripts
+  candidate_pool: 200             # nearest chunks fetched from the vector index before the per-video cap is applied (HNSW ef_search is raised to match)
+  max_chunks_per_video: 4         # a long video must not crowd out the others: at most this many of the retrieved chunks come from one video
   max_chunks_to_judge: 8          # per concept per run: at most this many NEW chunks (best similarity first) go to the judge; cached verdicts are free
   min_coverage_for_segment: 2     # below this a concept is a "gap"
 

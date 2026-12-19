@@ -270,3 +270,25 @@ def test_the_judge_cap_limits_new_chunks_per_concept_and_cached_verdicts_are_fre
     run(deps)
     judged_all = [cid for _, ids in judge for cid in ids]
     assert len(judged_all) == len(set(judged_all))                               # a verdict is cached per (concept, chunk): never judged twice
+
+
+def test_diversify_keeps_the_best_chunks_but_at_most_n_per_video():
+    from app.pipeline.resolver import RetrievedChunk, diversify
+    chunks = [RetrievedChunk(i, "long", "c", i, i + 1, "t", 0.9 - i * 0.01, False) for i in range(10)] + \
+             [RetrievedChunk(100, "short", "c", 0, 1, "t", 0.5, False)]
+    kept = diversify(chunks, per_video=3, limit=5)
+    assert [c.youtube_id for c in kept] == ["long", "long", "long", "short"]      # the weaker video still gets in; 'long' is capped at 3
+    assert diversify(chunks, per_video=3, limit=2) == kept[:2]                    # the overall limit holds, best first
+
+
+def test_a_long_video_cannot_crowd_a_shorter_cached_video_out_of_mapping(judge, monkeypatch):
+    deps, store, provider = rig(concepts=(CHUNKING,))
+    base = resolver.get_limits()
+    tight = base.model_copy(update={"mapper": base.mapper.model_copy(update={"retrieve_top_chunks": 3, "max_chunks_per_video": 2, "candidate_pool": 400})})
+    monkeypatch.setattr(resolver, "get_limits", lambda: tight)
+    deps.youtube.videos[:] = [video("good", "Text chunking for retrieval", "splitting documents into chunks for retrieval, text chunking")]
+    provider.transcripts["good"] = [TranscriptSegment(text="text chunking splits documents into chunks for retrieval.", start_s=i * 10.0, end_s=i * 10.0 + 10)
+                                    for i in range(240)]          # a 40-minute, very relevant video: dozens of chunks
+    _prefill(store, "short", "a quick note on chunking, then pasta water and salt and boiling and more cooking talk.")
+    run(deps)
+    assert "short" in {s.youtube_id for s in store.segments["id-rag.chunking"]}      # without the per-video cap the long video fills all 3 slots

@@ -156,6 +156,20 @@ async def _pick_channels(deps: Deps, work: ModuleWork, counts: dict[str, int]) -
     return list(pairs.items()), list(second.items()), preferred_ids
 
 
+def diversify(chunks: list[RetrievedChunk], per_video: int, limit: int) -> list[RetrievedChunk]:
+    """Best-first, at most `per_video` chunks from any one video, at most `limit` in total (pure function: counts are code's job)."""
+    taken: dict[str, int] = {}
+    kept: list[RetrievedChunk] = []
+    for chunk in sorted(chunks, key=lambda c: -c.similarity):
+        if taken.get(chunk.youtube_id, 0) >= per_video:
+            continue
+        taken[chunk.youtube_id] = taken.get(chunk.youtube_id, 0) + 1
+        kept.append(chunk)
+        if len(kept) == limit:
+            break
+    return kept
+
+
 async def resolve_module(
     deps: Deps, *, roadmap_id: str, user_id: str, module_id: str, on_stage: Callable[[str], Awaitable[None]] | None = None,
 ) -> dict[str, int]:
@@ -243,7 +257,9 @@ async def resolve_module(
         query_vectors = await deps.embedder.embed([concept_query(w.concept) for w in works])
         for w, qvec in zip(works, query_vectors):
             # ALL cached transcripts compete for every concept: paid transcripts are reused across concepts and roadmaps
-            chunks = await deps.store.retrieve(qvec, limits.mapper.retrieve_top_chunks)
+            # look wide, then keep at most N chunks per video so one long video cannot crowd out the rest
+            chunks = diversify(await deps.store.retrieve(qvec, limits.mapper.candidate_pool), limits.mapper.max_chunks_per_video,
+                               limits.mapper.retrieve_top_chunks)
             key = concept_key(w.concept)
             verdicts = await deps.store.get_judgements(key, [c.chunk_id for c in chunks])
             fresh_chunks = sorted((c for c in chunks if c.chunk_id not in verdicts), key=lambda c: -c.similarity)

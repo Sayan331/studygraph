@@ -119,6 +119,8 @@ async def top_chunks(session: AsyncSession, query_vector: list[float], limit: in
     """The `limit` chunks closest in meaning to the query among ALL cached transcripts: a plain nearest-neighbour search by cosine
     distance (no WHERE filter), so the HNSW index can serve it. Paid transcripts are thereby reused across concepts and roadmaps.
     Server-side use only: the text must not leave the backend."""
+    # pgvector's HNSW search returns at most `hnsw.ef_search` rows (default 40): raise it for this transaction to cover the pool.
+    await session.execute(text("select set_config('hnsw.ef_search', :n, true)"), {"n": str(min(max(limit, 40), 1000))})
     # The nearest-neighbour search runs on transcript_chunks ALONE (inner query), so the HNSW index can serve it; the join to
     # `resources` happens afterwards on the few winners. Joining first would make Postgres sort every chunk (measured with EXPLAIN).
     rows = await session.execute(
