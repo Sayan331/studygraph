@@ -17,6 +17,9 @@ Lessons built in here:
   limits and dropped connections are; temperature is sent only when asked for.
 -: overload spikes often outlast a few seconds. `patience` sets how long to keep
   retrying: "interactive" (a user is waiting) or "background" (a job can wait ~2 minutes).
+-: LiteLLM's timeout is per phase, not total, so `_call_once` also wraps the request in
+  asyncio.wait_for (timeout + 5 s) as a hard wall-clock limit; a reply cut off at max_tokens is
+  reported through LLMResult.finish_reason (structured.py raises kind="truncated").
 -: a 429 can mean "wait a few seconds" or "daily quota used up, back in 11 hours". The
   provider says which in its retry hint; if the hint is longer than our longest back-off we stop
   at once with kind="quota_exhausted" instead of burning requests, and the cheap-model fallback
@@ -47,6 +50,8 @@ BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before e
     "interactive": [2, 5],           # a person is waiting: give up after ~7 s of waiting
     "background": [5, 15, 30, 60],   # a job can ride out spikes of up to ~2 minutes
 }
+
+HARD_LIMIT_MARGIN = 5.0  # seconds added to `timeout` for the wall-clock cap in _call_once
 
 litellm.drop_params = True           # silently skip options a provider or model doesn't support
 litellm.suppress_debug_info = True   # keep LiteLLM's extra hints out of our logs
@@ -143,7 +148,11 @@ async def _call_once(
     # `from None` drops the library's original error, which might echo request details.
     # Order matters: Timeout is a kind of connection error, so it is caught first.
     try:
-        response = await litellm.acompletion(**kwargs)
+        # LiteLLM's `timeout` limits each phase (connect/read/...), not the whole request, so a
+        # reply that trickles in could outlast it. wait_for is the hard wall-clock cap.
+        response = await asyncio.wait_for(litellm.acompletion(**kwargs), timeout + HARD_LIMIT_MARGIN)
+    except asyncio.TimeoutError:
+        raise LLMError(f"The model did not answer within {timeout:.0f}s.", "timeout") from None
     except litellm.AuthenticationError:
         raise LLMError("The provider rejected this API key.", "auth") from None
     except litellm.NotFoundError:

@@ -105,10 +105,17 @@ def _outline_problems(outline: ConceptOutline, low: int, high: int) -> list[str]
     return problems
 
 
+# max_tokens counts hidden thinking too. On 19 Dec the strong model used 3,497 thinking
+# tokens, leaving ~2,500 of 6,000 for a JSON that needs ~3,600. 10,000 leaves room for both.
+OUTLINE_MAX_TOKENS = 10000
+OUTLINE_TIMEOUT = 240  # seconds per attempt; ~110 tokens/s means a full 10k reply is ~90 s plus queueing
+
+
 async def _outline(context: str, low: int, high: int, settings: dict) -> tuple[ConceptOutline, list[LLMResult]]:
     """Step 1, with one repair round for count or cycle problems."""
+    settings = {**settings, "timeout": OUTLINE_TIMEOUT}
     system = render("architect_outline", min_concepts=str(low), max_concepts=str(high))
-    result = await generate_structured(ConceptOutline, system=system, user=context, max_tokens=6000, **settings)
+    result = await generate_structured(ConceptOutline, system=system, user=context, max_tokens=OUTLINE_MAX_TOKENS, **settings)
     calls = list(result.calls)
 
     problems = _outline_problems(result.value, low, high)
@@ -120,7 +127,7 @@ async def _outline(context: str, low: int, high: int, settings: dict) -> tuple[C
         + "\n".join(f"- {p}" for p in problems)
         + f"\n<draft>\n{result.value.model_dump_json()}\n</draft>\nReturn the full corrected outline."
     )
-    fixed = await generate_structured(ConceptOutline, system=system, user=repair, max_tokens=6000, **settings)
+    fixed = await generate_structured(ConceptOutline, system=system, user=repair, max_tokens=OUTLINE_MAX_TOKENS, **settings)
     calls += fixed.calls
     problems = _outline_problems(fixed.value, low, high)
     if problems:
