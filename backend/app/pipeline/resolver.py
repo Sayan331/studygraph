@@ -170,6 +170,39 @@ def diversify(chunks: list[RetrievedChunk], per_video: int, limit: int) -> list[
     return kept
 
 
+async def map_concepts(deps: Deps, roadmap_id: str, works: list[ConceptWork], preferred_ids: set[str], counts: dict[str, int],
+                       totals: dict[str, int]) -> set[str]:
+    """Map concepts to segments from ALL cached transcripts (retrieve -> judge fresh chunks -> merge and score -> save). Returns the
+    slugs that got at least one segment. Used by the resolve job and by the gap filler, so both behave the same."""
+    limits = get_limits()
+    mapped: set[str] = set()
+    query_vectors = await deps.embedder.embed([concept_query(w.concept) for w in works])
+    for w, qvec in zip(works, query_vectors):
+        # ALL cached transcripts compete for every concept: paid transcripts are reused across concepts and roadmaps
+        # look wide, then keep at most N chunks per video so one long video cannot crowd out the rest
+        chunks = diversify(await deps.store.retrieve(qvec, limits.mapper.candidate_pool), limits.mapper.max_chunks_per_video,
+                           limits.mapper.retrieve_top_chunks)
+        key = concept_key(w.concept)
+        verdicts = await deps.store.get_judgements(key, [c.chunk_id for c in chunks])
+        fresh_chunks = sorted((c for c in chunks if c.chunk_id not in verdicts), key=lambda c: -c.similarity)
+        todo = [JudgeChunk(c.chunk_id, c.start_s, c.end_s, c.text) for c in fresh_chunks[:limits.mapper.max_chunks_to_judge]]
+        counts["chunks_over_judge_cap"] = counts.get("chunks_over_judge_cap", 0) + len(fresh_chunks) - len(todo)
+        if todo:
+            if zero_budget():                  # a judge call spends a free-tier LLM request: refuse in a no-spend run
+                raise BudgetExceeded("llm_judge_calls", 0, len(todo), 0)
+            fresh, model = await judge_chunks(w.concept, todo, provider=deps.provider, api_key=deps.api_key)
+            totals["judge_calls"] += 1
+            await deps.store.save_judgements(key, fresh, model)
+            verdicts.update(fresh)
+        judged = [JudgedChunk(c.youtube_id, c.start_s, c.end_s, verdicts[c.chunk_id], c.channel_id in preferred_ids, c.low_confidence)
+                  for c in chunks if c.chunk_id in verdicts]          # chunks over the judge cap are not used this run
+        segments = merge_and_score(judged, w.concept.level)
+        await deps.store.save_segments(roadmap_id, w.id, segments)
+        if segments:
+            mapped.add(w.concept.slug)
+    return mapped
+
+
 async def resolve_module(
     deps: Deps, *, roadmap_id: str, user_id: str, module_id: str, on_stage: Callable[[str], Awaitable[None]] | None = None,
 ) -> dict[str, int]:
@@ -254,30 +287,7 @@ async def resolve_module(
             counts["ingest_stopped_" + stats.stopped] = 1
 
         await stage("mapping")
-        query_vectors = await deps.embedder.embed([concept_query(w.concept) for w in works])
-        for w, qvec in zip(works, query_vectors):
-            # ALL cached transcripts compete for every concept: paid transcripts are reused across concepts and roadmaps
-            # look wide, then keep at most N chunks per video so one long video cannot crowd out the rest
-            chunks = diversify(await deps.store.retrieve(qvec, limits.mapper.candidate_pool), limits.mapper.max_chunks_per_video,
-                               limits.mapper.retrieve_top_chunks)
-            key = concept_key(w.concept)
-            verdicts = await deps.store.get_judgements(key, [c.chunk_id for c in chunks])
-            fresh_chunks = sorted((c for c in chunks if c.chunk_id not in verdicts), key=lambda c: -c.similarity)
-            todo = [JudgeChunk(c.chunk_id, c.start_s, c.end_s, c.text) for c in fresh_chunks[:limits.mapper.max_chunks_to_judge]]
-            counts["chunks_over_judge_cap"] = counts.get("chunks_over_judge_cap", 0) + len(fresh_chunks) - len(todo)
-            if todo:
-                if zero_budget():                  # a judge call spends a free-tier LLM request: refuse in a no-spend run
-                    raise BudgetExceeded("llm_judge_calls", 0, len(todo), 0)
-                fresh, model = await judge_chunks(w.concept, todo, provider=deps.provider, api_key=deps.api_key)
-                totals["judge_calls"] += 1
-                await deps.store.save_judgements(key, fresh, model)
-                verdicts.update(fresh)
-            judged = [JudgedChunk(c.youtube_id, c.start_s, c.end_s, verdicts[c.chunk_id], c.channel_id in preferred_ids, c.low_confidence)
-                      for c in chunks if c.chunk_id in verdicts]          # chunks over the judge cap are not used this run
-            segments = merge_and_score(judged, w.concept.level)
-            await deps.store.save_segments(roadmap_id, w.id, segments)
-            if segments:
-                mapped_slugs.add(w.concept.slug)
+        mapped_slugs.update(await map_concepts(deps, roadmap_id, works, preferred_ids, counts, totals))
 
     by_id = {v.youtube_id: v for v in catalog}
     counts["videos_considered"] = len({c.youtube_id for cs in candidates.values() for c in cs})
