@@ -9,11 +9,13 @@ Why this file exists:
 - Note: the last resort. It is always labelled `NOTE_LABEL` so the learner can tell it from a real source.
 - Both calls are cheap-tier and run inside background jobs only (rule: strong tier only in jobs; interactive never).
 """
+import re
 from urllib.parse import urlparse
 
 from app.agents.channel_scout import concept_query  # noqa: F401  (re-exported for callers that build search queries)
 from app.agents.educator import cut_at_word
 from app.ingestion.websearch import SearchResult
+from app.limits import get_limits
 from app.llm.prompts import load_prompt
 from app.llm.structured import generate_structured
 from app.schemas.fallback import ArticlePicks, FallbackItem, NoteDraft
@@ -28,16 +30,60 @@ def _host(url: str) -> str:
     return (urlparse(url).hostname or "").lower().removeprefix("www.")
 
 
+def host_matches(host: str, domains: list[str]) -> bool:
+    """True if `host` is one of `domains` or a subdomain of one (udemy.com matches www.udemy.com and business.udemy.com)."""
+    return any(host == d or host.endswith("." + d) for d in (x.lower().removeprefix("www.") for x in domains))
+
+
+def is_preferred(url: str) -> bool:
+    """Official docs, engineering blogs and well-known references (limits.yaml gap_fill.preferred_*)."""
+    cfg = get_limits().gap_fill
+    host = _host(url)
+    return host_matches(host, cfg.preferred_domains) or host.split(".")[0] in cfg.preferred_host_prefixes
+
+
 def usable_results(results: list[SearchResult]) -> list[SearchResult]:
-    """Web results worth showing to the model: http(s) pages that are not YouTube (videos have their own stage)."""
+    """Web results worth showing to the model: not YouTube (videos have their own stage), not a course-sales or paywalled site, no repeats.
+    Preferred sources come first (stable: the provider's order is kept inside each group), so they also win ties."""
+    blocked = get_limits().gap_fill.blocked_domains
     seen: set[str] = set()
     out = []
     for r in results:
-        if _host(r.url) in VIDEO_HOSTS or r.url in seen:
+        if _host(r.url) in VIDEO_HOSTS or host_matches(_host(r.url), blocked) or r.url in seen:
             continue
         seen.add(r.url)
         out.append(r)
-    return out
+    return sorted(out, key=lambda r: not is_preferred(r.url))
+
+
+def _site_words(host: str) -> set[str]:
+    labels = [p for p in host.split(".") if p not in {"com", "org", "net", "io", "co", "in", "dev", "ai", "www"}]
+    return {w for label in labels for w in re.split(r"[-_]", label)} | {"".join(labels)}
+
+
+def is_site_name_only(title: str, url: str) -> bool:
+    """True for titles like "Medium", "Medium.com" or "Towards Data Science | Medium": the title says where, not what."""
+    words = re.sub(r"[^a-z0-9 ]+", " ", title.lower()).split()
+    if not words:
+        return True
+    host_words = _site_words(_host(url))
+    return len(words) <= 3 and all(w in host_words or w in {"com", "org", "home", "blog", "the"} for w in words) or "".join(words) in host_words
+
+
+def title_from_url(url: str) -> str:
+    """A readable title from the last path segment (".../intro-to-hnsw-3f9a8b2c1d" -> "Intro to hnsw"), or "" if there is none."""
+    slug = [s for s in urlparse(url).path.split("/") if s][-1:] or [""]
+    text = re.sub(r"\.(html?|php|aspx?)$", "", slug[0])
+    text = re.sub(r"[-_ ]*[0-9a-f]{10,12}$", "", text)                       # Medium's trailing hex id
+    words = [w for w in re.split(r"[-_+ ]+", text) if w and not w.isdigit()]
+    return " ".join(words).capitalize() if len(words) >= 2 else ""
+
+
+def real_title(title: str, url: str, section: str) -> str:
+    """The page's own title, unless that is only the site's name; then the section heading the model named, else a title from the link."""
+    if not is_site_name_only(title, url):
+        return title.strip()
+    return section.strip() or title_from_url(url) or title.strip()
 
 
 def build_article_message(concept: Concept, results: list[SearchResult]) -> str:
@@ -51,7 +97,7 @@ def reconcile_articles(shown: list[SearchResult], picks: ArticlePicks, max_items
     """`shown` is exactly the list the model saw (r1 = shown[0]). Keep real refs, relevance >= 2, best first, no repeats."""
     items: list[FallbackItem] = []
     seen: set[int] = set()
-    for pick in sorted(picks.picks, key=lambda p: -p.relevance):
+    for pick in sorted(picks.picks, key=lambda p: (-p.relevance, not is_preferred(shown[int(p.ref[1:]) - 1].url) if p.ref[1:].isdigit() and 0 < int(p.ref[1:]) <= len(shown) else True)):
         ref = pick.ref.strip().lower()
         if not (ref.startswith("r") and ref[1:].isdigit()):
             continue
@@ -60,8 +106,9 @@ def reconcile_articles(shown: list[SearchResult], picks: ArticlePicks, max_items
         if index in seen or not 0 <= index < len(shown) or pick.relevance < MIN_RELEVANCE or not summary:
             continue
         seen.add(index)
-        items.append(FallbackItem(kind="article", title=shown[index].title, url=shown[index].url,
-                                  section=cut_at_word(pick.section, 100), summary=summary, source="web_search"))
+        section = cut_at_word(pick.section, 100)
+        items.append(FallbackItem(kind="article", title=real_title(shown[index].title, shown[index].url, section), url=shown[index].url,
+                                  domain=_host(shown[index].url), section=section, summary=summary, source="web_search"))
         if len(items) == max_items:
             break
     return items

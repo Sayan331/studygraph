@@ -33,6 +33,7 @@ export function Resources({ step, compact = false }: { step: PathStep; compact?:
             <span className={`${chip} bg-[#2a3770] text-[#cfd8ff]`}><FileText size={12} aria-hidden />Article</span>
             <span className="min-w-0 text-sm leading-snug">
               {href ? <a className="font-semibold underline decoration-line underline-offset-2 hover:decoration-accent" href={href} target="_blank" rel="noreferrer">{f.title}<ExternalLink size={12} className="ml-1 inline" aria-label="opens in a new tab" /></a> : <b>{f.title}</b>}
+              {f.domain && <span className="ml-2 text-xs text-muted">{f.domain}</span>}
               {f.section && <><br /><span className="text-muted">Section: {f.section}</span></>}
               {!compact && <><br /><span className="text-muted">{f.summary}</span></>}
             </span>

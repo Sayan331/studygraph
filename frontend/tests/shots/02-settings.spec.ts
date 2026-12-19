@@ -18,7 +18,7 @@ test("settings: key, models, thinking, test key", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Provider and key" })).toBeVisible();
   await page.getByLabel("API key").fill(FAKE_KEY);
   await page.getByLabel("Deep model", { exact: true }).selectOption({ label: "Gemini Flash (latest alias) · balanced" });
-  await page.getByLabel("How hard the deep model reasons before answering").selectOption("high");
+  await page.getByLabel("How hard the deep model reasons before answering").selectOption("medium");
   await page.getByRole("button", { name: "Test key" }).click();
   await expect(page.getByText("Key works")).toBeVisible();
 
@@ -26,7 +26,7 @@ test("settings: key, models, thinking, test key", async ({ page }) => {
   expect(request.headers["x-llm-key"]).toBe(FAKE_KEY);
   expect(request.headers["x-llm-provider"]).toBe("gemini");
   expect(request.headers["x-llm-model-strong"]).toBe("gemini/gemini-flash-latest");
-  expect(request.headers["x-llm-thinking"]).toBe("high");
+  expect(request.headers["x-llm-thinking"]).toBe("medium");
   expect(request.headers["x-llm-model-cheap"]).toBeUndefined();            // left on default: not sent
   expect(request.url).not.toContain(FAKE_KEY);
 

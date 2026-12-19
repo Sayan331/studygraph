@@ -16,6 +16,29 @@ from app.llm.structured import StructuredResult, generate_structured
 from app.schemas.profile import Intake, LearnerProfile, ProfilerQuestions
 
 
+def answered_fields(intake: Intake) -> list[str]:
+    """Plain-words list of what the form already answered, computed in code (the model asked for hours per week the form had)."""
+    out = [f"topics: {', '.join(intake.topics)}", f"goal: {intake.goal}", f"hours per week: {intake.weekly_hours}"]
+    if intake.target_role.strip():
+        out.append(f"target role: {intake.target_role.strip()}")
+    if intake.background.strip():
+        out.append("background: given")
+    if intake.deadline_days:
+        out.append(f"deadline: {intake.deadline_days} days")
+    if intake.known_topics:
+        out.append(f"topics already known: {', '.join(intake.known_topics)}")
+    if intake.preferred_channels:
+        out.append(f"preferred channels: {', '.join(intake.preferred_channels)}")
+    return out
+
+
+def questions_user_message(intake: Intake) -> str:
+    """The user message of pass 1: every intake field, plus the list of fields that must not be asked about again."""
+    answered = "\n".join(f"- {line}" for line in answered_fields(intake))
+    return (f"<intake>\n{intake.model_dump_json(indent=2, exclude={'answers'})}\n</intake>\n\n"
+            f"<already_answered>\n{answered}\n</already_answered>")
+
+
 async def ask_questions(intake: Intake, *, provider: str, api_key: str) -> StructuredResult[ProfilerQuestions]:
     """Pass 1: follow-up questions for a vague intake (may be an empty list)."""
     return await generate_structured(
@@ -23,7 +46,7 @@ async def ask_questions(intake: Intake, *, provider: str, api_key: str) -> Struc
         provider=provider,
         api_key=api_key,
         system=load_prompt("profiler_questions"),
-        user=f"<intake>\n{intake.model_dump_json(indent=2, exclude={'answers'})}\n</intake>",
+        user=questions_user_message(intake),
         tier="cheap",
         max_tokens=1024,
     )

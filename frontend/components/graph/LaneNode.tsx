@@ -17,6 +17,17 @@ export function LaneNode({ data }: NodeProps<LaneFlowNode>) {
 }
 
 /** The title is a separate, fully opaque node so the band can stay faint while the text stays readable. */
-export function LaneTitleNode({ data }: NodeProps<Node<{ title: string; moduleIndex: number }, "laneTitle">>) {
-  return <div aria-hidden className="pointer-events-none whitespace-nowrap text-[17px] font-bold tracking-wide" style={{ color: moduleColor(data.moduleIndex, 74, 70) }}>{data.title}</div>;
+export type LaneTitleData = { title: string; moduleId: string; moduleIndex: number; waiting: boolean; onPrepare: (moduleId: string) => void };
+
+/** An unprepared module also gets a "Prepare this module" button on its title (same estimate-then-start flow as the Path view). */
+export function LaneTitleNode({ data }: NodeProps<Node<LaneTitleData, "laneTitle">>) {
+  return (
+    <div className="pointer-events-none flex items-center gap-3 whitespace-nowrap">
+      <span aria-hidden className="text-[17px] font-bold tracking-wide" style={{ color: moduleColor(data.moduleIndex, 74, 70) }}>{data.title}</span>
+      {data.waiting && (
+        <button type="button" onClick={() => data.onPrepare(data.moduleId)} aria-label={`Prepare this module: ${data.title}`}
+          className="nodrag nopan pointer-events-auto rounded-full border border-dashed border-[#6f7fc4] bg-[#0d1430] px-3 py-1 text-xs font-semibold text-[#cfd8ff] hover:bg-[#223067]">Prepare this module</button>
+      )}
+    </div>
+  );
 }

@@ -37,9 +37,9 @@ gemini:
   educator_tier: cheap
   reviewer_tier: strong
   allowed:
-    - {model: gemini/gemini-flash-lite-latest, cost_hint: cheapest, label: "Gemini Flash-Lite (fast)", thinking: false, note: "Answers in 1-2 s on the free tier."}
-    - {model: gemini/gemini-3.5-flash, cost_hint: balanced, label: "Gemini 3.5 Flash", thinking: true, note: "Slower and has a daily cap on the free tier (30-110 s)."}
-    - {model: gemini/gemini-flash-latest, cost_hint: balanced, label: "Gemini Flash (latest alias)", thinking: true, note: "Measured 61-64 s or 503 on the free tier."}
+    - {model: gemini/gemini-flash-lite-latest, cost_hint: cheapest, label: "Gemini Flash-Lite (fast)", thinking: false, note: "Fast: usually answers in a second or two."}
+    - {model: gemini/gemini-3.5-flash, cost_hint: balanced, label: "Gemini 3.5 Flash", thinking: true, note: "Slower on the free tier (30 seconds to two minutes) and limited to a small number of requests a day."}
+    - {model: gemini/gemini-flash-latest, cost_hint: balanced, label: "Gemini Flash (latest alias)", thinking: true, note: "Often slow (about a minute) or busy on the free tier."}
 
 anthropic:
   cheap: anthropic/claude-haiku-5-5

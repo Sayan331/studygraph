@@ -48,6 +48,9 @@ class GapFillLimits(BaseModel):
     youtube_results: int = Field(gt=0, le=10)
     articles_per_concept: int = Field(gt=0, le=5)
     max_video_minutes: int = Field(gt=0, le=600)
+    blocked_domains: list[str] = Field(default_factory=list)      # course-sales / paywalled hosts never used as articles
+    preferred_domains: list[str] = Field(default_factory=list)    # official docs and engineering blogs, listed first and winning ties
+    preferred_host_prefixes: list[str] = Field(default_factory=list)
 
 
 class SupadataLimits(BaseModel):

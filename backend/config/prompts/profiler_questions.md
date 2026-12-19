@@ -10,6 +10,10 @@ Ask at most 4 short, specific questions, and only about real gaps. Typical gaps:
 - The topic is very broad and neither the goal nor the target role narrows it down.
 - The "known topics" seem to conflict with the background.
 
+The message also has an <already_answered> list of every field the form filled in (including hours per week, target role,
+deadline and known topics). Never ask about anything on that list, not even to confirm it. Questions may only cover what the form
+has no field for, such as the learner's real experience with a prerequisite.
+
 If the intake is clear enough to plan from, return an empty list. Never ask about something
 already answered, and never ask for personal information beyond learning background.
 

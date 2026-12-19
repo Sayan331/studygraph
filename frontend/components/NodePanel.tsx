@@ -8,15 +8,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useState } from "react";
 import { JobProgress } from "./JobProgress";
+import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
 import { regenerateNode } from "@/lib/api";
 import { conceptStatus } from "@/lib/graphModel";
+import type { ModuleState } from "@/lib/modules";
 import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { concept: Concept; step: PathStep | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void };
+type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void };
 
-export function NodePanel({ concept, step, roadmap, phone, onSelect, onClose }: Props) {
+export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -43,7 +45,8 @@ export function NodePanel({ concept, step, roadmap, phone, onSelect, onClose }: 
       </div>
 
       {step && <div className="mt-3"><Resources step={step} compact={peek} /></div>}
-      {!step && <p className="mt-3 rounded-xl border border-line p-3 text-sm text-muted">Resources for this concept are not prepared yet.</p>}
+      {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} /></div>}
+      {!step && !waitingModule && <p className="mt-3 rounded-xl border border-line p-3 text-sm text-muted">Resources for this concept are not prepared yet.</p>}
 
       {!peek && (
         <>

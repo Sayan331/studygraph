@@ -67,3 +67,54 @@ test("graph shows the banner for waiting modules and hollow 'not prepared' nodes
   await page.screenshot({ path: `${SHOTS}/05-graph-waiting-modules-desktop.png` });
   await expect(page.getByRole("button", { name: /not prepared yet$/ }).first()).toBeVisible();   // status in words, not only colour
 });
+
+test("graph: Prepare buttons on lane titles and in an unprepared concept's panel (estimate first, then start)", async ({ page }) => {
+  await page.addInitScript((v) => localStorage.setItem("studygraph.settings.v1", JSON.stringify(v)), FAKE);
+  let started = 0;
+  await page.route(`**/roadmaps/${ID}`, (r) => r.fulfill({ json: roadmap }));
+  await page.route(`**/roadmaps/${ID}/path`, (r) => r.fulfill({ json: { ...fullPath, steps: fullPath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id)) } }));
+  await page.route(`**/roadmaps/${ID}/prepare_estimate*`, (r) => r.fulfill({ json: { steps: 4, already_prepared: false, max_credits: 8, roadmap_credits_left: 9, roadmap_credit_cap: 12, cycle_credits_left: 78 } }));
+  await page.route(`**/roadmaps/${ID}/prepare`, async (r) => { started++; await r.fulfill({ status: 202, json: { roadmap_id: ID, job_id: "p2" } }); });
+  await page.route("**/jobs/p2", (r) => r.fulfill({ json: job("running", "module 1/1: resolving") }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/r/${ID}`);
+
+  // the first modules are prepared: no button on their titles; the zoom controls do not cover the first lane title
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("button", { name: /^Prepare this module: NLP/ })).toHaveCount(0);
+  const title = await page.getByText("NLP and LLM Fundamentals").first().boundingBox();
+  const controls = await page.getByRole("button", { name: "Zoom in" }).boundingBox();
+  expect(title!.x + title!.width).toBeLessThan(controls!.x);                       // title ends left of the controls (or they are on another row)
+
+  await page.getByRole("button", { name: "Fit whole graph on screen" }).click();
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: `Prepare this module: ${thirdModule.title}` }).click();
+  const panel = page.getByRole("complementary", { name: `Module: ${thirdModule.title}` });
+  await expect(panel.getByText("Not prepared yet.")).toBeVisible();
+  await panel.getByRole("button", { name: "Prepare this module" }).click();
+  await expect(panel.getByText("up to 8 transcript credits")).toBeVisible();
+  expect(started).toBe(0);
+  await page.screenshot({ path: `${SHOTS}/06-graph-prepare-lane-desktop.png` });
+  await panel.getByRole("button", { name: "Start" }).click();
+  await expect(panel.getByText("Finding the best video segments")).toBeVisible({ timeout: 15000 });
+  expect(started).toBe(1);
+});
+
+test("graph: an unprepared concept's panel offers the same prepare card", async ({ page }) => {
+  await page.route(`**/roadmaps/${ID}`, (r) => r.fulfill({ json: roadmap }));
+  await page.route(`**/roadmaps/${ID}/path`, (r) => r.fulfill({ json: { ...fullPath, steps: fullPath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id)) } }));
+  await page.route(`**/roadmaps/${ID}/prepare_estimate*`, (r) => r.fulfill({ json: { steps: 4, already_prepared: false, max_credits: 8, roadmap_credits_left: 9, roadmap_credit_cap: 12, cycle_credits_left: 78 } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/r/${ID}`);
+  const concept = roadmap.concepts.find((c: { module_id: string }) => c.module_id === thirdModule.id) as { title: string };
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible({ timeout: 20000 });
+  await page.getByRole("button", { name: "Fit whole graph on screen" }).click();
+  const node = page.getByRole("button", { name: new RegExp(`^${concept.title}`) }).first();
+  await node.focus();
+  await page.keyboard.press("Enter");                                       // the keyboard path every node supports
+  const panel = page.getByRole("complementary", { name: `Details: ${concept.title}` });
+  await expect(panel.getByRole("button", { name: "Prepare this module" })).toBeVisible();
+  await panel.getByRole("button", { name: "Prepare this module" }).click();
+  await expect(panel.getByText("up to 8 transcript credits")).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/06-graph-prepare-concept-desktop.png` });
+});

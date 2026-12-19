@@ -28,6 +28,45 @@ gap_fill:                         # gap filler
   youtube_results: 5              # videos looked at per YouTube search
   articles_per_concept: 2         # article links kept per gap concept
   max_video_minutes: 90           # a search hit longer than this is skipped (one stretch of a 3-hour video is a poor credit)
+  # Article quality. A host matches a domain if it equals it or is a subdomain of it.
+  blocked_domains:                # course-sales and paywalled pages: never shown to the model, never picked
+    - linkedin.com                # linkedin.com/learning
+    - udemy.com
+    - coursera.org
+    - skillshare.com
+    - pluralsight.com
+    - edx.org
+    - masterclass.com
+    - codecademy.com
+    - simplilearn.com
+    - upgrad.com
+    - greatlearning.in
+  preferred_domains:              # official docs, engineering blogs and well-known references: listed first and win ties
+    - huggingface.co
+    - pytorch.org
+    - tensorflow.org
+    - scikit-learn.org
+    - python.org
+    - openai.com
+    - anthropic.com
+    - ai.google.dev
+    - developers.google.com
+    - cloud.google.com
+    - docs.aws.amazon.com
+    - learn.microsoft.com
+    - engineering.fb.com
+    - research.google
+    - langchain.com
+    - llamaindex.ai
+    - pinecone.io
+    - weaviate.io
+    - qdrant.tech
+    - elastic.co
+    - postgresql.org
+    - github.com
+    - arxiv.org
+    - wikipedia.org
+  preferred_host_prefixes: [docs, developer, developers, engineering, research, blog]   # docs.example.com, engineering.example.com, ...
 
 supadata:
   #from the Supadata dashboard on 20 Dec 2026: 100 credits per monthly cycle, resetting on the 17th

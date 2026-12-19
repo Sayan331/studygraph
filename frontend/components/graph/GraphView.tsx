@@ -11,6 +11,7 @@ import { Background, BackgroundVariant, ControlButton, Controls, MarkerType, Min
 import "@xyflow/react/dist/style.css";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { moduleStates } from "@/lib/modules";
 import { chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { moduleColor } from "@/lib/theme";
@@ -20,9 +21,9 @@ import { Legend } from "./Legend";
 
 const nodeTypes = { concept: ConceptNode, lane: LaneNode, laneTitle: LaneTitleNode };
 
-type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onSelect: (slug: string | null) => void; phone: boolean };
+type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onSelect: (slug: string | null) => void; onPrepareModule: (moduleId: string) => void; phone: boolean };
 
-function Inner({ roadmap, steps, selected, onSelect, phone }: Props) {
+function Inner({ roadmap, steps, selected, onSelect, onPrepareModule, phone }: Props) {
   const rf = useReactFlow();
   const layout = useMemo(() => layoutGraph(roadmap), [roadmap]);
   const stepBySlug = useMemo(() => new Map(steps.map((s) => [s.concept_slug, s])), [steps]);
@@ -30,10 +31,12 @@ function Inner({ roadmap, steps, selected, onSelect, phone }: Props) {
   const concepts = useMemo(() => new Map(roadmap.concepts.map((c) => [c.slug, c])), [roadmap]);
   const moduleOf = useMemo(() => new Map(layout.nodes.map((n) => [n.slug, n.moduleIndex])), [layout]);
 
+  const waitingModules = useMemo(() => new Set(moduleStates(roadmap, steps).filter((m) => !m.prepared).map((m) => m.moduleId)), [roadmap, steps]);
+
   const nodes = useMemo<Node[]>(() => {
     const lanes: Node[] = layout.lanes.flatMap((l) => [
       { id: `lane-${l.moduleId}`, type: "lane", position: { x: l.x, y: l.y }, data: { title: l.title, moduleIndex: l.index, width: l.width, height: l.height }, draggable: false, selectable: false, focusable: false, zIndex: -2, style: { width: l.width, height: l.height } },
-      { id: `lane-title-${l.moduleId}`, type: "laneTitle", position: { x: l.x + 16, y: l.y + 8 }, data: { title: l.title, moduleIndex: l.index }, draggable: false, selectable: false, focusable: false, zIndex: -1 },
+      { id: `lane-title-${l.moduleId}`, type: "laneTitle", position: { x: l.x + 16, y: l.y + 8 }, data: { title: l.title, moduleId: l.moduleId, moduleIndex: l.index, waiting: waitingModules.has(l.moduleId), onPrepare: onPrepareModule }, draggable: false, selectable: false, focusable: false, zIndex: 4 },
     ]);
     const order = new Map(roadmap.study_order.map((s, i) => [s, i]));
     const concept = [...layout.nodes].sort((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0)).map((n): ConceptFlowNode => {
@@ -45,7 +48,7 @@ function Inner({ roadmap, steps, selected, onSelect, phone }: Props) {
       };
     });
     return [...lanes, ...concept];
-  }, [layout, roadmap.study_order, concepts, stepBySlug, chain, selected, onSelect]);
+  }, [layout, roadmap.study_order, concepts, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule]);
 
   const edges = useMemo<Edge[]>(() => roadmap.edges.map((e) => {
     const inChain = chain !== null && chain.has(e.source) && chain.has(e.target);
@@ -88,7 +91,7 @@ function Inner({ roadmap, steps, selected, onSelect, phone }: Props) {
       aria-label="Knowledge graph of concepts. Use Tab to move between concepts and Enter to open one.">
       <Background variant={BackgroundVariant.Dots} gap={28} size={1} color="#26325f" />
       {!phone && <MiniMap pannable zoomable ariaLabel="Minimap" nodeColor={(n) => (n.type === "concept" ? moduleColor((n.data as { moduleIndex: number }).moduleIndex, 60) : "transparent")} maskColor="rgba(10,15,31,0.7)" style={{ background: "#0d1430", border: "1px solid #1d2748" }} />}
-      <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-left" aria-label="Graph zoom controls">
+      <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-right" aria-label="Graph zoom controls">
         <ControlButton onClick={() => void rf.zoomIn({ duration: 200 })} aria-label="Zoom in" title="Zoom in"><Plus size={16} aria-hidden /></ControlButton>
         <ControlButton onClick={() => void rf.zoomOut({ duration: 200 })} aria-label="Zoom out" title="Zoom out"><Minus size={16} aria-hidden /></ControlButton>
         <ControlButton onClick={() => void rf.fitView({ padding: 0.04, duration: 300 })} aria-label="Fit whole graph on screen" title="Fit whole graph"><Maximize2 size={15} aria-hidden /></ControlButton>

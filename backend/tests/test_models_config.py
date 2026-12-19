@@ -45,6 +45,14 @@ def test_the_cheapest_hint_is_on_the_cheap_default_and_the_expensive_one_is_neve
         assert "most expensive" in by.values() or p == "gemini"            # Gemini's free-tier models have no pricey option
 
 
+def test_user_facing_model_text_has_no_internal_references():
+    import re
+    for p in PROVIDERS:
+        for e in cfg(p)["allowed"]:
+            for field in ("label", "note"):
+                assert not re.search(r"\b[BD]-?\d{2,3}\b", e.get(field, "")), (p, e["model"], field, e.get(field))
+
+
 def test_claude_opus_is_marked_most_expensive():
     by = {e["model"]: e["cost_hint"] for e in cfg("anthropic")["allowed"]}
     assert by["anthropic/claude-opus-5-5"] == "most expensive" and by["anthropic/claude-haiku-5-5"] == "cheapest"

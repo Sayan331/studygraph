@@ -17,6 +17,7 @@ class FallbackItem(BaseModel):
     kind: Literal["article", "note"]
     title: str = ""                       # article: the page title; note: the fixed label "Written by StudyGraph"
     url: str = ""                         # article only
+    domain: str = ""                      # article only: the site (e.g. "medium.com"), shown separately from the title
     section: str = ""                     # article: which part to read, from the snippet and title (may be empty)
     summary: str = ""                     # article: our own 1-2 sentences; note: the note itself
     source: Literal["web_search", "studygraph"] = "web_search"
