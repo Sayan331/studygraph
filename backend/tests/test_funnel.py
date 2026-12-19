@@ -59,3 +59,37 @@ def test_random_inputs_keep_the_invariants():
         assert r.covered | r.uncovered == set(scores) and not (r.covered & r.uncovered)
         bigger = select_videos(scores, cached, budget + 1)
         assert len(bigger.covered) >= len(r.covered)           # more budget never covers fewer concepts
+
+
+def test_chapter_only_videos_do_not_use_transcript_slots():
+    scores = {"c1": {"chap": 0.9}, "c2": {"chap2": 0.7}, "c3": {"cap": 0.8}, "c4": {"cap2": 0.6}}
+    r = select_videos(scores, set(), budget=1, chapter_only={"chap", "chap2"}, chapter_budget=2)
+    assert r.fetch == ["cap"] and sorted(r.chapters) == ["chap", "chap2"]       # 1 credit slot, 2 free slots, 3 videos chosen
+    assert r.uncovered == {"c4"}
+
+
+def test_chapter_only_have_their_own_cap_and_zero_means_none():
+    scores = {f"c{i}": {f"chap{i}": 0.5} for i in range(4)}
+    chapter_only = {f"chap{i}" for i in range(4)}
+    assert len(select_videos(scores, set(), 6, chapter_only, 2).chapters) == 2
+    r = select_videos(scores, set(), 6, chapter_only, 0)
+    assert r.chapters == [] and r.fetch == [] and r.uncovered == set(scores)
+
+
+def test_a_full_chapter_cap_does_not_block_captioned_videos_and_vice_versa():
+    scores = {"c1": {"chap": 0.9}, "c2": {"chap_b": 0.9}, "c3": {"cap": 0.5}}
+    r = select_videos(scores, set(), budget=1, chapter_only={"chap", "chap_b"}, chapter_budget=1)
+    assert r.chapters == ["chap"] and r.fetch == ["cap"] and r.uncovered == {"c2"}
+
+
+def test_random_inputs_respect_both_budgets():
+    for seed in range(60):
+        rng = random.Random(seed)
+        videos = [f"v{i}" for i in range(12)]
+        scores = {f"c{i}": {v: rng.random() for v in rng.sample(videos, rng.randint(0, 5))} for i in range(rng.randint(0, 15))}
+        chapter_only = set(rng.sample(videos, rng.randint(0, 8)))
+        cached = set(rng.sample(videos, rng.randint(0, 3)))
+        budget, cbudget = rng.randint(0, 4), rng.randint(0, 3)
+        r = select_videos(scores, cached, budget, chapter_only, cbudget)
+        assert len(r.fetch) <= budget and len(r.chapters) <= cbudget and not (set(r.fetch) & chapter_only) and set(r.chapters) <= chapter_only
+        assert not ((set(r.fetch) | set(r.chapters)) & cached)

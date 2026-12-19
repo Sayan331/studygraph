@@ -215,13 +215,16 @@ async def resolve_module(
                         for c in cs if not (states.get(c.youtube_id) == "none" and not by_id[c.youtube_id].chapters)}
     already_today = await deps.store.transcripts_fetched_today(user_id)
     budget = max(0, min(limits.supadata.transcripts_per_roadmap, limits.supadata.transcripts_per_user_per_day - already_today))
-    chosen = select_videos(scores, {v for v, s in states.items() if s == "transcript"}, budget)
+    chapter_only = {v.youtube_id for v in catalog if not v.has_captions or states.get(v.youtube_id) == "none"}   # cost 0 credits ( funnel fix)
+    chapter_budget = limits.funnel.chapter_only_per_resolve
+    chosen = select_videos(scores, {v for v, s in states.items() if s == "transcript"}, budget, chapter_only, chapter_budget)
     counts["transcript_budget"] = budget
-    counts["videos_selected"] = len(chosen.fetch) + len(chosen.use_cached)
+    counts["chapter_only_budget"] = chapter_budget
+    counts["videos_selected"] = len(chosen.fetch) + len(chosen.use_cached) + len(chosen.chapters)
 
     # 3. ingest ------------------------------------------------------------------------------------------------
     await stage("ingesting")
-    stats: IngestStats = await ingest_videos([by_id[v] for v in chosen.use_cached + chosen.fetch], deps.store, deps.transcripts, deps.embedder)
+    stats: IngestStats = await ingest_videos([by_id[v] for v in chosen.use_cached + chosen.fetch + chosen.chapters], deps.store, deps.transcripts, deps.embedder)
     counts.update(cache_hits=stats.cache_hits, transcripts_fetched=stats.transcripts_fetched, no_transcript=stats.no_transcript,
                   chapters_fallback=stats.chapters_fallback, ingest_failed=stats.failed, videos_ready=len(stats.ready))
     if stats.stopped:

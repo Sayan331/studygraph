@@ -34,6 +34,10 @@ class SupadataLimits(BaseModel):
     poll_timeout_seconds: float = Field(gt=0)
 
 
+class FunnelLimits(BaseModel):
+    chapter_only_per_resolve: int = Field(ge=0, le=20)
+
+
 class ScoutLimits(BaseModel):
     top_k_per_concept: int = Field(gt=0, le=10)
     min_similarity: float = Field(gt=0, lt=1)
@@ -82,6 +86,7 @@ class ScoringLimits(BaseModel):
 class Limits(BaseModel):
     youtube: YouTubeLimits
     supadata: SupadataLimits
+    funnel: FunnelLimits
     scout: ScoutLimits
     chunking: ChunkingLimits
     embedding: EmbeddingLimits

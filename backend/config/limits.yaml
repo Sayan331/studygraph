@@ -18,6 +18,9 @@ supadata:
   poll_interval_seconds: 1.5      # async jobs (videos over 20 minutes); polling is free
   poll_timeout_seconds: 240
 
+funnel:
+  chapter_only_per_resolve: 2     # caption-less videos built from chapter titles: 0 credits, but each adds chunks to judge (cheap LLM calls)
+
 scout:
   top_k_per_concept: 3            # candidate videos kept per concept before the funnel
   min_similarity: 0.6             # below this cosine similarity a video is not a candidate (bge-small: related ~0.8, unrelated ~0.45)

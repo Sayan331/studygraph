@@ -183,3 +183,14 @@ def test_zero_budget_warm_run_passes_when_everything_is_cached(judge, monkeypatc
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
     counts = run(deps)                                             # warm run: must need nothing
     assert deps.youtube.calls == [] and provider.calls == [] and judge == [] and counts["concepts_mapped"] == 1
+
+
+def test_chapter_only_videos_are_ingested_without_using_transcript_slots_and_cost_no_credit(judge):
+    from app.schemas.resources import Chapter
+    deps, store, provider = rig()
+    chap = VideoMeta(youtube_id="chap", title="Sourdough baking", description="fermenting flour and water for bread, sourdough baking",
+                     channel_id="UCaaa", duration_s=900, has_captions=False, chapters=[Chapter(title=t, start_s=i * 200) for i, t in enumerate(["intro", "chunking", "outro"])])
+    deps.youtube.videos.append(chap)
+    counts = run(deps)
+    assert counts["chapters_fallback"] == 1 and counts["transcripts_fetched"] == 1 and provider.calls == ["good"]
+    assert store.saved["chap"]["source"] == "chapters"
