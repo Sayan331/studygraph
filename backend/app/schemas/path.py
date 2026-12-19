@@ -36,6 +36,7 @@ class VideoInfo(BaseModel):
 
 class PathStepView(BaseModel):
     position: int
+    concept_id: UUID | None = None                  # for POST /nodes/{id}/regenerate and the review loop
     concept_slug: str
     concept_title: str
     module_id: UUID

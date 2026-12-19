@@ -109,7 +109,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, modul
         return None
     rows = (await session.execute(
         text("""select p.position, p.gap, p.why_next, p.chosen_segments, (p.built_at is not null) as built,
-                       c.slug, c.title, c.module_id, c.level, c.est_minutes
+                       c.id as concept_id, c.slug, c.title, c.module_id, c.level, c.est_minutes
                 from path_steps p join concepts c on c.id = p.concept_id
                 where p.roadmap_id = cast(:r as uuid) and (cast(:m as uuid) is null or c.module_id = cast(:m as uuid))
                 order by p.position"""),
@@ -121,7 +121,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, modul
     for row, segs, (_, fallback) in zip(rows, parsed, split):
         shown, vetoed = [s for s in segs if not s.veto_reason], [s for s in segs if s.veto_reason]
         steps.append(PathStepView(
-            position=row["position"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
+            position=row["position"], concept_id=row["concept_id"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
             est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], why_next=row["why_next"],
             watch_minutes=(watch := round(sum(s.end_s - s.start_s for s in shown) / 60, 1)),
             time_note=time_note(watch, row["est_minutes"], bool(row["gap"]) or not shown), segments=shown, vetoed_segments=vetoed, fallback=fallback,

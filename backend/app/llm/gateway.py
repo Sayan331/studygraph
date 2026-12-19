@@ -181,6 +181,11 @@ def educator_tier_for(provider: str) -> Tier:
     return _configured_tier(provider, "educator_tier")
 
 
+def reviewer_tier_for(provider: str) -> Tier:
+    """Tier the reviewer (whole-path audit) uses for this provider (models.yaml `reviewer_tier`)."""
+    return _configured_tier(provider, "reviewer_tier")
+
+
 async def _call_once(*, fallback: bool = False, **request) -> LLMResult:
     """Exactly one request to the provider, recorded and logged whether it works or not."""
     start = time.perf_counter()
