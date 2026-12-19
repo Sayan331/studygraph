@@ -231,3 +231,11 @@ def test_no_post_judging_lookup_when_the_concept_already_tried_the_second_tier(j
     deps.seeds = [SEED, SECOND]
     run(deps)                                                    # sourdough has no candidate -> pre-judging tier-2 pass
     assert "post_judging_concepts" not in run(deps)
+
+
+def test_a_video_paid_for_earlier_but_never_finished_is_completed_without_a_new_credit(judge):
+    deps, store, provider = rig()
+    store.state["good"] = "raw"
+    store.raw["good"] = transcript("we are splitting documents into chunks for retrieval and text chunking works like this.")
+    counts = run(deps)
+    assert provider.calls == [] and counts["transcripts_fetched"] == 0 and store.segments["id-rag.chunking"][0].youtube_id == "good"

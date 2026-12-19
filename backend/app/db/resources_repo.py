@@ -10,6 +10,8 @@ Cache states of a video (`video_states`):
 - "transcript": transcript, chunks and vectors are saved and complete -> free to use.
 - "none": we asked and there is no transcript (no captions). Remembered (`transcript_source = 'none'`) so we
   never pay to ask again. (A plain text value in an existing column: no schema change.)
+- "raw": a transcript was PAID for and its raw segments are saved, but chunks/vectors are not finished (a crash or error after the
+  fetch). Completing it costs no credit: ingest rebuilds chunks from the saved segments. This is why a credit can never be spent twice.
 - "unfetched": known from the YouTube API (metadata only) or not known at all.
 
 Things a beginner may find surprising:
@@ -29,7 +31,7 @@ from app.ingestion.embedder import to_pgvector
 from app.schemas.mapping import ChunkVerdict
 from app.schemas.resources import Chunk, TranscriptSegment, VideoMeta
 
-State = Literal["transcript", "none", "unfetched"]
+State = Literal["transcript", "raw", "none", "unfetched"]
 
 
 async def video_states(session: AsyncSession, youtube_ids: list[str]) -> dict[str, State]:
@@ -38,10 +40,13 @@ async def video_states(session: AsyncSession, youtube_ids: list[str]) -> dict[st
     if not youtube_ids:
         return states
     rows = await session.execute(
-        text("select youtube_id, has_transcript, transcript_source, fetched_at from resources where youtube_id = any(:ids)"),
+        text("""select youtube_id, has_transcript, transcript_source, fetched_at, (raw_segments is not null) as has_raw
+                from resources where youtube_id = any(:ids)"""),
         {"ids": list(youtube_ids)})
     for row in rows.mappings().all():
         if row["fetched_at"] is None:
+            if row["has_raw"]:
+                states[row["youtube_id"]] = "raw"
             continue
         states[row["youtube_id"]] = "transcript" if row["has_transcript"] else ("none" if row["transcript_source"] == "none" else "unfetched")
     return states
@@ -83,6 +88,24 @@ async def save_transcript(
         text("""update resources set raw_segments = cast(:raw as jsonb), has_transcript = true, transcript_source = :src, fetched_at = now()
                 where id = :r"""),
         {"raw": json.dumps([s.model_dump() for s in segments]), "src": source, "r": resource_id})
+
+
+async def save_raw(session: AsyncSession, resource_id: str, segments: list[TranscriptSegment], source: str = "supadata") -> None:
+    """Store a freshly paid-for transcript AT ONCE, before any chunking, embedding or judging. `fetched_at` stays empty, so the
+    video reads as state "raw" (incomplete) until `save_transcript` finishes it. Call in its own committed transaction."""
+    await session.execute(
+        text("""update resources set raw_segments = cast(:raw as jsonb), transcript_source = :src
+                where id = :r and fetched_at is null"""),
+        {"raw": json.dumps([s.model_dump() for s in segments]), "src": source, "r": resource_id})
+
+
+async def load_raw(session: AsyncSession, youtube_id: str) -> list[TranscriptSegment] | None:
+    """The saved raw segments of a video (None if there are none)."""
+    row = (await session.execute(text("select raw_segments from resources where youtube_id = :y"), {"y": youtube_id})).first()
+    if row is None or row[0] is None:
+        return None
+    data = row[0] if isinstance(row[0], list) else json.loads(row[0])
+    return [TranscriptSegment.model_validate(item) for item in data] or None
 
 
 async def mark_no_transcript(session: AsyncSession, resource_id: str) -> None:

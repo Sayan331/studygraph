@@ -44,12 +44,12 @@ NOW = datetime.now(timezone.utc)
 
 
 def test_states_distinguish_transcript_none_and_unfetched():
-    rows = [{"youtube_id": "a", "has_transcript": True, "transcript_source": "supadata", "fetched_at": NOW},
-            {"youtube_id": "b", "has_transcript": False, "transcript_source": "none", "fetched_at": NOW},
-            {"youtube_id": "c", "has_transcript": False, "transcript_source": None, "fetched_at": None},
-            {"youtube_id": "d", "has_transcript": True, "transcript_source": "supadata", "fetched_at": None}]   # half-written
+    rows = [{"youtube_id": "a", "has_transcript": True, "transcript_source": "supadata", "fetched_at": NOW, "has_raw": True},
+            {"youtube_id": "b", "has_transcript": False, "transcript_source": "none", "fetched_at": NOW, "has_raw": False},
+            {"youtube_id": "c", "has_transcript": False, "transcript_source": None, "fetched_at": None, "has_raw": False},
+            {"youtube_id": "d", "has_transcript": False, "transcript_source": "supadata", "fetched_at": None, "has_raw": True}]   # paid, not finished
     states = run(rr.video_states(FakeSession(rows), ["a", "b", "c", "d", "e"]))
-    assert states == {"a": "transcript", "b": "none", "c": "unfetched", "d": "unfetched", "e": "unfetched"}
+    assert states == {"a": "transcript", "b": "none", "c": "unfetched", "d": "raw", "e": "unfetched"}
     assert run(rr.video_states(FakeSession(), [])) == {}
 
 
@@ -100,3 +100,25 @@ def test_judgement_cache_roundtrip_shapes():
     assert "on conflict (concept_key, chunk_id) do nothing" in session.calls[0][0] and session.calls[0][1][0]["m"] == "m"
     run(rr.save_judgements(session, "k", {}, "m"))
     assert len(session.calls) == 1
+
+
+def test_save_raw_stores_segments_without_marking_the_video_complete_and_load_raw_reads_them_back():
+    import json
+    session = FakeSession()
+    segs = [TranscriptSegment(text="hello", start_s=0, end_s=2)]
+    run(rr.save_raw(session, "rid", segs, "supadata"))
+    sql, params = session.calls[0]
+    assert "raw_segments" in sql and "fetched_at" not in sql.split("set")[1].split("where")[0]      # fetched_at is NOT touched: still incomplete
+    assert "where id = :r and fetched_at is null" in sql                                            # never overwrites a finished video
+    assert json.loads(params["raw"])[0]["text"] == "hello"
+    got = run(rr.load_raw(FakeSession([]), "yt"))
+    assert got is None
+    class OneRow(FakeSession):
+        async def execute(self, statement, params=None):
+            self.calls.append((str(statement), params))
+            class R:
+                def first(_):
+                    return (params_json,)
+            return R()
+    params_json = json.dumps([s.model_dump() for s in segs])
+    assert run(rr.load_raw(OneRow(), "yt"))[0].text == "hello"

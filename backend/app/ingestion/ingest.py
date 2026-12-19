@@ -14,6 +14,8 @@ Why this file exists:
 - The store is an interface (`VideoStore`): `DbStore` for production, `MemoryStore` for tests.
 
 Things a beginner may find surprising:
+- A fetched transcript is saved RAW the moment it arrives (own transaction), before chunking, embedding or judging: if any later step
+  fails, the next run finishes the video from the saved segments and no credit is spent twice.
 - Each video is saved in its own transaction, so a crash on video 4 keeps videos 1-3 (and a retry skips them).
 """
 from collections.abc import Callable
@@ -37,6 +39,8 @@ class VideoStore(Protocol):
     async def states(self, youtube_ids: list[str]) -> dict[str, rr.State]: ...
     async def save(self, video: VideoMeta, segments: list[TranscriptSegment], chunks: list[Chunk], vectors: list[list[float]], source: str) -> None: ...
     async def save_none(self, video: VideoMeta) -> None: ...
+    async def save_raw(self, video: VideoMeta, segments: list[TranscriptSegment], source: str) -> None: ...
+    async def load_raw(self, youtube_id: str) -> list[TranscriptSegment] | None: ...
 
 
 class DbStore:
@@ -52,6 +56,14 @@ class DbStore:
             resource_id = await rr.upsert_video(session, video)
             await rr.save_transcript(session, resource_id, segments, chunks, vectors, source)
 
+    async def save_raw(self, video, segments, source) -> None:
+        async with self.session_factory() as session, session.begin():          # committed on its own, before anything else runs
+            await rr.save_raw(session, await rr.upsert_video(session, video), segments, source)
+
+    async def load_raw(self, youtube_id):
+        async with self.session_factory() as session:
+            return await rr.load_raw(session, youtube_id)
+
     async def save_none(self, video) -> None:
         async with self.session_factory() as session, session.begin():
             await rr.mark_no_transcript(session, await rr.upsert_video(session, video))
@@ -63,6 +75,7 @@ class MemoryStore:
     def __init__(self, states: dict[str, rr.State] | None = None) -> None:
         self.state = dict(states or {})
         self.saved: dict[str, dict] = {}
+        self.raw: dict[str, list[TranscriptSegment]] = {}
 
     async def states(self, youtube_ids):
         return {v: self.state.get(v, "unfetched") for v in youtube_ids}
@@ -70,6 +83,14 @@ class MemoryStore:
     async def save(self, video, segments, chunks, vectors, source) -> None:
         self.state[video.youtube_id] = "transcript"
         self.saved[video.youtube_id] = {"segments": segments, "chunks": chunks, "vectors": vectors, "source": source}
+
+    async def save_raw(self, video, segments, source) -> None:
+        self.raw[video.youtube_id] = segments
+        if self.state.get(video.youtube_id) != "transcript":
+            self.state[video.youtube_id] = "raw"
+
+    async def load_raw(self, youtube_id):
+        return self.raw.get(youtube_id)
 
     async def save_none(self, video) -> None:
         self.state[video.youtube_id] = "none"
@@ -79,6 +100,7 @@ class MemoryStore:
 class IngestStats:
     videos_considered: int = 0
     cache_hits: int = 0                    # already saved with a transcript
+    raw_recovered: int = 0                 # paid for earlier, saved raw, finished now WITHOUT a provider call
     known_without_transcript: int = 0      # negative cache: asked before, nothing there
     transcripts_fetched: int = 0           # provider calls that returned a transcript
     provider_calls: int = 0
@@ -109,6 +131,14 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
             stats.cache_hits += 1
             stats.ready.append(video.youtube_id)
             continue
+        if state == "raw":                                                # paid for earlier, processing never finished: reuse it
+            raw = await store.load_raw(video.youtube_id)
+            if raw:
+                await _store_segments(video, raw, "supadata", store, embedder)
+                stats.raw_recovered += 1
+                stats.ready.append(video.youtube_id)
+                continue
+            state = "unfetched"                                            # flag without data (should not happen): ask again
         if state == "none":                                               # asked before, nothing there (negative cache)
             if not video.chapters:
                 stats.known_without_transcript += 1
@@ -142,6 +172,7 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
                 break
             continue
         failures_in_a_row = 0
+        await store.save_raw(video, segments, "supadata")                 # FIRST: the credit is spent, never lose what it bought
         await _store_segments(video, segments, "supadata", store, embedder)
         stats.transcripts_fetched += 1
         stats.ready.append(video.youtube_id)

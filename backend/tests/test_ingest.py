@@ -112,3 +112,73 @@ def test_two_failures_in_a_row_stop_but_one_failure_does_not():
 def test_chapters_as_segments_cover_the_video():
     segs = chapters_as_segments(video("c", chapters=3, duration=450))
     assert [(s.text, s.start_s, s.end_s) for s in segs] == [("part 0", 0, 100), ("part 1", 100, 200), ("part 2", 200, 450)]
+
+
+# ---------------------------------------------------------------- a paid-for transcript is never lost or bought twice
+
+class ExplodingEmbedder:
+    """Fails like a crashed model or an out-of-memory error, AFTER the transcript has been fetched."""
+    dimensions = 384
+
+    async def embed(self, texts):
+        raise RuntimeError("embedding failed")
+
+
+def test_a_transcript_is_saved_the_moment_it_arrives_even_if_processing_fails_afterwards():
+    import pytest
+    store, provider = MemoryStore(), FixtureProvider({"a": transcript()})
+    with pytest.raises(RuntimeError, match="embedding failed"):
+        run([video("a")], store, provider, ExplodingEmbedder())
+    assert provider.calls == ["a"]                                     # the credit was spent once
+    assert store.raw["a"] == transcript()                              # ...and what it bought is saved (raw segments)
+    assert store.state["a"] == "raw" and "a" not in store.saved        # saved but not finished: no chunks yet
+
+
+def test_the_next_run_finishes_a_raw_video_without_calling_the_provider_again():
+    import pytest
+    store, provider = MemoryStore(), FixtureProvider({"a": transcript()})
+    with pytest.raises(RuntimeError):
+        run([video("a")], store, provider, ExplodingEmbedder())
+    provider.calls.clear()
+    stats = run([video("a")], store, provider)                         # embedder works now
+    assert provider.calls == [] and stats.raw_recovered == 1 and stats.provider_calls == 0 and stats.ready == ["a"]
+    assert store.state["a"] == "transcript" and len(store.saved["a"]["chunks"]) >= 4
+
+
+def test_a_failure_while_chunking_also_keeps_the_raw_transcript(monkeypatch):
+    import pytest
+    from app.ingestion import ingest
+    store, provider = MemoryStore(), FixtureProvider({"a": transcript()})
+    monkeypatch.setattr(ingest, "chunk_transcript", lambda segments: (_ for _ in ()).throw(ValueError("chunker bug")))
+    with pytest.raises(ValueError):
+        run([video("a")], store, provider)
+    assert store.raw["a"] and store.state["a"] == "raw"
+
+
+def test_raw_is_saved_before_anything_else_happens_to_it():
+    """Order of operations: provider.fetch -> save_raw -> chunk/embed -> save."""
+    order = []
+
+    class Spy(MemoryStore):
+        async def save_raw(self, video, segments, source):
+            order.append("save_raw")
+            await super().save_raw(video, segments, source)
+
+        async def save(self, video, segments, chunks, vectors, source):
+            order.append("save")
+            await super().save(video, segments, chunks, vectors, source)
+
+    class SpyEmbedder(FakeEmbedder):
+        async def embed(self, texts):
+            order.append("embed")
+            return await super().embed(texts)
+
+    run([video("a")], Spy(), FixtureProvider({"a": transcript()}), SpyEmbedder())
+    assert order == ["save_raw", "embed", "save"]
+
+
+def test_a_raw_state_without_data_asks_the_provider_again_instead_of_crashing():
+    store = MemoryStore({"a": "raw"})
+    provider = FixtureProvider({"a": transcript()})
+    stats = run([video("a")], store, provider)
+    assert provider.calls == ["a"] and stats.transcripts_fetched == 1

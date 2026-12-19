@@ -227,7 +227,7 @@ async def resolve_module(
                 for c in cands.get(w.concept.slug, []) if not (states.get(c.youtube_id) == "none" and not pool[c.youtube_id].chapters)}
         # free videos: asked before and known to have no transcript, rebuilt from chapter titles (0 credits)
         chapter_only = {v for v, video in pool.items() if states.get(v) == "none" and video.chapters}
-        chosen = select_videos(scores, {v for v, st in states.items() if st == "transcript"}, max(0, budget - slots_used), chapter_only,
+        chosen = select_videos(scores, {v for v, st in states.items() if st in ("transcript", "raw")}, max(0, budget - slots_used), chapter_only,
                                limits.funnel.chapter_only_per_resolve)
         totals["videos_selected"] += len(chosen.fetch) + len(chosen.use_cached) + len(chosen.chapters)
         await stage("ingesting")
