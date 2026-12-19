@@ -14,7 +14,8 @@ import json
 import time
 
 from scripts.devkey import get_key
-from scripts.e2e_roadmap import INTAKE, call
+from scripts.server_check import require_fresh_server
+from scripts.e2e_roadmap import BASE, INTAKE, call
 
 MAX_MINUTES = 15
 
@@ -42,6 +43,7 @@ def summary(roadmap_id: str) -> dict:
 
 
 def main() -> None:
+    require_fresh_server(BASE)
     key = get_key("gemini")
     headers = {"X-LLM-Key": key, "X-LLM-Provider": "gemini"}
     code, created = call("POST", "/roadmaps", INTAKE, headers)

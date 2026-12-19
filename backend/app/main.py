@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import jobs, keys, roadmaps
 from app.db.session import check_database
 from app.settings import get_settings
+from app.version import started_version
 
 settings = get_settings()
 
@@ -25,6 +26,8 @@ if not _log.handlers:
     _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(message)s", "%H:%M:%S"))
     _log.addHandler(_handler)
     _log.setLevel(logging.INFO)
+
+started_version()          # remember which code this process loaded, before anything can change on disk
 
 app = FastAPI(
     title="StudyGraph API",
@@ -47,9 +50,10 @@ app.include_router(jobs.router)
 
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    """Cheap liveness check. The frontend also calls it to wake the server on Render."""
-    return {"status": "ok"}
+async def health() -> dict[str, str | bool]:
+    """Cheap liveness check, plus which code is running (git commit and a fingerprint of uncommitted edits, taken at startup).
+    The frontend also calls it to wake the server on Render; the proof scripts compare the fingerprint with the files on disk."""
+    return {"status": "ok", **started_version()}
 
 
 @app.get("/health/db")

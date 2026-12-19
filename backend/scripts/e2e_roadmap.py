@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 from scripts.devkey import get_key
+from scripts.server_check import require_fresh_server
 
 BASE = sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv else "http://127.0.0.1:8000"
 MAX_MINUTES = float(sys.argv[sys.argv.index("--max-minutes") + 1]) if "--max-minutes" in sys.argv else 20
@@ -40,6 +41,7 @@ def call(method: str, path: str, body: dict | None = None, headers: dict | None 
 
 
 def main() -> None:
+    require_fresh_server(BASE)
     key = get_key("gemini")
     status, created = call("POST", "/roadmaps", INTAKE, {"X-LLM-Key": key, "X-LLM-Provider": "gemini"})
     print(f"POST /roadmaps -> {status} {created}")

@@ -23,6 +23,7 @@ from sqlalchemy import text
 
 from app.db.session import SessionLocal, engine
 from scripts.devkey import get_key
+from scripts.server_check import require_fresh_server
 
 BASE = sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv else "http://127.0.0.1:8000"
 MAX_MINUTES = float(sys.argv[sys.argv.index("--max-minutes") + 1]) if "--max-minutes" in sys.argv else 20
@@ -66,6 +67,7 @@ LOOP = asyncio.new_event_loop()      # one loop for every database call (the con
 
 
 def main() -> None:
+    require_fresh_server(BASE)
     key = get_key("gemini")
     before = LOOP.run_until_complete(ledger())
     status, roadmap = call("GET", f"/roadmaps/{ROADMAP}")
