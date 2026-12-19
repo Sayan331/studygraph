@@ -1,6 +1,6 @@
 /** jobs.test.ts - how job rows become steps, polling pace, and plain-language failure text. */
 import { describe, expect, it } from "vitest";
-import { failureHelp, needsNewKey, PLAN_STEPS, pollInterval, stepIndex } from "@/lib/jobs";
+import { failureHelp, needsNewKey, PLAN_STEPS, PREPARE_STEPS, pollInterval, stepIndex } from "@/lib/jobs";
 
 describe("stepIndex", () => {
   it("follows the stage", () => {
@@ -36,5 +36,15 @@ describe("failure text", () => {
     expect(needsNewKey({ status: "needs_key", error_kind: null })).toBe(true);
     expect(needsNewKey({ status: "failed", error_kind: "auth" })).toBe(true);
     expect(needsNewKey({ status: "failed", error_kind: "timeout" })).toBe(false);
+  });
+});
+
+describe("prepare steps", () => {
+  it("follow the orchestrator's stage text", () => {
+    expect(stepIndex({ status: "running", stage: "starting" }, PREPARE_STEPS)).toBe(0);
+    expect(stepIndex({ status: "running", stage: "module 1/1: resolving" }, PREPARE_STEPS)).toBe(0);
+    expect(stepIndex({ status: "running", stage: "module 1/1: filling gaps" }, PREPARE_STEPS)).toBe(1);
+    expect(stepIndex({ status: "running", stage: "module 1/1: building path" }, PREPARE_STEPS)).toBe(2);
+    expect(stepIndex({ status: "done", stage: "done" }, PREPARE_STEPS)).toBe(3);
   });
 });

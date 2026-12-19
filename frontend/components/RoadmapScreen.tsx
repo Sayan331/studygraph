@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from "react";
 import { GraphView } from "./graph/GraphView";
 import { NodePanel } from "./NodePanel";
 import { PathView } from "./PathView";
+import { moduleStates } from "@/lib/modules";
 import { ApiError, getPath, getRoadmap } from "@/lib/api";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 
@@ -29,6 +30,7 @@ export function RoadmapScreen({ id }: { id: string }) {
   const r = roadmap.data;
   const concept = r.concepts.find((c) => c.slug === selected);
   const step = steps.find((s) => s.concept_slug === selected);
+  const waiting = moduleStates(r, steps).filter((m) => !m.prepared).length;
   const tabClass = (t: Tab) => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-[#223067] text-white" : "text-muted hover:bg-panel2"}`;
 
   return (
@@ -43,7 +45,8 @@ export function RoadmapScreen({ id }: { id: string }) {
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1" role="tabpanel">
           {shown === "graph"
-            ? <GraphView roadmap={r} steps={steps} selected={selected} onSelect={select} phone={phone} />
+            ? <><GraphView roadmap={r} steps={steps} selected={selected} onSelect={select} phone={phone} />
+              {waiting > 0 && <button type="button" onClick={() => setTab("path")} className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-[#6f7fc4] bg-panel px-4 py-1.5 text-sm shadow-lg">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet: open Path to prepare {waiting === 1 ? "it" : "them"}</button>}</>
             : <div className="h-full overflow-y-auto"><PathView roadmap={r} steps={steps} selected={selected} onShowInGraph={(slug) => { setSelected(slug); setTab("graph"); }} /></div>}
         </div>
         {shown === "graph" && concept && <NodePanel key={concept.slug} concept={concept} step={step} roadmap={r} phone={phone} onSelect={select} onClose={() => setSelected(null)} />}

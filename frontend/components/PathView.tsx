@@ -5,7 +5,9 @@
  * until sign-in arrives. A step with no resource says so plainly instead of looking empty.
  */
 import { Network } from "lucide-react";
+import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
+import { moduleStates } from "@/lib/modules";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { useLocalSet } from "@/lib/useLocalSet";
 import { moduleColor } from "@/lib/theme";
@@ -16,6 +18,7 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
   const storeKey = `studygraph.done.${roadmap.id}`;
   const [done, toggle] = useLocalSet(storeKey);
 
+  const states = moduleStates(roadmap, steps);
   const modules = [...roadmap.modules].sort((a, b) => a.position - b.position);
   const videos = steps.filter((s) => s.segments.length > 0).length;
   const articles = steps.filter((s) => s.segments.length === 0 && s.fallback.some((f) => f.kind === "article")).length;
@@ -29,11 +32,13 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
       </div>
       {modules.map((m, mi) => {
         const inModule = steps.filter((s) => s.module_id === m.id).sort((a, b) => a.position - b.position);
-        if (inModule.length === 0) return null;
+        const state = states.find((s) => s.moduleId === m.id);
+        const waiting = state !== undefined && !state.prepared && inModule.every((s) => !s.built);
         return (
           <section key={m.id} aria-labelledby={`m-${m.id}`}>
             <h2 id={`m-${m.id}`} className="mb-2 mt-7 flex items-center gap-2 text-sm font-bold tracking-wide" style={{ color: moduleColor(mi, 74, 70) }}>
               <span aria-hidden className="size-2.5 rounded-full" style={{ background: moduleColor(mi) }} />{m.title}</h2>
+            {waiting ? <ModulePrepare roadmapId={roadmap.id} moduleId={m.id} title={m.title} concepts={state.concepts} /> : (
             <ol className="space-y-3">
               {inModule.map((s) => (
                 <li key={s.concept_id} className={`rounded-2xl border bg-[#0f1634] p-3.5 ${selected === s.concept_slug ? "border-white" : "border-line"}`}>
@@ -50,7 +55,7 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
                   <div className="mt-3"><Resources step={s} compact /></div>
                 </li>
               ))}
-            </ol>
+            </ol>)}
           </section>
         );
       })}
