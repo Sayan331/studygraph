@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ingestion.embedder import to_pgvector
+from app.schemas.mapping import ChunkVerdict
 from app.schemas.resources import Chunk, TranscriptSegment, VideoMeta
 
 State = Literal["transcript", "none", "unfetched"]
@@ -99,3 +100,25 @@ async def top_chunks(session: AsyncSession, query_vector: list[float], resource_
                 order by embedding <=> cast(:q as extensions.vector) limit :n"""),
         {"q": to_pgvector(query_vector), "ids": resource_ids, "n": limit})
     return [dict(r) for r in rows.mappings().all()]
+
+
+async def get_judgements(session: AsyncSession, concept_key: str, chunk_ids: list[int]) -> dict[int, ChunkVerdict]:
+    """Cached verdicts for (concept, chunk) pairs, shared across roadmaps. `summary` is stored in the `evidence` column."""
+    if not chunk_ids:
+        return {}
+    rows = await session.execute(
+        text("""select chunk_id, coverage, depth, clarity, evidence from segment_judgements
+                where concept_key = :k and chunk_id = any(:ids)"""),
+        {"k": concept_key, "ids": list(chunk_ids)})
+    return {r["chunk_id"]: ChunkVerdict(ref="", coverage=r["coverage"], depth=r["depth"], clarity=r["clarity"], summary=r["evidence"])
+            for r in rows.mappings().all()}
+
+
+async def save_judgements(session: AsyncSession, concept_key: str, verdicts: dict[int, ChunkVerdict], model: str) -> None:
+    if not verdicts:
+        return
+    await session.execute(
+        text("""insert into segment_judgements (concept_key, chunk_id, coverage, depth, clarity, evidence, model)
+                values (:k, :c, :cov, :d, :cl, :ev, :m) on conflict (concept_key, chunk_id) do nothing"""),
+        [{"k": concept_key, "c": cid, "cov": v.coverage, "d": v.depth, "cl": v.clarity, "ev": v.summary, "m": model}
+         for cid, v in verdicts.items()])

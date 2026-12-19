@@ -87,3 +87,16 @@ def test_mark_no_transcript_remembers_it():
     session = FakeSession()
     run(rr.mark_no_transcript(session, "rid"))
     assert "transcript_source = 'none'" in session.calls[0][0] and "fetched_at = now()" in session.calls[0][0]
+
+
+def test_judgement_cache_roundtrip_shapes():
+    from app.schemas.mapping import ChunkVerdict
+    rows = [{"chunk_id": 5, "coverage": 3, "depth": "working", "clarity": 2, "evidence": "Explains overlap."}]
+    got = run(rr.get_judgements(FakeSession(rows), "text chunking", [5, 6]))
+    assert got[5].coverage == 3 and got[5].summary == "Explains overlap." and 6 not in got
+    assert run(rr.get_judgements(FakeSession(rows), "k", [])) == {}
+    session = FakeSession()
+    run(rr.save_judgements(session, "k", {5: ChunkVerdict(ref="", coverage=2, depth="intro", clarity=1, summary="x")}, "m"))
+    assert "on conflict (concept_key, chunk_id) do nothing" in session.calls[0][0] and session.calls[0][1][0]["m"] == "m"
+    run(rr.save_judgements(session, "k", {}, "m"))
+    assert len(session.calls) == 1
