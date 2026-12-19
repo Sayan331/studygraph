@@ -90,6 +90,7 @@ class ScoringLimits(BaseModel):
 class PathLimits(BaseModel):
     follow_up_max_minutes: int = Field(gt=0, le=60)
     follow_ups_per_concept: int = Field(ge=0, le=3)
+    merge_gap_minutes: int = Field(ge=0, le=30)
     min_overlap_seconds: int = Field(gt=0, le=600)
     max_vetoes_per_concept: int = Field(ge=0, le=3)
     why_next_max_chars: int = Field(ge=40, le=1000)

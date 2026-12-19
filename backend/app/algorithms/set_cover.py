@@ -10,6 +10,11 @@ Why this file exists:
   candidate segment in the same video overlapping it by at least `path.min_overlap_seconds`. No extra LLM calls.
 - Each concept then gets one PRIMARY stretch (the best-scored chosen stretch that covers it, scored with that concept's own judgement) and
   up to `path.follow_ups_per_concept` FOLLOW-UPS: a short extra segment from a different video (at most `path.follow_up_max_minutes`).
+- Before covering, nearby segments of ONE video for ONE concept are merged into one continuous watch range (`path.merge_gap_minutes`,
+  default 3): the learner would otherwise skip back and forth over a few minutes. The merged range keeps the best component's score,
+  coverage, clarity, depth and summary. A merge never crosses into a different concept's BEST segment (the gap between the two pieces must
+  not overlap it), so a stretch that another concept relies on is never swallowed.
+- A follow-up may come from the same video as the primary as long as it does not overlap the primary's range.
 - A concept with no candidate gets an empty list: a gap slot (the gap filler comes in).
 - `apply_veto` handles the educator removing one segment: the next best takes over, or the concept becomes a gap. The veto reason is kept.
 Everything is deterministic: the same input in any order gives the same output (counts and choices are code's job).
@@ -50,17 +55,64 @@ def _shown(own: Segment, stretch: Segment, role: str) -> PathSegment:
 
 
 def _follow_ups(candidates: list[Segment], primary: Segment, taken: set[str], limits: PathLimits) -> list[Segment]:
-    """Own candidates from a different video than the primary, short enough, best first."""
+    """Own candidates short enough, not overlapping the primary stretch or each other, best first. The same video is fine."""
     ordered = sorted(candidates, key=lambda s: (-s.score, s.end_s - s.start_s, s.youtube_id, s.start_s))
-    picks = [s for s in ordered if s.youtube_id != primary.youtube_id and (s.end_s - s.start_s) / 60 <= limits.follow_up_max_minutes
-             and stretch_ref(s) not in taken]
-    return picks[:limits.follow_ups_per_concept]
+    picks: list[Segment] = []
+    for cand in ordered:
+        if len(picks) == limits.follow_ups_per_concept:
+            break
+        if (cand.end_s - cand.start_s) / 60 > limits.follow_up_max_minutes or stretch_ref(cand) in taken:
+            continue
+        if any(_overlaps(cand, other, 1e-9) for other in [primary, *picks]):
+            continue
+        picks.append(cand)
+    return picks
+
+
+def _best_of(group: list[Segment]) -> Segment:
+    return max(group, key=lambda g: (g.score, -g.start_s))
+
+
+def merged_candidates(concepts: list[ConceptCandidates], limits: PathLimits | None = None) -> dict[str, list[Segment]]:
+    """Each concept's candidates with nearby same-video pieces merged (see the module docstring). Best score first."""
+    limits = limits or get_limits().path
+    gap_limit = limits.merge_gap_minutes * 60
+    bests = {c.slug: _best_of(c.segments) for c in concepts if c.segments}          # a concept's best segment is protected from merges
+    result: dict[str, list[Segment]] = {}
+    for concept in concepts:
+        others = [b for slug, b in bests.items() if slug != concept.slug]
+        out: list[Segment] = []
+        for video in sorted({s.youtube_id for s in concept.segments}):
+            pieces = sorted((s for s in concept.segments if s.youtube_id == video), key=lambda s: (s.start_s, s.end_s))
+            group = [pieces[0]]
+            for nxt in pieces[1:]:
+                gap = nxt.start_s - max(g.end_s for g in group)
+                gap_start = max(g.end_s for g in group)
+                blocked = gap > 0 and any(o.youtube_id == video and min(o.end_s, nxt.start_s) - max(o.start_s, gap_start) > 0 for o in others)
+                if gap <= gap_limit and not blocked:
+                    group.append(nxt)
+                else:
+                    out.append(_combine(group))
+                    group = [nxt]
+            out.append(_combine(group))
+        result[concept.slug] = sorted(out, key=lambda s: (-s.score, s.youtube_id, s.start_s))
+    return result
+
+
+def _combine(group: list[Segment]) -> Segment:
+    if len(group) == 1:
+        return group[0]
+    best = _best_of(group)
+    return best.model_copy(update={"start_s": min(g.start_s for g in group), "end_s": max(g.end_s for g in group),
+                                   "low_confidence": any(g.low_confidence for g in group),
+                                   "preferred_channel": any(g.preferred_channel for g in group)})
 
 
 def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None = None) -> dict[str, list[PathSegment]]:
     """{slug: [primary, follow-ups...]} for one module; [] means a gap."""
     limits = limits or get_limits().path
-    by_slug = {c.slug: sorted(c.segments, key=lambda s: (-s.score, s.youtube_id, s.start_s)) for c in concepts}
+    by_slug = merged_candidates(concepts, limits)                      # nearby pieces of one video are one continuous range
+    by_slug = {slug: sorted(segs, key=lambda s: (-s.score, s.youtube_id, s.start_s)) for slug, segs in by_slug.items()}
     pool = [(slug, seg) for slug in sorted(by_slug) for seg in by_slug[slug]]
 
     def covers(owner: str, seg: Segment) -> set[str]:

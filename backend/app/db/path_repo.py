@@ -110,6 +110,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, modul
         shown, vetoed = [s for s in segs if not s.veto_reason], [s for s in segs if s.veto_reason]
         steps.append(PathStepView(
             position=row["position"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
-            est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], why_next=row["why_next"], segments=shown, vetoed_segments=vetoed,
+            est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], why_next=row["why_next"],
+            watch_minutes=round(sum(s.end_s - s.start_s for s in shown) / 60, 1), segments=shown, vetoed_segments=vetoed,
             videos={s.youtube_id: videos[s.youtube_id] for s in segs if s.youtube_id in videos}))
     return PathView(roadmap_id=roadmap_id, steps=steps)

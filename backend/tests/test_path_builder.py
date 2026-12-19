@@ -128,3 +128,14 @@ def test_a_zero_budget_run_refuses_the_educator_loudly_and_saves_nothing(monkeyp
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")      # credits-only block does not stop the educator
     run(store, educator)
     assert educator.seen
+
+
+def test_nearby_pieces_are_merged_in_the_saved_path_and_a_veto_promotes_from_merged_ranges():
+    pieces = [seg("v1", 0, 100, 0.9, "best"), seg("v1", 200, 300, 0.7, "near"), seg("v2", 0, 300, 0.6, "other video")]
+    store = MemoryPathStore(module([step(1, "tokens", pieces)]))
+    run(store, Scripted())
+    saved = store.saved["id-tokens"].chosen
+    assert [(s.ref, s.role) for s in saved] == [("v1:0-300", "primary"), ("v2:0-300", "follow_up")] and saved[0].score == 0.9
+    run(store, Scripted(vetoes={"tokens": ("v1:0-300", "off topic")}))
+    after = store.saved["id-tokens"].chosen
+    assert [(s.ref, s.role, bool(s.veto_reason)) for s in after] == [("v2:0-300", "primary", False), ("v1:0-300", "primary", True)]

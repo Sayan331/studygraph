@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.agents.educator import EducatorInput, EducatorResult, run_educator
-from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, refresh_sharing
+from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, merged_candidates, refresh_sharing
 from app.db.path_repo import ModuleInput, SavedStep
 from app.ingestion.ledger import BudgetExceeded, zero_budget
 from app.limits import get_limits
@@ -64,7 +64,9 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
         raise BuildError("This module has not been resolved yet: run POST /roadmaps/{id}/resolve for it first.", "not_resolved")
 
     await stage("choosing")
-    chosen = choose_segments([ConceptCandidates(s.slug, s.candidates) for s in module.steps], limits)
+    candidates = [ConceptCandidates(s.slug, s.candidates) for s in module.steps]
+    chosen = choose_segments(candidates, limits)
+    merged = merged_candidates(candidates, limits)          # a veto promotes from the merged ranges, never from the raw pieces
     videos = await deps.store.load_videos(sorted({seg.youtube_id for segs in chosen.values() for seg in segs}))
     counts: dict[str, int] = {"steps": len(module.steps), "educator_called": 0, "educator_failed": 0}
 
@@ -82,9 +84,8 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
 
     await stage("saving")
     vetoed: dict[str, PathSegment] = {}
-    by_slug = {s.slug: s for s in module.steps}
     for slug, (ref, reason) in result.vetoes.items():
-        new, gone = apply_veto(slug, chosen[slug], by_slug[slug].candidates, ref, reason, limits)
+        new, gone = apply_veto(slug, chosen[slug], merged[slug], ref, reason, limits)
         if gone is not None:
             chosen[slug], vetoed[slug] = new, gone
         else:                                                   # reconcile() already checked the ref: this is only a safety net

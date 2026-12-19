@@ -173,3 +173,7 @@ def test_auth_failure_asks_for_a_new_key_and_the_deadline_stops_the_job(world):
 
 def test_job_status_accepts_the_new_kind():
     assert "build_path" in JobStatus.model_json_schema()["properties"]["kind"]["enum"]
+
+
+def test_the_path_step_reports_watch_minutes_in_its_schema():
+    assert "watch_minutes" in PathStepView.model_json_schema()["properties"]

@@ -24,7 +24,7 @@ def test_shipped_file_loads_with_the_agreed_values():
     assert lim.youtube.daily_unit_cap == 8000 and lim.youtube.search_fallback_per_roadmap == 1
     assert (lim.chunking.min_seconds, lim.chunking.max_seconds, lim.chunking.overlap_seconds) == (60, 90, 15)
     assert lim.embedding.dimensions == 384 and lim.scout.top_k_per_concept == 3 and lim.scout.min_similarity == 0.70
-    assert lim.funnel.chapter_only_per_resolve == 2 and lim.funnel.unflagged_caption_weight == 0.95 and lim.mapper.max_chunks_to_judge == 8 and lim.mapper.max_chunks_per_video == 4 and lim.mapper.candidate_pool == 200
+    assert lim.funnel.chapter_only_per_resolve == 2 and lim.funnel.unflagged_caption_weight == 0.95 and lim.mapper.max_chunks_to_judge == 8 and lim.mapper.max_chunks_per_video == 6 and lim.mapper.candidate_pool == 200
 
 
 def _with(section, key, value) -> dict:
@@ -57,7 +57,7 @@ def test_missing_section_is_rejected():
 
 def test_path_limits_ship_with_the_agreed_values_and_reject_nonsense():
     lim = get_limits().path
-    assert (lim.follow_up_max_minutes, lim.follow_ups_per_concept, lim.max_vetoes_per_concept) == (8, 1, 1)
+    assert (lim.follow_up_max_minutes, lim.follow_ups_per_concept, lim.max_vetoes_per_concept, lim.merge_gap_minutes) == (8, 1, 1, 3)
     raw = copy.deepcopy(_raw())
     raw["path"]["follow_up_max_minutes"] = 0
     with pytest.raises(ValidationError):

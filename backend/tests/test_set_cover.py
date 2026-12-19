@@ -2,11 +2,11 @@
 test_set_cover.py - choosing segments across one module: greedy weighted set cover, shared stretches,
 follow-ups, gaps, and what happens after an educator veto. Pure functions, hand-built segments, no network.
 """
-from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, stretch_ref
+from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, merged_candidates, stretch_ref
 from app.limits import PathLimits
 from app.schemas.mapping import Segment
 
-LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=200)
+LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=200)
 
 
 def seg(video, start, end, score, summary="", depth="intro"):
@@ -39,9 +39,70 @@ def test_follow_up_is_a_different_video_within_the_minute_limit_and_not_more_tha
     assert out["a"][1].youtube_id == "v2"                                                              # the minute limit comes from config
 
 
-def test_a_follow_up_never_comes_from_the_primary_video():
-    out = pick([("a", [seg("v1", 0, 120, 0.9), seg("v1", 600, 700, 0.8)])])
-    assert len(out["a"]) == 1
+def test_a_follow_up_may_come_from_the_same_video_if_it_does_not_overlap_the_primary():
+    out = pick([("a", [seg("v1", 0, 100, 0.9), seg("v1", 900, 1000, 0.5)])])                # 13 minutes apart: not merged
+    assert [(s.youtube_id, s.role, s.start_s) for s in out["a"]] == [("v1", "primary", 0), ("v1", "follow_up", 900)]
+
+
+def test_the_follow_up_guard_rejects_anything_overlapping_the_primary_or_another_follow_up():
+    from app.algorithms.set_cover import _follow_ups
+    primary = seg("v1", 0, 300, 0.9)
+    overlapping, clear_a, clear_b = seg("v1", 250, 400, 0.8), seg("v1", 1000, 1100, 0.7), seg("v1", 1050, 1150, 0.6)
+    two = LIM.model_copy(update={"follow_ups_per_concept": 2})
+    picks = _follow_ups([primary, overlapping, clear_a, clear_b], primary, set(), two)
+    assert [(s.start_s) for s in picks] == [1000]                                              # 250 overlaps the primary; 1050 overlaps the first follow-up
+
+
+# ---------------------------------------------------------------- merging nearby segments of one video for one concept
+
+def merged(concepts, limits=LIM):
+    return {slug: [(s.youtube_id, s.start_s, s.end_s, s.score) for s in segs]
+            for slug, segs in merged_candidates([ConceptCandidates(slug, segs) for slug, segs in concepts], limits).items()}
+
+
+def test_segments_within_the_gap_merge_into_one_range_and_keep_the_best_score_and_summary():
+    best, weaker = seg("v1", 0, 120, 0.9, "the best one"), seg("v1", 240, 360, 0.6, "the weaker one")            # 2-minute gap
+    out = merge = merged_candidates([ConceptCandidates("a", [weaker, best])], LIM)["a"]
+    assert len(out) == 1 and (out[0].start_s, out[0].end_s, out[0].score, out[0].summary) == (0, 360, 0.9, "the best one")
+
+
+def test_the_gap_limit_is_inclusive_and_comes_from_config():
+    a, b = seg("v1", 0, 120, 0.9), seg("v1", 300, 400, 0.8)                                                      # exactly 3 minutes apart
+    assert merged([("a", [a, b])])["a"] == [("v1", 0, 400, 0.9)]
+    assert len(merged([("a", [a, b])], LIM.model_copy(update={"merge_gap_minutes": 2}))["a"]) == 2               # 3 min > 2 min
+    assert len(merged([("a", [a, seg("v1", 121, 200, 0.7)])], LIM.model_copy(update={"merge_gap_minutes": 0}))["a"]) == 2
+    assert len(merged([("a", [a, seg("v1", 100, 200, 0.7)])], LIM.model_copy(update={"merge_gap_minutes": 0}))["a"]) == 1   # overlapping still merge
+
+
+def test_merging_chains_and_never_joins_different_videos():
+    out = merged([("a", [seg("v1", 0, 100, 0.7), seg("v1", 200, 300, 0.9), seg("v1", 400, 500, 0.8), seg("v2", 150, 250, 0.95)])])["a"]
+    assert sorted(out) == [("v1", 0, 500, 0.9), ("v2", 150, 250, 0.95)]
+
+
+def test_merging_never_crosses_into_another_concepts_best_segment():
+    a1, a2 = seg("v1", 0, 100, 0.9), seg("v1", 250, 350, 0.8)                                  # the gap is 100-250
+    b_best = seg("v1", 150, 200, 0.9)                                                          # B's BEST segment sits inside A's gap
+    assert merged([("a", [a1, a2]), ("b", [b_best])])["a"] == [("v1", 0, 100, 0.9), ("v1", 250, 350, 0.8)]
+    out = pick([("a", [a1, a2]), ("b", [b_best])])
+    assert all(s.start_s != 0 or s.end_s != 350 for s in out["a"])                              # no 0-350 range anywhere in A's path
+
+
+def test_only_the_other_concepts_best_segment_blocks_a_merge_not_its_weaker_ones():
+    a1, a2 = seg("v1", 0, 100, 0.9), seg("v1", 250, 350, 0.8)
+    b_best, b_weak = seg("v2", 0, 100, 0.9), seg("v1", 150, 200, 0.5)                          # B's weaker candidate sits in A's gap
+    assert merged([("a", [a1, a2]), ("b", [b_best, b_weak])])["a"] == [("v1", 0, 350, 0.9)]
+
+
+def test_a_shared_stretch_at_the_edge_of_a_segment_does_not_block_merging():
+    a1, a2 = seg("v1", 0, 100, 0.9), seg("v1", 200, 300, 0.8)
+    b_best = seg("v1", 50, 100, 0.9)                                                           # overlaps A's own segment, not the gap
+    assert merged([("a", [a1, a2]), ("b", [b_best])])["a"] == [("v1", 0, 300, 0.9)]
+
+
+def test_the_merged_range_is_what_the_path_shows_and_the_score_is_the_judges_best():
+    out = pick([("a", [seg("v1", 0, 120, 0.9, "first"), seg("v1", 200, 320, 0.7, "second")])])
+    assert len(out["a"]) == 1 and out["a"][0].ref == "v1:0-320" and (out["a"][0].start_s, out["a"][0].end_s) == (0, 320)
+    assert out["a"][0].score == 0.9 and out["a"][0].summary == "first"
 
 
 def test_short_overlap_does_not_merge_concepts():
