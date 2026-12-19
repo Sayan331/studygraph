@@ -15,7 +15,7 @@ export function safeNext(raw: string | null | undefined): string {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_LENGTH) return DEFAULT_NEXT;
   if (!raw.startsWith("/") || raw.startsWith("//")) return DEFAULT_NEXT;           // not a path, or a "protocol-relative" address (//other.site)
   if (/[\\\u0000-\u0020\u007f]/.test(raw)) return DEFAULT_NEXT;                    // backslashes, spaces, tabs, newlines: browsers treat some of these as "/"
-  const path = raw.split(/[?#]/)[0];
+  const path = raw.split(/[?#]/)[0] ?? raw;
   if (/(^|\/)\.\.?(\/|$)/.test(path) || /%(2f|5c)/i.test(path)) return DEFAULT_NEXT;     // no "../" tricks, no encoded slashes or backslashes: no real page of ours needs them
   if (path === "/sign-in" || path.startsWith("/auth/")) return DEFAULT_NEXT;       // never bounce back into the sign-in flow
   try {
@@ -70,9 +70,9 @@ export function displayName(user: UserLike): string {
 /** One or two capital letters for the avatar circle ("Ada Lovelace" -> "AL"). */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-  const letters = words.length === 1 ? words[0][0] : words[0][0] + words[words.length - 1][0];
-  return letters.toUpperCase();
+  const first = words[0]?.[0] ?? "";
+  const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : "";
+  return (first + last).toUpperCase() || "?";
 }
 
 /** The user's GitHub picture, or null. Only GitHub's own picture host is accepted (it is the one host the page's Content-Security-Policy allows). */

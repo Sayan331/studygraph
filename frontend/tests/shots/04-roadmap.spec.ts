@@ -6,9 +6,12 @@
  */
 import { test, expect } from "@playwright/test";
 import { resetProgress } from "./helpers";
+import { signedIn } from "./auth";
 
 const ID = "b03300fa-df93-4e8b-ae31-86a673012a23";
 const SHOTS = "../test-output/screens";
+
+test.beforeEach(async ({ page }) => { await signedIn(page); });          // these screens need a signed-in learner (see auth.ts)
 
 test("desktop graph", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -8,7 +8,10 @@ import { useCallback, useMemo, useState } from "react";
 import { GraphView } from "./graph/GraphView";
 import { ModulePanel } from "./ModulePanel";
 import { NodePanel } from "./NodePanel";
+import Link from "next/link";
 import { PathView } from "./PathView";
+import { signInPath } from "@/lib/auth";
+import { useAuth } from "@/lib/authStore";
 import { moduleStates } from "@/lib/modules";
 import { ApiError, getPath, getRoadmap } from "@/lib/api";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
@@ -17,6 +20,7 @@ type Tab = "graph" | "path";
 
 export function RoadmapScreen({ id }: { id: string }) {
   const phone = useMediaQuery(PHONE_QUERY);
+  const signedOut = useAuth((s) => s.status === "signedOut");
   const [tab, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const roadmap = useQuery({ queryKey: ["roadmap", id], queryFn: () => getRoadmap(id) });
@@ -46,9 +50,12 @@ export function RoadmapScreen({ id }: { id: string }) {
           <button role="tab" type="button" aria-selected={shown === "graph"} className={tabClass("graph")} onClick={() => setTab("graph")}>Graph</button>
           <button role="tab" type="button" aria-selected={shown === "path"} className={tabClass("path")} onClick={() => setTab("path")}>Path</button>
         </div>
-        <p className="ml-auto truncate text-xs text-muted sm:text-sm">{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
+        <p className="ml-auto truncate text-xs text-muted sm:text-sm">{r.is_sample ? "Sample (read-only) · " : ""}{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
       </div>
-      {shown === "graph" && waiting > 0 && (
+      {r.is_sample && signedOut && (
+        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it and to build your own roadmap.</p>
+      )}
+      {shown === "graph" && waiting > 0 && !r.is_sample && (
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title, or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>
       )}
       <div className="flex min-h-0 flex-1">
@@ -58,7 +65,7 @@ export function RoadmapScreen({ id }: { id: string }) {
             : <div className="h-full overflow-y-auto"><PathView roadmap={r} steps={steps} selected={selected} onShowInGraph={(slug) => { setSelected(slug); setTab("graph"); }} /></div>}
         </div>
         {shown === "graph" && concept && <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={conceptModule} roadmap={r} phone={phone} onSelect={select} onClose={() => setSelected(null)} />}
-        {shown === "graph" && !concept && preparing && <ModulePanel key={preparing.moduleId} roadmapId={r.id} module={preparing} phone={phone} onClose={() => setPrepareId(null)} />}
+        {shown === "graph" && !concept && preparing && <ModulePanel key={preparing.moduleId} roadmapId={r.id} module={preparing} phone={phone} readOnly={r.is_sample} onClose={() => setPrepareId(null)} />}
       </div>
     </div>
   );

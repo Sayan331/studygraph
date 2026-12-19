@@ -3,6 +3,7 @@
  * Proves: validation messages, the follow-up question step, the answers reaching POST /roadmaps, progress stepper, failure + retry, done.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { signedIn } from "./auth";
 
 const SHOTS = "../test-output/screens";
 const FAKE = { state: { provider: "gemini", keys: { gemini: "AIza-FAKE" }, choices: {} }, version: 0 };
@@ -15,6 +16,8 @@ const job = (status: string, stage: string | null, extra: object = {}) => ({
   id: "j1", roadmap_id: "r1", kind: "generate", status, stage, counts: {}, error: null, error_kind: null,
   created_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:00:05Z", ...extra,
 });
+
+test.beforeEach(async ({ page }) => { await signedIn(page); });          // these screens need a signed-in learner (see auth.ts)
 
 test("intake: validation, questions, answers, progress, failure and retry, done", async ({ page }) => {
   await withKey(page);

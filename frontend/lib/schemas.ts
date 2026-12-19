@@ -60,6 +60,7 @@ export const roadmapView = z.object({
   edges: z.array(z.object({ source: z.string(), target: z.string(), kind: z.string() })),
   study_order: z.array(z.string()),
   progress: progressSummary.default(noProgress),
+  is_sample: z.boolean().default(false),         // the public read-only sample: nothing on it can be changed except your own ticks
 });
 export type RoadmapView = z.infer<typeof roadmapView>;
 

@@ -45,14 +45,14 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
       </div>
 
       {step && <div className="mt-3"><Resources step={step} compact={peek} /></div>}
-      {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} /></div>}
+      {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} readOnly={roadmap.is_sample} /></div>}
       {!step && !waitingModule && <p className="mt-3 rounded-xl border border-line p-3 text-sm text-muted">Resources for this concept are not prepared yet.</p>}
 
       {!peek && (
         <>
           {step && <p className="mt-3 text-xs text-muted">{step.time_note}</p>}
           <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>
-          {status !== "video" && step && (
+          {status !== "video" && step && !roadmap.is_sample && (
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}

@@ -4,6 +4,7 @@
  */
 import Link from "next/link";
 import { SAMPLE_ROADMAP_ID } from "../Header";
+import { UserMenu } from "../UserMenu";
 
 const link = "rounded-full px-3 py-2 text-[15px] text-muted transition-colors hover:text-white";
 
@@ -28,8 +29,10 @@ export function LandingNav() {
               <Link className={link} href={`/r/${SAMPLE_ROADMAP_ID}`}>Sample roadmap</Link>
               <Link className={link} href="/roadmaps">My roadmaps</Link>
               <Link className={link} href="/settings">Settings</Link>
+              <Link className={link} href="/sign-in">Sign in</Link>
             </nav>
           </details>
+          <UserMenu signInClass="hidden sm:inline-flex" />
           <Link href="/new" className="btn-primary btn-sm gap-0">Build<span className="hidden sm:inline">&nbsp;your roadmap</span></Link>
         </div>
       </div>

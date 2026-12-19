@@ -5,6 +5,7 @@
  * Every test resets the sample roadmap's progress before and after. Screenshots go to
  */
 import { test, expect, type Page } from "@playwright/test";
+import { signedIn } from "./auth";
 import { getSample, resetProgress, SAMPLE_ID, setDone } from "./helpers";
 
 const SHOTS = "../test-output/screens";
@@ -13,7 +14,7 @@ const alert = (page: Page, text: string) => page.getByRole("alert").filter({ has
 const listCall = (url: URL) => url.port === "8000" && url.pathname === "/roadmaps";                 // the API call, not the page at /roadmaps
 const saved = (page: Page) => page.waitForResponse((r) => r.url().includes("/progress/") && r.request().method() === "PUT");
 
-test.beforeEach(async ({ request }) => { await resetProgress(request); });
+test.beforeEach(async ({ page, request }) => { await signedIn(page); await resetProgress(request); });
 test.afterEach(async ({ request }) => { await resetProgress(request); });
 
 async function openPath(page: Page, width: number, height: number) {
@@ -113,6 +114,11 @@ test("two quick taps on one box reach the server in order and end unticked", asy
 test("My roadmaps: the stored roadmap with status, prepared modules and progress; the nav links to it", async ({ page, request }) => {
   const sample = await getSample(request);
   for (const slug of sample.study_order.slice(0, 4)) await setDone(request, sample.concepts.find((c) => c.slug === slug)!.id, true);
+  // Since the public sample is never listed under "My roadmaps" (the real list SQL is proven by scripts.smoke_ownership_db), so this test shows the
+  // sample's real shape as if it were the learner's own roadmap: the page's job here is to render what the list call returns.
+  const done = 4;                                            // the four concepts ticked just above
+  await page.route(listCall, (route) => route.fulfill({ json: { roadmaps: [{ id: SAMPLE_ID, title: "retrieval-augmented generation (RAG)", topics: ["RAG"], status: "ready", created_at: "2026-12-19T10:00:00Z",
+    modules: 7, prepared_modules: 7, concepts: sample.concepts.length, done, percent: Math.floor((done * 100) / sample.concepts.length) }] } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/new");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "My roadmaps" }).click();

@@ -7,9 +7,9 @@ import { X } from "lucide-react";
 import { ModulePrepare } from "./ModulePrepare";
 import type { ModuleState } from "@/lib/modules";
 
-type Props = { roadmapId: string; module: ModuleState; phone: boolean; onClose: () => void };
+type Props = { roadmapId: string; module: ModuleState; phone: boolean; readOnly: boolean; onClose: () => void };
 
-export function ModulePanel({ roadmapId, module: m, phone, onClose }: Props) {
+export function ModulePanel({ roadmapId, module: m, phone, readOnly, onClose }: Props) {
   return (
     <aside aria-label={`Module: ${m.title}`} className={phone
       ? "fixed inset-x-0 bottom-0 z-30 max-h-[70dvh] overflow-y-auto rounded-t-2xl border-t border-line bg-panel px-4 pb-4 pt-3 shadow-[0_-12px_30px_rgba(0,0,0,.45)]"
@@ -18,7 +18,7 @@ export function ModulePanel({ roadmapId, module: m, phone, onClose }: Props) {
         <div><p className="text-xs text-muted">Module · {m.concepts} concepts</p><h2 className="mt-1 text-2xl font-normal leading-tight tracking-[-0.03em]">{m.title}</h2></div>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
-      <div className="mt-4"><ModulePrepare roadmapId={roadmapId} moduleId={m.moduleId} title={m.title} concepts={m.concepts} /></div>
+      <div className="mt-4"><ModulePrepare roadmapId={roadmapId} moduleId={m.moduleId} title={m.title} concepts={m.concepts} readOnly={readOnly} /></div>
     </aside>
   );
 }

@@ -6,6 +6,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { signedIn } from "./auth";
 
 const roadmap = JSON.parse(fs.readFileSync(path.join(__dirname, "../../lib/sample/roadmap.json"), "utf-8"));
 const fullPath = JSON.parse(fs.readFileSync(path.join(__dirname, "../../lib/sample/path.json"), "utf-8"));
@@ -17,6 +18,8 @@ const firstTwo = new Set(modulesSorted.slice(0, 2).map((m: { id: string }) => m.
 const thirdModule = modulesSorted[2] as { id: string; title: string };
 
 const job = (status: string, stage: string | null) => ({ id: "p1", roadmap_id: ID, kind: "run_roadmap", status, stage, counts: {}, error: null, error_kind: null, created_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:00:05Z" });
+
+test.beforeEach(async ({ page }) => { await signedIn(page); });          // these screens need a signed-in learner (see auth.ts)
 
 test("prepare a waiting module: estimate, start, progress, result", async ({ page }) => {
   await page.addInitScript((v) => localStorage.setItem("studygraph.settings.v1", JSON.stringify(v)), FAKE);

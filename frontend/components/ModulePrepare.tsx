@@ -4,6 +4,7 @@
  * preparation can spend and what is left of this roadmap's budget; only "Start" begins the job; then live progress.
  * Why: finding videos for a module can spend scarce transcript credits, so nothing starts without the learner seeing the cost.
  * The running job id is kept in sessionStorage so leaving the page and coming back shows the same progress.
+ * On the public sample (`readOnly`) nothing can be prepared: it says so instead of showing the button (the server refuses it anyway).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Wand2 } from "lucide-react";
@@ -14,12 +15,12 @@ import { getPrepareEstimate, prepareModule } from "@/lib/api";
 import { PREPARE_STEPS } from "@/lib/jobs";
 import { llmHeaders, MissingKeyError, useSettings } from "@/lib/settings";
 
-type Props = { roadmapId: string; moduleId: string; title: string; concepts: number };
+type Props = { roadmapId: string; moduleId: string; title: string; concepts: number; readOnly?: boolean };
 
 const jobKey = (roadmapId: string, moduleId: string) => `studygraph.prepare.${roadmapId}.${moduleId}`;
 const noop = () => () => {};
 
-export function ModulePrepare({ roadmapId, moduleId, title, concepts }: Props) {
+export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly = false }: Props) {
   const qc = useQueryClient();
   const saved = useSyncExternalStore(noop, () => sessionStorage.getItem(jobKey(roadmapId, moduleId)), () => null);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -37,6 +38,7 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts }: Props) {
   };
 
   const e = estimate.data;
+  if (readOnly) return <p className="rounded-3xl border border-dashed border-line-strong bg-panel p-5 text-sm text-muted">This module of the read-only sample is not prepared. Build your own roadmap to prepare modules.</p>;
   return (
     <div className="rounded-3xl border border-dashed border-line-strong bg-panel p-5" role="group" aria-label={`Prepare module: ${title}`}>
       <p className="text-sm"><b>Not prepared yet.</b> {concepts} concepts are waiting for their videos and study order.</p>

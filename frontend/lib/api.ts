@@ -1,10 +1,13 @@
 /**
  * api.ts - the single fetch wrapper for the backend.
  * Why: every request goes through here so that (1) the BYOK headers are attached in one place, (2) every reply is validated with zod,
- * (3) errors become one ApiError with the backend's own "detail" text, which is safe to show (the backend never echoes keys).
+ * (3) errors become one ApiError with the backend's own "detail" text, which is safe to show (the backend never echoes keys),
+ * (4) the signed-in learner's login token is sent as `Authorization: Bearer...`, and a 401 answer ("not signed in or the login is no longer
+ * valid") is reported to the auth store, which signs this device out and opens the sign-in page.
  */
 import type { ZodType } from "zod";
 import { API_URL } from "./config";
+import { accessToken } from "./supabase";
 import { jobStatus, keyTestResult, modelsView, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Intake, type JobStatus, type KeyTestResult, type ModelsView, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
 export class ApiError extends Error {
@@ -16,17 +19,23 @@ export class ApiError extends Error {
 
 type Options = { method?: "GET" | "POST" | "PUT"; body?: unknown; headers?: Record<string, string> };
 
+let unauthorizedHandler: (() => void) | null = null;
+/** The auth store registers what to do on a 401 (kept here so api.ts does not import the store, which imports api.ts). */
+export const onUnauthorized = (handler: () => void): void => { unauthorizedHandler = handler; };
+
 export async function request<T>(path: string, schema: ZodType<T>, options: Options = {}): Promise<T> {
+  const token = await accessToken();
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method: options.method ?? "GET",
-      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
   } catch {
     throw new ApiError(0, "Cannot reach the StudyGraph server. Is it running? (The free server may need about a minute to wake up.)");
   }
+  if (response.status === 401) unauthorizedHandler?.();
   if (!response.ok) throw new ApiError(response.status, await errorText(response));
   return schema.parse(await response.json());
 }
