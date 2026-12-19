@@ -36,7 +36,8 @@ class World:
                 self.progress[module_id] = ModuleProgress(p.total, p.total, p.built)
             if name == "build":
                 self.progress[module_id] = ModuleProgress(p.total, p.resolved, p.total)
-            return {"credits_used": 1 if name == "resolve" else 0, "units_used": 10 if name == "resolve" else 0}
+            return {"credits_used": 1 if name == "resolve" else 0, "units_used": 10 if name == "resolve" else 0,
+                    "educator_vetoes": 1 if name == "build" else 0, "educator_segments_reviewed": 4 if name == "build" else 0}
         return run
 
     async def review(self):
@@ -58,6 +59,7 @@ def test_a_full_run_goes_module_by_module_in_order_then_reviews():
     counts = go(w)
     assert w.calls == [(s, m) for m in ("m1", "m2", "m3") for s in ("resolve", "fill", "build")] + [("review", "")]
     assert counts["modules"] == 3 and counts["modules_done"] == 3 and counts["credits_used"] == 3 and counts["units_used"] == 30
+    assert counts["educator_vetoes"] == 3 and counts["educator_segments_reviewed"] == 12 and counts["educator_veto_rate_percent"] == 25
     assert w.stages[0] == "module 1/3: resolving" and w.stages[-1] == "reviewing"
 
 
