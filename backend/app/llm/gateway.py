@@ -119,6 +119,20 @@ class CallRecord:
 
 
 # A job sets this to a fresh list; every request made inside it (including in tasks it starts) adds a record.
+@dataclass(frozen=True)
+class LLMOverrides:
+    """The learner's per-request choices (settings page, validated against models.yaml `allowed` by app/api/models.py).
+
+    cheap_model / strong_model replace the models.yaml model of that tier; thinking replaces the level of every call whose agent asked for
+    thinking (it never switches thinking on for a call that wanted none). None = keep the default.
+    """
+
+    cheap_model: str | None = None
+    strong_model: str | None = None
+    thinking: Thinking | None = None
+
+
+llm_overrides: ContextVar[LLMOverrides | None] = ContextVar("llm_overrides", default=None)
 call_recorder: ContextVar[list[CallRecord] | None] = ContextVar("call_recorder", default=None)
 # Label put in front of the log line of each request (the runner sets the job id).
 call_label: ContextVar[str] = ContextVar("call_label", default="")
@@ -156,9 +170,12 @@ def load_models() -> dict[str, dict[str, str]]:
 
 
 def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str:
-    """Pick the model: a user's override wins, otherwise the provider's tier from models.yaml."""
+    """Pick the model: an explicit override wins, then the learner's per-request choice, otherwise the provider's tier from models.yaml."""
     if override:
         return override
+    chosen = llm_overrides.get()
+    if chosen is not None and (chosen.cheap_model if tier == "cheap" else chosen.strong_model):
+        return (chosen.cheap_model if tier == "cheap" else chosen.strong_model)  # type: ignore[return-value]
     models = load_models()
     if provider not in models:
         raise LLMError(f"Provider '{provider}' is not configured yet.", "not_found")
@@ -305,6 +322,9 @@ async def complete(
     "unavailable", "timeout" and "quota_exhausted" (the cheap model has its own quota).
     patience: "interactive" when a user is waiting, "background" inside jobs.
     """
+    chosen = llm_overrides.get()
+    if chosen is not None and chosen.thinking is not None and thinking is not None:
+        thinking = chosen.thinking             # the learner's level replaces the agent's, but never turns thinking on by itself
     call = {
         "api_key": api_key,
         "messages": messages,

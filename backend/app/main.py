@@ -11,10 +11,10 @@ import logging
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import jobs, keys, nodes, roadmaps
+from app.api import jobs, keys, models, nodes, roadmaps
 from app.db import repo
 from app.db.session import SessionLocal, check_database
 from app.settings import get_settings
@@ -62,10 +62,13 @@ app.add_middleware(
     allow_headers=["*"],      # needed for Authorization and X-LLM-Key headers
 )
 
-app.include_router(keys.router)
-app.include_router(roadmaps.router)
-app.include_router(jobs.router)
-app.include_router(nodes.router)
+# Every router that makes LLM calls validates the optional X-LLM-Model-* / X-LLM-Thinking headers first (app/api/models.py).
+llm = [Depends(models.apply_llm_overrides)]
+app.include_router(models.router)
+app.include_router(keys.router, dependencies=llm)
+app.include_router(roadmaps.router, dependencies=llm)
+app.include_router(jobs.router, dependencies=llm)
+app.include_router(nodes.router, dependencies=llm)
 
 
 @app.get("/health")

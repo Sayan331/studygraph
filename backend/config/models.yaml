@@ -2,7 +2,11 @@
 # Why: agents ask for a tier, never a model name; when providers release new models
 # we change one line here instead of editing code.
 # Names use LiteLLM's "provider/model" format.
-# Users can override any agent's model in their settings.
+# Users can override the cheap and strong model per request from the `allowed` list below (GET /models serves it; headers
+# X-LLM-Model-Cheap / X-LLM-Model-Strong / X-LLM-Thinking). Owner decision 20 Dec 2026. The defaults (cheap, strong) are always allowed.
+#
+# allowed (optional, per provider): models the settings page may offer. Each entry: model (LiteLLM name), label, thinking (does it accept a
+# thinking level), note. Only models that were measured or are documented belong here; re-probe before adding one.
 #
 # details_tier (optional, per provider): which tier writes the architect's per-module details.
 # Missing = "strong". The outline always uses the strong tier. Decision Dec 2026.
@@ -28,6 +32,10 @@ gemini:
   # request and 30-110 s per call, so the cheap tier does it. Compare quality on the maintainer's own key before changing.
   educator_tier: cheap
   reviewer_tier: strong
+  allowed:
+    - {model: gemini/gemini-flash-lite-latest, label: "Gemini Flash-Lite (fast)", thinking: false, note: "Answers in 1-2 s on the free tier."}
+    - {model: gemini/gemini-3.5-flash, label: "Gemini 3.5 Flash", thinking: true, note: "Slower and has a daily cap on the free tier (30-110 s)."}
+    - {model: gemini/gemini-flash-latest, label: "Gemini Flash (latest alias)", thinking: true, note: "Measured 61-64 s or 503 on the free tier."}
 
 anthropic:
   cheap: anthropic/claude-haiku-5-5
@@ -35,6 +43,10 @@ anthropic:
   details_tier: strong
   educator_tier: strong
   reviewer_tier: strong
+  allowed:
+    - {model: anthropic/claude-haiku-5-5, label: "Claude Haiku 5.5 (fast, cheap)", thinking: true, note: ""}
+    - {model: anthropic/claude-sonnet-5-5, label: "Claude Sonnet 5.5", thinking: true, note: ""}
+    - {model: anthropic/claude-opus-5-5, label: "Claude Opus 5.5 (most capable, costs most)", thinking: true, note: ""}
 
 # Filled in and tested when someone first uses these providers with a real key:
 # openai:
