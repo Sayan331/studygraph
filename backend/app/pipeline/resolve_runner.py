@@ -21,6 +21,7 @@ from app.ingestion.transcripts import SupadataProvider
 from app.ingestion.youtube import YouTubeClient
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError
+from app.pipeline.credit_guard import make_credits_left
 from app.pipeline.resolve_store import DbResolveStore
 from app.pipeline.resolver import Deps, ResolveError, resolve_module
 from app.pipeline.runner import SessionFactory, _default_factory, tally
@@ -37,12 +38,16 @@ def get_embedder() -> FastEmbedder:
     return FastEmbedder()
 
 
-def build_deps(factory: SessionFactory, provider: str, api_key: str) -> Deps:
+def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id: str | None = None) -> Deps:
     settings = get_settings()
     ledger = DbLedger(factory)
+
+    async def earlier() -> int:
+        async with factory() as session:
+            return await repo.roadmap_credits_used(session, roadmap_id)
     return Deps(store=DbResolveStore(factory), youtube=YouTubeClient(settings.youtube_api_key, ledger),
                 transcripts=SupadataProvider(settings.supadata_api_key, ledger), embedder=get_embedder(), ledger=ledger,
-                provider=provider, api_key=api_key)
+                provider=provider, api_key=api_key, credits_left=make_credits_left(earlier, ledger) if roadmap_id else None)
 
 
 async def run_resolve_job(
@@ -79,7 +84,7 @@ async def run_resolve_job(
             return
         await write(repo.update_job, job_id, status="running", stage="starting")
         await write(repo.set_roadmap_status, roadmap_id, "resolving")
-        deps = deps or build_deps(factory, provider, api_key)
+        deps = deps or build_deps(factory, provider, api_key, str(roadmap_id))
         try:
             async with asyncio.timeout(deadline_seconds):
                 counts = await resolve_module(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), on_stage=on_stage)

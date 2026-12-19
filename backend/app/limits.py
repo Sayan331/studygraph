@@ -35,6 +35,14 @@ class WebSearchLimits(BaseModel):
     timeout_seconds: float = Field(gt=0)
 
 
+class RunLimits(BaseModel):
+    eager_modules: int = Field(ge=1, le=20)
+
+
+class ReviewLimits(BaseModel):
+    video_retries_per_roadmap: int = Field(ge=0, le=10)
+
+
 class GapFillLimits(BaseModel):
     transcripts_per_run: int = Field(ge=0, le=10)
     youtube_results: int = Field(gt=0, le=10)
@@ -47,6 +55,7 @@ class SupadataLimits(BaseModel):
     credit_cap_period: Literal["total", "monthly"]      # monthly = a billing cycle that restarts on `credit_reset_day`
     credit_reset_day: int = Field(default=1, ge=1, le=28)  # <= 28 so the day exists in every month
     transcripts_per_roadmap: int = Field(ge=0)
+    credits_per_roadmap: int = Field(ge=0)
     transcripts_per_user_per_day: int = Field(ge=0)
     poll_interval_seconds: float = Field(gt=0)
     poll_timeout_seconds: float = Field(gt=0)
@@ -119,6 +128,8 @@ class Limits(BaseModel):
     youtube: YouTubeLimits
     web_search: WebSearchLimits
     gap_fill: GapFillLimits
+    run: RunLimits
+    review: ReviewLimits
     supadata: SupadataLimits
     funnel: FunnelLimits
     scout: ScoutLimits

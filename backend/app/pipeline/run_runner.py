@@ -73,7 +73,7 @@ class DbReviewStore:
 
 
 def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str, provider: str, api_key: str) -> OrchestratorDeps:
-    gap_deps = build_gap_deps(factory, provider, api_key)
+    gap_deps = build_gap_deps(factory, provider, api_key, roadmap_id)
     path_deps = PathDeps(store=path_runner.DbPathStore(factory), provider=provider, api_key=api_key)
     kw = {"roadmap_id": roadmap_id, "user_id": user_id}
 

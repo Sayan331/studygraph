@@ -163,4 +163,4 @@ def test_a_failed_advanced_search_refunds_both_credits():
 
 
 def test_the_default_depth_is_basic_and_the_monthly_cap_is_800_credits():
-    assert LIM.search_depth == "basic" and LIM.monthly_cap == 800
+    assert LIM.search_depth == "basic" and LIM.monthly_cap == 800 and LIM.per_roadmap == 30

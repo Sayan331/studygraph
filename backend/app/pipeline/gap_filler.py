@@ -119,8 +119,10 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     # 4. YouTube search + transcript ---------------------------------------------------------------------------
     searches = 0
     credits_left = limits.gap_fill.transcripts_per_run
+    if base.credits_left is not None:
+        credits_left = min(credits_left, await base.credits_left())
     cap, _ = cap_for("supadata_credits", limits)
-    if left() and cap - await base.ledger.used("supadata_credits") <= 0:         # a search could not be followed by a transcript: do not spend 100 units
+    if left() and (credits_left <= 0 or cap - await base.ledger.used("supadata_credits") <= 0):         # a search could not be followed by a transcript: do not spend 100 units
         counts["youtube_search_skipped_no_credits"] = 1
         credits_left = 0
     if left() and credits_left > 0:

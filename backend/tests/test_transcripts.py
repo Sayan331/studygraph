@@ -14,7 +14,7 @@ from app.ingestion.transcripts import (FixtureProvider, NoTranscript, ProviderBu
 from app.limits import SupadataLimits
 
 KEY = "SECRET-SUPADATA-KEY"
-LIM = SupadataLimits(credit_cap=90, credit_cap_period="total", transcripts_per_roadmap=6, transcripts_per_user_per_day=10,
+LIM = SupadataLimits(credit_cap=90, credit_cap_period="total", transcripts_per_roadmap=6, credits_per_roadmap=12, transcripts_per_user_per_day=10,
                      poll_interval_seconds=1.5, poll_timeout_seconds=10)
 CONTENT = {"content": [{"text": "hello", "offset": 1500, "duration": 2500, "lang": "en"},
                        {"text": "world", "offset": 4000, "duration": 1000, "lang": "en"}], "lang": "en", "availableLangs": ["en"]}

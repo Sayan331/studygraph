@@ -13,9 +13,15 @@ web_search:                       # article/video search for the gap filler and 
   provider: tavily                # tavily | serper
   search_depth: basic             # Tavily: basic = 1 credit, advanced = 2 (checked 20 Dec); the ledger counts CREDITS, not searches
   monthly_cap: 800                # global ledger count `web_searches` (= credits) per month; Tavily's free plan has 1,000 credits a month, keep a reserve
-  per_roadmap: 6                  # gap filler + market analyst together
+  per_roadmap: 30                 # searches per run: gap filler + market analyst: 6 ran out in module 4 of 7)
   results_per_search: 5
   timeout_seconds: 20
+
+run:                              # orchestrated run
+  eager_modules: 2                # the run job resolves only this many modules; the others resolve on demand when the learner opens them
+
+review:
+  video_retries_per_roadmap: 2    # severity-3 gaps that only have an article may be retried for a VIDEO, at most this many per roadmap
 
 gap_fill:                         # gap filler
   transcripts_per_run: 2          # Supadata credits the YouTube-search stage may spend in one run
@@ -29,7 +35,8 @@ supadata:
   credit_cap: 90                  # keep 10 of the 100 in reserve
   credit_cap_period: monthly      # total | monthly
   credit_reset_day: 17            # the cycle starts on this day of each month; credits counted since then count against the cap
-  transcripts_per_roadmap: 6
+  transcripts_per_roadmap: 6      # per resolve job
+  credits_per_roadmap: 12         # all jobs of ONE roadmap together (resolve, fill, run): about two modules' worth
   transcripts_per_user_per_day: 10
   poll_interval_seconds: 1.5      # async jobs (videos over 20 minutes); polling is free
   poll_timeout_seconds: 240

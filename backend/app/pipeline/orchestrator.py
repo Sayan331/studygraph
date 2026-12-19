@@ -18,6 +18,8 @@ from typing import Any, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.limits import get_limits
+
 from app.schemas.review import ReviewRecord
 
 log = logging.getLogger("studygraph.run")
@@ -56,6 +58,7 @@ class OrchestratorDeps:
     fill: Stage
     build: Stage
     review: Callable[[], Awaitable[ReviewRecord]]
+    eager_modules: int | None = None            # None = the limits file's `run.eager_modules`; modules after the first N wait for the learner
 
 
 class RunState(TypedDict, total=False):
@@ -82,9 +85,11 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str,
         if on_stage:
             await on_stage(name)
 
-    modules = await deps.store.module_ids(roadmap_id, user_id)
-    if not modules:
+    everything = await deps.store.module_ids(roadmap_id, user_id)
+    if not everything:
         raise LookupError("This roadmap has no modules yet: plan it first (POST /roadmaps).")
+    eager = deps.eager_modules if deps.eager_modules is not None else get_limits().run.eager_modules
+    modules = everything[:eager]            # the rest resolve on demand when the learner opens them (shared transcript library + lazy resolution)
     total = len(modules)
 
     async def run_module(state: RunState) -> RunState:
@@ -124,7 +129,7 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str,
     final = await graph.compile().ainvoke({"modules": modules, "index": 0, "totals": {}, "stages": {}, "modules_done": 0, "modules_skipped": 0})
 
     review_info, totals = final.get("review", {}), final.get("totals", {})
-    return {"modules": total, "modules_done": final.get("modules_done", 0), "modules_skipped": final.get("modules_skipped", 0),
+    return {"modules": len(everything), "modules_deferred": len(everything) - total, "modules_done": final.get("modules_done", 0), "modules_skipped": final.get("modules_skipped", 0),
             "review_skipped": review_info.get("skipped", 0), "review_rounds": review_info.get("rounds", 0),
             "known_gaps": review_info.get("known_gaps", 0), **final.get("totals", {}),
             "educator_veto_rate_percent": round(100 * totals.get("educator_vetoes", 0) / totals["educator_segments_reviewed"]) if totals.get("educator_segments_reviewed") else 0}

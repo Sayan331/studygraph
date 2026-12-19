@@ -367,6 +367,16 @@ async def concept_location(session: AsyncSession, concept_id: UUID, user_id: str
     return None if row is None else (row[0], row[1], bool(row[2]))
 
 
+async def roadmap_credits_used(session: AsyncSession, roadmap_id: str) -> int:
+    """Supadata credits recorded in the finished jobs of one roadmap (the per-roadmap credit cap)."""
+    row = await session.execute(
+        text("""select coalesce(sum((counts->>'credits_used')::int), 0) from jobs
+                where roadmap_id = cast(:r as uuid) and status in ('done', 'failed', 'needs_key')
+                  and kind in ('resolve_module', 'fill_gaps', 'regenerate_node', 'run_roadmap')"""),
+        {"r": roadmap_id})
+    return int(row.scalar())
+
+
 async def module_ids(session: AsyncSession, roadmap_id: str, user_id: str) -> list[str]:
     """The roadmap's modules in study order (empty if the roadmap is not the user's)."""
     rows = await session.execute(

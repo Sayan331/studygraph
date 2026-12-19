@@ -301,3 +301,25 @@ def test_job_counts_say_how_many_fetches_were_sync_and_async(judge):
     assert counts["fetches_sync"] == 1 and counts["fetches_async"] == 2
     deps2, _, _ = rig()                                           # a provider without a log (fixtures, fakes): zero, not a crash
     assert run(deps2)["fetches_sync"] == 0
+
+
+# ---------------------------------------------------------------- per-roadmap credit cap
+
+def test_the_roadmap_credit_cap_limits_how_many_transcripts_a_resolve_may_buy(judge):
+    deps, store, provider = rig()
+
+    async def none_left():
+        return 0
+    deps.credits_left = none_left
+    counts = run(deps)
+    assert provider.calls == [] and counts["transcript_budget"] == 0 and counts["transcripts_fetched"] == 0
+
+
+def test_a_cap_with_room_does_not_change_anything(judge):
+    deps, store, provider = rig()
+
+    async def plenty():
+        return 5
+    deps.credits_left = plenty
+    counts = run(deps)
+    assert provider.calls == ["good"] and counts["transcript_budget"] == 5

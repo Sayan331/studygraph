@@ -27,9 +27,9 @@ log = logging.getLogger("studygraph.gaps")
 FILL_DEADLINE_SECONDS = 900
 
 
-def build_gap_deps(factory: SessionFactory, provider: str, api_key: str) -> GapDeps:
+def build_gap_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id: str | None = None) -> GapDeps:
     settings = get_settings()
-    base = build_deps(factory, provider, api_key)
+    base = build_deps(factory, provider, api_key, roadmap_id)
     try:
         search = LimitedSearch(make_web_search(DbLedger(factory), settings.tavily_api_key, settings.serper_api_key),
                                get_limits().web_search.per_roadmap)
@@ -72,7 +72,7 @@ async def run_fill_job(
             return
         await write(repo.update_job, job_id, status="running", stage="starting")
         try:
-            deps = deps or build_gap_deps(factory, provider, api_key)
+            deps = deps or build_gap_deps(factory, provider, api_key, str(roadmap_id))
             async with asyncio.timeout(deadline_seconds):
                 counts = await fill_gaps(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), refill=refill,
                                          only_concept_ids=only_concept_ids, on_stage=on_stage)

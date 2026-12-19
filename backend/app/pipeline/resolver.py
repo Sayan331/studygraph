@@ -96,6 +96,7 @@ class Deps:
     provider: str                       # LLM provider name, e.g. 'gemini'
     api_key: str                        # the learner's key: used for the judge calls only, never stored
     seeds: list[SeedChannel] = field(default_factory=load_seed_channels)
+    credits_left: Callable[[], Awaitable[int]] | None = None     # credits this ROADMAP may still spend (pipeline/credit_guard.py); None = no roadmap cap
 
 
 class ResolveError(Exception):
@@ -260,6 +261,8 @@ async def resolve_module(
               "videos_selected": 0, "judge_calls": 0}
     already_today = await deps.store.transcripts_fetched_today(user_id)
     budget = max(0, min(limits.supadata.transcripts_per_roadmap, limits.supadata.transcripts_per_user_per_day - already_today))
+    if deps.credits_left is not None:
+        budget = min(budget, await deps.credits_left())                  # the roadmap's own ceiling over all its jobs
     counts["transcript_budget"], counts["chapter_only_budget"] = budget, limits.funnel.chapter_only_per_resolve
     slots_used = 0                                                    # provider requests so far in this job (a request may cost a credit)
 

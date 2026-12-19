@@ -195,3 +195,14 @@ def test_the_youtube_search_is_skipped_when_no_supadata_credit_is_left_so_no_uni
     counts = go(deps)
     assert deps.resolve.youtube.calls == [] and counts["youtube_search_skipped_no_credits"] == 1 and asyncio.run(ledger.used("youtube_searches")) == 0
     assert counts["outcomes"] == {"rag.hnsw": "note"}
+
+
+def test_the_roadmap_credit_cap_stops_the_youtube_search_stage(fakes):
+    good = video("hnswv", "HNSW graph indexing", "hnsw")
+    deps, store, provider, ledger = rig(search=FakeSearch([]), videos=[good])
+
+    async def none_left():
+        return 0
+    deps.resolve.credits_left = none_left
+    counts = go(deps)
+    assert deps.resolve.youtube.calls == [] and counts["youtube_search_skipped_no_credits"] == 1 and counts["outcomes"] == {"rag.hnsw": "note"}
