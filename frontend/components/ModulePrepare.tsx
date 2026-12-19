@@ -38,12 +38,12 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts }: Props) {
 
   const e = estimate.data;
   return (
-    <div className="rounded-2xl border border-dashed border-[#6f7fc4] bg-panel p-4" role="group" aria-label={`Prepare module: ${title}`}>
+    <div className="rounded-3xl border border-dashed border-line-strong bg-panel p-5" role="group" aria-label={`Prepare module: ${title}`}>
       <p className="text-sm"><b>Not prepared yet.</b> {concepts} concepts are waiting for their videos and study order.</p>
       {activeJob ? (
         <div className="mt-4"><JobProgress jobId={activeJob} steps={PREPARE_STEPS} onDone={finish} onRetry={(id) => { sessionStorage.setItem(jobKey(roadmapId, moduleId), id); setJobId(id); }} /></div>
       ) : !choosing ? (
-        <button type="button" onClick={() => setChoosing(true)} className="mt-3 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black"><Wand2 size={16} aria-hidden />Prepare this module</button>
+        <button type="button" onClick={() => setChoosing(true)} className="mt-3 inline-flex items-center gap-2 btn-primary btn-sm"><Wand2 size={16} aria-hidden />Prepare this module</button>
       ) : (
         <div className="mt-3" role="status" aria-live="polite">
           {estimate.isLoading && <p className="text-sm text-muted">Checking the cost…</p>}
@@ -57,9 +57,9 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts }: Props) {
             </>
           )}
           <div className="mt-3 flex flex-wrap gap-3">
-            <button type="button" disabled={!e || start.isPending} onClick={() => start.mutate()} className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">
+            <button type="button" disabled={!e || start.isPending} onClick={() => start.mutate()} className="inline-flex items-center gap-2 btn-primary btn-sm disabled:opacity-40">
               {start.isPending && <Loader2 size={16} className="animate-spin" aria-hidden />}Start</button>
-            <button type="button" onClick={() => setChoosing(false)} className="rounded-full border border-line px-4 py-2 text-sm">Cancel</button>
+            <button type="button" onClick={() => setChoosing(false)} className="btn-secondary btn-sm">Cancel</button>
           </div>
           {start.isError && <p role="alert" className="mt-2 text-sm text-bad">{start.error instanceof MissingKeyError ? <>Add your API key in <Link href="/settings" className="underline">Settings</Link> first.</> : start.error.message}</p>}
         </div>

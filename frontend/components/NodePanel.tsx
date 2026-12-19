@@ -40,7 +40,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
       {phone && <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="mx-auto mb-2 flex items-center gap-1 text-xs text-muted">
         {expanded ? <ChevronDown size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />}{expanded ? "Show less" : "Show more"}</button>}
       <div className="flex items-start justify-between gap-3">
-        <div><p className="text-xs text-muted">{moduleTitle} · {concept.level} · est. {concept.est_minutes} min</p><h2 className="mt-1 text-xl font-bold leading-tight">{concept.title}</h2></div>
+        <div><p className="text-xs text-muted">{moduleTitle} · {concept.level} · est. {concept.est_minutes} min</p><h2 className="mt-1 text-2xl font-normal leading-tight tracking-[-0.03em]">{concept.title}</h2></div>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
 
@@ -54,14 +54,14 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
           <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>
           {status !== "video" && step && (
             <div className="mt-4">
-              {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="rounded-full border border-line px-4 py-2 text-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
+              {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
               {jobId && <JobProgress jobId={jobId} steps={[{ id: "fill", label: "Looking for a video (this can use a Supadata credit)" }]} onDone={() => { void qc.invalidateQueries({ queryKey: ["path", roadmap.id] }); }} />}
             </div>
           )}
-          <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">Needs first</h3>{links(needs)}
-          <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks)}
-          <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">Interview questions</h3>
+          <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs)}
+          <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks)}
+          <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>
           <ul className="mt-2 space-y-3">
             {concept.interview_questions.map((q) => (
               <li key={q.question} className="text-sm">

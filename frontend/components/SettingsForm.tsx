@@ -51,7 +51,7 @@ export function SettingsForm() {
   return (
     <form className="space-y-7" onSubmit={(e) => e.preventDefault()} aria-label="Settings">
       <section aria-labelledby="h-provider">
-        <h2 id="h-provider" className="text-lg font-semibold">Provider and key</h2>
+        <h2 id="h-provider" className="text-xl font-normal tracking-[-0.025em]">Provider and key</h2>
         <label className="mt-3 block text-sm" htmlFor="provider">Provider</label>
         <select id="provider" className={field} value={s.provider} onChange={(e) => { s.setProvider(e.target.value); test.reset(); }}>
           {providers.map((p) => <option key={p} value={p}>{providerLabel(p)}</option>)}
@@ -71,11 +71,11 @@ export function SettingsForm() {
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button type="button" disabled={!key || test.isPending} onClick={() => test.mutate()}
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 font-semibold text-black disabled:opacity-40">
+            className="inline-flex items-center gap-2 btn-primary disabled:opacity-40">
             {test.isPending ? <Loader2 className="animate-spin" size={18} aria-hidden /> : <KeyRound size={18} aria-hidden />} Test key
           </button>
           <button type="button" disabled={!key} onClick={() => { s.clearKey(s.provider); test.reset(); }}
-            className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 disabled:opacity-40"><Trash2 size={16} aria-hidden /> Remove key</button>
+            className="inline-flex items-center gap-2 btn-secondary disabled:opacity-40"><Trash2 size={16} aria-hidden /> Remove key</button>
         </div>
         <div aria-live="polite" className="mt-3 min-h-6 text-sm">
           {test.isSuccess && <p className="text-ok">Key works: {test.data.model} answered in {test.data.seconds.toFixed(1)} s.</p>}
@@ -84,7 +84,7 @@ export function SettingsForm() {
       </section>
 
       <section aria-labelledby="h-models">
-        <h2 id="h-models" className="text-lg font-semibold">Models</h2>
+        <h2 id="h-models" className="text-xl font-normal tracking-[-0.025em]">Models</h2>
         <p className="mt-1 text-sm text-muted">Fast work (short questions) and deep work (planning the roadmap). Leave on default unless you know you want a different model.</p>
         {([["cheapModel", "Fast model", prov?.default_cheap], ["strongModel", "Deep model", prov?.default_strong]] as const).map(([k, label, def]) => (
           <div key={k}>
@@ -100,7 +100,7 @@ export function SettingsForm() {
       </section>
 
       <section aria-labelledby="h-think">
-        <h2 id="h-think" className="text-lg font-semibold">Thinking level</h2>
+        <h2 id="h-think" className="text-xl font-normal tracking-[-0.025em]">Thinking level</h2>
         <label className="mt-3 block text-sm" htmlFor="thinking">How hard the deep model reasons before answering</label>
         <select id="thinking" className={field} value={choice.thinking} disabled={!strongInfo?.thinking}
           onChange={(e) => s.setChoice(s.provider, { thinking: e.target.value as ThinkingLevel })}>

@@ -11,7 +11,7 @@ export type LaneFlowNode = Node<LaneNodeData, "lane">;
 
 export function LaneNode({ data }: NodeProps<LaneFlowNode>) {
   return (
-    <div aria-hidden className="pointer-events-none rounded-2xl" style={{ width: data.width, height: data.height, background: moduleColor(data.moduleIndex, 52, 45), opacity: 0.09 }}>
+    <div aria-hidden className="pointer-events-none rounded-3xl" style={{ width: data.width, height: data.height, background: moduleColor(data.moduleIndex, 55, 60), opacity: 0.07 }}>
     </div>
   );
 }
@@ -23,10 +23,10 @@ export type LaneTitleData = { title: string; moduleId: string; moduleIndex: numb
 export function LaneTitleNode({ data }: NodeProps<Node<LaneTitleData, "laneTitle">>) {
   return (
     <div className="pointer-events-none flex items-center gap-3 whitespace-nowrap">
-      <span aria-hidden className="text-[17px] font-bold tracking-wide" style={{ color: moduleColor(data.moduleIndex, 74, 70) }}>{data.title}</span>
+      <span aria-hidden className="text-[17px] font-medium tracking-[-0.01em]" style={{ color: moduleColor(data.moduleIndex, 78, 70) }}>{data.title}</span>
       {data.waiting && (
         <button type="button" onClick={() => data.onPrepare(data.moduleId)} aria-label={`Prepare this module: ${data.title}`}
-          className="nodrag nopan pointer-events-auto rounded-full border border-dashed border-[#6f7fc4] bg-[#0d1430] px-3 py-1 text-xs font-semibold text-[#cfd8ff] hover:bg-[#223067]">Prepare this module</button>
+          className="nodrag nopan pointer-events-auto rounded-full border border-line-strong bg-panel px-3 py-1 text-xs font-medium text-white transition-transform hover:scale-105 hover:bg-panel2">Prepare this module</button>
       )}
     </div>
   );

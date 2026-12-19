@@ -9,7 +9,7 @@ import { Handle, Position, useReactFlow, type Node, type NodeProps } from "@xyfl
 import { memo, useId } from "react";
 import type { ConceptStatus } from "@/lib/graphModel";
 import { wrapTitle } from "@/lib/graphModel";
-import { moduleColor } from "@/lib/theme";
+import { CHAIN, GRAPH_BG, moduleColor, NODE_EMPTY } from "@/lib/theme";
 
 export type ConceptNodeData = {
   slug: string; title: string; level: string; minutes: number; radius: number; moduleIndex: number; status: ConceptStatus;
@@ -25,7 +25,7 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
   const rf = useReactFlow();
   const size = d.radius * 2;
   const color = moduleColor(d.moduleIndex, 62), ring = moduleColor(d.moduleIndex, 74);
-  const fill = d.status === "video" ? color : d.status === "article" ? `url(#${gid})` : d.status === "note" ? "#111936" : "transparent";
+  const fill = d.status === "video" ? color : d.status === "article" ? `url(#${gid})` : d.status === "note" ? NODE_EMPTY : "transparent";
   const lines = wrapTitle(d.title);
   const label = `${d.title}, ${d.level}, about ${d.minutes} minutes, ${STATUS_WORD[d.status]}`;
 
@@ -37,14 +37,14 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
         onClick={() => d.onSelect(d.slug)}
         onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) rf.setCenter(positionAbsoluteX + d.radius, positionAbsoluteY + d.radius, { zoom: rf.getZoom(), duration: 200 }); }}
         className="block rounded-full">
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden style={{ overflow: "visible", filter: d.inChain ? `drop-shadow(0 0 7px ${color})` : undefined }}>
-          <defs><linearGradient id={gid} x1="0" x2="1" y1="0" y2="0"><stop offset="0.5" stopColor={color} /><stop offset="0.5" stopColor="#111936" /></linearGradient></defs>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden style={{ overflow: "visible", filter: d.inChain ? `drop-shadow(0 0 7px ${CHAIN.glow})` : undefined }}>
+          <defs><linearGradient id={gid} x1="0" x2="1" y1="0" y2="0"><stop offset="0.5" stopColor={color} /><stop offset="0.5" stopColor={NODE_EMPTY} /></linearGradient></defs>
           {d.selected && <circle cx={d.radius} cy={d.radius} r={d.radius + 6} fill="none" stroke="#fff" strokeWidth={2.5} />}
           <circle cx={d.radius} cy={d.radius} r={d.radius - 1} fill={fill} stroke={ring} strokeWidth={d.status === "pending" ? 1 : d.inChain ? 2.6 : 1.8} strokeDasharray={d.status === "note" ? "4 3" : undefined} />
         </svg>
       </button>
       <span aria-hidden className="pointer-events-none absolute left-1/2 text-center text-[13px] font-semibold leading-4"
-        style={{ top: size + 5, width: 190, transform: "translateX(-50%)", color: d.selected ? "#fff" : "#dfe6ff", paintOrder: "stroke fill", WebkitTextStroke: "4px #0a0f1f" }}>
+        style={{ top: size + 5, width: 190, transform: "translateX(-50%)", color: d.selected ? "#fff" : "#ececf1", paintOrder: "stroke fill", WebkitTextStroke: `4px ${GRAPH_BG}` }}>
         {lines.map((l) => <span key={l} className="block">{l}</span>)}
       </span>
     </div>

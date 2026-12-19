@@ -1,36 +1,89 @@
 @import "tailwindcss";
 
 /*
- * globals.css - the StudyGraph look: dark "constellation" theme (the chosen design, 20 Dec 2026).
- * Colours are CSS variables so the graph, panels and buttons share one palette; module hues are set in lib/theme.ts.
+ * globals.css - the StudyGraph look (owner redesign, 20 Dec 2026, from the maintainer's Webflow template; tokens measured from it).
+ * - Page #121116, cards #1C1825 with a 0.8px rgba(255,255,255,.12) border and 24px radius, one accent: purple #6B4CEB, used sparingly.
+ * - Text white, secondary #C3C3C3. Deep navy #0B1023 / #02071A for dark text on white sections and on white buttons.
+ * - Accent text on dark backgrounds uses the lighter tint #B3A3FF (same hue) because #6B4CEB itself is below 4.5:1 there.
+ * Module hues for the graph live in lib/theme.ts (softened to sit inside this palette).
  */
 :root {
-  --bg: #0a0f1f;
-  --panel: #0d1430;
-  --panel-2: #141d44;
-  --line: #1d2748;
-  --text: #e6ebff;
-  --muted: #9aa6d6;
-  --accent: #6aa6ff;
-  --ok: #4ade80;
-  --warn: #f5b942;
-  --bad: #ff7b7b;
+  --bg: #121116;
+  --panel: #1c1825;
+  --panel-2: #241f31;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.24);
+  --text: #ffffff;
+  --muted: #c3c3c3;
+  --accent: #6b4ceb;
+  --accent-text: #b3a3ff;
+  --ink: #02071a;
+  --navy: #0b1023;
+  --ok: #5fd39a;
+  --warn: #f2c26b;
+  --bad: #ff8f8f;
 }
 
 html, body { background: var(--bg); color: var(--text); }
-body { font-family: Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { font-family: var(--font-inter), Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+html { scroll-behavior: smooth; }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-panel2: var(--panel-2);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-ink: var(--ink);
+  --color-navy: var(--navy);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
+  --radius-card: 24px;
 }
 
-:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radius: 6px; }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@layer components {
+  /* Primary = white pill with near-black text, slight scale-up on hover (template: radius 60px, padding 12px 24px, weight 500). */
+  .btn-primary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    border-radius: 60px; padding: 12px 24px; background: #fff; color: var(--ink); font-weight: 500; line-height: 1.5;
+    transition: transform 0.2s ease;
+  }
+  .btn-primary:hover:not(:disabled) { transform: scale(1.04); }
+  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+  /* Secondary = transparent with a subtle white border. */
+  .btn-secondary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    border-radius: 60px; padding: 11px 23px; border: 1px solid var(--line-strong); background: transparent; color: #fff; font-weight: 500; line-height: 1.5;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+  }
+  .btn-secondary:hover:not(:disabled) { transform: scale(1.04); background: rgba(255, 255, 255, 0.06); }
+  .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-sm { padding: 8px 18px; font-size: 0.875rem; }
+  .btn-secondary.btn-sm { padding: 7px 17px; }
+  /* Card: the template's surface. */
+  .card { background: var(--panel); border: 0.8px solid var(--line); border-radius: 24px; }
+  /* Small pill label above section titles ("How it works"). */
+  .pill { display: inline-flex; align-items: center; border-radius: 60px; border: 0.8px solid var(--line-strong); background: rgba(255, 255, 255, 0.06); padding: 8px 20px; font-size: 0.95rem; font-weight: 500; }
+  /* Headings with the template's metrics (scaled on phones). */
+  .h1-display { font-size: clamp(2.6rem, 7.2vw, 4.5rem); line-height: 1; letter-spacing: -0.06em; font-weight: 400; }
+  .h2-display { font-size: clamp(2.1rem, 5.6vw, 3.75rem); line-height: 1.2; letter-spacing: -0.035em; font-weight: 400; }
+  .h3-display { font-size: 1.5rem; line-height: 1.33; letter-spacing: -0.035em; font-weight: 400; }
+}
+
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
+.on-light :focus-visible { outline-color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { transform: none; }
+}
+
+/* React Flow controls and minimap in the app palette. */
+.react-flow__controls { border-radius: 14px; overflow: hidden; border: 0.8px solid var(--line); box-shadow: none; }
+.react-flow__controls-button { background: var(--panel); color: #fff; border-bottom: 0.8px solid var(--line); width: 32px; height: 32px; }
+.react-flow__controls-button:hover { background: var(--panel-2); }
+.react-flow__controls-button svg { fill: none; }

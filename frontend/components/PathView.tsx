@@ -36,20 +36,20 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
         const waiting = state !== undefined && !state.prepared && inModule.every((s) => !s.built);
         return (
           <section key={m.id} aria-labelledby={`m-${m.id}`}>
-            <h2 id={`m-${m.id}`} className="mb-2 mt-7 flex items-center gap-2 text-sm font-bold tracking-wide" style={{ color: moduleColor(mi, 74, 70) }}>
+            <h2 id={`m-${m.id}`} className="mb-2 mt-7 flex items-center gap-2 text-sm font-medium tracking-wide" style={{ color: moduleColor(mi, 74, 70) }}>
               <span aria-hidden className="size-2.5 rounded-full" style={{ background: moduleColor(mi) }} />{m.title}</h2>
             {waiting ? <ModulePrepare roadmapId={roadmap.id} moduleId={m.id} title={m.title} concepts={state.concepts} /> : (
             <ol className="space-y-3">
               {inModule.map((s) => (
-                <li key={s.concept_id} className={`rounded-2xl border bg-[#0f1634] p-3.5 ${selected === s.concept_slug ? "border-white" : "border-line"}`}>
+                <li key={s.concept_id} className={`rounded-3xl border-[0.8px] bg-panel p-4 ${selected === s.concept_slug ? "border-white" : "border-line"}`}>
                   <div className="flex items-center gap-3">
                     <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: moduleColor(mi) }}>{s.position}</span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <h3 className="font-semibold">{s.concept_title}</h3>
+                      <h3 className="font-medium">{s.concept_title}</h3>
                       <p className="text-xs text-muted">{s.level} · est. {s.est_minutes} min{s.watch_minutes > 0 ? ` · ${Number(s.watch_minutes.toFixed(1))} min video` : ""}</p>
                     </div>
                     <button type="button" onClick={() => onShowInGraph(s.concept_slug)} aria-label={`Show ${s.concept_title} in the graph`} title="Show in graph" className="rounded-full p-2 text-muted hover:bg-panel2"><Network size={18} aria-hidden /></button>
-                    <label className="flex cursor-pointer items-center"><input type="checkbox" className="size-5 accent-[#6aa6ff]" checked={done.has(s.concept_slug)} onChange={() => toggle(s.concept_slug)} aria-label={`Mark ${s.concept_title} as done`} /></label>
+                    <label className="flex cursor-pointer items-center"><input type="checkbox" className="size-5 accent-[#6b4ceb]" checked={done.has(s.concept_slug)} onChange={() => toggle(s.concept_slug)} aria-label={`Mark ${s.concept_title} as done`} /></label>
                   </div>
                   {s.why_next && <p className="mt-2.5 line-clamp-2 text-[13px] text-muted">{s.why_next}</p>}
                   <div className="mt-3"><Resources step={s} compact /></div>

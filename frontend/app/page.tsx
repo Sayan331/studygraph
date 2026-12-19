@@ -1,6 +1,7 @@
 /**
  * page.tsx (landing) - the public home page: nav, hero with the real graph, how it works, real numbers, sample roadmaps, under the hood, final call
- * to action, footer. Reference style: a modern dark product page; layout, text and assets are StudyGraph's own (palette from mock-C).
+ * to action, footer. Visual reference: the maintainer's Webflow template (tokens measured 20 Dec 2026,);
+ * text, layout code and assets are StudyGraph's own.
  */
 import { FinalCta } from "@/components/landing/FinalCta";
 import { Footer } from "@/components/landing/Footer";

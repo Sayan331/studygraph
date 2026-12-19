@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleStates } from "@/lib/modules";
 import { chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
-import { moduleColor } from "@/lib/theme";
+import { CHAIN, moduleColor } from "@/lib/theme";
 import { ConceptNode, type ConceptFlowNode } from "./ConceptNode";
 import { LaneNode, LaneTitleNode } from "./LaneNode";
 import { Legend } from "./Legend";
@@ -69,8 +69,8 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
     const dimmed = chain !== null && !inChain;
     return {
       id: `${e.source}->${e.target}`, source: e.source, target: e.target, type: "default", selectable: false, focusable: false, zIndex: inChain ? 2 : 0,
-      markerEnd: inChain ? { type: MarkerType.ArrowClosed, color: "#9cc2ff", width: 14, height: 14 } : undefined,
-      style: inChain ? { stroke: "#9cc2ff", strokeWidth: 3, filter: "drop-shadow(0 0 5px #6aa6ff)" }
+      markerEnd: inChain ? { type: MarkerType.ArrowClosed, color: CHAIN.marker, width: 14, height: 14 } : undefined,
+      style: inChain ? { stroke: CHAIN.stroke, strokeWidth: 3, filter: `drop-shadow(0 0 5px ${CHAIN.glow})` }
         : { stroke: moduleColor(moduleOf.get(e.source) ?? 0, 70, 50), strokeWidth: 1.4, opacity: dimmed ? 0.05 : cross ? 0.12 : 0.34 },
     };
   }), [roadmap.edges, chain, moduleOf]);
@@ -121,8 +121,8 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
       nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} onPaneClick={() => onSelect(null)}
       {...(readOnly ? { panOnDrag: false, zoomOnScroll: false, zoomOnPinch: false, zoomOnDoubleClick: false, panOnScroll: false, preventScrolling: false, role: "img" } : {})}
       aria-label={readOnly ? "Picture of a knowledge graph: concepts connected by prerequisites, with one chain highlighted." : "Knowledge graph of concepts. Use Tab to move between concepts and Enter to open one."}>
-      <Background variant={BackgroundVariant.Dots} gap={28} size={1} color="#26325f" />
-      {!phone && !readOnly && <MiniMap pannable zoomable ariaLabel="Minimap" nodeColor={(n) => (n.type === "concept" ? moduleColor((n.data as { moduleIndex: number }).moduleIndex, 60) : "transparent")} maskColor="rgba(10,15,31,0.7)" style={{ background: "#0d1430", border: "1px solid #1d2748" }} />}
+      <Background variant={BackgroundVariant.Dots} gap={28} size={1} color="#2e2a3a" />
+      {!phone && !readOnly && <MiniMap pannable zoomable ariaLabel="Minimap" nodeColor={(n) => (n.type === "concept" ? moduleColor((n.data as { moduleIndex: number }).moduleIndex, 60) : "transparent")} maskColor="rgba(18,17,22,0.72)" style={{ background: "#1c1825", border: "0.8px solid rgba(255,255,255,.12)", borderRadius: 16 }} />}
       {!readOnly && <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-right" aria-label="Graph zoom controls">
         <ControlButton onClick={() => void rf.zoomIn({ duration: 200 })} aria-label="Zoom in" title="Zoom in"><Plus size={16} aria-hidden /></ControlButton>
         <ControlButton onClick={() => void rf.zoomOut({ duration: 200 })} aria-label="Zoom out" title="Zoom out"><Minus size={16} aria-hidden /></ControlButton>

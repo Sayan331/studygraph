@@ -1,34 +1,33 @@
 "use client";
 /**
- * HowItWorks.tsx - the four-step bento grid. Every card shows a real piece of the product built from the bundled sample roadmap
- * (the graph component, the resource card with Karpathy's tokenizer segment, a path card), not a drawing.
+ * HowItWorks.tsx - the white rounded section: four calm bento cards with small, polished mockups and dark text. The mockups use real data from
+ * the bundled sample roadmap (the Karpathy tokenizer segment, a real path step, the real first module's graph).
  */
 import { ReactFlowProvider } from "@xyflow/react";
+import { Check, Play } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { GraphView } from "../graph/GraphView";
-import { Resources } from "../Resources";
 import { Reveal } from "./Reveal";
 import { clock } from "@/lib/format";
-import { sampleRoadmap, samplePath, subRoadmap } from "@/lib/landing";
+import { firstModuleSlugs, sampleRoadmap, samplePath, subRoadmap } from "@/lib/landing";
 import { useMounted } from "@/lib/useMounted";
 
 const noop = () => {};
-const card = "flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-[#111a3d] to-[#0b1230] p-6";
 
-function Card({ n, title, text, children, className = "" }: { n: number; title: string; text: string; children: ReactNode; className?: string }) {
+function Card({ n, title, text, children, className = "", delay = 0 }: { n: number; title: string; text: string; children: ReactNode; className?: string; delay?: number }) {
   return (
-    <Reveal className={`${card} ${className}`}>
-      <p className="flex items-center gap-2 text-sm font-semibold text-[#9cc2ff]"><span className="grid size-6 place-items-center rounded-full border border-[#9cc2ff]/50 text-xs">{n}</span>Step {n}</p>
-      <h3 className="mt-3 text-2xl font-bold">{title}</h3>
-      <p className="mt-2 text-[#b9c4f0]">{text}</p>
-      <div className="mt-5 flex-1">{children}</div>
+    <Reveal delay={delay} className={`flex flex-col rounded-[24px] border-[0.8px] border-black/10 bg-[#f6f5f9] p-7 sm:p-8 ${className}`}>
+      <div className="flex-1">{children}</div>
+      <p className="mt-8 text-sm font-medium text-accent">Step {n}</p>
+      <h3 className="h3-display mt-1 text-ink">{title}</h3>
+      <p className="mt-2 leading-relaxed text-[#4a4d5c]">{text}</p>
     </Reveal>
   );
 }
 
 export function HowItWorks() {
   const mounted = useMounted();
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(true);
   const firstModule = sampleRoadmap.modules.slice().sort((a, b) => a.position - b.position)[0]!;
   const sub = subRoadmap(sampleRoadmap, [firstModule.id]);
   const tokens = samplePath.steps[0]!;
@@ -37,42 +36,56 @@ export function HowItWorks() {
   const duration = video.duration_s ?? primary.end_s;
   const pct = ((primary.end_s - primary.start_s) / duration) * 100;
   const second = samplePath.steps[1]!;
+  const field = "rounded-xl border-[0.8px] border-black/10 bg-white px-3.5 py-2.5 text-ink";
 
   return (
-    <section id="how" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6" aria-labelledby="how-title">
-      <Reveal><h2 id="how-title" className="max-w-2xl text-3xl font-bold sm:text-4xl">From a goal to the exact minutes, in four steps</h2>
-        <p className="mt-3 max-w-2xl text-[#b9c4f0]">Everything below is a piece of the real product, built from the sample roadmap.</p></Reveal>
-      <div className="mt-10 grid gap-5 lg:grid-cols-12">
-        <Card n={1} title="Tell us your goal" text="A topic, your target role, hours per week and what you already know. Two quick follow-up questions only if something important is missing." className="lg:col-span-5">
-          <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0a0f1f] p-4 text-sm" aria-label="Example of the intake form">
-            <div><p className="text-xs text-[#9aa6d6]">Topic</p><p className="mt-1 rounded-lg border border-white/10 bg-[#141d44] px-3 py-2">Retrieval-augmented generation (RAG)</p></div>
-            <div className="flex gap-3"><div className="flex-1"><p className="text-xs text-[#9aa6d6]">Goal</p><p className="mt-1 rounded-lg border border-white/10 bg-[#141d44] px-3 py-2">Placement interview</p></div>
-              <div className="w-28"><p className="text-xs text-[#9aa6d6]">Hours / week</p><p className="mt-1 rounded-lg border border-white/10 bg-[#141d44] px-3 py-2">10</p></div></div>
-            <p className="text-xs text-[#9aa6d6]">Example input.</p>
-          </div>
-        </Card>
-        <Card n={2} title="We map the concepts" text="An interview-ready graph of what to learn, with prerequisites, so nothing is missing and nothing is out of order." className="lg:col-span-7">
-          <div className="h-56 overflow-hidden rounded-2xl border border-white/10 bg-[#0a0f1f] sm:h-64">
-            {mounted ? <ReactFlowProvider><GraphView roadmap={sub} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false} readOnly={{ highlight: "nlp-foundations.text-embeddings", fitSlugs: sub.concepts.map((c) => c.slug), padding: 0.2, maxZoom: 1 }} /></ReactFlowProvider> : null}
-          </div>
-        </Card>
-        <Card n={3} title="We find the exact minutes" text="Not the whole video. The segment that teaches the concept, linked to the second it starts." className="lg:col-span-7">
-          <Resources step={{ ...tokens, segments: [primary], fallback: [] }} />
-          <div className="mt-4" aria-label={`The segment is ${Math.round(pct * 10) / 10} percent of a ${clock(duration)} video`}>
-            <div className="relative h-2.5 rounded-full bg-[#1d2748]"><div className="absolute left-0 top-0 h-full rounded-full bg-accent shadow-[0_0_12px_rgba(106,166,255,.8)]" style={{ width: `${Math.max(pct, 1.2)}%` }} /></div>
-            <p className="mt-2 text-sm text-[#9aa6d6]">{clock(primary.start_s)}–{clock(primary.end_s)} of a {clock(duration)} video</p>
-          </div>
-        </Card>
-        <Card n={4} title="You follow the path" text="Concepts in study order, with the time each needs. Tick them off as you go." className="lg:col-span-5">
-          <div className="rounded-2xl border border-white/10 bg-[#0a0f1f] p-4">
-            <div className="flex items-center gap-3">
-              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-accent text-sm font-bold">2</span>
-              <div className="min-w-0 flex-1"><p className="font-semibold leading-tight">{second.concept_title}</p><p className="text-xs text-[#9aa6d6]">{second.level} · est. {second.est_minutes} min · {Math.round(second.watch_minutes)} min of video</p></div>
-              <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} aria-label={`Mark ${second.concept_title} as done (demo)`} className="size-5 accent-[#6aa6ff]" />
+    <section id="how" className="on-light scroll-mt-20 px-3 sm:px-4" aria-labelledby="how-title">
+      <div className="mx-auto max-w-[1408px] rounded-[32px] bg-white px-5 py-20 text-ink sm:rounded-[40px] sm:px-8 sm:py-28">
+        <Reveal className="mx-auto max-w-3xl text-center">
+          <span className="pill border-accent/60 bg-transparent text-accent">How it works</span>
+          <h2 id="how-title" className="h2-display mt-6 text-ink">From your goal to the exact minutes</h2>
+          <p className="mx-auto mt-4 max-w-xl text-lg text-[#4a4d5c]">Four steps. Everything shown here comes from the real sample roadmap.</p>
+        </Reveal>
+
+        <div className="mx-auto mt-16 grid max-w-6xl gap-5 lg:grid-cols-12">
+          <Card n={1} title="Tell us your goal" text="Topic, target role, hours a week and what you already know. A short follow-up only if something important is missing." className="lg:col-span-5">
+            <div className="space-y-3 text-[15px]" aria-label="Example of the intake form">
+              <div><p className="mb-1.5 text-xs text-[#6b6e7d]">Topic</p><p className={field}>Retrieval-augmented generation</p></div>
+              <div className="grid grid-cols-[1fr_7rem] gap-3">
+                <div><p className="mb-1.5 text-xs text-[#6b6e7d]">Goal</p><p className={field}>Placement interview</p></div>
+                <div><p className="mb-1.5 text-xs text-[#6b6e7d]">Hours / week</p><p className={field}>10</p></div>
+              </div>
             </div>
-            <div className="mt-3"><Resources step={{ ...second, segments: second.segments.slice(0, 1), fallback: [] }} compact /></div>
-          </div>
-        </Card>
+          </Card>
+          <Card n={2} title="We map the concepts" text="An interview-ready graph of what to learn, with prerequisites, so nothing is missing and nothing comes too early." className="lg:col-span-7" delay={0.06}>
+            <div className="h-56 overflow-hidden rounded-[18px] bg-bg sm:h-60">
+              {mounted ? <ReactFlowProvider><GraphView roadmap={sub} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
+                readOnly={{ highlight: "nlp-foundations.text-embeddings", fitSlugs: firstModuleSlugs(), padding: 0.1, shrink: 0.86, maxZoom: 1 }} /></ReactFlowProvider> : null}
+            </div>
+          </Card>
+          <Card n={3} title="We find the exact minutes" text="Not the whole video: the part that teaches this concept, linked to the second it starts." className="lg:col-span-7">
+            <div className="rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
+              <div className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-white"><Play size={16} aria-hidden /></span>
+                <div className="min-w-0"><p className="font-medium leading-snug">{video.title}</p><p className="text-sm text-[#6b6e7d]">{video.channel_title} · {clock(primary.start_s)}–{clock(primary.end_s)}</p></div>
+              </div>
+              <div className="mt-5" role="img" aria-label={`The segment is ${clock(primary.end_s - primary.start_s)} of a ${clock(duration)} video`}>
+                <div className="relative h-2 rounded-full bg-[#ebe9f2]"><div className="absolute left-0 top-0 h-full rounded-full bg-accent" style={{ width: `${Math.max(pct, 1.5)}%` }} /></div>
+                <div className="mt-2 flex justify-between text-xs text-[#6b6e7d]"><span>{clock(primary.start_s)}</span><span>{clock(duration)}</span></div>
+              </div>
+            </div>
+          </Card>
+          <Card n={4} title="You follow the path" text="Concepts in study order with the time each needs. Tick them off as you go." className="lg:col-span-5" delay={0.06}>
+            <div className="rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
+              <div className="flex items-center gap-3">
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/70 text-sm font-medium">2</span>
+                <div className="min-w-0 flex-1"><p className="font-medium leading-tight">{second.concept_title}</p><p className="text-xs text-[#6b6e7d]">est. {second.est_minutes} min · {Math.round(second.watch_minutes)} min of video</p></div>
+                <button type="button" role="checkbox" aria-checked={done} onClick={() => setDone(!done)} aria-label={`Mark ${second.concept_title} as done (demo)`}
+                  className={`grid size-7 place-items-center rounded-lg border-[1.5px] transition-colors ${done ? "border-accent bg-accent text-white" : "border-ink/30 bg-white"}`}>{done && <Check size={16} aria-hidden />}</button>
+              </div>
+            </div>
+          </Card>
+        </div>
       </div>
     </section>
   );

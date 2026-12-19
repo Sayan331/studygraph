@@ -1,7 +1,7 @@
 /** landing.test.ts - the landing page's numbers come from the real sample, and the module sub-graph keeps only what belongs to it. */
 import { describe, expect, it } from "vitest";
 import { chainOf } from "@/lib/graphModel";
-import { HERO_CONCEPT, hoursMinutes, sampleRoadmap, samplePath, segmentStats, subRoadmap } from "@/lib/landing";
+import { firstModuleSlugs, HERO_CONCEPT, hoursMinutes, sampleRoadmap, samplePath, segmentStats, subRoadmap } from "@/lib/landing";
 
 describe("landing numbers", () => {
   it("derives the segment-versus-video figures from the sample and they are sane", () => {
@@ -19,11 +19,12 @@ describe("landing numbers", () => {
 });
 
 describe("hero concept and sub-roadmap", () => {
-  it("the hero concept exists and its chain crosses several modules", () => {
-    const c = sampleRoadmap.concepts.find((x) => x.slug === HERO_CONCEPT);
-    expect(c).toBeDefined();
-    const modules = new Set([...chainOf(sampleRoadmap, HERO_CONCEPT)].map((s) => sampleRoadmap.concepts.find((x) => x.slug === s)?.module_id));
-    expect(modules.size).toBeGreaterThanOrEqual(3);
+  it("the hero concept is in module 1 (the picture is zoomed there) and its chain is lit inside it", () => {
+    const first = firstModuleSlugs();
+    expect(first).toHaveLength(4);
+    expect(first).toContain(HERO_CONCEPT);
+    const litInFirst = [...chainOf(sampleRoadmap, HERO_CONCEPT)].filter((s) => first.includes(s));
+    expect(litInFirst.length).toBeGreaterThanOrEqual(3);                 // tokens -> transformer -> decoding
   });
   it("subRoadmap keeps only the chosen modules' concepts and the edges inside them", () => {
     const first = sampleRoadmap.modules.slice().sort((a, b) => a.position - b.position)[0]!;

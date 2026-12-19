@@ -37,7 +37,7 @@ export function RoadmapScreen({ id }: { id: string }) {
   const waiting = states.filter((m) => !m.prepared).length;
   const preparing = states.find((m) => m.moduleId === prepareId && !m.prepared);
   const conceptModule = concept ? states.find((m) => m.moduleId === concept.module_id && !m.prepared) : undefined;
-  const tabClass = (t: Tab) => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-[#223067] text-white" : "text-muted hover:bg-panel2"}`;
+  const tabClass = (t: Tab) => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-white font-medium text-ink" : "text-muted hover:bg-panel2"}`;
 
   return (
     <div className="flex h-[calc(100dvh-56px)] flex-col">

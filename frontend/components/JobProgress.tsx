@@ -47,7 +47,7 @@ export function JobProgress({ jobId, steps, onDone, onRetry }: Props) {
           const done = i < current, active = i === current && !failed && j.status !== "done";
           return (
             <li key={s.id} className="flex items-center gap-3" aria-current={active ? "step" : undefined}>
-              <span className={`grid size-7 place-items-center rounded-full border-2 text-xs ${done ? "border-ok bg-ok/20" : active ? "border-accent" : "border-line"} ${i === current && failed ? "border-bad" : ""}`}>
+              <span className={`grid size-7 place-items-center rounded-full border-2 text-xs ${done ? "border-ok bg-ok/20" : active ? "border-accent bg-accent/20" : "border-line"} ${i === current && failed ? "border-bad" : ""}`}>
                 {done ? <Check size={16} aria-label="done" /> : active ? <Loader2 size={16} className="animate-spin" aria-label="in progress" /> : i === current && failed ? <AlertTriangle size={14} aria-label="stopped" /> : i + 1}
               </span>
               <span className={done || active ? "" : "text-muted"}>{s.label}</span>
@@ -62,8 +62,8 @@ export function JobProgress({ jobId, steps, onDone, onRetry }: Props) {
           <p className="mt-1 text-sm">{failureHelp(j)}</p>
           {j.error && failureHelp(j) !== j.error && <p className="mt-2 text-xs text-muted">Details from the server: {j.error}</p>}
           <div className="mt-3 flex gap-3">
-            {needsNewKey(j) && <Link href="/settings" className="rounded-full bg-accent px-4 py-2 font-semibold text-black">Open Settings</Link>}
-            <button type="button" onClick={() => retry.mutate()} disabled={retry.isPending} className="rounded-full border border-line px-4 py-2 disabled:opacity-50">Retry</button>
+            {needsNewKey(j) && <Link href="/settings" className="btn-primary">Open Settings</Link>}
+            <button type="button" onClick={() => retry.mutate()} disabled={retry.isPending} className="btn-secondary disabled:opacity-50">Retry</button>
           </div>
           {retry.isError && <p className="mt-2 text-sm text-bad">{retry.error.message}</p>}
         </div>

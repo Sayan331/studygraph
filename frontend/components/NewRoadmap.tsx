@@ -60,11 +60,11 @@ export function NewRoadmap() {
   if (jobId) {
     return (
       <div>
-        <h2 className="text-xl font-semibold">Building your roadmap</h2>
+        <h2 className="text-2xl font-normal tracking-[-0.03em]">Building your roadmap</h2>
         <div className="mt-5">
           <JobProgress jobId={jobId} steps={PLAN_STEPS} onDone={() => setDone(true)} onRetry={(id) => router.replace(`/new?job=${id}&roadmap=${roadmapId}`)} />
         </div>
-        {done && roadmapId && <Link href={`/r/${roadmapId}`} className="mt-6 inline-block rounded-full bg-accent px-5 py-2.5 font-semibold text-black">Open your roadmap</Link>}
+        {done && roadmapId && <Link href={`/r/${roadmapId}`} className="mt-6 inline-block btn-primary">Open your roadmap</Link>}
       </div>
     );
   }
@@ -77,7 +77,7 @@ export function NewRoadmap() {
   if (questions) {
     return (
       <form onSubmit={(e) => { e.preventDefault(); start.mutate(true); }} aria-label="Follow-up questions">
-        <h2 className="text-xl font-semibold">A few quick questions</h2>
+        <h2 className="text-2xl font-normal tracking-[-0.03em]">A few quick questions</h2>
         <p className="mt-1 text-sm text-muted">These help place your starting point. Answer what you can; you can skip any or all of them.</p>
         {questions.map((q, i) => (
           <Field key={q} id={`q${i}`} label={q}>
@@ -85,9 +85,9 @@ export function NewRoadmap() {
           </Field>
         ))}
         <div className="mt-6 flex flex-wrap gap-3">
-          <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 font-semibold text-black disabled:opacity-50">
+          <button type="submit" disabled={busy} className="inline-flex items-center gap-2 btn-primary disabled:opacity-50">
             {busy && <Loader2 size={18} className="animate-spin" aria-hidden />} Build my roadmap</button>
-          <button type="button" disabled={busy} onClick={() => start.mutate(false)} className="rounded-full border border-line px-5 py-2.5 disabled:opacity-50">Skip the questions</button>
+          <button type="button" disabled={busy} onClick={() => start.mutate(false)} className="btn-secondary disabled:opacity-50">Skip the questions</button>
           <button type="button" disabled={busy} onClick={() => setQuestions(null)} className="rounded-full px-3 py-2.5 text-muted underline">Back</button>
         </div>
         {error && <p role="alert" className="mt-4 text-bad">{error.message}</p>}
@@ -123,7 +123,7 @@ export function NewRoadmap() {
       </div>
       <Field id="channels" label="Favourite YouTube channels (optional)" hint="Names or @handles, separated by commas" error={errors.channels}><input id="channels" className={input} value={form.channels} onChange={(e) => set({ channels: e.target.value })} /></Field>
       <Field id="known" label="Topics you already know (optional)" error={errors.known}><input id="known" className={input} value={form.known} onChange={(e) => set({ known: e.target.value })} /></Field>
-      <button type="submit" disabled={busy || (hydrated && !keySet)} className="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-2.5 font-semibold text-black disabled:opacity-40">
+      <button type="submit" disabled={busy || (hydrated && !keySet)} className="mt-6 inline-flex items-center gap-2 btn-primary disabled:opacity-40">
         {busy && <Loader2 size={18} className="animate-spin" aria-hidden />} Continue</button>
       {error && <p role="alert" className="mt-4 text-bad">{error instanceof MissingKeyError ? "Add your API key in Settings first." : error.message}</p>}
     </form>
