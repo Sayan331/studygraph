@@ -8,8 +8,9 @@ Why this file exists:
 Other files never read .env directly; they call get_settings().
 """
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,8 +25,8 @@ class Settings(BaseSettings):
 
     # Required: min_length=1 means an empty value counts as missing.
     database_url: str = Field(min_length=1)
-    supabase_url: str = Field(min_length=1)
-    supabase_secret_key: str = Field(min_length=1)
+    supabase_url: str = Field(min_length=1)            # also where the login tokens' public keys (JWKS) and the expected issuer come from
+    supabase_secret_key: str = ""                      # optional since: nothing in the backend uses it (the DB is reached directly); do not deploy it
 
     # Optional for now: only needed from (YouTube ingestion) onwards.
     youtube_api_key: str = ""
@@ -33,8 +34,13 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""      # web search (provider chosen in config/limits.yaml); empty = not configured
     serper_api_key: str = ""
 
-    # Temporary until sign-in: roadmaps are owned by this Supabase test user.
+    # Where the server runs. DEFAULTS TO "production" so that forgetting this variable is the safe mistake; your own PC's backend/.env says "local".
+    app_env: Literal["local", "production"] = "production"
+
+    # Local-only shortcut: with ALLOW_DEV_BYPASS=true a request WITHOUT a login token acts as DEV_USER_ID, so the old scripts
+    # keep working. It cannot be switched on outside APP_ENV=local: the server refuses to start (see `bypass_only_locally`).
     dev_user_id: str = ""
+    allow_dev_bypass: bool = False
 
     allowed_origins: str = "http://localhost:3000"
 
@@ -46,6 +52,15 @@ class Settings(BaseSettings):
             if value.startswith(prefix):
                 return "postgresql+asyncpg://" + value[len(prefix):]
         return value
+
+    @model_validator(mode="after")
+    def bypass_only_locally(self) -> "Settings":
+        """The dev bypass is a hole by design; it may exist only on a developer's machine. Refuse to start otherwise."""
+        if self.allow_dev_bypass and self.app_env != "local":
+            raise ValueError("ALLOW_DEV_BYPASS=true is only allowed with APP_ENV=local. Remove it (the default APP_ENV is 'production').")
+        if self.allow_dev_bypass and not self.dev_user_id:
+            raise ValueError("ALLOW_DEV_BYPASS=true needs DEV_USER_ID to be set (the user the bypass acts as).")
+        return self
 
     @property
     def allowed_origins_list(self) -> list[str]:
