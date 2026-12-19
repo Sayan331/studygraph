@@ -73,4 +73,5 @@ def main() -> None:
         print("  first 5 in study order:", roadmap["study_order"][:5])
 
 
-main()
+if __name__ == "__main__":   # importable by e2e_retry.py without starting a job
+    main()
