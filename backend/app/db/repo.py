@@ -379,6 +379,24 @@ async def transcripts_fetched_today(session: AsyncSession, user_id: str) -> int:
     return int(row.scalar())
 
 
+async def gap_concept_ids(session: AsyncSession, roadmap_id: str, module_id: str, include_filled: bool = False) -> set[str]:
+    """Concepts of a module with no video segment. Unless `include_filled`, only those the gap filler has not given a fallback yet."""
+    rows = await session.execute(
+        text("""select p.concept_id from path_steps p join concepts c on c.id = p.concept_id
+                where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid) and p.gap
+                  and (:filled or jsonb_array_length(p.segments) = 0)"""),
+        {"r": roadmap_id, "m": module_id, "filled": include_filled})
+    return {str(r[0]) for r in rows}
+
+
+async def save_path_fallback(session: AsyncSession, roadmap_id: str, concept_id: str, items: list[dict]) -> None:
+    """Store article/note fallback items on a step that has no video. The step stays a gap: gap means 'no video'."""
+    await session.execute(
+        text("""update path_steps set segments = cast(:s as jsonb), gap = true
+                where roadmap_id = cast(:r as uuid) and concept_id = cast(:c as uuid)"""),
+        {"s": json.dumps(items), "r": roadmap_id, "c": concept_id})
+
+
 async def save_path_segments(session: AsyncSession, roadmap_id: str, concept_id: str, segments: list[dict]) -> None:
     """Write a concept's segments onto its path step; no segments = gap (the UI shows a gap, not a bad match)."""
     await session.execute(

@@ -35,6 +35,13 @@ class WebSearchLimits(BaseModel):
     timeout_seconds: float = Field(gt=0)
 
 
+class GapFillLimits(BaseModel):
+    transcripts_per_run: int = Field(ge=0, le=10)
+    youtube_results: int = Field(gt=0, le=10)
+    articles_per_concept: int = Field(gt=0, le=5)
+    max_video_minutes: int = Field(gt=0, le=600)
+
+
 class SupadataLimits(BaseModel):
     credit_cap: int = Field(ge=0)
     credit_cap_period: Literal["total", "month"]
@@ -110,6 +117,7 @@ class PathLimits(BaseModel):
 class Limits(BaseModel):
     youtube: YouTubeLimits
     web_search: WebSearchLimits
+    gap_fill: GapFillLimits
     supadata: SupadataLimits
     funnel: FunnelLimits
     scout: ScoutLimits

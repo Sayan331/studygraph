@@ -7,13 +7,14 @@ Why this file exists: keeps the path builder's SQL in one place. Needs migration
 No transcript text is read or stored anywhere in this file.
 """
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.algorithms.timing import time_note
+from app.schemas.fallback import FallbackItem
 from app.schemas.graph import Depth
 from app.schemas.mapping import Segment
 from app.schemas.path import PathSegment, PathStepView, PathView, VideoInfo
@@ -31,6 +32,7 @@ class StepInput:
     est_minutes: int | None
     candidates: list[Segment]
     resolved: bool                  # ran for this concept (it has candidates or was flagged a gap)
+    fallback: list[FallbackItem] = field(default_factory=list)      # article/note items from the gap filler
 
 
 @dataclass
@@ -46,6 +48,13 @@ class SavedStep:
     chosen: list[PathSegment]       # shown first (primary, follow-ups), then vetoed ones with veto_reason
     gap: bool
     why_next: str
+    fallback: list[FallbackItem] = field(default_factory=list)      # only kept while the step has no video
+
+
+def split_stored(items: list[dict]) -> tuple[list[dict], list[FallbackItem]]:
+    """A stored list holds video segments (no `kind`, as written by /) and, since, article/note fallback items."""
+    videos = [i for i in items if i.get("kind", "video") == "video"]
+    return videos, [FallbackItem.model_validate(i) for i in items if i.get("kind") in ("article", "note")]
 
 
 def _json(value):
@@ -67,9 +76,10 @@ async def load_module_input(session: AsyncSession, roadmap_id: str, user_id: str
         {"r": roadmap_id, "m": module_id})).mappings().all()
     steps = []
     for row in rows:
-        candidates = [Segment.model_validate({k: v for k, v in item.items() if k in Segment.model_fields}) for item in _json(row["segments"])]
+        stored, fallback = split_stored(_json(row["segments"]))
+        candidates = [Segment.model_validate({k: v for k, v in item.items() if k in Segment.model_fields}) for item in stored]
         steps.append(StepInput(str(row["concept_id"]), row["position"], row["slug"], row["title"], row["level"], row["description"],
-                               row["est_minutes"], candidates, resolved=bool(candidates) or bool(row["gap"])))
+                               row["est_minutes"], candidates, resolved=bool(candidates) or bool(row["gap"]), fallback=fallback))
     profile = _json(head["profile"]) if head["profile"] else None
     return ModuleInput(head["title"], LearnerProfile.model_validate(profile) if profile else None, steps)
 
@@ -88,7 +98,7 @@ async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedSt
         await session.execute(
             text("""update path_steps set chosen_segments = cast(:s as jsonb), gap = :gap, why_next = :why, built_at = now()
                     where roadmap_id = cast(:r as uuid) and concept_id = cast(:c as uuid)"""),
-            {"s": json.dumps([s.model_dump() for s in step.chosen]), "gap": step.gap, "why": step.why_next, "r": roadmap_id, "c": step.concept_id})
+            {"s": json.dumps([s.model_dump() for s in step.chosen] + [f.model_dump() for f in step.fallback]), "gap": step.gap, "why": step.why_next, "r": roadmap_id, "c": step.concept_id})
 
 
 async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID | None = None) -> PathView | None:
@@ -104,15 +114,16 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str, modul
                 where p.roadmap_id = cast(:r as uuid) and (cast(:m as uuid) is null or c.module_id = cast(:m as uuid))
                 order by p.position"""),
         {"r": str(roadmap_id), "m": str(module_id) if module_id else None})).mappings().all()
-    parsed = [[PathSegment.model_validate(item) for item in _json(row["chosen_segments"])] for row in rows]
+    split = [split_stored(_json(row["chosen_segments"])) for row in rows]
+    parsed = [[PathSegment.model_validate(item) for item in vids] for vids, _ in split]
     videos = await load_videos(session, sorted({s.youtube_id for segs in parsed for s in segs}))
     steps = []
-    for row, segs in zip(rows, parsed):
+    for row, segs, (_, fallback) in zip(rows, parsed, split):
         shown, vetoed = [s for s in segs if not s.veto_reason], [s for s in segs if s.veto_reason]
         steps.append(PathStepView(
             position=row["position"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
             est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], why_next=row["why_next"],
             watch_minutes=(watch := round(sum(s.end_s - s.start_s for s in shown) / 60, 1)),
-            time_note=time_note(watch, row["est_minutes"], bool(row["gap"]) or not shown), segments=shown, vetoed_segments=vetoed,
+            time_note=time_note(watch, row["est_minutes"], bool(row["gap"]) or not shown), segments=shown, vetoed_segments=vetoed, fallback=fallback,
             videos={s.youtube_id: videos[s.youtube_id] for s in segs if s.youtube_id in videos}))
     return PathView(roadmap_id=roadmap_id, steps=steps)

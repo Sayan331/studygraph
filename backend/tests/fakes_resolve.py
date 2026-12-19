@@ -19,6 +19,8 @@ class MemoryResolveStore(MemoryStore):
         self.segments: dict[str, list[Segment]] = {}
         self.chunks: list[RetrievedChunk] = []
         self.fresh_channels: set[str] = set()
+        self.fallback: dict[str, list] = {}
+        self.gap_ids: set[str] | None = None            # None = every concept without segments
 
     async def load_work(self, roadmap_id, user_id, module_id):
         return self.work
@@ -69,6 +71,13 @@ class MemoryResolveStore(MemoryStore):
     async def save_segments(self, roadmap_id, concept_id, segments):
         self.segments[concept_id] = segments
 
+    async def gap_concept_ids(self, roadmap_id, module_id, include_filled=False):
+        base = self.gap_ids if self.gap_ids is not None else {w.id for w in self.work.concepts if not self.segments.get(w.id)}
+        return {i for i in base if include_filled or i not in self.fallback}
+
+    async def save_fallback(self, roadmap_id, concept_id, items):
+        self.fallback[concept_id] = items
+
 
 class FakeYouTube:
     def __init__(self, videos: list[VideoMeta]):
@@ -81,6 +90,10 @@ class FakeYouTube:
     async def list_upload_ids(self, playlist, cap):
         self.calls.append(("uploads", playlist))
         return [v.youtube_id for v in self.videos if v.channel_id == playlist.replace("UU", "UC")]
+
+    async def search_video_ids(self, query, max_results=10):
+        self.calls.append(("search", query))
+        return [v.youtube_id for v in self.videos][:max_results]
 
     async def video_details(self, ids):
         self.calls.append(("details", tuple(ids)))

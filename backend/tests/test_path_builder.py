@@ -139,3 +139,35 @@ def test_nearby_pieces_are_merged_in_the_saved_path_and_a_veto_promotes_from_mer
     run(store, Scripted(vetoes={"tokens": ("v1:0-300", "off topic")}))
     after = store.saved["id-tokens"].chosen
     assert [(s.ref, s.role, bool(s.veto_reason)) for s in after] == [("v2:0-300", "primary", False), ("v1:0-300", "primary", True)]
+
+
+# ---------------------------------------------------------------- fallback items (article / note) survive a rebuild
+
+from app.db.path_repo import split_stored
+from app.schemas.fallback import FallbackItem
+
+
+def test_a_step_with_only_fallback_items_stays_a_gap_and_keeps_them():
+    article = FallbackItem(kind="article", title="HNSW guide", url="https://blog.example/hnsw", summary="Our summary.")
+    steps = [step(1, "tokens", [seg("v1", 60, 240, 0.8)]), step(2, "decoding", [])]
+    steps[1].fallback = [article]
+    store = MemoryPathStore(module(steps))
+    asyncio.run(build_path(PathDeps(store, "gemini", "k", educator=Scripted()), roadmap_id="r", user_id="u", module_id="m"))
+    assert store.saved["id-decoding"].gap is True and store.saved["id-decoding"].fallback == [article]
+    assert store.saved["id-tokens"].fallback == [] and store.saved["id-tokens"].gap is False
+
+
+def test_fallback_is_dropped_once_a_real_video_segment_exists():
+    steps = [step(1, "tokens", [seg("v1", 60, 240, 0.8)])]
+    steps[0].fallback = [FallbackItem(kind="note", title="Written by StudyGraph", summary="note", source="studygraph")]
+    store = MemoryPathStore(module(steps))
+    asyncio.run(build_path(PathDeps(store, "gemini", "k", educator=Scripted()), roadmap_id="r", user_id="u", module_id="m"))
+    assert store.saved["id-tokens"].fallback == [] and store.saved["id-tokens"].gap is False
+
+
+def test_stored_items_are_split_by_kind_and_old_rows_without_a_kind_are_videos():
+    raw = [{"youtube_id": "v1", "start_s": 0, "end_s": 60, "score": 0.5, "coverage": 2, "depth": "intro", "clarity": 2},
+           {"kind": "article", "title": "T", "url": "https://x.example", "summary": "s"},
+           {"kind": "note", "title": "Written by StudyGraph", "summary": "n", "source": "studygraph"}]
+    videos, fallback = split_stored(raw)
+    assert [v["youtube_id"] for v in videos] == ["v1"] and [f.kind for f in fallback] == ["article", "note"]

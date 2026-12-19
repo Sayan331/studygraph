@@ -17,6 +17,12 @@ web_search:                       # article/video search for the gap filler and 
   results_per_search: 5
   timeout_seconds: 20
 
+gap_fill:                         # gap filler
+  transcripts_per_run: 2          # Supadata credits the YouTube-search stage may spend in one run
+  youtube_results: 5              # videos looked at per YouTube search
+  articles_per_concept: 2         # article links kept per gap concept
+  max_video_minutes: 90           # a search hit longer than this is skipped (one stretch of a 3-hour video is a poor credit)
+
 supadata:
   # 100 free credits; their pages say both "per month" and "one-time". Until the maintainer confirms
   # the dashboard, assume the stricter case: "total" counts credits over all time; use "month" if it renews.

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.fallback import FallbackItem
 from app.schemas.graph import Depth
 from app.schemas.mapping import Segment
 
@@ -46,6 +47,7 @@ class PathStepView(BaseModel):
     watch_minutes: float = 0.0                      # total length of the segments shown (primary + follow-ups), computed in code
     time_note: str = ""                             # e.g. "12.8 min of video in an estimated 30 min; the rest is practice and interview questions."
     segments: list[PathSegment]                     # shown to the learner, primary first
+    fallback: list[FallbackItem] = Field(default_factory=list)   # article links / a labelled note, only for steps with no video
     vetoed_segments: list[PathSegment] = Field(default_factory=list)   # removed by the educator, with the reason
     videos: dict[str, VideoInfo] = Field(default_factory=dict)         # title/channel for the videos used above
 

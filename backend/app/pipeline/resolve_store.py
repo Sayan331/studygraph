@@ -79,6 +79,14 @@ class DbResolveStore(DbStore):
         async with self.session_factory() as session, session.begin():
             await rr.save_judgements(session, key, verdicts, model)
 
+    async def gap_concept_ids(self, roadmap_id, module_id, include_filled=False) -> set[str]:
+        async with self.session_factory() as session:
+            return await repo.gap_concept_ids(session, roadmap_id, module_id, include_filled)
+
+    async def save_fallback(self, roadmap_id, concept_id, items) -> None:
+        async with self.session_factory() as session, session.begin():
+            await repo.save_path_fallback(session, roadmap_id, concept_id, [i.model_dump() for i in items])
+
     async def save_segments(self, roadmap_id, concept_id, segments: list[Segment]) -> None:
         async with self.session_factory() as session, session.begin():
             await repo.save_path_segments(session, roadmap_id, concept_id, [s.model_dump() for s in segments])

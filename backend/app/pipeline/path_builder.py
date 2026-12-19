@@ -92,7 +92,8 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
             result.vetoes_rejected += 1
     chosen = refresh_sharing(chosen)
     saved = [SavedStep(s.concept_id, chosen[s.slug] + ([vetoed[s.slug]] if s.slug in vetoed else []), gap=not chosen[s.slug],
-                       why_next=result.why_next.get(s.slug, "")) for s in module.steps]
+                       why_next=result.why_next.get(s.slug, ""),
+                       fallback=[] if chosen[s.slug] else s.fallback) for s in module.steps]
     await deps.store.save_steps(roadmap_id, saved)
 
     shown = [seg for segs in chosen.values() for seg in segs]
