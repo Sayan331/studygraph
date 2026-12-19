@@ -80,7 +80,7 @@ class ResolveStore(VideoStore, Protocol):
     async def mark_channels_fetched(self, channel_ids: list[str]) -> None: ...
     async def save_catalog(self, items: list[tuple[VideoMeta, list[float]]]) -> None: ...
     async def save_candidates(self, roadmap_id: str, concept_id: str, candidates: list[Candidate]) -> None: ...
-    async def retrieve(self, query_vector: list[float], youtube_ids: list[str], limit: int) -> list[RetrievedChunk]: ...
+    async def retrieve(self, query_vector: list[float], limit: int) -> list[RetrievedChunk]: ...
     async def get_judgements(self, key: str, chunk_ids: list[int]) -> dict[int, ChunkVerdict]: ...
     async def save_judgements(self, key: str, verdicts: dict[int, ChunkVerdict], model: str) -> None: ...
     async def save_segments(self, roadmap_id: str, concept_id: str, segments: list[Segment]) -> None: ...
@@ -242,10 +242,13 @@ async def resolve_module(
         await stage("mapping")
         query_vectors = await deps.embedder.embed([concept_query(w.concept) for w in works])
         for w, qvec in zip(works, query_vectors):
-            chunks = await deps.store.retrieve(qvec, stats.ready, limits.mapper.retrieve_top_chunks) if stats.ready else []
+            # ALL cached transcripts compete for every concept: paid transcripts are reused across concepts and roadmaps
+            chunks = await deps.store.retrieve(qvec, limits.mapper.retrieve_top_chunks)
             key = concept_key(w.concept)
             verdicts = await deps.store.get_judgements(key, [c.chunk_id for c in chunks])
-            todo = [JudgeChunk(c.chunk_id, c.start_s, c.end_s, c.text) for c in chunks if c.chunk_id not in verdicts]
+            fresh_chunks = sorted((c for c in chunks if c.chunk_id not in verdicts), key=lambda c: -c.similarity)
+            todo = [JudgeChunk(c.chunk_id, c.start_s, c.end_s, c.text) for c in fresh_chunks[:limits.mapper.max_chunks_to_judge]]
+            counts["chunks_over_judge_cap"] = counts.get("chunks_over_judge_cap", 0) + len(fresh_chunks) - len(todo)
             if todo:
                 if zero_budget():                  # a judge call spends a free-tier LLM request: refuse in a no-spend run
                     raise BudgetExceeded("llm_judge_calls", 0, len(todo), 0)
@@ -254,7 +257,7 @@ async def resolve_module(
                 await deps.store.save_judgements(key, fresh, model)
                 verdicts.update(fresh)
             judged = [JudgedChunk(c.youtube_id, c.start_s, c.end_s, verdicts[c.chunk_id], c.channel_id in preferred_ids, c.low_confidence)
-                      for c in chunks]
+                      for c in chunks if c.chunk_id in verdicts]          # chunks over the judge cap are not used this run
             segments = merge_and_score(judged, w.concept.level)
             await deps.store.save_segments(roadmap_id, w.id, segments)
             if segments:

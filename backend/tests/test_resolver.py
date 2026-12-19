@@ -239,3 +239,34 @@ def test_a_video_paid_for_earlier_but_never_finished_is_completed_without_a_new_
     store.raw["good"] = transcript("we are splitting documents into chunks for retrieval and text chunking works like this.")
     counts = run(deps)
     assert provider.calls == [] and counts["transcripts_fetched"] == 0 and store.segments["id-rag.chunking"][0].youtube_id == "good"
+
+
+# ---------------------------------------------------------------- mapping searches ALL cached transcripts
+
+def _prefill(store, vid, sentence):
+    """A transcript paid for in an EARLIER run: saved in the store, but not a candidate of this run."""
+    from app.ingestion.ingest import ingest_videos
+    asyncio.run(ingest_videos([video(vid, "Unrelated title", "nothing about the topic")], store, FixtureProvider({vid: transcript(sentence)}), FakeEmbedder()))
+
+
+def test_a_cached_video_not_selected_in_this_run_still_competes_for_the_concept(judge):
+    deps, store, provider = rig(concepts=(CHUNKING,))
+    deps.youtube.videos[:] = [video("good", "Text chunking for retrieval", "splitting documents into chunks for retrieval, text chunking")]
+    _prefill(store, "old", "text chunking splits documents into chunks for retrieval and chunking is key.")
+    run(deps)
+    assert "old" not in provider.calls                                           # it was not bought again or selected by the funnel
+    assert "old" in {s.youtube_id for s in store.segments["id-rag.chunking"]}    # ...but its chunks took part in mapping and won
+
+
+def test_the_judge_cap_limits_new_chunks_per_concept_and_cached_verdicts_are_free(judge, monkeypatch):
+    deps, store, provider = rig(concepts=(CHUNKING,))
+    base = resolver.get_limits()
+    capped = base.model_copy(update={"mapper": base.mapper.model_copy(update={"max_chunks_to_judge": 1})})
+    monkeypatch.setattr(resolver, "get_limits", lambda: capped)
+    _prefill(store, "old", "text chunking splits documents into chunks. more text about chunking documents for retrieval.")
+    first = run(deps)
+    judged_first = [cid for _, ids in judge for cid in ids]
+    assert len(judged_first) == 1 and first["chunks_over_judge_cap"] >= 1        # only the single best new chunk reached the judge
+    run(deps)
+    judged_all = [cid for _, ids in judge for cid in ids]
+    assert len(judged_all) == len(set(judged_all))                               # a verdict is cached per (concept, chunk): never judged twice

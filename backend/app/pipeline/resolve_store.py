@@ -65,9 +65,9 @@ class DbResolveStore(DbStore):
         async with self.session_factory() as session, session.begin():
             await rr.save_candidates(session, roadmap_id, concept_id, [(c.youtube_id, c.similarity, c.signals) for c in candidates])
 
-    async def retrieve(self, query_vector, youtube_ids, limit) -> list[RetrievedChunk]:
+    async def retrieve(self, query_vector, limit) -> list[RetrievedChunk]:
         async with self.session_factory() as session:
-            rows = await rr.top_chunks(session, query_vector, youtube_ids, limit)
+            rows = await rr.top_chunks(session, query_vector, limit)
         return [RetrievedChunk(int(r["chunk_id"]), r["youtube_id"], r["channel_id"], float(r["start_s"]), float(r["end_s"]), r["text"],
                                float(r["similarity"]), bool(r["low_confidence"])) for r in rows]
 

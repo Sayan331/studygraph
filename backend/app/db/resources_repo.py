@@ -115,17 +115,20 @@ async def mark_no_transcript(session: AsyncSession, resource_id: str) -> None:
         {"r": resource_id})
 
 
-async def top_chunks(session: AsyncSession, query_vector: list[float], youtube_ids: list[str], limit: int) -> list[dict]:
-    """The `limit` chunks closest in meaning to the query, among the given videos (cosine distance, the HNSW index
-    helps when it can). Server-side use only: the text must not leave the backend."""
+async def top_chunks(session: AsyncSession, query_vector: list[float], limit: int) -> list[dict]:
+    """The `limit` chunks closest in meaning to the query among ALL cached transcripts: a plain nearest-neighbour search by cosine
+    distance (no WHERE filter), so the HNSW index can serve it. Paid transcripts are thereby reused across concepts and roadmaps.
+    Server-side use only: the text must not leave the backend."""
+    # The nearest-neighbour search runs on transcript_chunks ALONE (inner query), so the HNSW index can serve it; the join to
+    # `resources` happens afterwards on the few winners. Joining first would make Postgres sort every chunk (measured with EXPLAIN).
     rows = await session.execute(
         text("""select c.id as chunk_id, r.youtube_id, coalesce(r.channel_id, '') as channel_id, c.start_s, c.end_s, c.text,
-                       1 - (c.embedding <=> cast(:q as extensions.vector)) as similarity,
-                       (r.transcript_source = 'chapters') as low_confidence
-                from transcript_chunks c join resources r on r.id = c.resource_id
-                where r.youtube_id = any(:ids)
-                order by c.embedding <=> cast(:q as extensions.vector) limit :n"""),
-        {"q": to_pgvector(query_vector), "ids": list(youtube_ids), "n": limit})
+                       1 - c.dist as similarity, (r.transcript_source = 'chapters') as low_confidence
+                from (select id, resource_id, start_s, end_s, text, embedding <=> cast(:q as extensions.vector) as dist
+                      from transcript_chunks order by embedding <=> cast(:q as extensions.vector) limit :n) c
+                join resources r on r.id = c.resource_id
+                order by c.dist"""),
+        {"q": to_pgvector(query_vector), "n": limit})
     return [dict(r) for r in rows.mappings().all()]
 
 

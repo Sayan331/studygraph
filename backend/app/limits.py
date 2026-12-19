@@ -66,6 +66,7 @@ class EmbeddingLimits(BaseModel):
 
 class MapperLimits(BaseModel):
     retrieve_top_chunks: int = Field(gt=0, le=50)
+    max_chunks_to_judge: int = Field(gt=0, le=50)
     min_coverage_for_segment: int = Field(ge=1, le=3)
 
 

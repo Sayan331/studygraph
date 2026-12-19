@@ -37,7 +37,8 @@ embedding:                        # the database column is vector(384)
   batch_size: 32
 
 mapper:
-  retrieve_top_chunks: 12         # chunks per concept sent to the judge
+  retrieve_top_chunks: 12         # nearest chunks per concept, searched over ALL cached transcripts
+  max_chunks_to_judge: 8          # per concept per run: at most this many NEW chunks (best similarity first) go to the judge; cached verdicts are free
   min_coverage_for_segment: 2     # below this a concept is a "gap"
 
 scoring:                          # segment score; weights must add up to 1

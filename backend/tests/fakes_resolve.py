@@ -52,12 +52,11 @@ class MemoryResolveStore(MemoryStore):
 
     chunk_vectors: dict[int, list[float]] = {}
 
-    async def retrieve(self, query_vector, youtube_ids, limit):
+    async def retrieve(self, query_vector, limit):
         scored = []
         for c in self.chunks:
-            if c.youtube_id in youtube_ids:
-                sim = sum(a * b for a, b in zip(query_vector, self.chunk_vectors[c.chunk_id]))
-                scored.append(RetrievedChunk(c.chunk_id, c.youtube_id, c.channel_id, c.start_s, c.end_s, c.text, sim, c.low_confidence))
+            sim = sum(a * b for a, b in zip(query_vector, self.chunk_vectors[c.chunk_id]))
+            scored.append(RetrievedChunk(c.chunk_id, c.youtube_id, c.channel_id, c.start_s, c.end_s, c.text, sim, c.low_confidence))
         return sorted(scored, key=lambda c: -c.similarity)[:limit]
 
     async def get_judgements(self, key, chunk_ids):

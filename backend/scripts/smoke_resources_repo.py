@@ -42,7 +42,7 @@ async def main() -> None:
             print("raw lifecycle: state after save_raw", raw_state, "| segments read back", len(raw_back or []), "of", len(segments))
             await rr.save_transcript(session, rid, segments, chunks, vectors)
             after = await rr.video_states(session, ["SMOKE_TEST_01"])
-            hits = await rr.top_chunks(session, query, ["SMOKE_TEST_01"], 3)
+            hits = await rr.top_chunks(session, query, 3)
             await rr.mark_no_transcript(session, rid)
             marked = await rr.video_states(session, ["SMOKE_TEST_01"])
             print("states: before", before, "| after upsert", mid, "| after save", after, "| after mark_no_transcript", marked)
