@@ -31,7 +31,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents import architect, market_analyst, profiler
 from app.agents.architect import ArchitectProgress, PartialGraphError
 from app.db import repo
-from app.llm.gateway import LLMError, LLMResult, resolve_model
+from app.llm import gateway
+from app.llm.gateway import CallRecord, LLMError, resolve_model
 
 log = logging.getLogger("studygraph.runner")
 
@@ -45,18 +46,20 @@ class _JobState:
     """What the job knows so far; the deadline handler reads it after cancelling the work."""
 
     progress: ArchitectProgress | None = None
-    calls: list[LLMResult] = field(default_factory=list)
+    outline_saved: bool = False                       # roadmaps.outline already holds step 1's result
+    counts: dict[str, int] = field(default_factory=dict)   # last progress numbers, kept for failure reports
 
 
-def tally(calls: list[LLMResult], provider: str) -> dict[str, int]:
-    """Numbers computed in code: how many calls ran on which tier and how many were cut off."""
+def tally(records: list[CallRecord], provider: str) -> dict[str, int]:
+    """Numbers computed in code from every request made (failed ones and retries included)."""
     strong_model = resolve_model(provider, "strong")
-    strong = sum(1 for c in calls if c.model == strong_model)
+    strong = sum(1 for c in records if c.model == strong_model)
     return {
-        "llm_calls": len(calls), "strong_calls": strong, "cheap_calls": len(calls) - strong,
-        "fallback_calls": sum(1 for c in calls if c.fallback_used),
-        "cut_off_calls": sum(1 for c in calls if c.finish_reason == "length"),
-        "tokens_out": sum(c.tokens_out for c in calls), "thinking_tokens": sum(c.reasoning_tokens for c in calls),
+        "llm_calls": len(records), "failed_calls": sum(1 for c in records if not c.ok),
+        "strong_calls": strong, "cheap_calls": len(records) - strong,
+        "fallback_calls": sum(1 for c in records if c.fallback),
+        "cut_off_calls": sum(1 for c in records if c.finish_reason == "length"),
+        "tokens_out": sum(c.tokens_out for c in records), "thinking_tokens": sum(c.reasoning_tokens for c in records),
     }
 
 
@@ -85,6 +88,17 @@ async def run_generate_job(
     """
     factory = session_factory or _default_factory()
     state = _JobState()
+    records: list[CallRecord] = []     # the gateway appends one per provider request, win or lose
+    recorder_token = gateway.call_recorder.set(records)
+    label_token = gateway.call_label.set(str(job_id)[:8])
+    try:
+        await _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records)
+    finally:
+        gateway.call_recorder.reset(recorder_token)
+        gateway.call_label.reset(label_token)
+
+
+async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records) -> None:
 
     async def write(fn, *args, **kwargs) -> None:
         """One short transaction per write."""
@@ -98,16 +112,21 @@ async def run_generate_job(
 
     async def checkpoint(progress: ArchitectProgress) -> None:
         state.progress = progress
-        await write(repo.update_job, job_id, counts={
+        if not state.outline_saved:       # step 1 is the slow, strong-tier part: never lose it
+            await write(repo.save_outline, roadmap_id, progress.outline)
+            state.outline_saved = True
+        state.counts = {
             "concepts": len(progress.outline.concepts), "modules": len(progress.outline.modules),
             "modules_done": _modules_done(progress),
-        })
+        }
+        await write(repo.update_job, job_id, counts=state.counts)
 
     async def fail(kind: str, message: str) -> None:
         log.warning("job %s failed (%s): %s", job_id, kind, message)
         try:
             status = "needs_key" if kind == "auth" else "failed"
-            await write(repo.update_job, job_id, status=status, error=repo.format_error(kind, message))
+            await write(repo.update_job, job_id, status=status, error=repo.format_error(kind, message),
+                        counts=state.counts | tally(records, provider))
             await write(repo.set_roadmap_status, roadmap_id, "failed")
         except Exception:   # the database itself is the problem: nothing more we can do
             log.exception("job %s: could not record the failure", job_id)
@@ -135,6 +154,7 @@ async def run_generate_job(
             return
         intake = saved.intake
         state.progress = saved.progress
+        state.outline_saved = saved.progress is not None
     try:
         async with asyncio.timeout(deadline_seconds) as limit:
             if saved and saved.profile:
@@ -142,7 +162,6 @@ async def run_generate_job(
                 log.info("job %s resume: reusing the saved learner profile", job_id)
             else:
                 profile = await profiler.build_profile(intake, {}, provider=provider, api_key=api_key)
-                state.calls += profile.calls
                 profile_value = profile.value
                 await write(repo.save_learner_profile, roadmap_id, user_id, profile_value)
 
@@ -154,7 +173,6 @@ async def run_generate_job(
                     market_value = await repo.load_latest_market_snapshot(session, domain)
             if market_value is None:
                 market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key)
-                state.calls += market.calls
                 market_value = market.value
                 await write(repo.save_market_snapshot, market_value)
             else:
@@ -166,7 +184,6 @@ async def run_generate_job(
                 on_progress=lambda message: log.info("job %s architect: %s", job_id, message),
                 checkpoint=checkpoint, resume=saved.progress if saved else None,
             )
-            state.calls += graph.calls
 
             await stage("saving")
             order = architect.study_order(graph.value)
@@ -193,10 +210,8 @@ async def run_generate_job(
         await fail("internal", f"Unexpected error ({type(err).__name__}).")
         return
 
-    counts = tally(state.calls, provider) | {
+    counts = tally(records, provider) | {
         "concepts": len(graph.value.concepts), "modules": len(graph.value.modules),
         "modules_done": len(graph.value.modules), "seconds": round(asyncio.get_running_loop().time() - started),
     }
-    for call in state.calls:
-        log.info("job %s call: %s", job_id, call.describe())
     await write(repo.update_job, job_id, status="done", stage="done", counts=counts, error=None)

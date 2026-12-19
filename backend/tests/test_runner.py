@@ -11,7 +11,8 @@ from uuid import uuid4
 import pytest
 
 from app.agents.architect import ArchitectProgress, PartialGraphError
-from app.llm.gateway import LLMError, LLMResult, resolve_model
+from app.llm import gateway
+from app.llm.gateway import CallRecord, LLMError, resolve_model
 from app.db.repo import ResumeState
 from app.pipeline import runner
 from app.schemas.graph import Concept, ConceptDetail, ConceptGraph, ConceptOutline, Module, OutlineConcept
@@ -20,9 +21,12 @@ from app.schemas.profile import Intake
 SECRET = "sk-super-secret-key"
 
 
-def _call(model="m", finish="stop", fallback=False):
-    return LLMResult(text="", model=model, tokens_in=1, tokens_out=10, seconds=0.1,
-                     finish_reason=finish, reasoning_tokens=3, fallback_used=fallback)
+def _call(model="m", finish="stop", fallback=False, ok=True):
+    """What the gateway does for every provider request: add a record to the job's list."""
+    gateway.call_recorder.get().append(CallRecord(
+        model=model, ok=ok, seconds=0.1, finish_reason=finish if ok else None, tokens_in=1,
+        tokens_out=10 if ok else 0, reasoning_tokens=3 if ok else 0, error_kind=None if ok else "timeout", fallback=fallback))
+    return None
 
 
 def _outline():
@@ -63,16 +67,19 @@ def world(monkeypatch):
             w.log.append((name, args, kwargs))
         return fn
 
-    for name in ("update_job", "save_learner_profile", "save_market_snapshot", "save_graph", "save_partial", "set_roadmap_status"):
+    for name in ("update_job", "save_learner_profile", "save_market_snapshot", "save_graph", "save_partial",
+                 "set_roadmap_status", "save_outline"):
         monkeypatch.setattr(runner.repo, name, recorder(name))
 
     async def fake_profile(intake, answers, *, provider, api_key):
         w.keys_seen.append(api_key)
-        return Result("PROFILE", [_call("cheap")])
+        _call("cheap")
+        return Result("PROFILE", [])
 
     async def fake_market(domain, role, *, provider, api_key):
         w.keys_seen.append(api_key)
-        return Result("MARKET", [_call("cheap")])
+        _call("cheap")
+        return Result("MARKET", [])
 
     async def fake_build_graph(intake, profile, market, *, provider, api_key, on_progress, checkpoint, **_):
         w.keys_seen.append(api_key)
@@ -81,7 +88,9 @@ def world(monkeypatch):
 
     async def ok_arch(checkpoint):
         await checkpoint(ArchitectProgress(outline=_outline(), details={"a": _detail("a")}))
-        return Result(_graph(), [_call(resolve_model("gemini", "strong")), _call("cheap", finish="length", fallback=True)])
+        _call(resolve_model("gemini", "strong"))
+        _call("cheap", finish="length", fallback=True)
+        return Result(_graph(), [])
 
     w.arch = ok_arch
     monkeypatch.setattr(runner.profiler, "build_profile", fake_profile)
@@ -115,8 +124,10 @@ def test_happy_path_stages_and_final_counts(world):
     assert final["status"] == "done" and final["error"] is None
     c = final["counts"]
     assert (c["llm_calls"], c["strong_calls"], c["cheap_calls"], c["fallback_calls"], c["cut_off_calls"]) == (4, 1, 3, 1, 1)
+    assert c["failed_calls"] == 0
+    assert [n for n, *_ in world.log].count("save_outline") == 1             # step 1 is saved once, at its first checkpoint
     assert [n for n, *_ in world.log if n.startswith("save") or n == "set_roadmap_status"] == [
-        "save_learner_profile", "save_market_snapshot", "save_graph", "set_roadmap_status"]
+        "save_learner_profile", "save_market_snapshot", "save_outline", "save_graph", "set_roadmap_status"]
     assert world.log[-2][0] == "set_roadmap_status" and world.log[-2][1][1] == "ready"
 
 
@@ -205,7 +216,8 @@ def resumable(world, monkeypatch):
     async def fake_build_graph(intake, profile, market, *, provider, api_key, on_progress, checkpoint, resume=None, **_):
         world.resume_arg, world.seen_profile, world.seen_market, world.seen_intake = resume, profile, market, intake
         await checkpoint(resume)
-        return Result(_graph(), [_call(resolve_model("gemini", "strong"))])
+        _call(resolve_model("gemini", "strong"))
+        return Result(_graph(), [])
 
     monkeypatch.setattr(runner.repo, "load_resume_state", load_state)
     monkeypatch.setattr(runner.repo, "load_latest_market_snapshot", load_market)
@@ -214,7 +226,8 @@ def resumable(world, monkeypatch):
 
     async def counting_profile(intake, answers, *, provider, api_key):
         world.profile_calls.append(intake)
-        return Result("NEW-PROFILE", [_call("cheap")])
+        _call("cheap")
+        return Result("NEW-PROFILE", [])
     monkeypatch.setattr(runner.profiler, "build_profile", counting_profile)
     return world
 
@@ -247,3 +260,23 @@ def test_resume_without_saved_intake_fails_cleanly(resumable):
     last = _job_updates(resumable)[-1]
     assert last["status"] == "failed" and last["error"].startswith("not_resumable: ")
     assert resumable.profile_calls == []
+
+
+def test_failed_job_still_reports_every_request_it_made(world):
+    """: requests made before the failure (even failed ones) are in the job's counts."""
+    async def fails_after_calls(checkpoint):
+        _call(resolve_model("gemini", "strong"), ok=False)      # a failed attempt
+        _call(resolve_model("gemini", "strong"))                # then one that worked
+        raise LLMError("The model did not answer within 240s.", "timeout")
+    world.arch = fails_after_calls
+    world.run()
+    last = _job_updates(world)[-1]
+    assert last["status"] == "failed" and last["error"].startswith("timeout: ")
+    c = last["counts"]
+    assert (c["llm_calls"], c["failed_calls"], c["strong_calls"], c["cheap_calls"]) == (4, 1, 2, 2)   # 2 cheap + 2 strong
+    assert c["modules"] == 2 and c["concepts"] == 2                                                    # progress numbers kept too
+
+
+def test_outline_is_not_saved_again_on_resume(resumable):
+    resumable.run(resume=True)
+    assert "save_outline" not in [n for n, *_ in resumable.log]

@@ -20,14 +20,19 @@ Lessons built in here:
 -: LiteLLM's timeout is per phase, not total, so `_call_once` also wraps the request in
   asyncio.wait_for (timeout + 5 s) as a hard wall-clock limit; a reply cut off at max_tokens is
   reported through LLMResult.finish_reason (structured.py raises kind="truncated").
+-: every provider request (each retry too, success or failure) is logged and, when a caller has
+  set `call_recorder`, appended to its list as a `CallRecord`. A failed job can then still report model,
+  tokens, finish reason, seconds and error kind for every request it made.
 -: a 429 can mean "wait a few seconds" or "daily quota used up, back in 11 hours". The
   provider says which in its retry hint; if the hint is longer than our longest back-off we stop
   at once with kind="quota_exhausted" instead of burning requests, and the cheap-model fallback
   (which has its own quota) may still answer.
 """
 import asyncio
+import logging
 import re
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -52,6 +57,8 @@ BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before e
 }
 
 HARD_LIMIT_MARGIN = 5.0  # seconds added to `timeout` for the wall-clock cap in _call_once
+
+log = logging.getLogger("studygraph.llm")
 
 litellm.drop_params = True           # silently skip options a provider or model doesn't support
 litellm.suppress_debug_info = True   # keep LiteLLM's extra hints out of our logs
@@ -88,6 +95,40 @@ class LLMError(Exception):
         # bad_output, truncated (raised by structured.py), other
         self.kind = kind
         self.retry_after = retry_after  # seconds the provider asked us to wait, if it said
+
+
+@dataclass
+class CallRecord:
+    """One request to a provider, successful or not. Never holds text, keys or prompts."""
+
+    model: str
+    ok: bool
+    seconds: float
+    finish_reason: str | None = None   # "stop" = finished; "length" = cut off at max_tokens
+    tokens_in: int = 0
+    tokens_out: int = 0
+    reasoning_tokens: int = 0
+    error_kind: str | None = None      # timeout, unavailable, rate_limit, quota_exhausted, auth...
+    fallback: bool = False             # True = the cheap model answering after the strong one failed
+
+    def describe(self) -> str:
+        if self.ok:
+            return (f"{self.model} | ok | finish={self.finish_reason} | in={self.tokens_in} out={self.tokens_out} "
+                    f"(thinking={self.reasoning_tokens}) | {self.seconds}s{' | fallback' if self.fallback else ''}")
+        return f"{self.model} | FAILED kind={self.error_kind} | {self.seconds}s{' | fallback' if self.fallback else ''}"
+
+
+# A job sets this to a fresh list; every request made inside it (including in tasks it starts) adds a record.
+call_recorder: ContextVar[list[CallRecord] | None] = ContextVar("call_recorder", default=None)
+# Label put in front of the log line of each request (the runner sets the job id).
+call_label: ContextVar[str] = ContextVar("call_label", default="")
+
+
+def _record(record: CallRecord) -> None:
+    log.info("%scall: %s", f"job {call_label.get()} " if call_label.get() else "", record.describe())
+    recorder = call_recorder.get()
+    if recorder is not None:
+        recorder.append(record)
 
 
 @dataclass
@@ -133,11 +174,26 @@ def details_tier_for(provider: str) -> Tier:
     return value if value in ("cheap", "strong") else "strong"  # type: ignore[return-value]
 
 
-async def _call_once(
+async def _call_once(*, fallback: bool = False, **request) -> LLMResult:
+    """Exactly one request to the provider, recorded and logged whether it works or not."""
+    start = time.perf_counter()
+    try:
+        result = await _request(**request)
+    except LLMError as err:
+        _record(CallRecord(model=request["model"], ok=False, seconds=round(time.perf_counter() - start, 1),
+                           error_kind=err.kind, fallback=fallback))
+        raise
+    _record(CallRecord(model=result.model, ok=True, seconds=result.seconds, finish_reason=result.finish_reason,
+                       tokens_in=result.tokens_in, tokens_out=result.tokens_out,
+                       reasoning_tokens=result.reasoning_tokens, fallback=fallback))
+    return result
+
+
+async def _request(
     *, model: str, api_key: str, messages: list[dict[str, str]], json_mode: bool,
     temperature: float | None, thinking: Thinking | None, max_tokens: int, timeout: float,
 ) -> LLMResult:
-    """Exactly one request to the provider; failures become LLMError with a kind."""
+    """The raw request; failures become LLMError with a kind."""
     kwargs = {
         "model": model,
         "messages": messages,
@@ -194,12 +250,12 @@ async def _call_once(
     )
 
 
-async def _call_with_retries(*, patience: Patience, **call) -> LLMResult:
+async def _call_with_retries(*, patience: Patience, fallback: bool = False, **call) -> LLMResult:
     """Retry only failures that retrying can fix, waiting longer each time."""
     waits = BACKOFF_SECONDS[patience]
     for attempt in range(len(waits) + 1):
         try:
-            return await _call_once(**call)
+            return await _call_once(fallback=fallback, **call)
         except LLMError as err:
             if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > max(waits):
                 # Retrying inside our back-off window cannot help: stop now.
@@ -255,6 +311,6 @@ async def complete(
 
     cheap_model = resolve_model(provider, "cheap")
     # Keep the caller's timeout: a big job (like a whole module's details) needs it on any model.
-    result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], **call)
+    result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], fallback=True, **call)
     result.fallback_used = True
     return result
