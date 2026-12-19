@@ -137,3 +137,30 @@ def test_factory_picks_the_configured_provider_and_needs_its_key():
     with pytest.raises(SearchNotConfigured) as info:
         make_web_search(ledger, "", "s", LIM)
     assert "TAVILY_API_KEY" in str(info.value)
+
+
+def test_advanced_depth_is_sent_and_charged_as_two_credits_basic_as_one():
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=TAVILY_OK)
+
+    ledger = MemoryLedger()
+    run(TavilySearch(KEY, ledger, client(handler), LIM).search("q", 3))
+    assert run(ledger.used("web_searches")) == 1 and bodies[-1]["search_depth"] == "basic"
+    adv = LIM.model_copy(update={"search_depth": "advanced"})
+    run(TavilySearch(KEY, ledger, client(handler), adv).search("q", 3))
+    assert run(ledger.used("web_searches")) == 3 and bodies[-1]["search_depth"] == "advanced"
+
+
+def test_a_failed_advanced_search_refunds_both_credits():
+    ledger = MemoryLedger()
+    adv = LIM.model_copy(update={"search_depth": "advanced"})
+    with pytest.raises(ProviderFailed):
+        run(TavilySearch(KEY, ledger, client(lambda r: httpx.Response(503)), adv).search("q", 3))
+    assert run(ledger.used("web_searches")) == 0
+
+
+def test_the_default_depth_is_basic_and_the_monthly_cap_is_800_credits():
+    assert LIM.search_depth == "basic" and LIM.monthly_cap == 800

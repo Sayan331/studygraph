@@ -28,6 +28,7 @@ class YouTubeLimits(BaseModel):
 
 class WebSearchLimits(BaseModel):
     provider: Literal["tavily", "serper"]
+    search_depth: Literal["basic", "advanced"] = "basic"     # Tavily: basic = 1 credit, advanced = 2 credits (docs.tavily.com/documentation/api-credits)
     monthly_cap: int = Field(ge=0)
     per_roadmap: int = Field(ge=0, le=50)
     results_per_search: int = Field(gt=0, le=20)

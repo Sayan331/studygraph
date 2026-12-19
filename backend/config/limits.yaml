@@ -11,7 +11,8 @@ youtube:
 
 web_search:                       # article/video search for the gap filler and the market analyst (provider interface)
   provider: tavily                # tavily | serper
-  monthly_cap: 800                # global ledger count `web_searches` per month; Tavily's free plan has 1,000 credits a month, keep a reserve
+  search_depth: basic             # Tavily: basic = 1 credit, advanced = 2 (checked 20 Dec); the ledger counts CREDITS, not searches
+  monthly_cap: 800                # global ledger count `web_searches` (= credits) per month; Tavily's free plan has 1,000 credits a month, keep a reserve
   per_roadmap: 6                  # gap filler + market analyst together
   results_per_search: 5
   timeout_seconds: 20
