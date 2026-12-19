@@ -2,18 +2,19 @@
 /**
  * ConceptNode.tsx - one concept in the graph: a circle (size = estimated minutes, colour = module) with a two-line label below.
  * Status never relies on colour alone: filled = has video, half-filled = articles only, dashed ring = only a StudyGraph note, thin hollow ring = not
- * prepared yet. The circle is a real <button> (keyboard-focusable, Enter/Space selects, full title on hover). Labels have a dark halo so
+ * prepared yet. A concept the learner marked done also gets a small purple badge with a check mark at the top-right of its circle (a shape,
+ * not just a colour, and it is in the button's spoken label). The circle is a real <button> (keyboard-focusable, Enter/Space selects, full title on hover). Labels have a dark halo so
  * edges never make them unreadable.
  */
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from "@xyflow/react";
 import { memo, useId } from "react";
 import type { ConceptStatus } from "@/lib/graphModel";
 import { wrapTitle } from "@/lib/graphModel";
-import { CHAIN, GRAPH_BG, moduleColor, NODE_EMPTY } from "@/lib/theme";
+import { CHAIN, DONE_BADGE, GRAPH_BG, moduleColor, NODE_EMPTY } from "@/lib/theme";
 
 export type ConceptNodeData = {
   slug: string; title: string; level: string; minutes: number; radius: number; moduleIndex: number; status: ConceptStatus;
-  selected: boolean; dimmed: boolean; inChain: boolean; readOnly?: boolean; onSelect: (slug: string) => void;
+  selected: boolean; dimmed: boolean; inChain: boolean; done: boolean; readOnly?: boolean; onSelect: (slug: string) => void;
 };
 export type ConceptFlowNode = Node<ConceptNodeData, "concept">;
 
@@ -27,7 +28,7 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
   const color = moduleColor(d.moduleIndex, 62), ring = moduleColor(d.moduleIndex, 74);
   const fill = d.status === "video" ? color : d.status === "article" ? `url(#${gid})` : d.status === "note" ? NODE_EMPTY : "transparent";
   const lines = wrapTitle(d.title);
-  const label = `${d.title}, ${d.level}, about ${d.minutes} minutes, ${STATUS_WORD[d.status]}`;
+  const label = `${d.title}, ${d.level}, about ${d.minutes} minutes, ${STATUS_WORD[d.status]}${d.done ? ", marked done" : ""}`;
 
   return (
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className="relative">
@@ -41,6 +42,12 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
           <defs><linearGradient id={gid} x1="0" x2="1" y1="0" y2="0"><stop offset="0.5" stopColor={color} /><stop offset="0.5" stopColor={NODE_EMPTY} /></linearGradient></defs>
           {d.selected && <circle cx={d.radius} cy={d.radius} r={d.radius + 6} fill="none" stroke="#fff" strokeWidth={2.5} />}
           <circle cx={d.radius} cy={d.radius} r={d.radius - 1} fill={fill} stroke={ring} strokeWidth={d.status === "pending" ? 1 : d.inChain ? 2.6 : 1.8} strokeDasharray={d.status === "note" ? "4 3" : undefined} />
+          {d.done && (
+            <g data-done-badge transform={`translate(${d.radius * 1.72} ${d.radius * 0.28})`}>
+              <circle r={8.5} fill={DONE_BADGE} stroke={GRAPH_BG} strokeWidth={2} />
+              <path d="M-3.6 0.2 L-1.1 2.8 L3.8 -2.6" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          )}
         </svg>
       </button>
       <span aria-hidden className="pointer-events-none absolute left-1/2 text-center text-[13px] font-semibold leading-4"

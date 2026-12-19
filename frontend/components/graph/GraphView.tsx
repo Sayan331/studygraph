@@ -13,6 +13,7 @@ import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleStates } from "@/lib/modules";
 import { chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
+import { doneIdSet } from "@/lib/progress";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { CHAIN, moduleColor } from "@/lib/theme";
 import { ConceptNode, type ConceptFlowNode } from "./ConceptNode";
@@ -42,6 +43,7 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
   const stepBySlug = useMemo(() => new Map(steps.map((s) => [s.concept_slug, s])), [steps]);
   const chain = useMemo(() => (selected ? chainOf(roadmap, selected) : null), [roadmap, selected]);
   const concepts = useMemo(() => new Map(roadmap.concepts.map((c) => [c.slug, c])), [roadmap]);
+  const doneIds = useMemo(() => doneIdSet(roadmap.progress), [roadmap.progress]);
   const moduleOf = useMemo(() => new Map(layout.nodes.map((n) => [n.slug, n.moduleIndex])), [layout]);
 
   const waitingModules = useMemo(() => new Set(readOnly ? [] : moduleStates(roadmap, steps).filter((m) => !m.prepared).map((m) => m.moduleId)), [roadmap, steps, readOnly]);
@@ -57,11 +59,11 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
       return {
         id: n.slug, type: "concept", position: { x: n.x - n.radius, y: n.y - n.radius }, draggable: false, selectable: false, focusable: false, zIndex: chain?.has(n.slug) ? 3 : 1,
         data: { slug: n.slug, title: c.title, level: c.level, minutes: c.est_minutes, radius: radiusFor(c.est_minutes), moduleIndex: n.moduleIndex, status: conceptStatus(stepBySlug.get(n.slug)),
-          selected: selected === n.slug, dimmed: chain !== null && !chain.has(n.slug), inChain: chain?.has(n.slug) ?? false, readOnly: !!readOnly, onSelect },
+          selected: selected === n.slug, dimmed: chain !== null && !chain.has(n.slug), inChain: chain?.has(n.slug) ?? false, done: doneIds.has(c.id), readOnly: !!readOnly, onSelect },
       };
     });
     return [...lanes, ...concept];
-  }, [layout, roadmap.study_order, concepts, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule, readOnly]);
+  }, [layout, roadmap.study_order, concepts, doneIds, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule, readOnly]);
 
   const edges = useMemo<Edge[]>(() => roadmap.edges.map((e) => {
     const inChain = chain !== null && chain.has(e.source) && chain.has(e.target);

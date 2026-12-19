@@ -12,4 +12,6 @@ export const moduleColor = (moduleIndex: number, lightness = 60, saturation = 80
 /** The selected prerequisite chain: the app's one accent, purple. */
 export const CHAIN = { stroke: "#9b85ff", glow: "#6b4ceb", marker: "#b3a3ff" } as const;
 export const GRAPH_BG = "#121116";
+/** The check badge on a concept the learner marked done (the one accent colour). */
+export const DONE_BADGE = "#6b4ceb";
 export const NODE_EMPTY = "#1c1825";

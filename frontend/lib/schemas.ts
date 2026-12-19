@@ -47,6 +47,11 @@ export const concept = z.object({
 });
 export type Concept = z.infer<typeof concept>;
 
+/** This learner's progress in one roadmap. Defaults let an older server's reply (no progress fields) parse as "nothing done". */
+export const progressSummary = z.object({ done: z.number().default(0), total: z.number().default(0), percent: z.number().default(0), done_concept_ids: z.array(z.string()).default([]) });
+export type ProgressSummary = z.infer<typeof progressSummary>;
+const noProgress = { done: 0, total: 0, percent: 0, done_concept_ids: [] };
+
 export const roadmapView = z.object({
   id: z.string(), title: z.string(), topics: z.array(z.string()), status: z.string(),
   learner_profile: z.object({ feasibility_note: z.string().optional(), total_hours: z.number().nullable().optional(), target_depth: z.string().optional() }).passthrough().nullable(),
@@ -54,6 +59,7 @@ export const roadmapView = z.object({
   concepts: z.array(concept),
   edges: z.array(z.object({ source: z.string(), target: z.string(), kind: z.string() })),
   study_order: z.array(z.string()),
+  progress: progressSummary.default(noProgress),
 });
 export type RoadmapView = z.infer<typeof roadmapView>;
 
@@ -68,7 +74,7 @@ export type FallbackItem = z.infer<typeof fallbackItem>;
 
 export const pathStep = z.object({
   position: z.number(), concept_id: z.string(), concept_slug: z.string(), concept_title: z.string(), module_id: z.string(), level: z.string(),
-  est_minutes: z.number(), gap: z.boolean(), built: z.boolean(), why_next: z.string(), watch_minutes: z.number(), time_note: z.string(),
+  est_minutes: z.number(), gap: z.boolean(), built: z.boolean(), done: z.boolean().default(false), why_next: z.string(), watch_minutes: z.number(), time_note: z.string(),
   segments: z.array(segment), fallback: z.array(fallbackItem),
   videos: z.record(z.string(), z.object({ youtube_id: z.string(), title: z.string(), channel_title: z.string(), duration_s: z.number().nullable().optional() })),
 });
@@ -79,5 +85,18 @@ export const prepareEstimate = z.object({
 });
 export type PrepareEstimate = z.infer<typeof prepareEstimate>;
 
-export const pathView = z.object({ roadmap_id: z.string(), steps: z.array(pathStep) });
+export const pathView = z.object({ roadmap_id: z.string(), steps: z.array(pathStep), progress: progressSummary.default(noProgress) });
 export type PathView = z.infer<typeof pathView>;
+
+/** The PUT /roadmaps/{id}/progress/{concept_id} answer: what was saved plus the roadmap's new totals. */
+export const progressSaved = z.object({ concept_id: z.string(), done: z.boolean(), updated_at: z.string(), progress: progressSummary });
+export type ProgressSaved = z.infer<typeof progressSaved>;
+
+/** One card on the "My roadmaps" page. */
+export const roadmapListItem = z.object({
+  id: z.string(), title: z.string(), topics: z.array(z.string()), status: z.string(), created_at: z.string(),
+  modules: z.number(), prepared_modules: z.number(), concepts: z.number(), done: z.number(), percent: z.number(),
+});
+export type RoadmapListItem = z.infer<typeof roadmapListItem>;
+export const roadmapList = z.object({ roadmaps: z.array(roadmapListItem) });
+export type RoadmapList = z.infer<typeof roadmapList>;

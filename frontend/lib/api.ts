@@ -5,7 +5,7 @@
  */
 import type { ZodType } from "zod";
 import { API_URL } from "./config";
-import { jobStatus, keyTestResult, modelsView, pathView, prepareEstimate, profilerQuestions, roadmapCreated, roadmapView, type Intake, type JobStatus, type KeyTestResult, type ModelsView, type PathView, type PrepareEstimate, type RoadmapView, type RoadmapCreated } from "./schemas";
+import { jobStatus, keyTestResult, modelsView, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Intake, type JobStatus, type KeyTestResult, type ModelsView, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "GET" | "POST"; body?: unknown; headers?: Record<string, string> };
+type Options = { method?: "GET" | "POST" | "PUT"; body?: unknown; headers?: Record<string, string> };
 
 export async function request<T>(path: string, schema: ZodType<T>, options: Options = {}): Promise<T> {
   let response: Response;
@@ -74,3 +74,10 @@ export const getPrepareEstimate = (roadmapId: string, moduleId: string): Promise
 /** Start the one-module job: find videos, fill gaps, build the path. */
 export const prepareModule = (roadmapId: string, moduleId: string, headers: Record<string, string>): Promise<RoadmapCreated> =>
   request(`/roadmaps/${roadmapId}/prepare`, roadmapCreated, { method: "POST", body: { module_id: moduleId }, headers });
+
+/** The current learner's roadmaps for the "My roadmaps" page. */
+export const listRoadmaps = (): Promise<RoadmapList> => request("/roadmaps", roadmapList);
+
+/** Tick or untick one concept; the answer has the roadmap's new totals. */
+export const setProgress = (roadmapId: string, conceptId: string, done: boolean): Promise<ProgressSaved> =>
+  request(`/roadmaps/${roadmapId}/progress/${conceptId}`, progressSaved, { method: "PUT", body: { done } });

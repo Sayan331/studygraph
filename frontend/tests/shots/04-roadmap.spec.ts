@@ -5,6 +5,7 @@
  * focusable buttons; full title on hover; statuses are exposed in text, not only colour.
  */
 import { test, expect } from "@playwright/test";
+import { resetProgress } from "./helpers";
 
 const ID = "b03300fa-df93-4e8b-ae31-86a673012a23";
 const SHOTS = "../test-output/screens";
@@ -61,7 +62,8 @@ test("phone: Path is the default, graph centres on the selected node", async ({ 
   await page.screenshot({ path: `${SHOTS}/04-panel-expanded-phone.png` });
 });
 
-test("path checkboxes: custom box, purple when checked, 44px tap target on a phone, visible keyboard focus", async ({ page }) => {
+test("path checkboxes: custom box, purple when checked, 44px tap target on a phone, visible keyboard focus", async ({ page, request }) => {
+  await resetProgress(request);                                                     // ticks are saved on the real server now: start clean, end clean
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/r/${ID}`);
   const box = page.getByRole("checkbox", { name: "Mark Tokens and Subword Tokenization as done" });
@@ -80,4 +82,5 @@ test("path checkboxes: custom box, purple when checked, 44px tap target on a pho
   expect(await drawn.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");               // focus ring shows (keyboard)
   await target.click();
   await page.screenshot({ path: "../test-output/screens/04-path-checked-phone.png" });
+  await resetProgress(request);
 });

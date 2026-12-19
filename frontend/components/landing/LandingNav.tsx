@@ -16,6 +16,7 @@ export function LandingNav() {
           <a className={link} href="#how">How it works</a>
           <a className={link} href="#hood">Under the hood</a>
           <Link className={link} href={`/r/${SAMPLE_ROADMAP_ID}`}>Sample roadmap</Link>
+          <Link className={link} href="/roadmaps">My roadmaps</Link>
           <Link className={link} href="/settings">Settings</Link>
         </nav>
         <div className="ml-auto flex items-center gap-2 md:ml-0">
@@ -25,6 +26,7 @@ export function LandingNav() {
               <a className={link} href="#how">How it works</a>
               <a className={link} href="#hood">Under the hood</a>
               <Link className={link} href={`/r/${SAMPLE_ROADMAP_ID}`}>Sample roadmap</Link>
+              <Link className={link} href="/roadmaps">My roadmaps</Link>
               <Link className={link} href="/settings">Settings</Link>
             </nav>
           </details>
