@@ -21,6 +21,7 @@ const csp = [
 
 const config: NextConfig = {
   reactStrictMode: true,
+  devIndicators: false,
   async headers() {
     return [{ source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: csp }, { key: "Referrer-Policy", value: "no-referrer" }] }];
   },
