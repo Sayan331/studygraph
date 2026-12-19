@@ -20,6 +20,7 @@ from typing import Protocol
 from app.agents.educator import EducatorInput, EducatorResult, run_educator
 from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, merged_candidates, refresh_sharing
 from app.db.path_repo import ModuleInput, SavedStep
+from app.ingestion.embedder import Embedder
 from app.ingestion.ledger import BudgetExceeded, zero_budget
 from app.limits import get_limits
 from app.llm.gateway import LLMError
@@ -48,6 +49,23 @@ class PathDeps:
     provider: str
     api_key: str
     educator: Educator = run_educator
+    embedder: Embedder | None = None       # compares video titles with the concept (tie-break); None = no title information
+
+
+async def _title_similarity(embedder: Embedder | None, module: ModuleInput, videos: dict[str, VideoInfo],
+                            counts: dict[str, int]) -> dict[str, dict[str, float]]:
+    """{concept slug: {youtube_id: cosine(video title, concept)}} for the tie-break. Any failure only means no title information."""
+    if embedder is None or not videos:
+        return {}
+    try:
+        ids = sorted(videos)
+        vectors = await embedder.embed([f"{s.title}. {s.description}" for s in module.steps] + [videos[v].title for v in ids])
+    except Exception as err:                                   # an embedding problem must never stop a path
+        counts["title_similarity_failed"] = 1
+        log.warning("title similarity skipped: %s", err)
+        return {}
+    concept_vectors, title_vectors = vectors[:len(module.steps)], dict(zip(ids, vectors[len(module.steps):]))
+    return {s.slug: {v: sum(a * b for a, b in zip(cv, tv)) for v, tv in title_vectors.items()} for s, cv in zip(module.steps, concept_vectors)}
 
 
 async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id: str,
@@ -65,10 +83,14 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
 
     await stage("choosing")
     candidates = [ConceptCandidates(s.slug, s.candidates) for s in module.steps]
-    chosen = choose_segments(candidates, limits)
-    merged = merged_candidates(candidates, limits)          # a veto promotes from the merged ranges, never from the raw pieces
-    videos = await deps.store.load_videos(sorted({seg.youtube_id for segs in chosen.values() for seg in segs}))
     counts: dict[str, int] = {"steps": len(module.steps), "educator_called": 0, "educator_failed": 0}
+    all_ids = sorted({c.youtube_id for s in module.steps for c in s.candidates})
+    all_videos = await deps.store.load_videos(all_ids)
+    title_sim = await _title_similarity(deps.embedder, module, all_videos, counts)
+    chosen = choose_segments(candidates, limits, title_sim)
+    merged = merged_candidates(candidates, limits)          # a veto promotes from the merged ranges, never from the raw pieces
+    shown_ids = {seg.youtube_id for segs in chosen.values() for seg in segs}
+    videos = {v: info for v, info in all_videos.items() if v in shown_ids}
 
     await stage("educating")
     result = EducatorResult()

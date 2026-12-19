@@ -9,12 +9,12 @@ from app.schemas.mapping import Segment
 LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, score_tie_margin=0.05, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=200)
 
 
-def seg(video, start, end, score, summary="", depth="intro"):
-    return Segment(youtube_id=video, start_s=start, end_s=end, score=score, coverage=2.5, depth=depth, clarity=3.0, summary=summary or f"{video} teaches it")
+def seg(video, start, end, score, summary="", depth="intro", coverage=2.5):
+    return Segment(youtube_id=video, start_s=start, end_s=end, score=score, coverage=coverage, depth=depth, clarity=3.0, summary=summary or f"{video} teaches it")
 
 
-def pick(concepts, limits=LIM):
-    return choose_segments([ConceptCandidates(slug, segs) for slug, segs in concepts], limits)
+def pick(concepts, limits=LIM, title_sim=None):
+    return choose_segments([ConceptCandidates(slug, segs) for slug, segs in concepts], limits, title_sim)
 
 
 def test_a_stretch_that_teaches_two_concepts_is_chosen_once_and_marked_shared():
@@ -174,3 +174,45 @@ def test_vetoing_a_follow_up_just_drops_it_and_an_unknown_ref_changes_nothing():
     assert [s.youtube_id for s in new] == ["v1"] and vetoed.role == "follow_up"
     same, none = apply_veto("a", chosen, [a1, a2], "nope:0-1", "x", LIM)
     assert same == chosen and none is None
+
+
+# ---------------------------------------------------------------- tie rule of 20 Dec: margin 0.02; coverage, then title similarity, then per minute
+
+LIM02 = LIM.model_copy(update={"score_tie_margin": 0.02})
+
+
+def test_ibm_clip_vs_the_dedicated_tokenizer_video_the_dedicated_video_wins_the_tie():
+    ibm, karpathy = seg("ibm", 76, 165, 0.90), seg("karpathy", 0, 243, 0.89)                 # the live case: 1.5 min clip vs 4 min dedicated video
+    assert pick([("tokens", [ibm, karpathy])], LIM.model_copy(update={"score_tie_margin": 0.05}))["tokens"][0].youtube_id == "ibm"   # the OLD rule: per-minute
+    out = pick([("tokens", [ibm, karpathy])], LIM02, {"tokens": {"ibm": 0.41, "karpathy": 0.78}})
+    assert out["tokens"][0].youtube_id == "karpathy" and out["tokens"][1].youtube_id == "ibm"          # same coverage: the title closest to the concept wins
+
+
+def test_coverage_decides_before_title_similarity():
+    ibm, karpathy = seg("ibm", 76, 165, 0.90, coverage=3.0), seg("karpathy", 0, 243, 0.89, coverage=2.0)
+    out = pick([("tokens", [ibm, karpathy])], LIM02, {"tokens": {"ibm": 0.41, "karpathy": 0.78}})
+    assert out["tokens"][0].youtube_id == "ibm"                                                         # clearly better coverage beats the better title
+
+
+def test_coverage_within_a_quarter_point_counts_as_equal():
+    a, b = seg("a", 0, 100, 0.90, coverage=2.6), seg("b", 0, 300, 0.90, coverage=2.4)
+    assert pick([("c", [a, b])], LIM02, {"c": {"a": 0.4, "b": 0.7}})["c"][0].youtube_id == "b"
+    far = seg("a", 0, 100, 0.90, coverage=3.0)
+    assert pick([("c", [far, b])], LIM02, {"c": {"a": 0.4, "b": 0.7}})["c"][0].youtube_id == "a"
+
+
+def test_per_minute_only_decides_when_coverage_and_title_are_tied():
+    short, long = seg("s", 0, 90, 0.90), seg("l", 0, 400, 0.90)
+    assert pick([("c", [long, short])], LIM02, {"c": {"s": 0.5, "l": 0.52}})["c"][0].youtube_id == "s"   # titles within 0.05: efficiency
+    assert pick([("c", [long, short])], LIM02)["c"][0].youtube_id == "s"                                  # no title information at all: efficiency
+
+
+def test_a_score_gap_wider_than_the_new_margin_is_not_a_tie_even_if_the_title_is_better():
+    best, other = seg("best", 0, 400, 0.90), seg("other", 0, 100, 0.87)                                  # 0.03 apart: the old 0.05 margin would call it a tie
+    assert pick([("c", [best, other])], LIM02, {"c": {"best": 0.3, "other": 0.9}})["c"][0].youtube_id == "best"
+
+
+def test_the_margins_come_from_the_limits_file():
+    from app.limits import get_limits
+    lim = get_limits().path
+    assert lim.score_tie_margin == 0.02 and lim.coverage_tie_margin == 0.25 and lim.title_tie_margin == 0.05

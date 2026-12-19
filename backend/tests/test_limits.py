@@ -58,7 +58,7 @@ def test_missing_section_is_rejected():
 
 def test_path_limits_ship_with_the_agreed_values_and_reject_nonsense():
     lim = get_limits().path
-    assert (lim.follow_up_max_minutes, lim.follow_ups_per_concept, lim.max_vetoes_per_concept, lim.merge_gap_minutes) == (8, 1, 1, 3) and lim.score_tie_margin == 0.05
+    assert (lim.follow_up_max_minutes, lim.follow_ups_per_concept, lim.max_vetoes_per_concept, lim.merge_gap_minutes) == (8, 1, 1, 3) and lim.score_tie_margin == 0.02
     raw = copy.deepcopy(_raw())
     raw["path"]["follow_up_max_minutes"] = 0
     with pytest.raises(ValidationError):

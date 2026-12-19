@@ -5,7 +5,7 @@ Why this file exists:
 - gives every concept its own best 3 segments. Concepts of one module often share a stretch of the same video ("1:16-4:00 explains
   tokens AND how text becomes IDs"), and a learner should watch that once, not twice. Primaries are chosen score-first (see below); sharing is what the old greedy set cover was for:
  each concept's PRIMARY is its highest-scoring candidate; coverage per minute (how many concepts a
-  stretch teaches per minute) only breaks ties among candidates within `path.score_tie_margin` (0.05) of the best score.
+  stretch teaches per minute) is the LAST tie-break, after coverage and title similarity, among candidates within `path.score_tie_margin` (0.02).
 - Only verdicts we already hold are used: concept B counts as covered by a stretch when B has its own
   candidate segment in the same video overlapping it by at least `path.min_overlap_seconds`. No extra LLM calls.
 - Each concept then gets one PRIMARY stretch (the best-scored chosen stretch that covers it, scored with that concept's own judgement) and
@@ -108,11 +108,19 @@ def _combine(group: list[Segment]) -> Segment:
                                    "preferred_channel": any(g.preferred_channel for g in group)})
 
 
-def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None = None) -> dict[str, list[PathSegment]]:
+def _band(items: list[Segment], value, margin: float) -> list[Segment]:
+    """Keep the items whose value is within `margin` of the best one (a tie band)."""
+    top = max(value(i) for i in items)
+    return [i for i in items if top - value(i) <= margin + 1e-9]
+
+
+def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None = None,
+                    title_sim: dict[str, dict[str, float]] | None = None) -> dict[str, list[PathSegment]]:
     """{slug: [primary, follow-ups...]} for one module; [] means a gap.
 
-    Primary = the concept's highest-scoring (merged) candidate. Only among candidates within `path.score_tie_margin` of that best score does
-    coverage per minute decide: the stretch that also teaches the most other concepts per minute (score first).
+    Primary = the concept's highest-scoring (merged) candidate. Candidates within `path.score_tie_margin` (0.02) of that score are TIED and
+    are separated in this order: judge coverage, then how close the video's TITLE is to the concept
+    (`title_sim[slug][youtube_id]`, so a dedicated video beats a short clip from a general one), then concepts taught per minute.
     Then concepts whose primaries overlap in one video are shown the same stretch (watch it once)."""
     limits = limits or get_limits().path
     by_slug = merged_candidates(concepts, limits)                      # nearby pieces of one video are one continuous range
@@ -127,6 +135,9 @@ def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None
         if not segs:
             continue
         near = [c for c in segs if segs[0].score - c.score <= limits.score_tie_margin + 1e-9]
+        near = _band(near, lambda c: c.coverage, limits.coverage_tie_margin)
+        sims = (title_sim or {}).get(slug, {})
+        near = _band(near, lambda c: sims.get(c.youtube_id, 0.0), limits.title_tie_margin)
         primaries[slug] = max(near, key=lambda c: (teaches(slug, c) / _minutes(c), c.score, -c.start_s, c.youtube_id))
 
     result: dict[str, list[PathSegment]] = {slug: [] for slug in by_slug}

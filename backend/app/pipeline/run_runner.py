@@ -23,6 +23,7 @@ from app.pipeline.fill_runner import build_gap_deps
 from app.pipeline.gap_filler import fill_gaps
 from app.pipeline.orchestrator import ModuleProgress, OrchestratorDeps, run_roadmap
 from app.pipeline.path_builder import BuildError, PathDeps, build_path
+from app.pipeline.resolve_runner import get_embedder
 from app.pipeline.resolver import ResolveError, resolve_module
 from app.pipeline.review_loop import ReviewDeps, review_path
 from app.pipeline.runner import SessionFactory, _default_factory, tally
@@ -74,7 +75,7 @@ class DbReviewStore:
 
 def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str, provider: str, api_key: str) -> OrchestratorDeps:
     gap_deps = build_gap_deps(factory, provider, api_key, roadmap_id)
-    path_deps = PathDeps(store=path_runner.DbPathStore(factory), provider=provider, api_key=api_key)
+    path_deps = PathDeps(store=path_runner.DbPathStore(factory), provider=provider, api_key=api_key, embedder=get_embedder())
     kw = {"roadmap_id": roadmap_id, "user_id": user_id}
 
     async def resolve(module_id: str) -> dict:

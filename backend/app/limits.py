@@ -119,6 +119,8 @@ class PathLimits(BaseModel):
     follow_ups_per_concept: int = Field(ge=0, le=3)
     merge_gap_minutes: int = Field(ge=0, le=30)
     score_tie_margin: float = Field(ge=0, le=0.5)
+    coverage_tie_margin: float = Field(default=0.25, ge=0, le=3)
+    title_tie_margin: float = Field(default=0.05, ge=0, le=1)
     min_overlap_seconds: int = Field(gt=0, le=600)
     max_vetoes_per_concept: int = Field(ge=0, le=3)
     why_next_max_chars: int = Field(ge=40, le=1000)

@@ -17,6 +17,7 @@ from app.ingestion.ledger import BudgetExceeded
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError
 from app.pipeline.path_builder import BuildError, PathDeps, build_path
+from app.pipeline.resolve_runner import get_embedder
 from app.pipeline.runner import SessionFactory, _default_factory, tally
 
 log = logging.getLogger("studygraph.path")
@@ -70,7 +71,7 @@ async def run_build_path_job(
     counts: dict[str, int] = {}
     try:
         await write(repo.update_job, job_id, status="running", stage="starting")
-        deps = deps or PathDeps(store=DbPathStore(factory), provider=provider, api_key=api_key)
+        deps = deps or PathDeps(store=DbPathStore(factory), provider=provider, api_key=api_key, embedder=get_embedder())
         try:
             async with asyncio.timeout(deadline_seconds):
                 counts = await build_path(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), on_stage=on_stage)
