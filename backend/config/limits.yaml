@@ -24,10 +24,11 @@ gap_fill:                         # gap filler
   max_video_minutes: 90           # a search hit longer than this is skipped (one stretch of a 3-hour video is a poor credit)
 
 supadata:
-  # 100 free credits; their pages say both "per month" and "one-time". Until the maintainer confirms
-  # the dashboard, assume the stricter case: "total" counts credits over all time; use "month" if it renews.
+  #from the Supadata dashboard on 20 Dec 2026: 100 credits per monthly cycle, resetting on the 17th
+  # (next reset 17 Jan 2027). The dashboard showed 11 used when our ledger also showed 11: an exact match (ledger validation).
   credit_cap: 90                  # keep 10 of the 100 in reserve
-  credit_cap_period: total        # total | month
+  credit_cap_period: monthly      # total | monthly
+  credit_reset_day: 17            # the cycle starts on this day of each month; credits counted since then count against the cap
   transcripts_per_roadmap: 6
   transcripts_per_user_per_day: 10
   poll_interval_seconds: 1.5      # async jobs (videos over 20 minutes); polling is free

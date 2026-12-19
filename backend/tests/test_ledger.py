@@ -7,7 +7,9 @@ import asyncio
 
 import pytest
 
-from app.ingestion.ledger import BudgetExceeded, DbLedger, MemoryLedger, cap_for
+from datetime import date
+
+from app.ingestion.ledger import BudgetExceeded, DbLedger, MemoryLedger, cap_for, cycle_start
 from app.limits import get_limits
 
 
@@ -51,7 +53,7 @@ def test_services_are_counted_separately():
 
 def test_period_comes_from_the_limits_file():
     assert cap_for("youtube_units", get_limits()) == (8000, "day")
-    assert cap_for("supadata_credits", get_limits()) == (90, "total")
+    assert cap_for("supadata_credits", get_limits()) == (90, "cycle")                # 100 credits per monthly cycle, reset day 17
 
 
 class FakeSession:
@@ -75,7 +77,13 @@ class FakeSession:
         class R:
             def scalar(_):
                 return self.store["amount"]
+        if sql.startswith("select current_date"):
+            class D:
+                def scalar(_):
+                    return self.store.get("today", date(2026, 12, 20))
+            return D()
         if sql.startswith("select coalesce(sum"):
+            self.store.setdefault("params", []).append(params)
             return R()
         if sql.startswith("insert into api_usage"):
             self.store["amount"] += params["n"]
@@ -90,7 +98,8 @@ def test_db_ledger_locks_checks_then_writes_and_refuses_at_the_cap():
     run(ledger.spend("supadata_credits", 2))                               # 88 + 2 = 90 = cap
     assert store["amount"] == 90
     assert store["sql"][0].startswith("select pg_advisory_xact_lock")      # lock first, so two jobs cannot both pass
-    assert "where service = :s and true" in store["sql"][1]                # 'total' period sums every day
+    assert "where service = :s and day >= :cycle_start" in store["sql"][2]   # the billing cycle, not every day ever
+    assert store["params"][0]["cycle_start"] == date(2026, 12, 17)
     with pytest.raises(BudgetExceeded):
         run(ledger.spend("supadata_credits", 1))
     assert store["amount"] == 90
@@ -146,3 +155,34 @@ def test_zero_budget_also_refuses_searches(monkeypatch):
     for service in ("youtube_searches", "web_searches"):
         with pytest.raises(BudgetExceeded):
             run(MemoryLedger().spend(service, 1))
+
+
+# ---------------------------------------------------------------- Supadata billing cycle (100 credits per cycle, reset day 17)
+
+@pytest.mark.parametrize("today,start", [
+    (date(2026, 12, 20), date(2026, 12, 17)),     # after the reset day: this month's 17th
+    (date(2026, 12, 17), date(2026, 12, 17)),     # the reset day itself starts the new cycle
+    (date(2027, 1, 16), date(2026, 12, 17)),      # the day before the reset: still the old cycle (next reset 17 Jan 2027)
+    (date(2027, 1, 17), date(2027, 1, 17)),
+    (date(2027, 1, 1), date(2026, 12, 17)),       # across the year boundary
+    (date(2027, 3, 5), date(2027, 2, 17)),
+])
+def test_the_cycle_starts_on_the_reset_day(today, start):
+    assert cycle_start(today, 17) == start
+
+
+def test_the_boundary_uses_the_cycle_start_so_old_credits_stop_counting_and_current_ones_still_count():
+    store = {"amount": 11, "sql": [], "today": date(2027, 1, 16)}
+    ledger = DbLedger(lambda: FakeSession(store))
+    run(ledger.used("supadata_credits"))
+    assert store["params"][-1]["cycle_start"] == date(2026, 12, 17)               # 19-20 Dec credits still count on 16 Jan
+    store["today"] = date(2027, 1, 17)
+    run(ledger.used("supadata_credits"))
+    assert store["params"][-1]["cycle_start"] == date(2027, 1, 17)                # on 17 Jan they no longer do (the filter moves, no row is changed)
+    assert not any(s.startswith(("update api_usage", "delete")) for s in store["sql"])
+
+
+def test_memory_ledger_and_zero_budget_still_work_with_the_cycle_period(monkeypatch):
+    run(MemoryLedger().spend("supadata_credits", 90))
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
+    assert cap_for("supadata_credits", get_limits()) == (0, "total")

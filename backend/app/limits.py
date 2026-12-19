@@ -44,7 +44,8 @@ class GapFillLimits(BaseModel):
 
 class SupadataLimits(BaseModel):
     credit_cap: int = Field(ge=0)
-    credit_cap_period: Literal["total", "month"]
+    credit_cap_period: Literal["total", "monthly"]      # monthly = a billing cycle that restarts on `credit_reset_day`
+    credit_reset_day: int = Field(default=1, ge=1, le=28)  # <= 28 so the day exists in every month
     transcripts_per_roadmap: int = Field(ge=0)
     transcripts_per_user_per_day: int = Field(ge=0)
     poll_interval_seconds: float = Field(gt=0)

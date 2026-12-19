@@ -57,8 +57,17 @@ def zero_credits() -> bool:
     return os.environ.get(ZERO_BUDGET_VARIABLE) in ("1", "supadata")
 
 
+def cycle_start(today: date, reset_day: int) -> date:
+    """First day of the billing cycle that contains `today` when the cycle restarts on `reset_day` of every month.
+    Only a date filter: no ledger row is ever changed, so credits spent this cycle keep counting."""
+    if today.day >= reset_day:
+        return today.replace(day=reset_day)
+    year, month = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+    return date(year, month, reset_day)
+
+
 def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
-    """(cap, period) for a service; period is 'day', 'month' or 'total'. Zero budget mode makes every cap 0."""
+    """(cap, period) for a service; period is 'day', 'month' (calendar), 'cycle' (billing cycle from `credit_reset_day`) or 'total'. Zero budget mode makes every cap 0."""
     if zero_budget() or (service == "supadata_credits" and zero_credits()):
         return 0, "total"
     if service == "youtube_units":
@@ -67,7 +76,7 @@ def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
         return limits.youtube.search_daily_cap, "day"             # search.list calls; each also costs 100 youtube_units
     if service == "web_searches":
         return limits.web_search.monthly_cap, "month"             # Tavily / Serper queries
-    return limits.supadata.credit_cap, limits.supadata.credit_cap_period
+    return limits.supadata.credit_cap, "cycle" if limits.supadata.credit_cap_period == "monthly" else "total"
 
 
 class MemoryLedger:
@@ -101,13 +110,18 @@ class DbLedger:
     _SUM = {
         "day": "day = current_date",
         "month": "day >= date_trunc('month', current_date)::date",
+        "cycle": "day >= :cycle_start",
         "total": "true",
     }
 
     async def _used(self, session: AsyncSession, service: Service) -> int:
         _, period = cap_for(service, self.limits)
+        params: dict = {"s": service}
+        if period == "cycle":
+            today = (await session.execute(text("select current_date"))).scalar()     # the database's own date, like api_usage.day
+            params["cycle_start"] = cycle_start(today, self.limits.supadata.credit_reset_day)
         row = await session.execute(
-            text(f"select coalesce(sum(amount), 0) from api_usage where service = :s and {self._SUM[period]}"), {"s": service})
+            text(f"select coalesce(sum(amount), 0) from api_usage where service = :s and {self._SUM[period]}"), params)
         return int(row.scalar())
 
     async def used(self, service: Service) -> int:
