@@ -27,3 +27,14 @@ describe("llmHeaders", () => {
     expect(() => llmHeaders({ ...base, provider: "openai" })).toThrow(MissingKeyError);
   });
 });
+
+describe("clearAllKeys (sign-out)", () => {
+  it("removes every saved key but keeps models and thinking choices", async () => {
+    const { useSettings } = await import("@/lib/settings");
+    useSettings.setState({ provider: "gemini", keys: { gemini: "K1", openai: "K2" }, choices: { gemini: { cheapModel: "m", strongModel: "", thinking: "low" } } });
+    useSettings.getState().clearAllKeys();
+    expect(useSettings.getState().keys).toEqual({});
+    expect(useSettings.getState().choices.gemini?.cheapModel).toBe("m");
+    expect(useSettings.getState().provider).toBe("gemini");
+  });
+});

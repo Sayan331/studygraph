@@ -18,6 +18,7 @@ export type SettingsState = {
   setProvider: (p: string) => void;
   setKey: (provider: string, key: string) => void;
   clearKey: (provider: string) => void;
+  clearAllKeys: () => void;
   setChoice: (provider: string, patch: Partial<ProviderChoice>) => void;
 };
 
@@ -31,6 +32,7 @@ export const useSettings = create<SettingsState>()(
       choices: {},
       setProvider: (provider) => set({ provider }),
       setKey: (provider, key) => set((s) => ({ keys: { ...s.keys, [provider]: key } })),
+      clearAllKeys: () => set({ keys: {} }),                  // sign-out: the next person on a shared computer must not be able to use this key
       clearKey: (provider) => set((s) => ({ keys: Object.fromEntries(Object.entries(s.keys).filter(([k]) => k !== provider)) })),
       setChoice: (provider, patch) => set((s) => ({ choices: { ...s.choices, [provider]: { ...(s.choices[provider] ?? EMPTY_CHOICE), ...patch } } })),
     }),
