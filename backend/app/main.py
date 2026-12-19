@@ -7,6 +7,8 @@ Why this file exists:
 - Defines /health (server alive) and /health/db (database reachable, pgvector on).
 - Attaches the routers from app/api/.
 """
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -15,6 +17,14 @@ from app.db.session import check_database
 from app.settings import get_settings
 
 settings = get_settings()
+
+# Our own log lines (job stages, per-call model/finish/tokens; never keys) go to the terminal.
+_log = logging.getLogger("studygraph")
+if not _log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(message)s", "%H:%M:%S"))
+    _log.addHandler(_handler)
+    _log.setLevel(logging.INFO)
 
 app = FastAPI(
     title="StudyGraph API",
