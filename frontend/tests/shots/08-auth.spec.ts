@@ -1,5 +1,5 @@
 /**
- * 08-auth.spec.ts -: sign-in, sign-out and what a signed-out visitor sees. Supabase is mocked (tests/shots/auth.ts); the roadmap API is the real
+ * 08-auth.spec.ts - sign-in, sign-out and what a signed-out visitor sees. Supabase is mocked (tests/shots/auth.ts); the roadmap API is the real
  * local one. Checks: protected pages send you to sign-in and back; the email link and GitHub round trips; error screens; open-redirect attempts;
  * the account menu and sign-out (the LLM key is removed by default and kept on request); the bearer token is sent to the API; a 401 signs this device
  * out; the public sample is readable signed out but its progress boxes are switched off. Screenshots go to test-output/screens/.

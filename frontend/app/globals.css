@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * globals.css - the StudyGraph look (owner redesign, 20 Dec 2026, from the maintainer's Webflow template; tokens measured from it).
+ * globals.css - the StudyGraph look (redesign of 20 Dec 2026, from a Webflow template; tokens measured from it).
  * - Page #121116, cards #1C1825 with a 0.8px rgba(255,255,255,.12) border and 24px radius, one accent: purple #6B4CEB, used sparingly.
  * - Text white, secondary #C3C3C3. Deep navy #0B1023 / #02071A for dark text on white sections and on white buttons.
  * - Accent text on dark backgrounds uses the lighter tint #B3A3FF (same hue) because #6B4CEB itself is below 4.5:1 there.

@@ -4,7 +4,7 @@
  * our API: it RECORDS the Authorization header the app sent (to prove the bearer token is attached) and then REMOVES it before the request reaches
  * the real local backend, because a fake token is (rightly) rejected by the real token check. The local backend runs with the dev bypass for these
  * tests (APP_ENV=local, ALLOW_DEV_BYPASS=true), so a token-less request from this machine acts as the dev user. The real token check is proven by
- * the backend tests (tests/test_auth_jwt.py, test_route_access.py), `scripts.smoke_ownership_db`, and the owner's manual check with a real sign-in.
+ * the backend tests (tests/test_auth_jwt.py, test_route_access.py), `scripts.smoke_ownership_db`, and a manual check with a real sign-in.
  * `mockSupabase(page)` answers the few Supabase auth calls the app makes (sign-in link, code exchange, sign-out) with canned replies.
  */
 import type { Page, Route } from "@playwright/test";

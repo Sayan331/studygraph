@@ -45,7 +45,7 @@ export function NewRoadmap() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const keySet = useSettings((s) => Boolean(s.keys[s.provider]));
-  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false, staleTime: 60_000 });          // invite list (backend); a failure just shows the form
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false, staleTime: 60_000 });          // invite list; a failure just shows the form
 
   const start = useMutation({
     mutationFn: async (withAnswers: boolean) => {

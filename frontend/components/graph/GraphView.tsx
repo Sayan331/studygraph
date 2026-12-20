@@ -1,7 +1,7 @@
 "use client";
 /**
  * GraphView.tsx - the knowledge graph (React Flow): module lanes, concept circles, curved prerequisite edges, minimap, zoom/fit buttons.
- * Behaviour (approved mock-C, 20 Dec 2026):
+ * Behaviour (the chosen layout, 20 Dec 2026):
  * - Desktop opens zoomed on the first module; phone centres on the selected node.
  * - Selecting a concept lights its whole prerequisite chain (everything it needs and unlocks) and dims the rest to 40%.
  * - Cross-module edges are faint unless they belong to the selected chain.

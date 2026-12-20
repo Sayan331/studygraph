@@ -1,7 +1,7 @@
 /**
  * landing.ts - the data behind the landing page, taken from the bundled real sample roadmap (lib/sample/*.json, exported from roadmap
  * b03300fa... on 20 Dec 2026) and from measured figures in our own reports.
- * Why: the owner's rule is "ONLY true, measured figures". Numbers that can be derived from the sample are computed from it here (and unit-tested),
+ * Why: the rule here is "ONLY true, measured figures". Numbers that can be derived from the sample are computed from it here (and unit-tested),
  * so they cannot drift from the data; the rest are constants that each carry the report they come from.
  */
 import pathJson from "./sample/path.json";

@@ -1,6 +1,6 @@
 /**
  * 06-landing.spec.ts - the landing page: sections, real content, no horizontal overflow on a phone, motion off under reduced-motion, and
- * full-page pictures for the maintainer's review (desktop and phone). /health is mocked so the picture does not depend on the API.
+ * full-page pictures for visual review (desktop and phone). /health is mocked so the picture does not depend on the API.
  */
 import { test, expect, type Page } from "@playwright/test";
 

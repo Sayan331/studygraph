@@ -25,7 +25,7 @@ export type Intake = {
   preferred_channels: string[]; known_topics: string[]; answers: { question: string; answer: string }[];
 };
 
-/** GET /me: who the server thinks you are and whether you may start work (the invite list, backend). */
+/** GET /me: who the server thinks you are and whether you may start work (the invite list). */
 export const me = z.object({ email: z.string().nullable(), email_verified: z.boolean(), invited: z.boolean() });
 export type Me = z.infer<typeof me>;
 

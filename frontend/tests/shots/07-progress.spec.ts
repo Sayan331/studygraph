@@ -1,5 +1,5 @@
 /**
- * 07-progress.spec.ts -: progress saved on the server and the "My roadmaps" page (real API, the stored sample roadmap; no LLM calls, no quota).
+ * 07-progress.spec.ts - progress saved on the server and the "My roadmaps" page (real API, the stored sample roadmap; no LLM calls, no quota).
  * Checks: ticks are saved (survive a reload and show in the API), the graph shows a done marker, a failed save puts the box back with a clear
  * message, quick taps stay in order, the roadmap list shows status/modules/progress, the empty state points at "Build your roadmap" and the sample.
  * Every test resets the sample roadmap's progress before and after. Screenshots go to test-output/screens/.
@@ -114,7 +114,7 @@ test("two quick taps on one box reach the server in order and end unticked", asy
 test("My roadmaps: the stored roadmap with status, prepared modules and progress; the nav links to it", async ({ page, request }) => {
   const sample = await getSample(request);
   for (const slug of sample.study_order.slice(0, 4)) await setDone(request, sample.concepts.find((c) => c.slug === slug)!.id, true);
-  // Since the public sample is never listed under "My roadmaps" (the real list SQL is proven by scripts.smoke_ownership_db), so this test shows the
+  // The public sample is never listed under "My roadmaps" (the real list SQL is proven by scripts.smoke_ownership_db), so this test shows the
   // sample's real shape as if it were the learner's own roadmap: the page's job here is to render what the list call returns.
   const done = 4;                                            // the four concepts ticked just above
   await page.route(listCall, (route) => route.fulfill({ json: { roadmaps: [{ id: SAMPLE_ID, title: "retrieval-augmented generation (RAG)", topics: ["RAG"], status: "ready", created_at: "2026-12-19T10:00:00Z",

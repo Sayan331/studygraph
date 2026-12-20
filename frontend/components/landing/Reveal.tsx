@@ -1,7 +1,7 @@
 "use client";
 /**
  * Reveal.tsx - the landing page's only motion: a block fades in, rises and settles from a slight zoom once it scrolls into view.
- * Modelled on the maintainer's Webflow template (measured 20 Dec 2026: opacity 0 -> 1, translateY 5rem -> 0, scale 1.1 -> 1, ~0.55 s strong ease-out,
+ * Modelled on a Webflow template (measured 20 Dec 2026: opacity 0 -> 1, translateY 5rem -> 0, scale 1.1 -> 1, ~0.55 s strong ease-out,
  * triggered near mid-screen). StudyGraph uses a calmer 48 px / 1.04 over 0.8 s. Under prefers-reduced-motion it renders a plain div.
  */
 import { motion, useReducedMotion } from "motion/react";

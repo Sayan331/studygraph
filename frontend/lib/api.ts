@@ -2,7 +2,7 @@
  * api.ts - the single fetch wrapper for the backend.
  * Why: every request goes through here so that (1) the BYOK headers are attached in one place, (2) every reply is validated with zod,
  * (3) errors become one ApiError with the backend's own "detail" text, which is safe to show (the backend never echoes keys),
- * (4) the signed-in learner's login token is sent as `Authorization: Bearer...`, and a 401 answer ("not signed in or the login is no longer
+ * (4) the signed-in learner's login token is sent as `Authorization: Bearer ...`, and a 401 answer ("not signed in or the login is no longer
  * valid") is reported to the auth store, which signs this device out and opens the sign-in page.
  */
 import type { ZodType } from "zod";

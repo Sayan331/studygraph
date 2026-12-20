@@ -1,7 +1,7 @@
 /**
  * graphModel.ts - the pure logic behind the knowledge graph (no React): layout, status, prerequisite chain, label wrapping.
  * Why: layout and status rules are the part most likely to be wrong, so they are plain functions with unit tests on the real sample roadmap.
- * Layout (approved mock-C): one horizontal lane per module (in module order); inside a lane a concept's column is its prerequisite depth
+ * Layout (the chosen design): one horizontal lane per module (in module order); inside a lane a concept's column is its prerequisite depth
  * across the whole roadmap, and concepts that share a column stack in rows. Spacing is chosen so a circle and its two-line label never overlap
  * another node.
  */
