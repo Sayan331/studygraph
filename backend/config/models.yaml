@@ -33,7 +33,7 @@ gemini:
   # ~8 strong requests per roadmap.
   details_tier: cheap
   # The educator is a short, structured judgement over summaries we already hold; on the free tier the strong model costs a scarce daily
-  # request and 30-110 s per call, so the cheap tier does it. Compare quality on the maintainer's own key before changing.
+  # request and 30-110 s per call, so the cheap tier does it. Compare quality with your own key before changing.
   educator_tier: cheap
   reviewer_tier: strong
   allowed:

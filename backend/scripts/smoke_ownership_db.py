@@ -1,6 +1,6 @@
 """
-smoke_ownership_db.py - 's live two-identity check: run the real ownership SQL against the real database, as an anonymous visitor, a stranger and
-the maintainer, and ROLL BACK so nothing stays changed.
+smoke_ownership_db.py - live two-identity check: run the real ownership SQL against the real database, as an anonymous visitor, a stranger and
+the roadmap's owner, and ROLL BACK so nothing stays changed.
 
 Why this file exists: tests/test_route_access.py proves every ROUTE applies the rules, but with a faked database. This proves the SQL filters
 themselves (`roadmap_access`, `load_roadmap`, `load_path`, `set_done`, `list_roadmaps`) behave as the rules say on the real tables:

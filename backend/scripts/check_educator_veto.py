@@ -1,7 +1,7 @@
 """
 check_educator_veto.py - does the educator veto a clearly irrelevant segment?
 
-SPENDS: exactly ONE cheap-tier LLM call (educator_tier for the provider; Gemini = cheap) with the maintainer's dev key. No database, no Supadata, no YouTube.
+SPENDS: exactly ONE cheap-tier LLM call (educator_tier for the provider; Gemini = cheap) with your dev key. No database, no Supadata, no YouTube.
 Plants one obviously wrong segment (a sourdough baking video under "HNSW graph indexing") next to a good one, plus a control step whose
 segments are all relevant, then calls the real `run_educator` and prints what it did. Nothing is saved anywhere.
 Run from backend/:  python -m scripts.check_educator_veto

@@ -1,5 +1,5 @@
 """
-measure_embedder.py - how much memory and time does the embedding model need? ( "memory gate")
+measure_embedder.py - how much memory and time does the embedding model need?
 
 Why this file exists:
 - The backend may run on a small host (the smallest plan considered had 512 MB of RAM and 0.1 CPU). The ONNX

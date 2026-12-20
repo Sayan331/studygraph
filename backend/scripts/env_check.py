@@ -1,8 +1,8 @@
 """
 env_check.py - lists every variable NAME that .env.example expects and whether your env file has it: "set", "empty" or "missing". It NEVER prints a value.
 
-Why this file exists: to answer "is my configuration complete?" without opening `.env` (opening it on screen, or in a screenshot, shows every key: that happened
-once,). Values are read only to tell empty from set, and are never printed, logged or kept: the output is built from names and three words.
+Why this file exists: to answer "is my configuration complete?" without opening `.env` (an open file can show every key in a screenshot or a screen share).
+Values are read only to tell empty from set, and are never printed, logged or kept: the output is built from names and three words.
   set      the name is in the file and has a value
   empty    the name is in the file but nothing follows the "="  (fine for optional ones such as ALLOWED_EMAILS or SERPER_API_KEY; not for DATABASE_URL)
   missing  the name is not in the file at all

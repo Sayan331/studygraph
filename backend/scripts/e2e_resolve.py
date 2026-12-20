@@ -1,8 +1,8 @@
 """
-e2e_resolve.py - resolve ONE module of the sample RAG roadmap through the real HTTP API, once, and report. ( live proof)
+e2e_resolve.py - resolve ONE module of the sample RAG roadmap through the real HTTP API, once, and report.
 
-THIS SPENDS REAL QUOTA: up to `transcripts_per_roadmap` Supadata credits (6 by default; the approved proof uses a
-handful), ~60-100 YouTube units and about one cheap LLM request per concept. Do not run it without the maintainer's go-ahead.
+THIS SPENDS REAL QUOTA: up to `transcripts_per_roadmap` Supadata credits (6 by default; a proof run uses a
+handful), ~60-100 YouTube units and about one cheap LLM request per concept. Do not run it casually: it spends shared quota.
 Why this file exists: unit tests use fakes; this proves YouTube + Supadata + the database + the judge work together.
 It makes exactly ONE job: no retries, no loops. It gives up waiting after --max-minutes.
 Keys: the LLM key comes from backend/.env.dev (never printed); the YouTube and Supadata keys live in backend/.env and are used

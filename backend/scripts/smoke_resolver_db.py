@@ -26,7 +26,7 @@ from app.schemas.mapping import ChunkVerdict
 from app.schemas.resources import TranscriptSegment, VideoMeta
 from app.settings import get_settings
 
-ROADMAP = "b03300fa-df93-4e8b-ae31-86a673012a23"     # the owner's sample roadmap (never deleted; only its path steps are touched and restored)
+ROADMAP = "b03300fa-df93-4e8b-ae31-86a673012a23"     # the sample roadmap (never deleted; only its path steps are touched and restored)
 
 
 class FakeYouTube:

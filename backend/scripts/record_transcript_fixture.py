@@ -1,9 +1,8 @@
 """
 record_transcript_fixture.py - fetch ONE real Supadata transcript and save the raw response as a test fixture.
 
-THIS SPENDS 1 SUPADATA CREDIT (recorded in the api_usage ledger, and refused if the cap is reached). Run it once, with the
-on a SHORT (< 20 minutes) video that has captions and whose transcript may be stored in the repository
-(for example a Creative Commons or the maintainer's own video). One request, `mode=native`, no retries.
+THIS SPENDS 1 SUPADATA CREDIT (recorded in the api_usage ledger, and refused if the cap is reached). Run it once, on a SHORT (< 20 minutes) video that has captions and whose transcript may be stored in the repository
+(for example a Creative Commons or your own video). One request, `mode=native`, no retries.
 Why this file exists: the Supadata provider is tested with synthetic responses written from the documentation; one real
 response proves the real format matches what the parser expects (tests/test_transcripts.py can then replay it).
 

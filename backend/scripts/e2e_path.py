@@ -1,5 +1,5 @@
 """
-e2e_path.py - build the ordered path of ONE already-resolved module through the real HTTP API, once, and print it. ( live proof)
+e2e_path.py - build the ordered path of ONE already-resolved module through the real HTTP API, once, and print it.
 
 SPENDS: one educator LLM call (cheap tier for Gemini, `educator_tier` in models.yaml). No Supadata credits, no YouTube units.
 Needs migration 008 applied and the server running on the CURRENT code (the script refuses a stale server).

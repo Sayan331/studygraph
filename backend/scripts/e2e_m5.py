@@ -1,5 +1,5 @@
 """
-e2e_m5.py - drive the stages through the real HTTP API on the sample roadmap, and read the ledger. ( live proof)
+e2e_m5.py - drive the stages through the real HTTP API on the sample roadmap, and read the ledger.
 
 Commands (run from backend/, server running on the CURRENT code: the script refuses a stale one):
   python -m scripts.e2e_m5 usage                  read-only: today's/ total quota usage from the ledger table

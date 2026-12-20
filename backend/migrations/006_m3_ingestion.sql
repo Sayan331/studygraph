@@ -1,4 +1,4 @@
--- 006_m3_ingestion.sql - tables and columns for (channel scout, transcripts, segment mapper).
+-- 006_m3_ingestion.sql - tables and columns for the resolver (channel scout, transcripts, segment mapper).
 -- Why:
 --  * api_usage: one global ledger per day and service. YouTube units (10,000/day free) and Supadata credits
 --    (100 free in total) are shared by every user, so the backend counts them in one place and stops
