@@ -3,7 +3,7 @@ progress.py - data shapes for learner progress: the PUT answer, the summary show
 
 Why this file exists:
 - One place says what "progress" looks like on the wire. It lives in the existing `progress` table (001_init.sql, one row per user + concept,
-  `segment_ref = ''` meaning "the whole concept"), so needs no schema change.
+  `segment_ref = ''` meaning "the whole concept"), so this needs no schema change.
 - `percent_of` is the ONE place a percentage is computed (code computes). It rounds DOWN, so a roadmap never shows 100% until every
   single concept is done.
 """

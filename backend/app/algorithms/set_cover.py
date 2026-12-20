@@ -2,11 +2,11 @@
 set_cover.py - choose which segments a module's learner actually watches: pure functions, no network.
 
 Why this file exists:
-- gives every concept its own best 3 segments. Concepts of one module often share a stretch of the same video ("1:16-4:00 explains
+- The resolver gives every concept its own best 3 segments. Concepts of one module often share a stretch of the same video ("1:16-4:00 explains
   tokens AND how text becomes IDs"), and a learner should watch that once, not twice. Primaries are chosen score-first (see below); sharing is what the old greedy set cover was for:
  each concept's PRIMARY is its highest-scoring candidate; coverage per minute (how many concepts a
   stretch teaches per minute) is the LAST tie-break, after coverage and title similarity, among candidates within `path.score_tie_margin` (0.02).
-- Only verdicts we already hold are used: concept B counts as covered by a stretch when B has its own
+- Only verdicts we already hold are used (by design): concept B counts as covered by a stretch when B has its own
   candidate segment in the same video overlapping it by at least `path.min_overlap_seconds`. No extra LLM calls.
 - Each concept then gets one PRIMARY stretch (the best-scored chosen stretch that covers it, scored with that concept's own judgement) and
   up to `path.follow_ups_per_concept` FOLLOW-UPS: a short extra segment from a different video (at most `path.follow_up_max_minutes`).
@@ -15,7 +15,7 @@ Why this file exists:
   coverage, clarity, depth and summary. A merge never crosses into a different concept's BEST segment (the gap between the two pieces must
   not overlap it), so a stretch that another concept relies on is never swallowed.
 - A follow-up may come from the same video as the primary as long as it does not overlap the primary's range.
-- A concept with no candidate gets an empty list: a gap slot (the gap filler comes in).
+- A concept with no candidate gets an empty list: a gap slot (the gap filler handles it later).
 - `apply_veto` handles the educator removing one segment: the next best takes over, or the concept becomes a gap. The veto reason is kept.
 Everything is deterministic: the same input in any order gives the same output (counts and choices are code's job).
 """
@@ -31,7 +31,7 @@ MIN_MINUTES = 0.5               # a 10-second stretch must not look infinitely e
 @dataclass
 class ConceptCandidates:
     slug: str
-    segments: list[Segment]     # the concept's own candidates from, best first
+    segments: list[Segment]     # the concept's own candidates from the resolver, best first
 
 
 def stretch_ref(segment: Segment) -> str:

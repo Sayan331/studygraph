@@ -234,7 +234,7 @@ async def prepare_module(
     user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
-    """The learner pressed "Prepare this module": one job that resolves, fills gaps and builds the path for that one module ( lazy resolution).
+    """The learner pressed "Prepare this module": one job that resolves, fills gaps and builds the path for that one module (lazy resolution).
     Same credit caps as every other job; safe to repeat (finished steps are skipped)."""
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():

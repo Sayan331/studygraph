@@ -1,5 +1,5 @@
 """
-runner.py - the background job that turns an intake into a saved roadmap ( pipeline).
+runner.py - the background job that turns an intake into a saved roadmap (planning pipeline).
 
 Why this file exists:
 - POST /roadmaps must answer at once, but the agents take minutes (strong models on the free tier
@@ -8,7 +8,7 @@ Why this file exists:
   After each step the job row says which stage it is in, so the progress screen can poll it.
 - An overall deadline stops a job that would otherwise keep retrying for many minutes. What was
   finished is kept: the outline and the modules whose details exist are saved, and the roadmap is
-  marked 'failed' with a clear reason (architect section).
+  marked 'failed' with a clear reason.
 
 Things a beginner may find surprising:
 - A background job must open its OWN database sessions. The request's session is closed once the

@@ -1,5 +1,5 @@
 """
-fill_runner.py - the background job of kind `fill_gaps` (and `regenerate_node`, which is the same job for one concept).,.
+fill_runner.py - the background job of kind `fill_gaps` (and `regenerate_node`, which is the same job for one concept).
 
 Why this file exists: `fill_gaps` can take minutes (searches, a transcript, several LLM calls), so like resolve and build_path it runs
 as a job: stage updates on the job row, an overall deadline, every outcome written to the job row, and it never raises.

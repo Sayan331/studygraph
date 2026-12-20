@@ -1,5 +1,5 @@
 """
-nodes.py - POST /nodes/{concept_id}/regenerate ( API table).
+nodes.py - POST /nodes/{concept_id}/regenerate.
 
 Why this file exists: the learner can ask StudyGraph to try again for ONE concept that has no video: look in the shared library again, then
 search the web, then YouTube, and finally write a labelled note. It is the `fill_gaps` job restricted to one concept with `refill=True`

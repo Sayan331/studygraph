@@ -416,7 +416,7 @@ async def module_ids(session: AsyncSession, roadmap_id: str, user_id: str) -> li
 
 
 async def module_progress(session: AsyncSession, roadmap_id: str, module_id: str) -> tuple[int, int, int]:
-    """(steps, steps resolved by, steps built by) for one module: the orchestrator's checkpoint."""
+    """(steps, steps resolved, steps built) for one module: the orchestrator's checkpoint."""
     row = (await session.execute(
         text("""select count(*), count(*) filter (where p.gap or jsonb_array_length(p.segments) > 0),
                        count(*) filter (where p.built_at is not null)

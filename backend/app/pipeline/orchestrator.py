@@ -2,7 +2,7 @@
 orchestrator.py - one run for a whole roadmap: for each module resolve -> fill gaps -> build path, then the review loop.
 
 Why this file exists:
-- Until the owner started every stage by hand (three kinds of job per module). This is the single graph that does it all, as a LangGraph
+- Before this graph, every stage was started by hand (three kinds of job per module). This is the single graph that does it all, as a LangGraph
   `StateGraph`: typed state, a conditional loop over the modules, and a final review node.
 - The checkpoint is OUR OWN saved state, not a checkpointer library: every node first asks the database what is
   already done (`module_progress`: steps resolved, steps built; `is_reviewed`) and skips it. So after a crash or a restart, running the same
@@ -30,7 +30,7 @@ SUMMED = ("credits_used", "units_used", "web_credits_used", "transcripts_fetched
 @dataclass
 class ModuleProgress:
     total: int          # steps in the module
-    resolved: int       # steps has run for (they have segments or are flagged a gap)
+    resolved: int       # steps the resolver has run for (they have segments or are flagged a gap)
     built: int          # steps the path builder has saved (`built_at`)
 
     @property

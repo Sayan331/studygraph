@@ -3,7 +3,7 @@ progress_repo.py - database reads and writes for learner progress and the "My ro
 
 Why this file exists:
 - The `progress` table was created in migration 001 (one row per user + concept; `segment_ref = ''` means "the whole concept") and its
-  read-own-rows policy in 002; all writes go through the backend. So needs no new migration, only this code.
+  read-own-rows policy in 002; all writes go through the backend. So this needs no new migration, only this code.
 - Like repo.py, no function here commits: the caller decides the transaction.
 
 Things a beginner may find surprising:

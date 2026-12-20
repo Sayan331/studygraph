@@ -1,5 +1,5 @@
 """
-quota.py - the per-learner spending rules, applied when a job is admitted ( c/d,.
+quota.py - the per-learner spending rules, applied when a job is admitted.
 
 Why this file exists:
 - The free quotas (YouTube, Supadata, Tavily, the server's own CPU) are shared by everyone, so one learner may only use a slice. `decide` is a PURE function
@@ -10,7 +10,7 @@ Why this file exists:
   quota is in SPENDS below; a learner at a spending cap is refused the kinds that spend it, but can still read, tick progress and build paths from the library.
 - Per-roadmap and global caps (credits per roadmap, the daily search cap, the monthly ledger) still apply on top; these are the per-LEARNER ones.
 - The transcript cap per learner per day (supadata.transcripts_per_user_per_day) is enforced inside the resolver as before (it degrades to "use the cached
-  library" instead of refusing); made it count every kind of job.
+  library" instead of refusing); it now counts every kind of job.
 - `admit` must run in the same transaction as the job insert: it first takes the learner's advisory lock, so two requests at once cannot both take the last place.
 """
 from dataclasses import dataclass

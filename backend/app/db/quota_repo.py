@@ -61,7 +61,7 @@ async def usage_of(session: AsyncSession, user_id: str, cycle_start: datetime, s
 
 
 async def transcripts_fetched_today(session: AsyncSession, user_id: str) -> int:
-    """Transcripts this learner's jobs fetched today, over every kind of job that fetches them (the per-user daily cap,)."""
+    """Transcripts this learner's jobs fetched today, over every kind of job that fetches them (the per-user daily cap)."""
     row = await session.execute(
         text("""select coalesce(sum((counts->>'transcripts_fetched')::int), 0) from jobs
                 where user_id = cast(:u as uuid) and kind = any(:kinds)

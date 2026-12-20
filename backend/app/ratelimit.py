@@ -1,8 +1,8 @@
 """
-ratelimit.py - a small in-memory "N requests per minute per key" limiter (.
+ratelimit.py - a small in-memory "N requests per minute per key" limiter.
 
 Why this file exists:
-- The YouTube, Supadata and Tavily quotas are shared and belong to the maintainer, and one script or one stuck browser tab can fire hundreds of requests a minute.
+- The YouTube, Supadata and Tavily quotas are shared by every user, and one script or one stuck browser tab can fire hundreds of requests a minute.
   Daily budgets stop spending (see quota.py); this stops BURSTS, cheaply, before any database or LLM work starts.
 - It is a sliding window: a key may make `max_events` requests in any `window_seconds` stretch. When it is over, `hit` says how many seconds until the oldest
   request leaves the window, which becomes the `Retry-After` header.

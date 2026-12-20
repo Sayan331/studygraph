@@ -7,7 +7,7 @@ Why this file exists:
 - LearnerProfile: the profiler's final verdict, used by the market analyst and architect.
 The LLM's JSON is validated against these classes, so malformed output is caught immediately.
 
-Time budget (added after): the learner's deadline decides what is realistic.
+Time budget (added later): the learner's deadline decides what is realistic.
 The LLM extracts deadline_days and judges feasibility; code computes the hour totals,
 because LLMs are unreliable at arithmetic.
 """

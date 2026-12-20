@@ -109,7 +109,7 @@ def _outline_problems(outline: ConceptOutline, low: int, high: int) -> list[str]
 
 # max_tokens counts hidden thinking too. On 19 Dec the strong model used 3,497 thinking
 # tokens, leaving ~2,500 of 6,000 for a JSON that needs ~3,600. A real outline then used 8,501 of 10,000
-# (~5,300 visible), only 15% headroom, so the maintainer raised it to 14,000.
+# (~5,300 visible), only 15% headroom, so it was raised to 14,000.
 OUTLINE_MAX_TOKENS = 14000
 DETAILS_MAX_TOKENS = 12000  # 8000 left ~2,800 tokens beside thinking for a 4-5 concept module
 OUTLINE_TIMEOUT = 240  # seconds per attempt; ~110 tokens/s means a full 10k reply is ~90 s plus queueing

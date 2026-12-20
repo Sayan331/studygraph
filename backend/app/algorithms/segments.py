@@ -5,7 +5,7 @@ Why this file exists:
 - The judge scores ~1-minute chunks; a learner wants "minute 12:10 to 15:40", not three separate chunks. Chunks of
   the same video that the judge rated as teaching the concept (coverage >= `min_coverage_for_segment`) and that touch
   or overlap in time are merged into one segment.
-- The score is a formula in code, implemented in `algorithms/scoring.py` (moved there in, no change):
+- The score is a formula in code, implemented in `algorithms/scoring.py` (moved there unchanged):
     score = w_cov * coverage/3 + w_depth * depth_match + w_clar * clarity/3 + w_pref * preferred_channel - length_penalty
   Weights come from config/limits.yaml. depth_match is 1 when the video's depth fits the learner level of the concept
   (foundation->intro, core->working, advanced->interview), 0.5 one step away, 0 two steps. The length penalty is 0.01

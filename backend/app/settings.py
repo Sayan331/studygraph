@@ -27,9 +27,9 @@ class Settings(BaseSettings):
     # Required: min_length=1 means an empty value counts as missing.
     database_url: str = Field(min_length=1)
     supabase_url: str = Field(min_length=1)            # also where the login tokens' public keys (JWKS) and the expected issuer come from
-    supabase_secret_key: str = ""                      # optional since: nothing in the backend uses it (the DB is reached directly); do not deploy it
+    supabase_secret_key: str = ""                      # optional: nothing in the backend uses it (the DB is reached directly); do not deploy it
 
-    # Optional for now: only needed from (YouTube ingestion) onwards.
+    # Optional for now: only needed for YouTube ingestion and later.
     youtube_api_key: str = ""
     supadata_api_key: str = ""
     tavily_api_key: str = ""      # web search (provider chosen in config/limits.yaml); empty = not configured

@@ -3,8 +3,7 @@ youtube.py - the YouTube Data API v3 client: channels, upload lists and video de
 
 Why this file exists:
 - The scout needs a catalogue of candidate videos (title, description, duration, whether captions exist,
-  chapters) before we spend any scarce Supadata credit. The official API is the cheap, allowed way to get it
-: channels.list 1 unit, playlistItems.list 1 unit per 50 videos, videos.list 1 unit per 50.
+  chapters) before we spend any scarce Supadata credit. The official API is the cheap, allowed way to get it. Quota costs: channels.list 1 unit, playlistItems.list 1 unit per 50 videos, videos.list 1 unit per 50.
   search.list costs 100 units and is only a counted fallback.
 - Every request first calls `ledger.spend("youtube_units", n)`; if the day's cap is reached `BudgetExceeded`
   is raised and nothing is sent.

@@ -2,8 +2,7 @@
 segment_judge.py - the LLM judges how well each retrieved transcript chunk teaches one concept.
 
 Why this file exists:
-- Vector search finds chunks that SOUND related; only a judgement says whether a chunk really teaches the concept
-. One cheap LLM call per concept judges all its ~12 retrieved chunks at once.
+- Vector search finds chunks that SOUND related; only a judgement says whether a chunk really teaches the concept. One cheap LLM call per concept judges all its ~12 retrieved chunks at once.
 - Verdicts are cached per (concept_key, chunk_id) in `segment_judgements`, shared across roadmaps: the same concept
   on the same chunk is never judged twice. `plan_judging` splits chunks into cached and to-judge.
 - Code, not the model, checks the answer: every verdict must reference a chunk we sent, chunks the model skipped

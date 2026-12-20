@@ -1,7 +1,7 @@
 """
 scoring.py - the segment score formula and its depth rule (pure functions, no network).
 
-Why this file exists: lists scoring as its own algorithm module. It was written inside `segments.py` during; moves it
+Why this file exists: scoring is its own algorithm module. It was first written inside `segments.py` and moved
 here unchanged (same code, same tests) because the set cover and the educator also need the score and the depth rule.
   score = w_cov * coverage/3 + w_depth * depth_match + w_clar * clarity/3 + w_pref * preferred_channel - length_penalty
 Weights come from config/limits.yaml. depth_match is 1 when the video's depth fits the learner level of the concept

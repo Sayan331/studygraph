@@ -4,7 +4,7 @@ path.py - data shapes for the ordered study path: what a path step holds, what t
 Why this file exists:
 - `PathSegment` extends the `Segment` with what choosing across a module adds: a `ref` (stable name of the stretch), a `role`
   (primary or follow-up), `shared_with` (other concepts the same stretch also covers: watch it once) and, for vetoed segments, the
-  educator's reason. Every added field has a default, so segments saved by still load.
+  educator's reason. Every added field has a default, so segments saved before still load.
 - It never holds transcript text: only the judge's own one-sentence summary.
 - `EducatorBatch` is the strict shape the educator LLM must answer in; code validates it before anything is saved.
 """

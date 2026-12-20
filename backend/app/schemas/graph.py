@@ -4,7 +4,7 @@ graph.py - data shapes for market data and the knowledge graph.
 Why this file exists:
 - ConceptGraph is the contract between agents: the architect writes it, later agents attach
   resources to its concepts, the frontend draws it. Everything refers to it.
-- The architect builds it in two steps (after: one huge reply made the model compress):
+- The architect builds it in two steps (one huge reply made the model compress):
   ConceptOutline (skeleton: modules, short concepts, edges), then ModuleDetails per module
   (descriptions, relations, interview questions). Code merges them into a ConceptGraph.
 - Concepts and modules are named by slugs (e.g. 'rag.chunking'); the database assigns real IDs
@@ -161,7 +161,7 @@ class Concept(BaseModel):
 
 class ConceptGraph(BaseModel):
     modules: list[Module] = Field(min_length=1, max_length=20)
-    concepts: list[Concept] = Field(min_length=1, max_length=80)  # broad topics are split per module in
+    concepts: list[Concept] = Field(min_length=1, max_length=80)  # broad topics are split per module later
     edges: list[Edge] = Field(default_factory=list)
 
     @model_validator(mode="after")

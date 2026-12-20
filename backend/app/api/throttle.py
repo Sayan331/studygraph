@@ -1,5 +1,5 @@
 """
-throttle.py - the per-minute rate limits as FastAPI dependencies, one "limit class" per route (.
+throttle.py - the per-minute rate limits as FastAPI dependencies, one "limit class" per route.
 
 Why this file exists:
 - Every route declares ONE class, so the rule "no route is unlimited" can be tested (tests/test_throttle.py has an inventory like test_route_access.py):

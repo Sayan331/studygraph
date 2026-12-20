@@ -4,14 +4,13 @@ educator.py - writes the "why this comes next" line for every step of a module a
 Why this file exists:
 - Order and segment choice come from code (toposort + set cover). The LLM adds only what code cannot: a human sentence per step and an
   occasional judgement that a chosen segment does not fit. It never changes the order and never adds a segment.
-- It sees what we hold server-side only: concept titles, the judge's one-sentence summaries, video titles, scores. Never transcript text
-.
-- Code, not the model, checks the answer: unknown slugs are ignored, a veto must name one of that concept's own segments and
+- It sees what we hold server-side only: concept titles, the judge's one-sentence summaries, video titles, scores. Never transcript text.
+- Code, not the model, checks the answer (code computes, the model judges): unknown slugs are ignored, a veto must name one of that concept's own segments and
   give a reason, at most `path.max_vetoes_per_concept` per concept, lines are cut at `path.why_next_max_chars`. Vetoes the model got wrong
   are counted as rejected, not applied.
 - Which tier runs it comes from models.yaml `educator_tier` per provider (cheap for Gemini, strong for Anthropic); it runs only inside
   a background job.
-- `veto_rate` (vetoes applied / segments reviewed) is recorded per run: our first signal of judge quality (owner, answer 3).
+- `veto_rate` (vetoes applied / segments reviewed) is recorded per run: our first signal of judge quality.
 """
 from dataclasses import dataclass, field
 

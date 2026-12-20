@@ -55,7 +55,7 @@ def select_channels(topics: list[str], seeds: list[SeedChannel]) -> list[SeedCha
 
 
 def fallback_channels(topics: list[str], seeds: list[SeedChannel]) -> list[SeedChannel]:
-    """Second tier ( as changed 19 Dec): for a RAG-type topic, the broader `ai-ml` channels that are not already in the
+    """Second tier (changed 19 Dec): for a RAG-type topic, the broader `ai-ml` channels that are not already in the
     first tier. They are only looked at for concepts the first tier could not match. Other topics have no second tier."""
     if "rag" not in domains_for_topics(topics):
         return []

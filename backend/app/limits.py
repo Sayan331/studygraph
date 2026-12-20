@@ -1,9 +1,9 @@
 """
-limits.py - loads and checks config/limits.yaml (budgets and tuning numbers for).
+limits.py - loads and checks config/limits.yaml (budgets and tuning numbers).
 
 Why this file exists:
 - Quotas (YouTube units, Supadata credits) and tuning numbers (chunk sizes, scoring weights) live in one
-  YAML file the maintainer can edit. This module turns it into typed, validated objects, so a typo or a nonsense
+  YAML file anyone can edit. This module turns it into typed, validated objects, so a typo or a nonsense
   value (a negative cap, weights that do not add up) stops the app at startup with a clear message instead
   of causing a silent overspend later.
 - `get_limits()` reads the file once and reuses the result.

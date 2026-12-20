@@ -5,11 +5,10 @@ Why this file exists:
 - Code builds and orders the path; the reviewer is the one place a model looks at the result as a whole and says what an interviewer would
   object to. It never changes anything itself: it returns issues, and CODE (pipeline/review_loop.py) decides which issues the gap filler
   can act on and which become "known gaps".
-- It sees titles, levels, minutes, the judge's one-sentence summaries, fallback kinds and the learner profile. Never transcript text
- and never article text.
-- Code, not the model, checks the answer: issues about unknown concepts are dropped (`missing_concept` may have no slug), text is
+- It sees titles, levels, minutes, the judge's one-sentence summaries, fallback kinds and the learner profile. Never transcript text and never article text.
+- Code, not the model, checks the answer (code computes, the model judges): issues about unknown concepts are dropped (`missing_concept` may have no slug), text is
   cut, the list is sorted by severity and capped.
-- Tier: `reviewer_tier` per provider in models.yaml (strong for gemini and anthropic with the strong->cheap fallback ON.
+- Tier: `reviewer_tier` per provider in models.yaml (strong for gemini and anthropic) with the strong->cheap fallback ON.
   `run_reviewer` takes the provider and key as arguments, so a different-provider reviewer can be plugged in later (the orchestrator passes
   whichever it wants); nothing here assumes the reviewer and the learner's provider are the same.
 """

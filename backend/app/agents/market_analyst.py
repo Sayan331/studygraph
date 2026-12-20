@@ -5,7 +5,7 @@ Why this file exists:
 - For a domain and target role, lists the skills employers test most, each with a weight (0-1)
   and a trend. The architect uses the weights to decide where to go deeper.
 - Without web search (no key, a refused or failed search, no results) the model uses its own knowledge and CODE sets
-  verified=False and clears sources, so a saved snapshot can never claim to be live market data ( rule, kept).
+  verified=False and clears sources, so a saved snapshot can never claim to be live market data (an old rule, kept).
 - With web search: code runs at most `QUERIES` searches, shows the model numbered sources (title, site and the
   provider's short snippet, never stored), and the model lists the refs it relied on. CODE maps those refs to the real URLs; unknown
   refs and anything that is not one of ours are dropped. `verified` is True only if at least one real source was cited. The snapshot is

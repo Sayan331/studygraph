@@ -2,7 +2,7 @@
 resources_repo.py - the shared video cache: videos, their transcripts and chunk vectors.
 
 Why this file exists:
-- A video is fetched ONCE for all users (. These functions are the only place that
+- A video is fetched ONCE for all users. These functions are the only place that
   reads and writes `resources` and `transcript_chunks`, so the "never fetch twice" rules live in one spot.
 - Kept apart from `repo.py` (roadmaps and jobs) so each file stays readable.
 

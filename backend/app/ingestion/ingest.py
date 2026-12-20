@@ -145,7 +145,7 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
                 continue
             await _chapter_fallback(video, store, embedder, stats)
             continue
-        # Not fetched yet. YouTube's caption flag is only a hint, so the provider is asked either way ( Dec).
+        # Not fetched yet. YouTube's caption flag is only a hint, so the provider is asked either way (19 Dec).
         stats.provider_calls += 1
         try:
             segments = await provider.fetch(video.youtube_id)

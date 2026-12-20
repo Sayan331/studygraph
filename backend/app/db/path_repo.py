@@ -2,7 +2,7 @@
 path_repo.py - database reads and writes for the ordered study path. Raw SQL, same style as repo.py.
 
 Why this file exists: keeps the path builder's SQL in one place. Needs migration 008 (`path_steps.chosen_segments`, `built_at`).
-- `segments` (written by) are a concept's own best candidates: never touched here.
+- `segments` (written by the resolver) are a concept's own best candidates: never touched here.
 - `chosen_segments` (written here) are what the learner sees: primary + follow-ups, plus vetoed ones carrying `veto_reason`.
 No transcript text is read or stored anywhere in this file.
 """
@@ -32,7 +32,7 @@ class StepInput:
     description: str
     est_minutes: int | None
     candidates: list[Segment]
-    resolved: bool                  # ran for this concept (it has candidates or was flagged a gap)
+    resolved: bool                  # the resolver ran for this concept (it has candidates or was flagged a gap)
     fallback: list[FallbackItem] = field(default_factory=list)      # article/note items from the gap filler
 
 
@@ -53,7 +53,7 @@ class SavedStep:
 
 
 def split_stored(items: list[dict]) -> tuple[list[dict], list[FallbackItem]]:
-    """A stored list holds video segments (no `kind`, as written by /) and, since, article/note fallback items."""
+    """A stored list holds video segments (no `kind`, as written by the resolver and path builder) and, since the gap filler, article/note fallback items."""
     videos = [i for i in items if i.get("kind", "video") == "video"]
     return videos, [FallbackItem.model_validate(i) for i in items if i.get("kind") in ("article", "note")]
 

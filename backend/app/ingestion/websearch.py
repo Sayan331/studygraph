@@ -11,7 +11,7 @@ Why this file exists:
   (articles are link + section + our summary, never their text).
 
 Things a beginner may find surprising:
-- A rejected key (401/403) is not refunded: the provider said no, so no search happened, but we also tell the maintainer loudly instead of
+- A rejected key (401/403) is not refunded: the provider said no, so no search happened, but we also say so loudly instead of
   retrying. A 5xx is refunded because the provider says it did not charge.
 """
 import logging

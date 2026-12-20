@@ -2,7 +2,7 @@
 testing_hooks.py - deliberate, switchable failures for live tests of the failure paths.
 
 Why this file exists:
-- Retry/resume (and the parallel-failure handling of) only run when a provider call fails, which
+- Retry/resume (and the parallel-failure handling) only run when a provider call fails, which
   cannot be made to happen on demand. Setting an environment variable on the SERVER makes one module's
   details call fail the way an overloaded provider would, so those paths can be seen working live.
 - It does nothing unless the variable is set, and only the operator of the server can set it

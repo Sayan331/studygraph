@@ -12,18 +12,18 @@ Why this file exists:
 The user's key is passed in per call and never stored.
 
 Lessons built in here:
--: free-tier "strong" models can queue for ~60s or return 503, so strong gets a longer
+- Free-tier "strong" models can queue for ~60s or return 503, so strong gets a longer
   timeout; timeouts are never retried (retrying multiplies the wait); only overloads, rate
   limits and dropped connections are; temperature is sent only when asked for.
--: overload spikes often outlast a few seconds. `patience` sets how long to keep
+- Overload spikes often outlast a few seconds. `patience` sets how long to keep
   retrying: "interactive" (a user is waiting) or "background" (a job can wait ~2 minutes).
--: LiteLLM's timeout is per phase, not total, so `_call_once` also wraps the request in
+- LiteLLM's timeout is per phase, not total, so `_call_once` also wraps the request in
   asyncio.wait_for (timeout + 5 s) as a hard wall-clock limit; a reply cut off at max_tokens is
   reported through LLMResult.finish_reason (structured.py raises kind="truncated").
--: every provider request (each retry too, success or failure) is logged and, when a caller has
+- Every provider request (each retry too, success or failure) is logged and, when a caller has
   set `call_recorder`, appended to its list as a `CallRecord`. A failed job can then still report model,
   tokens, finish reason, seconds and error kind for every request it made.
--: a 429 can mean "wait a few seconds" or "daily quota used up, back in 11 hours". The
+- A 429 can mean "wait a few seconds" or "daily quota used up, back in 11 hours". The
   provider says which in its retry hint; if the hint is longer than our longest back-off we stop
   at once with kind="quota_exhausted" instead of burning requests, and the cheap-model fallback
   (which has its own quota) may still answer.
