@@ -167,7 +167,7 @@ def test_the_deadline_stops_the_job_with_kind_deadline(world):
     assert last["status"] == "failed" and last["error"].startswith("deadline:")
 
 
-# ----------------------------------------------------------------: transcript text stays on the server
+# ---------------------------------------------------------------- transcript text stays on the server
 
 def _field_names(schema: dict, seen: set | None = None) -> set[str]:
     names, seen = set(), seen or set()

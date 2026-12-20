@@ -265,7 +265,7 @@ def test_resume_without_saved_intake_fails_cleanly(resumable):
 
 
 def test_failed_job_still_reports_every_request_it_made(world):
-    """: requests made before the failure (even failed ones) are in the job's counts."""
+    """Requests made before the failure (even failed ones) are in the job's counts."""
     async def fails_after_calls(checkpoint):
         _call(resolve_model("gemini", "strong"), ok=False)      # a failed attempt
         _call(resolve_model("gemini", "strong"))                # then one that worked

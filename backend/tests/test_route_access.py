@@ -1,10 +1,10 @@
 """
-test_route_access.py -: who may call EVERY route, in one table (.
+test_route_access.py - who may call EVERY route, in one table.
 
 Three things are checked, with the real FastAPI app and an in-memory fake of the database that behaves like our SQL does (returns nothing for a
 roadmap that is not yours):
 1. INVENTORY: every route of the app is in the table below. A new endpoint cannot ship without someone deciding who may call it: this test fails first.
-2. MATRIX: for every route, as anonymous / a signed-in stranger / the owner, on a private roadmap and on the sample:
+2. MATRIX: for every route, as anonymous / a signed-in stranger / the roadmap's owner, on a private roadmap and on the sample:
    - not signed in -> 401 (except the public reads: /health, /models and the sample's roadmap and path)
    - someone else's private data -> 404 (never 403: that would confirm it exists), identical to a roadmap that does not exist
    - the sample: readable by anyone, progress ticks allowed for any signed-in user (stored under THEIR id), every other write 403, even for its owner

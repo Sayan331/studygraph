@@ -1,5 +1,5 @@
 """
-test_profile_flow.py - the two-step intake (owner decision 2, 20 Dec 2026, replaces 's POST /roadmaps/{id}/answers).
+test_profile_flow.py - the two-step intake (replaces the earlier POST /roadmaps/{id}/answers).
 
 Step 1: POST /roadmaps/profile (intake + BYOK headers) runs only the profiler's first pass and returns the follow-up questions.
 It stores NOTHING: no roadmap or job exists until the learner confirms.
