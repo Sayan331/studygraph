@@ -19,11 +19,12 @@ from app.db.session import get_session
 from app.llm.gateway import load_models
 from app.pipeline.fill_runner import run_fill_job
 from app.schemas.roadmaps import RoadmapCreated
+from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/nodes", tags=["nodes"])
 
 
-@router.post("/{concept_id}/regenerate", status_code=202, response_model=RoadmapCreated)
+@router.post("/{concept_id}/regenerate", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def regenerate_node(
     concept_id: UUID,
     background: BackgroundTasks,

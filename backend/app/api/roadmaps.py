@@ -35,6 +35,7 @@ from app.schemas.profile import Intake, ProfilerQuestions
 from app.schemas.path import PathView
 from app.schemas.progress import ProgressSaved, ProgressUpdate, RoadmapList
 from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, PrepareEstimate, ResolveRequest, RoadmapCreated, RoadmapView
+from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
 
@@ -46,7 +47,7 @@ def _not_visible(viewer_id: str | None) -> HTTPException:
     return HTTPException(status_code=404, detail="Roadmap not found.")
 
 
-@router.post("/profile", response_model=ProfilerQuestions)
+@router.post("/profile", response_model=ProfilerQuestions, dependencies=[Depends(rate_limit("job"))])
 async def profile_questions(
     intake: Intake,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
@@ -65,7 +66,7 @@ async def profile_questions(
     return result.value
 
 
-@router.post("", status_code=202, response_model=RoadmapCreated)
+@router.post("", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def create_roadmap(
     intake: Intake,
     background: BackgroundTasks,
@@ -87,13 +88,13 @@ async def create_roadmap(
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 
-@router.get("", response_model=RoadmapList)
+@router.get("", response_model=RoadmapList, dependencies=[Depends(rate_limit("read"))])
 async def list_my_roadmaps(user_id: str = Depends(current_user_id), session: AsyncSession = Depends(get_session)) -> RoadmapList:
     """The current learner's roadmaps, newest first, with topic, date, status, prepared modules and progress. Empty list = none yet."""
     return RoadmapList(roadmaps=await progress_repo.list_roadmaps(session, user_id))
 
 
-@router.put("/{roadmap_id}/progress/{concept_id}", response_model=ProgressSaved)
+@router.put("/{roadmap_id}/progress/{concept_id}", response_model=ProgressSaved, dependencies=[Depends(rate_limit("read"))])
 async def set_progress(
     roadmap_id: UUID,
     concept_id: UUID,
@@ -109,7 +110,7 @@ async def set_progress(
     return saved
 
 
-@router.get("/{roadmap_id}", response_model=RoadmapView)
+@router.get("/{roadmap_id}", response_model=RoadmapView, dependencies=[Depends(rate_limit("read"))])
 async def get_roadmap(
     roadmap_id: UUID,
     viewer_id: str | None = Depends(optional_user_id),
@@ -123,7 +124,7 @@ async def get_roadmap(
     return roadmap
 
 
-@router.post("/{roadmap_id}/resolve", status_code=202, response_model=RoadmapCreated)
+@router.post("/{roadmap_id}/resolve", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def resolve_module(
     roadmap_id: UUID,
     body: ResolveRequest,
@@ -152,7 +153,7 @@ async def resolve_module(
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 
-@router.post("/{roadmap_id}/path", status_code=202, response_model=RoadmapCreated)
+@router.post("/{roadmap_id}/path", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def start_build_path(
     roadmap_id: UUID,
     body: BuildPathRequest,
@@ -181,7 +182,7 @@ async def start_build_path(
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 
-@router.post("/{roadmap_id}/run", status_code=202, response_model=RoadmapCreated)
+@router.post("/{roadmap_id}/run", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def start_run(
     roadmap_id: UUID,
     background: BackgroundTasks,
@@ -206,7 +207,7 @@ async def start_run(
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 
-@router.get("/{roadmap_id}/prepare_estimate", response_model=PrepareEstimate)
+@router.get("/{roadmap_id}/prepare_estimate", response_model=PrepareEstimate, dependencies=[Depends(rate_limit("read"))])
 async def prepare_estimate(
     roadmap_id: UUID, module_id: UUID, user_id: str = Depends(invited_user_id), session: AsyncSession = Depends(get_session),
 ) -> PrepareEstimate:
@@ -218,7 +219,7 @@ async def prepare_estimate(
     return estimate_prepare(limits=get_limits(), **numbers)
 
 
-@router.post("/{roadmap_id}/prepare", status_code=202, response_model=RoadmapCreated)
+@router.post("/{roadmap_id}/prepare", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def prepare_module(
     roadmap_id: UUID,
     body: BuildPathRequest,
@@ -245,7 +246,7 @@ async def prepare_module(
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 
-@router.post("/{roadmap_id}/fill_gaps", status_code=202, response_model=RoadmapCreated)
+@router.post("/{roadmap_id}/fill_gaps", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def start_fill_gaps(
     roadmap_id: UUID,
     body: FillGapsRequest,
@@ -272,7 +273,7 @@ async def start_fill_gaps(
     return RoadmapCreated(roadmap_id=roadmap_id, job_id=job_id)
 
 
-@router.get("/{roadmap_id}/path", response_model=PathView)
+@router.get("/{roadmap_id}/path", response_model=PathView, dependencies=[Depends(rate_limit("read"))])
 async def get_path(
     roadmap_id: UUID,
     module_id: UUID | None = None,

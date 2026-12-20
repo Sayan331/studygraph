@@ -24,11 +24,12 @@ from app.llm.gateway import load_models
 from app.pipeline.runner import run_generate_job
 from app.schemas.jobs import JobStatus
 from app.schemas.roadmaps import RoadmapCreated
+from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
-@router.get("/{job_id}", response_model=JobStatus)
+@router.get("/{job_id}", response_model=JobStatus, dependencies=[Depends(rate_limit("read"))])
 async def get_job(
     job_id: UUID,
     user_id: str = Depends(current_user_id),
@@ -40,7 +41,7 @@ async def get_job(
     return job
 
 
-@router.post("/{job_id}/retry", status_code=202, response_model=RoadmapCreated)
+@router.post("/{job_id}/retry", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
 async def retry_job(
     job_id: UUID,
     background: BackgroundTasks,

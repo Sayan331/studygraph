@@ -129,6 +129,13 @@ class PathLimits(BaseModel):
     why_next_max_chars: int = Field(ge=40, le=1000)
 
 
+class RateLimits(BaseModel):
+    """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
+    public_per_ip: int = Field(gt=0, le=10_000)
+    read_per_user: int = Field(gt=0, le=10_000)
+    job_per_user: int = Field(gt=0, le=1_000)
+
+
 class Limits(BaseModel):
     youtube: YouTubeLimits
     web_search: WebSearchLimits
@@ -143,6 +150,7 @@ class Limits(BaseModel):
     mapper: MapperLimits
     scoring: ScoringLimits
     path: PathLimits
+    rate_limits: RateLimits
 
 
 def load_limits(path: Path = LIMITS_FILE) -> Limits:

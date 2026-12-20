@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from app.api.deps import invited_user_id
 from app.llm.gateway import LLMError, Tier, complete
+from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/keys", tags=["keys"])
 
@@ -28,7 +29,7 @@ class KeyTestResult(BaseModel):
     seconds: float
 
 
-@router.post("/test", response_model=KeyTestResult)
+@router.post("/test", response_model=KeyTestResult, dependencies=[Depends(rate_limit("job"))])
 async def test_key(
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",

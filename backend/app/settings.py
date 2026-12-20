@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Comma-separated, compared case-insensitively. EMPTY MEANS NOBODY (the safe mistake). Lives in the server's environment only, never in the repo.
     allowed_emails: str = ""
 
+    # Kill switch: MAINTENANCE=true makes every route that starts work answer 503 while reading keeps working. Restart the API after changing it.
+    maintenance: bool = False
+
     @field_validator("database_url")
     @classmethod
     def use_async_driver(cls, value: str) -> str:

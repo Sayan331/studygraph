@@ -122,3 +122,8 @@ path:                             # choosing segments per module, follow-ups, th
   min_overlap_seconds: 30         # two segments of one video overlapping at least this long count as the same stretch (covers both concepts)
   max_vetoes_per_concept: 1       # the educator may veto at most this many segments per concept
   why_next_max_chars: 200         # longer educator lines are cut at a word boundary
+
+rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
+  public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address
+  read_per_user: 120              # reads and small writes of a signed-in learner (the page polls a few times a minute); an anonymous reader of the sample counts by address
+  job_per_user: 10                # anything that starts a job or makes an LLM call

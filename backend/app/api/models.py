@@ -11,11 +11,12 @@ The key itself is untouched here: it stays in the browser and in the X-LLM-Key h
 """
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Depends
 from pydantic import BaseModel
 
 from app.llm import gateway
 from app.llm.gateway import LLMOverrides, load_models
+from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/models", tags=["models"])
 
@@ -54,7 +55,7 @@ def _options(provider: str) -> list[ModelOption]:
     return list(out.values())
 
 
-@router.get("", response_model=ModelsView)
+@router.get("", response_model=ModelsView, dependencies=[Depends(rate_limit("public"))])
 async def list_models() -> ModelsView:
     """Every configured provider with its default models and the models a learner may pick instead."""
     providers = {name: ProviderModels(default_cheap=cfg["cheap"], default_strong=cfg["strong"], live_verified=cfg.get("live_verified", True) is not False, models=_options(name))
