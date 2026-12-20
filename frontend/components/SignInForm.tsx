@@ -9,9 +9,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { safeNext } from "@/lib/auth";
 import { sendMagicLink, signInWithGitHub, useAuth } from "@/lib/authStore";
+import { signInMethods } from "@/lib/access";
+import { SIGN_IN_METHODS } from "@/lib/config";
 import { authConfigured } from "@/lib/supabase";
 import { SAMPLE_ROADMAP_ID } from "./Header";
 
+const methods = signInMethods(SIGN_IN_METHODS);
 const input = "mt-1 w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base";
 const wantedPage = () => safeNext(new URLSearchParams(window.location.search).get("next"));
 
@@ -61,12 +64,14 @@ export function SignInForm() {
   return (
     <div className="card p-6">
       <button type="button" onClick={github} disabled={busy !== null} className="btn-primary w-full">{busy === "github" ? "Opening GitHub…" : "Continue with GitHub"}</button>
+      {methods.includes("email") && (<>
       <p className="my-5 text-center text-xs uppercase tracking-widest text-muted" aria-hidden>or</p>
       <form onSubmit={emailLink} noValidate>
         <label htmlFor="email" className="block text-sm font-medium">Email me a sign-in link</label>
         <input id="email" type="email" autoComplete="email" className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-invalid={error !== null && busy === null} />
         <button type="submit" disabled={busy !== null} className="btn-secondary mt-3 w-full">{busy === "email" ? "Sending…" : "Send me a link"}</button>
       </form>
+      </>)}
       {error && <p role="alert" className="mt-4 text-sm text-bad">{error}</p>}
       <p className="mt-6 text-xs text-muted">No password to remember. We only use your email address to recognise you. Just looking? <Link className="underline" href={`/r/${SAMPLE_ROADMAP_ID}`}>Open the sample roadmap</Link> without signing in.</p>
     </div>

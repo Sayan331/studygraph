@@ -5,13 +5,15 @@
  * Step 2 (only if there are questions): answer or skip. Then POST /roadmaps creates the roadmap and its job.
  * Step 3: progress (polled), then a link to the roadmap. The job id is kept in the address so a refresh keeps the progress screen.
  */
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { JobProgress } from "./JobProgress";
-import { createRoadmap, getProfileQuestions } from "@/lib/api";
+import { SAMPLE_ROADMAP_ID } from "./Header";
+import { createRoadmap, getMe, getProfileQuestions } from "@/lib/api";
+import { isNotInvited } from "@/lib/access";
 import { EMPTY_FORM, toIntake, validate, type FormErrors, type IntakeForm } from "@/lib/intake";
 import { PLAN_STEPS } from "@/lib/jobs";
 import { goals } from "@/lib/schemas";
@@ -43,6 +45,7 @@ export function NewRoadmap() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const keySet = useSettings((s) => Boolean(s.keys[s.provider]));
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false, staleTime: 60_000 });          // invite list (backend); a failure just shows the form
 
   const start = useMutation({
     mutationFn: async (withAnswers: boolean) => {
@@ -56,6 +59,19 @@ export function NewRoadmap() {
     mutationFn: async () => getProfileQuestions(toIntake(form), llmHeaders(useSettings.getState())),
     onSuccess: (qs) => { if (qs.length === 0) start.mutate(false); else { setQuestions(qs); setAnswers(qs.map(() => "")); } },
   });
+
+  if (!jobId && isNotInvited(me.data)) {
+    return (
+      <div role="status" className="card p-6">
+        <h2 className="text-xl font-medium tracking-[-0.03em]">StudyGraph is invite-only for now</h2>
+        <p className="mt-2 text-muted">
+          You are signed in{me.data?.email ? <> as <b className="text-white">{me.data.email}</b></> : null}, but this address is not on the invite list yet, so building a new roadmap is switched off.
+          You can still explore the sample roadmap, and your own roadmaps and progress stay available.
+        </p>
+        <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className="mt-4 inline-block btn-primary">Open the sample roadmap</Link>
+      </div>
+    );
+  }
 
   if (jobId) {
     return (

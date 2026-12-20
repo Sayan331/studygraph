@@ -25,6 +25,10 @@ export type Intake = {
   preferred_channels: string[]; known_topics: string[]; answers: { question: string; answer: string }[];
 };
 
+/** GET /me: who the server thinks you are and whether you may start work (the invite list, backend). */
+export const me = z.object({ email: z.string().nullable(), email_verified: z.boolean(), invited: z.boolean() });
+export type Me = z.infer<typeof me>;
+
 export const profilerQuestions = z.object({ questions: z.array(z.string()) });
 export const roadmapCreated = z.object({ roadmap_id: z.string(), job_id: z.string() });
 export type RoadmapCreated = z.infer<typeof roadmapCreated>;

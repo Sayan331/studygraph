@@ -8,7 +8,7 @@
 import type { ZodType } from "zod";
 import { API_URL } from "./config";
 import { accessToken } from "./supabase";
-import { jobStatus, keyTestResult, modelsView, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Intake, type JobStatus, type KeyTestResult, type ModelsView, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
+import { jobStatus, keyTestResult, me, modelsView, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -50,6 +50,9 @@ async function errorText(response: Response): Promise<string> {
   }
   return `The server answered with an error (${response.status}).`;
 }
+
+/** Am I on the invite list? (Reading the sample and my own roadmaps never needs it; starting work does.) */
+export const getMe = (): Promise<Me> => request("/me", me);
 
 export const getModels = (): Promise<ModelsView> => request("/models", modelsView);
 
