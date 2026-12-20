@@ -31,7 +31,7 @@ export function SignInForm() {
   if (!authConfigured) {
     return (
       <p role="alert" className="rounded-2xl border-[0.8px] border-line bg-panel p-4 text-sm">
-        Sign-in is not set up on this copy of the site yet. The site owner needs to add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> to <code>frontend/.env.local</code> and restart.
+        Sign-in is not set up on this copy of the site yet. The site admin needs to add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> to <code>frontend/.env.local</code> and restart.
       </p>
     );
   }
