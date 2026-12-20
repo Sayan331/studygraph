@@ -2,7 +2,7 @@
 accept_db.py - server acceptance test 4: how far is the database from the server, and what does that cost a learner?
 
 Why this file exists:
-- The API is only as fast as its round trips to Supabase. Both the server (AWS Lightsail, Mumbai) and the database (Supabase, AWS Mumbai) are in
+- The API is only as fast as its round trips to Supabase. Both the server (AWS EC2, Mumbai) and the database (Supabase, AWS Mumbai) are in
   the same region, so a round trip should take a few milliseconds. A distance number alone says little, though; what matters is how long a page
   takes. One read of the sample roadmap makes 6 database queries and the path read makes 4, so page time is about
   (queries + 1 connection check) x round trip + the API's own work.

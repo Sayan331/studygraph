@@ -2,7 +2,7 @@
 accept_burst.py - server acceptance test 2: does the embedding speed drop when the CPU burst credits run out?
 
 Why this file exists:
-- The server is a burstable instance (AWS Lightsail, 2 vCPUs). Such a machine may run at full speed only while it has CPU credits,
+- The server is a burstable instance (AWS EC2 t3.small, 2 vCPUs). Such a machine may run at full speed only while it has CPU credits,
   and slows to a low baseline when they are used up. A short test (accept_embed.py) would only ever see the fast phase. A prepare job
   can embed many hours of video, so we need to know the SUSTAINED speed too, and how long the fast phase lasts.
 - It embeds real saved transcripts (read from the database, nothing is written, no credits are spent) in rounds of 100 chunks for a chosen
@@ -11,8 +11,12 @@ Why this file exists:
 
 Run on the server, inside the API container (it needs DATABASE_URL), for a long time (the default is 40 minutes):
     docker compose exec api python -m scripts.accept_burst --minutes 40 --label burst
-At the same time open the Lightsail console, the instance's Metrics tab, and watch "Burst capacity" (percent and minutes): the knee in
-this script's output should line up with the credits running out there. Stop early with Ctrl-C; what was recorded so far is still judged.
+A t3.small earns 24 credits an hour (a 20% baseline for each vCPU), keeps at most 576, and spends one credit per vCPU-minute at full load. With
+both vCPUs busy the balance falls by about 96 an hour, so a FULL balance lasts about 6 hours and a 40-minute run would never see the slowdown.
+Run it soon after the first setup, while the balance is still low, or run it for 7 hours or more (--minutes 420). Open the instance's
+Monitoring tab and watch "CPU credit balance" at the same time: the knee in this script's output should line up with the balance reaching zero.
+The instance must be in Standard credit mode (in Unlimited mode it would keep full speed and bill the extra). Stop early with Ctrl-C; what
+was recorded so far is still judged.
 
 Speed is given as seconds of work per hour of video, like accept_embed.py. Pass marks (the constants below):
 - the first rounds (burst speed): at most 25 seconds per video-hour

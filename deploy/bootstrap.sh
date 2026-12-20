@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # bootstrap.sh - turn a brand-new Ubuntu 24.04 server into a StudyGraph server. Safe to run again: every step checks first.
 #
-# Usage, on the new server, logged in with your SSH key as the normal user (`ubuntu` on AWS Lightsail), with sudo:
+# Usage, on the new server, logged in with your SSH key as the normal user (`ubuntu` on an AWS EC2 Ubuntu image), with sudo:
 #   sudo bash bootstrap.sh              everything below EXCEPT locking down SSH
 #   sudo bash bootstrap.sh harden-ssh   lock down SSH (do this only after the setup works, with a second window open)
 #   sudo bash bootstrap.sh reboot-off   stop automatic reboots (before an acceptance run)
 #   sudo bash bootstrap.sh reboot-on    allow automatic reboots again, at 03:00 India time
 #
-# Which user runs the app: the user who typed `sudo` (so `ubuntu` on Lightsail). If you run it as root directly, a user named `deploy`
+# Which user runs the app: the user who typed `sudo` (so `ubuntu` on AWS). If you run it as root directly, a user named `deploy`
 # is created instead (the provider's key for root is copied to it). Set DEPLOY_USER=name to choose another.
 #
 # What the default run does:
@@ -33,6 +33,19 @@ UNATTENDED_FILE=/etc/apt/apt.conf.d/52studygraph-unattended
 say() { echo; echo "== $*"; }
 need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run this with sudo: sudo bash bootstrap.sh (you are $(id -un))."; exit 1; }; }
 
+# On AWS EC2, print the instance type and remind about the CPU credit mode (only read from the metadata service; nothing is changed).
+report_aws_instance() {
+  local token type
+  token="$(curl -fsS -m 2 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null)" || return 0
+  type="$(curl -fsS -m 2 -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-type 2>/dev/null)" || return 0
+  echo "AWS instance type: $type"
+  case "$type" in
+    t2.*|t3.*|t3a.*|t4g.*)
+      echo "NOTE: this is a burstable type. Its CPU credit mode must be STANDARD, not unlimited (unlimited can bill extra when credits run out)."
+      echo "      Check in the console: instance -> Actions -> Instance settings -> Change credit specification." ;;
+  esac
+}
+
 check_machine() {
   say "checking the machine"
   local arch; arch="$(uname -m)"
@@ -47,6 +60,7 @@ check_machine() {
     exit 1
   fi
   echo "x86_64, ${PRETTY_NAME}"
+  report_aws_instance
   grep -m1 'model name' /proc/cpuinfo || true
   echo "cores: $(nproc), memory: $(free -m | awk '/^Mem:/ {print $2}') MB, disk free on /: $(df -h --output=avail / | tail -n 1 | tr -d ' ')"
   if [ "$(free -m | awk '/^Mem:/ {print $2}')" -lt 1700 ]; then
@@ -114,7 +128,7 @@ EOF
   systemctl enable --now fail2ban
   systemctl restart fail2ban
   echo "Note: Docker publishes ports 80 and 443 itself and bypasses ufw for them; that is intended. Nothing else is published."
-  echo "Also check the provider's own firewall (AWS Lightsail: the instance's Networking tab) allows only 22, 80 and 443, for IPv4 and IPv6."
+  echo "Also check the provider's own firewall (AWS EC2: the instance's security group) allows only 22, 80 and 443."
 }
 
 setup_auto_updates() {

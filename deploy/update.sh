@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # update.sh - put the newest code live (or roll back to an older one), and check that it came up.
 #
-# Usage, on the server, as the app user (ubuntu on AWS Lightsail):
+# Usage, on the server, as the app user (ubuntu on AWS):
 #   ./deploy/update.sh              pull the newest main, rebuild, restart
 #   ./deploy/update.sh abc1234      switch to that commit (rollback), rebuild, restart
 #

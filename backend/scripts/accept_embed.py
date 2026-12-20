@@ -3,7 +3,7 @@ accept_embed.py - server acceptance test 1: how fast does the server embed trans
 
 Why this file exists:
 - Before relying on a server we measure the real machine instead of trusting its spec sheet. The old free host needed 2 to 3.5 minutes of
-  embedding per hour of video. The server is a small one (AWS Lightsail, 2 GB of memory, 2 burstable vCPUs), so memory is the tight resource.
+  embedding per hour of video. The server is a small one (AWS EC2 t3.small, 2 GB of memory, 2 burstable vCPUs), so memory is the tight resource.
 - It spends NOTHING: it reads transcripts that are already saved in the database (`resources.raw_segments`), cuts and embeds
   them in memory, and saves nothing. No credits, no API keys, no writes.
 - Shared virtual CPUs can be slowed by neighbours, so it also records CPU "steal" time (the share of time the hypervisor gave our

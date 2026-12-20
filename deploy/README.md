@@ -1,6 +1,6 @@
 # Deploying the API
 
-The backend runs as two containers on one small Linux server (AWS Lightsail, Mumbai, Ubuntu 24.04, 2 GB of memory, 2 burstable vCPUs): the
+The backend runs as two containers on one small Linux server (AWS EC2 t3.small in Mumbai, Ubuntu 24.04, 2 GB of memory, 2 burstable vCPUs): the
 API (FastAPI, one worker) and Caddy in front of it, which gets and renews the HTTPS certificate. The frontend is deployed separately
 (Vercel). The database is Supabase, in the same AWS region as the server.
 
@@ -17,8 +17,9 @@ API (FastAPI, one worker) and Caddy in front of it, which gets and renews the HT
 
 ## First-time setup
 
-1. Create the instance (Ubuntu 24.04, your SSH public key uploaded at creation), attach a static IP, and open ports 22, 80 and 443 in the
-   provider's firewall for IPv4 and IPv6. Log in as the normal user (`ubuntu` on Lightsail) with your key.
+1. Create the instance (Ubuntu 24.04, x86-64, your SSH public key imported as a key pair), attach a static IP (an Elastic IP on AWS), and open
+   ports 22, 80 and 443 in the provider's firewall (an AWS security group). On a burstable AWS type (t3), set the CPU credit specification to
+   **Standard** when launching: the default, Unlimited, can bill extra when credits run out. Log in as the normal user (`ubuntu`) with your key.
 2. Run the setup: copy `bootstrap.sh` over (or `curl` it from the repository) and run
    `sudo bash bootstrap.sh`. It stops at once if the machine is not x86-64 Ubuntu 24.04 with about 2 GB of memory. The app runs as the user
    who typed `sudo`.
@@ -85,8 +86,11 @@ python -m scripts.accept_db --url https://api.studygraph.sayansadhukhan.dev     
 | one prepare job | finishes inside the 15-minute deadline, and the extra time caused by distance is at most 10% of the job |
 
 Run the embedding test twice at different times of day: shared CPUs can be slower at peak hours, and the slower run decides.
-Open the Lightsail console's Metrics tab (Burst capacity) during the long run; the point where this script reports the speed dropping should
-match the credits running out there. Switch automatic reboots off while a run is in progress (`sudo bash bootstrap.sh reboot-off`) and back
+A t3.small earns 24 CPU credits an hour (20% of each of its 2 vCPUs), keeps at most 576, and one credit is one vCPU running flat out for a
+minute. Two fully busy vCPUs therefore use 120 credits an hour and a full balance lasts about 6 hours. The 40-minute test only reaches the slow
+phase if the balance is already low, so run it soon after the first setup (installing and building use credits), or run it for 7 hours or more.
+Watch the instance's Monitoring tab, "CPU credit balance", during the run; the point where this script reports the speed dropping should match
+the balance reaching zero there. Switch automatic reboots off while a run is in progress (`sudo bash bootstrap.sh reboot-off`) and back
 on afterwards (`reboot-on`).
 
 ## What has not been run on a real server yet
