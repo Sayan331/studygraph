@@ -1,0 +1,87 @@
+"""
+test_acceptance_tools.py - the measuring and judging logic of the server acceptance scripts (no network, no database, no server).
+
+Why it exists: these scripts decide whether a rented server is kept or cancelled, so the arithmetic and the pass/fail rules are tested here.
+"""
+import pytest
+
+from scripts import accept_db, accept_embed, check_proxy
+
+PROC_STAT = "cpu  100 0 50 800 20 0 10 20 0 0\ncpu0 25 0 12 200 5 0 2 5 0 0\n"
+
+
+def test_parse_cpu_times_reads_the_first_line_only():
+    times = accept_embed.parse_cpu_times(PROC_STAT)
+    assert times == {"user": 100, "nice": 0, "system": 50, "idle": 800, "iowait": 20, "irq": 0, "softirq": 10, "steal": 20}
+
+
+def test_parse_cpu_times_rejects_other_text():
+    with pytest.raises(ValueError):
+        accept_embed.parse_cpu_times("hello world")
+
+
+def test_steal_percent_is_the_stolen_share_of_the_time_between_two_readings():
+    before = {"user": 100, "idle": 800, "steal": 20}
+    after = {"user": 300, "idle": 1600, "steal": 100}          # 1080 ticks passed, 80 of them stolen
+    assert accept_embed.steal_percent(before, after) == pytest.approx(7.41, abs=0.01)
+
+
+def test_steal_percent_is_zero_when_no_time_passed():
+    same = {"user": 1, "idle": 1, "steal": 1}
+    assert accept_embed.steal_percent(same, same) == 0.0
+
+
+def test_video_hours_uses_the_end_of_the_last_line():
+    assert accept_embed.video_hours([10.0, 1800.0, 3600.0]) == 1.0
+    assert accept_embed.video_hours([]) == 0.0
+
+
+def run(speed, memory):
+    return {"seconds_per_video_hour": speed, "peak_memory_mb": memory}
+
+
+def test_a_fast_light_run_passes():
+    assert accept_embed.evaluate([run(8.0, 700)])["passed"]
+
+
+def test_the_slower_of_two_runs_decides():
+    verdict = accept_embed.evaluate([run(8.0, 700), run(13.5, 650)])
+    assert not verdict["passed"] and not verdict["speed_ok"] and verdict["memory_ok"]
+    assert verdict["worst_seconds_per_video_hour"] == 13.5
+
+
+def test_too_much_memory_fails_even_when_fast():
+    verdict = accept_embed.evaluate([run(5.0, 1300)])
+    assert not verdict["passed"] and verdict["speed_ok"] and not verdict["memory_ok"]
+
+
+def test_the_limits_are_the_agreed_ones():
+    assert accept_embed.PEAK_MEMORY_LIMIT_MB == 1200 and accept_embed.SECONDS_PER_VIDEO_HOUR_LIMIT == 12.0
+
+
+def test_summarize_gives_median_p95_and_max():
+    summary = accept_db.summarize([float(i) for i in range(1, 201)])          # 1..200 ms
+    assert summary == {"count": 200, "median_ms": 100.5, "p95_ms": 190.0, "max_ms": 200.0}
+
+
+def test_summarize_of_one_value_and_of_nothing():
+    assert accept_db.summarize([4.0])["p95_ms"] == 4.0
+    with pytest.raises(ValueError):
+        accept_db.summarize([])
+
+
+def test_database_pass_mark_is_a_median_under_15_ms():
+    assert accept_db.database_verdict({"median_ms": 14.9})
+    assert not accept_db.database_verdict({"median_ms": 15.0})
+
+
+def test_spoof_check_passes_only_when_a_429_appears():
+    assert check_proxy.spoof_verdict([200] * 60 + [429] * 15)
+    assert not check_proxy.spoof_verdict([200] * 75)             # the forged addresses were believed
+
+
+def test_burst_check_needs_200s_first_then_a_429():
+    assert check_proxy.burst_verdict([200] * 60 + [429] * 10, limit=60)
+    assert not check_proxy.burst_verdict([429] * 70, limit=60)                  # already limited before we started
+    assert not check_proxy.burst_verdict([200] * 70, limit=60)                  # never limited
+    assert not check_proxy.burst_verdict([200] * 65 + [429] * 5, limit=60)      # more served than the limit allows
