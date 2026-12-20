@@ -2,7 +2,7 @@
  * 07-progress.spec.ts -: progress saved on the server and the "My roadmaps" page (real API, the stored sample roadmap; no LLM calls, no quota).
  * Checks: ticks are saved (survive a reload and show in the API), the graph shows a done marker, a failed save puts the box back with a clear
  * message, quick taps stay in order, the roadmap list shows status/modules/progress, the empty state points at "Build your roadmap" and the sample.
- * Every test resets the sample roadmap's progress before and after. Screenshots go to
+ * Every test resets the sample roadmap's progress before and after. Screenshots go to test-output/screens/.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { signedIn } from "./auth";
