@@ -77,4 +77,3 @@ export const MEASURED = {
   repeatCredits: { value: 0, source: "A live rebuild of one module's path on 20 December 2026 used 0 transcript credits and 1 low-cost model call." },
 } as const;
 
-export const BUGS_LOGGED = 21;      // ``, entries to on 20 Dec 2026; each has symptom, cause, fix and lesson

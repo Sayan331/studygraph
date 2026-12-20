@@ -1,11 +1,10 @@
 /**
  * UnderTheHood.tsx - three short cards for engineers. Every claim here is something the code does today.
- * GITHUB_URL is a placeholder until the repository is public (the maintainer will supply the link).
+ * GITHUB_URL is the public repository (published 20 Dec 2026).
  */
 import { Reveal } from "./Reveal";
-import { BUGS_LOGGED } from "@/lib/landing";
 
-export const GITHUB_URL = "#hood";   // TODO: replace with the public GitHub repository link
+export const GITHUB_URL = "https://github.com/Sayan331/studygraph";
 
 const cards = [
   { title: "LLMs judge, code computes", text: "Models decide what is relevant. Counts, orders, budgets and limits are computed in Python, so a model never does the arithmetic or overspends a quota." },
@@ -19,7 +18,7 @@ export function UnderTheHood() {
       <Reveal className="text-center">
         <span className="pill">Under the hood</span>
         <h2 id="hood-title" className="h2-display mx-auto mt-6 max-w-3xl">Built to be read</h2>
-        <p className="mx-auto mt-4 max-w-xl text-lg text-muted">A portfolio project, with {BUGS_LOGGED} bugs written up by cause, fix and lesson.</p>
+        <p className="mx-auto mt-4 max-w-xl text-lg text-muted">A portfolio project, with the key decisions and their reasons written up in the README.</p>
       </Reveal>
       <div className="mt-16 grid gap-5 md:grid-cols-3">
         {cards.map((c, i) => (
@@ -28,7 +27,7 @@ export function UnderTheHood() {
           </Reveal>
         ))}
       </div>
-      <Reveal className="mt-10 text-center"><a href={GITHUB_URL} className="btn-secondary">GitHub repository <span className="font-normal text-muted">(link coming soon)</span></a></Reveal>
+      <Reveal className="mt-10 text-center"><a href={GITHUB_URL} className="btn-secondary" target="_blank" rel="noopener noreferrer">GitHub repository</a></Reveal>
     </section>
   );
 }
