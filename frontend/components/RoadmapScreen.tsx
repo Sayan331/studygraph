@@ -1,7 +1,7 @@
 "use client";
 /**
- * RoadmapScreen.tsx - the roadmap page: header, Graph / Path tabs, node panel. Graph is the desktop default, Path is the phone default
- *. Data: GET /roadmaps/{id} (concepts, edges) and GET /roadmaps/{id}/path (resources per concept).
+ * RoadmapScreen.tsx - the roadmap page: header, Graph / Path tabs, node panel. Graph is the desktop default, Path is the phone default.
+ * Data: GET /roadmaps/{id} (concepts, edges) and GET /roadmaps/{id}/path (resources per concept).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
