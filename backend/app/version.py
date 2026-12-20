@@ -5,8 +5,11 @@ Why this file exists: on 19 Dec a second server silently failed to start (port a
 code. /health now reports this fingerprint, and the proof scripts compare it with the code on disk before they run.
 It is computed once, when the server starts, so it describes the code that is actually loaded, not the code on disk now.
 Only `git` is used; if git is unavailable the commit is "unknown" and scripts refuse to trust it.
+The one exception is the Docker image: it has no git, so the build writes the commit into STUDYGRAPH_COMMIT and that value is
+reported instead (an image holds exactly the committed code, so it is never "dirty").
 """
 import hashlib
+import os
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -28,6 +31,9 @@ def current_version() -> dict[str, str | bool]:
         commit = _git("rev-parse", "--short", "HEAD").strip()
         diff = _git("diff", "HEAD", "--", *WATCHED)
     except (RuntimeError, OSError, subprocess.SubprocessError):
+        baked = os.environ.get("STUDYGRAPH_COMMIT", "").strip()
+        if baked:
+            return {"commit": baked, "dirty": False, "fingerprint": baked}
         return {"commit": "unknown", "dirty": True, "fingerprint": "unknown"}
     dirty = bool(diff.strip())
     fingerprint = commit + (f"+{hashlib.sha1(diff.encode()).hexdigest()[:8]}" if dirty else "")

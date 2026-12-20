@@ -34,7 +34,22 @@ def test_missing_git_gives_unknown(monkeypatch):
     def broken(*args):
         raise OSError("no git")
     monkeypatch.setattr(version, "_git", broken)
+    monkeypatch.delenv("STUDYGRAPH_COMMIT", raising=False)
     assert version.current_version()["fingerprint"] == "unknown"
+
+
+def test_image_without_git_reports_the_commit_baked_in_at_build_time(monkeypatch):
+    def broken(*args):
+        raise OSError("no git")
+    monkeypatch.setattr(version, "_git", broken)
+    monkeypatch.setenv("STUDYGRAPH_COMMIT", "d7b5848")
+    assert version.current_version() == {"commit": "d7b5848", "dirty": False, "fingerprint": "d7b5848"}
+
+
+def test_the_baked_commit_never_overrides_a_working_git(monkeypatch):
+    monkeypatch.setattr(version, "_git", fake_git())
+    monkeypatch.setenv("STUDYGRAPH_COMMIT", "zzzzzzz")
+    assert version.current_version()["commit"] == "abc1234"
 
 
 def test_health_reports_the_commit_and_fingerprint():
