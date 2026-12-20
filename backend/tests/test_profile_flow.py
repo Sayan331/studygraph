@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import deps, roadmaps
+from app.auth import AuthUser
 from app.db.session import get_session
 from app.llm.gateway import LLMError
 from app.schemas.profile import Intake, ProfilerAnswer, ProfilerQuestions
@@ -43,7 +44,11 @@ def api(monkeypatch):
         return "user-1"
 
     app.dependency_overrides[get_session] = fake_session
+    async def fake_auth_user():
+        return AuthUser(id="user-1", dev=True)                      # counts as invited: who may do what is tested in test_route_access.py
+
     app.dependency_overrides[deps.current_user_id] = fake_user
+    app.dependency_overrides[deps.optional_auth_user] = fake_auth_user
     state = type("S", (), {"created": [], "tasks": [], "asked": [], "questions": ["Do you know Python?"], "error": None})()
 
     async def create(session, user_id, intake):

@@ -10,6 +10,8 @@ roadmap that is not yours):
    - the sample: readable by anyone, progress ticks allowed for any signed-in user (stored under THEIR id), every other write 403, even for its owner
    - the owner's own private roadmap: success, and background jobs receive the VERIFIED user id
 3. REAL TOKENS: the same app with the real auth dependency and a fake key server: a valid token gets in, a forged or missing one does not.
+4. INVITE LIST: a signed-in caller whose verified email is not on ALLOWED_EMAILS ("uninvited") gets 403 on every route that starts work or
+   spends quota, before anything else is looked at (so it reveals nothing about roadmaps); reading the sample, your own list and your jobs stay open.
 The real SQL filters are proved against the database by `python -m scripts.smoke_ownership_db`.
 """
 from contextlib import asynccontextmanager
@@ -21,7 +23,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.api import deps, jobs, keys, nodes, roadmaps
-from app.auth import JwksCache
+from app.auth import AuthUser, JwksCache
 from app.db import path_repo, progress_repo, repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
@@ -33,7 +35,9 @@ from app.schemas.roadmaps import PrepareEstimate, RoadmapView
 from tests.authkit import ISSUER, Clock, Server, claims, make_key, sign
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
-OWNER, STRANGER = str(uuid4()), str(uuid4())
+OWNER, STRANGER, NEWBIE = str(uuid4()), str(uuid4()), str(uuid4())
+EMAIL = {OWNER: "Owner@Example.com", STRANGER: "stranger@example.com", NEWBIE: "newbie@example.com"}      # mixed case on purpose: the list is case-insensitive
+INVITE_LIST = frozenset({"owner@example.com", "stranger@example.com"})                              # NEWBIE signs in fine but is not on it
 KEY_HEADER = {"X-LLM-Key": "sk-test-123"}
 
 
@@ -49,20 +53,22 @@ PRIVATE, SAMPLE = Roadmap(False), Roadmap(True)
 # ---------------------------------------------------------------- the table: every route and who may call it
 # kind -> expected status for (private roadmap, sample roadmap) per caller; "ok" means any 2xx.
 #   public    : everyone, everywhere
-#   signed_in : needs a signed-in user, no roadmap involved
+#   signed_in : needs a signed-in user, no roadmap involved (an uninvited user may call it)
+#   invited   : needs a signed-in user ON THE INVITE LIST, no roadmap involved (an uninvited user gets 403)
 #   read      : private: anon 401, stranger 404, owner ok | sample: everyone ok
 #   progress  : private: anon 401, stranger 404, owner ok | sample: anon 401, any signed-in user ok
 #   write     : private: anon 401, stranger 404, owner ok | sample: anon 401, everyone else 403
 #   job       : anon 401, stranger 404, owner ok (jobs belong to their owner)
 #   job_retry : like job, but a job of the sample is refused with 403 even for its owner
 EXPECT = {
-    "public":    {"anon": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
-    "signed_in": {"anon": (401, 401), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
-    "read":      {"anon": (401, "ok"), "stranger": (404, "ok"), "owner": ("ok", "ok")},
-    "progress":  {"anon": (401, 401), "stranger": (404, "ok"), "owner": ("ok", "ok")},
-    "write":     {"anon": (401, 401), "stranger": (404, 403), "owner": ("ok", 403)},
-    "job":       {"anon": (401, 401), "stranger": (404, 404), "owner": ("ok", "ok")},
-    "job_retry": {"anon": (401, 401), "stranger": (404, 404), "owner": ("ok", 403)},
+    "public":    {"anon": ("ok", "ok"), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
+    "signed_in": {"anon": (401, 401), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
+    "invited":   {"anon": (401, 401), "uninvited": (403, 403), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
+    "read":      {"anon": (401, "ok"), "uninvited": (404, "ok"), "stranger": (404, "ok"), "owner": ("ok", "ok")},
+    "progress":  {"anon": (401, 401), "uninvited": (404, "ok"), "stranger": (404, "ok"), "owner": ("ok", "ok")},
+    "write":     {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 403), "owner": ("ok", 403)},
+    "job":       {"anon": (401, 401), "uninvited": (404, 404), "stranger": (404, 404), "owner": ("ok", "ok")},
+    "job_retry": {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 404), "owner": ("ok", 403)},
 }
 
 # (method, path exactly as the app declares it) -> (kind, body factory, extra headers)
@@ -70,9 +76,10 @@ ROUTES = {
     ("GET", "/health"): ("public", None, {}),
     ("GET", "/health/db"): ("public", None, {}),
     ("GET", "/models"): ("public", None, {}),
-    ("POST", "/keys/test"): ("signed_in", None, KEY_HEADER),
-    ("POST", "/roadmaps/profile"): ("signed_in", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
-    ("POST", "/roadmaps"): ("signed_in", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
+    ("GET", "/me"): ("signed_in", None, {}),
+    ("POST", "/keys/test"): ("invited", None, KEY_HEADER),
+    ("POST", "/roadmaps/profile"): ("invited", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
+    ("POST", "/roadmaps"): ("invited", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
     ("GET", "/roadmaps"): ("signed_in", None, {}),
     ("GET", "/roadmaps/{roadmap_id}"): ("read", None, {}),
     ("GET", "/roadmaps/{roadmap_id}/path"): ("read", None, {}),
@@ -154,11 +161,13 @@ def world(monkeypatch):
     async def session():
         yield FakeSession()
 
-    async def optional_user():
-        return w.identity
+    async def optional_auth_user():
+        """Who the 'token' says is calling: a verified email (mixed case) and nothing else."""
+        return None if w.identity is None else AuthUser(id=w.identity, email=EMAIL[w.identity], email_verified=True)
 
     app.dependency_overrides[get_session] = session
-    app.dependency_overrides[deps.optional_user_id] = optional_user
+    app.dependency_overrides[deps.optional_auth_user] = optional_auth_user
+    monkeypatch.setattr(deps, "invited_emails", lambda: INVITE_LIST)
 
     async def roadmap_access(s, rid, uid):
         return w.access(rid, uid)
@@ -257,7 +266,7 @@ def world(monkeypatch):
     app.dependency_overrides.clear()
 
 
-WHO = {"anon": None, "stranger": STRANGER, "owner": OWNER}
+WHO = {"anon": None, "uninvited": NEWBIE, "stranger": STRANGER, "owner": OWNER}
 
 
 def call(client: TestClient, method: str, template: str, target: Roadmap, extra_headers: dict, body):
@@ -278,7 +287,7 @@ CASES = [(route, who, target) for route in ROUTES for who in WHO for target in (
 def test_access_matrix(world, route, who, target):
     method, template = route
     kind, body, headers = ROUTES[route]
-    if kind in ("public", "signed_in") and target == "sample":
+    if kind in ("public", "signed_in", "invited") and target == "sample":
         pytest.skip("no roadmap involved: the private case is the whole test")
     world.identity = WHO[who]
     roadmap = PRIVATE if target == "private" else SAMPLE
@@ -353,7 +362,7 @@ def test_real_tokens_through_the_real_app(world, monkeypatch):
     keys_cache = JwksCache(fetch=Server(jwk), clock=Clock())
     monkeypatch.setattr(deps, "default_keys", lambda: keys_cache)
     monkeypatch.setattr(deps, "expected_issuer", lambda: ISSUER)
-    app.dependency_overrides.pop(deps.optional_user_id)                  # use the real dependency now
+    app.dependency_overrides.pop(deps.optional_auth_user)                # use the real dependency now
     c = TestClient(app)
     assert c.get("/roadmaps").status_code == 401
     assert c.get(f"/roadmaps/{SAMPLE.id}").status_code == 200                                              # the sample needs no login
@@ -365,3 +374,77 @@ def test_real_tokens_through_the_real_app(world, monkeypatch):
     forged = {"Authorization": f"Bearer {sign(make_key()[0], claims(sub=OWNER))}"}
     assert c.get(f"/roadmaps/{PRIVATE.id}", headers=forged).status_code == 401
     assert c.get(f"/roadmaps/{SAMPLE.id}", headers=forged).status_code == 401                              # a forged token is not "anonymous", even on a public page
+
+
+# ---------------------------------------------------------------- the invite list with REAL tokens (the claims Supabase puts in a GitHub login)
+
+def _invite_client(world, monkeypatch, invited=("owner@example.com",)):
+    private, jwk = make_key()
+    keys_cache = JwksCache(fetch=Server(jwk), clock=Clock())
+    monkeypatch.setattr(deps, "default_keys", lambda: keys_cache)
+    monkeypatch.setattr(deps, "expected_issuer", lambda: ISSUER)
+    monkeypatch.setattr(deps, "invited_emails", lambda: frozenset(invited))
+    app.dependency_overrides.pop(deps.optional_auth_user)
+    return TestClient(app), private
+
+
+def _bearer(private, sub=OWNER, **claim_overrides):
+    return {"Authorization": f"Bearer {sign(private, claims(sub=sub, **claim_overrides))}"}
+
+
+def test_invite_list_real_tokens(world, monkeypatch):
+    c, private = _invite_client(world, monkeypatch)
+    verified = {"email_verified": True}
+    body = {"topics": ["RAG"]}
+    # invited: the email matches (any case) and the provider says it is verified
+    ok = _bearer(private, email="OWNER@example.com", user_metadata=verified)
+    assert c.post("/roadmaps", json=body, headers={**ok, **KEY_HEADER}).status_code == 202
+    # a real login whose email is NOT on the list
+    other = _bearer(private, sub=STRANGER, email="someone@else.com", user_metadata=verified)
+    r = c.post("/roadmaps", json=body, headers={**other, **KEY_HEADER})
+    assert r.status_code == 403 and "invite-only" in r.json()["detail"]
+    # the right email but NOT verified: not invited (a user must not be able to claim somebody else's address)
+    for meta in ({"email_verified": False}, {"email_verified": "true"}, {}, None):
+        h = _bearer(private, email="owner@example.com", user_metadata=meta)
+        assert c.post("/roadmaps", json=body, headers={**h, **KEY_HEADER}).status_code == 403, meta
+    # no email in the token at all
+    assert c.post("/roadmaps", json=body, headers={**_bearer(private, email=None, user_metadata=verified), **KEY_HEADER}).status_code == 403
+    # no login: 401, not 403
+    assert c.post("/roadmaps", json=body, headers=KEY_HEADER).status_code == 401
+    # the refused calls started nothing
+    assert len(world.tasks) == 1
+
+
+def test_an_uninvited_user_learns_nothing_from_work_routes(world, monkeypatch):
+    """The invite check runs before any roadmap lookup: the answer is the same 403 for a real roadmap and for one that does not exist."""
+    c, private = _invite_client(world, monkeypatch)
+    h = {**_bearer(private, sub=NEWBIE, email="newbie@example.com", user_metadata={"email_verified": True}), **KEY_HEADER}
+    real = c.post(f"/roadmaps/{PRIVATE.id}/run", headers=h)
+    missing = c.post(f"/roadmaps/{uuid4()}/run", headers=h)
+    assert (real.status_code, real.json()) == (missing.status_code, missing.json()) and real.status_code == 403
+    assert world.tasks == []
+
+
+def test_empty_invite_list_invites_nobody(world, monkeypatch):
+    c, private = _invite_client(world, monkeypatch, invited=())
+    h = {**_bearer(private, email="owner@example.com", user_metadata={"email_verified": True}), **KEY_HEADER}
+    assert c.post("/roadmaps", json={"topics": ["RAG"]}, headers=h).status_code == 403
+    me = c.get("/me", headers=h)
+    assert me.status_code == 200 and me.json() == {"email": "owner@example.com", "email_verified": True, "invited": False}
+
+
+def test_me_says_whether_you_are_invited(world, monkeypatch):
+    c, private = _invite_client(world, monkeypatch)
+    yes = c.get("/me", headers=_bearer(private, email="Owner@Example.com", user_metadata={"email_verified": True}))
+    assert yes.json() == {"email": "Owner@Example.com", "email_verified": True, "invited": True}
+    no = c.get("/me", headers=_bearer(private, email="owner@example.com"))                       # same address, but the provider did not verify it
+    assert no.json()["invited"] is False and no.json()["email_verified"] is False
+    assert c.get("/me").status_code == 401
+
+
+def test_the_sample_and_my_own_list_stay_open_to_the_uninvited(world, monkeypatch):
+    c, private = _invite_client(world, monkeypatch)
+    h = _bearer(private, sub=NEWBIE, email="newbie@example.com", user_metadata={"email_verified": True})
+    assert c.get(f"/roadmaps/{SAMPLE.id}", headers=h).status_code == 200
+    assert c.get("/roadmaps", headers=h).status_code == 200
+    assert c.put(f"/roadmaps/{SAMPLE.id}/progress/{SAMPLE.concept}", json={"done": True}, headers=h).status_code == 200

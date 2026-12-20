@@ -45,6 +45,10 @@ class Settings(BaseSettings):
 
     allowed_origins: str = "http://localhost:3000"
 
+    # Invite-only launch: only these emails may start work or spend quota; everyone else may read the public sample.
+    # Comma-separated, compared case-insensitively. EMPTY MEANS NOBODY (the safe mistake). Lives in the server's environment only, never in the repo.
+    allowed_emails: str = ""
+
     @field_validator("database_url")
     @classmethod
     def use_async_driver(cls, value: str) -> str:
@@ -62,6 +66,11 @@ class Settings(BaseSettings):
         if self.allow_dev_bypass and not self.dev_user_id:
             raise ValueError("ALLOW_DEV_BYPASS=true needs DEV_USER_ID to be set (the user the bypass acts as).")
         return self
+
+    @property
+    def allowed_emails_set(self) -> frozenset[str]:
+        """'A@x.com, b@y.com ,' -> {'a@x.com', 'b@y.com'}: trimmed, lower-cased, blanks dropped."""
+        return frozenset(e.strip().lower() for e in self.allowed_emails.split(",") if e.strip())
 
     @property
     def allowed_origins_list(self) -> list[str]:

@@ -17,7 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.access import require_writable
-from app.api.deps import current_user_id
+from app.api.deps import current_user_id, invited_user_id
 from app.db import repo
 from app.db.session import get_session
 from app.llm.gateway import load_models
@@ -46,7 +46,7 @@ async def retry_job(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """Start a new job that resumes the roadmap of a failed job."""

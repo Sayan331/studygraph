@@ -43,6 +43,8 @@ class AuthError(Exception):
 class AuthUser:
     id: str                     # the user's UUID (Supabase auth.users.id), as text
     email: str | None = None
+    email_verified: bool = False   # True only when the login provider says the email was verified (GitHub's primary email, or a clicked magic link)
+    dev: bool = False              # True only for the local dev bypass (never produced from a token)
 
 
 def parse_bearer(header: str | None) -> str | None:
@@ -119,7 +121,10 @@ async def verify_token(token: str, *, keys: JwksCache, issuer: str, audience: st
     except ValueError:
         raise AuthError(401) from None
     email = claims.get("email")
-    return AuthUser(id=user_id, email=email if isinstance(email, str) else None)
+    meta = claims.get("user_metadata")
+    # Supabase copies the provider's facts into the token's `user_metadata`; only a real boolean True counts ("true" the string, 1, or a missing key do not).
+    verified = (isinstance(meta, dict) and meta.get("email_verified") is True) or claims.get("email_verified") is True
+    return AuthUser(id=user_id, email=email if isinstance(email, str) else None, email_verified=verified)
 
 
 @lru_cache

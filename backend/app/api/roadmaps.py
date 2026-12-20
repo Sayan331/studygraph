@@ -19,7 +19,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.access import require_writable
-from app.api.deps import current_user_id, optional_user_id
+from app.api.deps import current_user_id, invited_user_id, optional_user_id
 from app.db import path_repo, progress_repo, repo
 from app.db.session import get_session
 from app.agents import profiler
@@ -51,7 +51,7 @@ async def profile_questions(
     intake: Intake,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    _user_id: str = Depends(current_user_id),            # sign-in required: strangers must not use our server as a free LLM proxy
+    _user_id: str = Depends(invited_user_id),            # sign-in required: strangers must not use our server as a free LLM proxy
 ) -> ProfilerQuestions:
     """Step 1 of the intake: the profiler's first pass (one cheap call). Stores nothing: no roadmap or job exists until POST /roadmaps."""
     provider = x_llm_provider.strip().lower()
@@ -71,7 +71,7 @@ async def create_roadmap(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """Create the roadmap and its job, start the pipeline in the background, return the ids."""
@@ -130,7 +130,7 @@ async def resolve_module(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """Start a `resolve_module` job: find videos and attach timestamped segments to the module's concepts.
@@ -159,7 +159,7 @@ async def start_build_path(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """Start a `build_path` job for one module that has been resolved: pick the segments to watch (set cover), then the educator writes
@@ -187,7 +187,7 @@ async def start_run(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """Start the whole run for a PLANNED roadmap (POST /roadmaps has finished): for each module find videos, fill gaps and build the path,
@@ -208,7 +208,7 @@ async def start_run(
 
 @router.get("/{roadmap_id}/prepare_estimate", response_model=PrepareEstimate)
 async def prepare_estimate(
-    roadmap_id: UUID, module_id: UUID, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(get_session),
+    roadmap_id: UUID, module_id: UUID, user_id: str = Depends(invited_user_id), session: AsyncSession = Depends(get_session),
 ) -> PrepareEstimate:
     """What "Prepare this module" can cost at most (Supadata credits) and what is left of the roadmap and monthly budgets. Starts nothing."""
     await require_writable(session, roadmap_id, user_id)
@@ -225,7 +225,7 @@ async def prepare_module(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """The learner pressed "Prepare this module": one job that resolves, fills gaps and builds the path for that one module ( lazy resolution).
@@ -252,7 +252,7 @@ async def start_fill_gaps(
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    user_id: str = Depends(current_user_id),
+    user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> RoadmapCreated:
     """Start a `fill_gaps` job: for each concept of the module that has no video, try the cached library, web articles, a YouTube search

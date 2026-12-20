@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from app.api.deps import current_user_id
+from app.api.deps import invited_user_id
 from app.llm.gateway import LLMError, Tier, complete
 
 router = APIRouter(prefix="/keys", tags=["keys"])
@@ -33,7 +33,7 @@ async def test_key(
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
     tier: Tier = "cheap",
-    _user_id: str = Depends(current_user_id),            # sign-in required: strangers must not use our server as a free LLM proxy
+    _user_id: str = Depends(invited_user_id),            # sign-in required: strangers must not use our server as a free LLM proxy
 ) -> KeyTestResult:
     """Make one tiny LLM call with the user's key and report whether it worked."""
     provider = x_llm_provider.strip().lower()

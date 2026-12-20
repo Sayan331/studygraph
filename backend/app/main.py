@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import deps, jobs, keys, models, nodes, roadmaps
+from app.api import deps, jobs, keys, me, models, nodes, roadmaps
 from app.db import repo
 from app.db.session import SessionLocal, check_database
 from app.settings import get_settings
@@ -38,6 +38,8 @@ async def lifespan(_app: FastAPI):
     that cannot be reached must not stop the server from starting, so any error here is only logged."""
     if deps.auth_mode(settings) == "dev-bypass":
         logging.getLogger("studygraph").warning("DEV BYPASS IS ON (APP_ENV=local, ALLOW_DEV_BYPASS=true): requests without a login token act as DEV_USER_ID. Never on a deployed server.")
+    invited = len(settings.allowed_emails_set)                       # a count only: the emails themselves are never logged
+    logging.getLogger("studygraph").info("invite list: %d email(s)%s", invited, "" if invited else " (EMPTY: nobody can start work, only the sample is readable)")
     try:
         async with SessionLocal() as session, session.begin():
             count = await repo.interrupt_unfinished_jobs(session)
@@ -67,6 +69,7 @@ app.add_middleware(
 # Every router that makes LLM calls validates the optional X-LLM-Model-* / X-LLM-Thinking headers first (app/api/models.py).
 llm = [Depends(models.apply_llm_overrides)]
 app.include_router(models.router)
+app.include_router(me.router)
 app.include_router(keys.router, dependencies=llm)
 app.include_router(roadmaps.router, dependencies=llm)
 app.include_router(jobs.router, dependencies=llm)
