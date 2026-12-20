@@ -73,6 +73,26 @@ def test_the_api_trusts_exactly_caddys_fixed_address_for_the_forwarded_header(co
     assert ipaddress.ip_address(caddy_ip) in subnet
 
 
+def test_docker_cannot_give_caddys_fixed_address_to_another_container(compose):
+    """The API starts first and gets an automatic address; without ip_range it took Caddy's .2 and Caddy could not start."""
+    import ipaddress
+    config = compose["networks"]["edge"]["ipam"]["config"][0]
+    subnet, auto = ipaddress.ip_network(config["subnet"]), ipaddress.ip_network(config["ip_range"])
+    caddy_ip = ipaddress.ip_address(compose["services"]["caddy"]["networks"]["edge"]["ipv4_address"])
+    assert auto.subnet_of(subnet) and caddy_ip not in auto
+
+
+def test_the_shell_scripts_are_marked_executable_in_git():
+    """update.sh runs check_env.sh directly; a file committed from Windows without the executable mode failed with 'Permission denied'."""
+    if shutil.which("git") is None:
+        pytest.skip("git not available")
+    listing = subprocess.run(["git", "ls-files", "-s", "--", "deploy/*.sh"], cwd=ROOT, capture_output=True, text=True)
+    if listing.returncode != 0 or not listing.stdout.strip():
+        pytest.skip("not a git checkout")
+    modes = {line.split()[-1]: line.split()[0] for line in listing.stdout.splitlines()}
+    assert modes and all(mode == "100755" for mode in modes.values()), modes
+
+
 def test_one_worker_because_the_rate_limits_live_in_process_memory(compose):
     assert "--workers=1" in compose["services"]["api"]["command"]
 
