@@ -1,0 +1,10 @@
+# Allowlist: the image gets ONLY what the server runs. Everything else (.env files with keys, the virtual environment,
+# tests, caches, script output) stays out, so a secret on the build machine can never end up inside an image.
+*
+!app
+!config
+!scripts
+!requirements.lock
+**/__pycache__
+**/*.pyc
+scripts/output

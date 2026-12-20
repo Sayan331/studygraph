@@ -1,0 +1,89 @@
+# compose.yaml - the two containers that make up the server: the API, and Caddy in front of it for HTTPS.
+#
+# Run from this folder:   docker compose up -d --build        (deploy/update.sh does this and checks the result)
+# Secrets are NOT in this file: the API reads them from the env file named by STUDYGRAPH_ENV_FILE
+# (default /opt/studygraph/.env on the server, mode 600, typed in by the site admin).
+#
+# Why the fixed addresses: the API must believe the client address that Caddy reports in X-Forwarded-For, and ONLY from Caddy.
+# If it trusted that header from anyone, a visitor could invent a new address on every request and never hit a rate limit.
+# If it trusted nobody, every visitor would arrive as Caddy's address and share ONE limit. So the network below has a fixed
+# range, Caddy gets a fixed address in it, and uvicorn is told to trust exactly that address (never "*").
+name: studygraph
+
+services:
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../deploy/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-unknown}
+    image: studygraph-api:local
+    restart: unless-stopped
+    env_file: ${STUDYGRAPH_ENV_FILE:-/opt/studygraph/.env}
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --workers=1
+      - --proxy-headers
+      - --forwarded-allow-ips=172.30.0.2        # Caddy's address below; keep the two in step (a test checks it)
+    expose:
+      - "8000"                                    # reachable by other containers only; NOT published on the host
+    networks:
+      - edge
+    mem_limit: 4g
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      # /health answers without touching the database, so a Supabase hiccup does not restart the API.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_HOST: ${API_HOST:-api.studygraph.sayansadhukhan.dev}
+    ports:
+      - "80:80"        # Let's Encrypt proves the domain over plain HTTP, and Caddy redirects everything else to HTTPS
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                           # the certificates: keep them, Let's Encrypt limits how many it issues
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    networks:
+      edge:
+        ipv4_address: 172.30.0.2
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]                   # the only privilege Caddy needs: listening on ports 80 and 443
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:
+  caddy_logs:
