@@ -5,7 +5,7 @@ Why it exists: these scripts decide whether a rented server is kept or cancelled
 """
 import pytest
 
-from scripts import accept_db, accept_embed, accept_job, check_proxy
+from scripts import accept_burst, accept_db, accept_embed, accept_job, check_proxy
 
 PROC_STAT = "cpu  100 0 50 800 20 0 10 20 0 0\ncpu0 25 0 12 200 5 0 2 5 0 0\n"
 
@@ -45,18 +45,18 @@ def test_a_fast_light_run_passes():
 
 
 def test_the_slower_of_two_runs_decides():
-    verdict = accept_embed.evaluate([run(8.0, 700), run(13.5, 650)])
+    verdict = accept_embed.evaluate([run(8.0, 700), run(26.0, 650)])
     assert not verdict["passed"] and not verdict["speed_ok"] and verdict["memory_ok"]
-    assert verdict["worst_seconds_per_video_hour"] == 13.5
+    assert verdict["worst_seconds_per_video_hour"] == 26.0
 
 
 def test_too_much_memory_fails_even_when_fast():
-    verdict = accept_embed.evaluate([run(5.0, 1300)])
+    verdict = accept_embed.evaluate([run(5.0, 850)])
     assert not verdict["passed"] and verdict["speed_ok"] and not verdict["memory_ok"]
 
 
 def test_the_limits_are_the_agreed_ones():
-    assert accept_embed.PEAK_MEMORY_LIMIT_MB == 1200 and accept_embed.SECONDS_PER_VIDEO_HOUR_LIMIT == 12.0
+    assert accept_embed.PEAK_MEMORY_LIMIT_MB == 800 and accept_embed.SECONDS_PER_VIDEO_HOUR_LIMIT == 25.0
 
 
 def test_summarize_gives_median_p95_and_max():
@@ -70,9 +70,9 @@ def test_summarize_of_one_value_and_of_nothing():
         accept_db.summarize([])
 
 
-def test_database_sanity_mark_is_a_median_under_100_ms_for_the_singapore_to_mumbai_link():
-    assert accept_db.database_verdict({"median_ms": 99.9})
-    assert not accept_db.database_verdict({"median_ms": 100.0})
+def test_database_sanity_mark_is_a_median_under_15_ms_because_server_and_database_share_a_region():
+    assert accept_db.database_verdict({"median_ms": 14.9})
+    assert not accept_db.database_verdict({"median_ms": 15.0})
 
 
 def test_the_server_itself_gets_the_stricter_page_marks_and_a_public_address_the_looser():
@@ -134,3 +134,58 @@ def test_burst_check_needs_200s_first_then_a_429():
     assert not check_proxy.burst_verdict([429] * 70, limit=60)                  # already limited before we started
     assert not check_proxy.burst_verdict([200] * 70, limit=60)                  # never limited
     assert not check_proxy.burst_verdict([200] * 65 + [429] * 5, limit=60)      # more served than the limit allows
+
+
+# ---- the CPU burst test ----
+
+def test_speed_in_seconds_per_video_hour_follows_from_the_round_time():
+    # 100 chunks in 20 s, and a video-hour holds 65 chunks -> 13 s of work per video-hour
+    assert accept_burst.seconds_per_video_hour(20.0, 100, 65.0) == pytest.approx(13.0)
+
+
+def test_the_knee_is_where_the_speed_falls_and_stays_down():
+    fast, slow = 10.0, 40.0
+    assert accept_burst.find_knee([fast] * 10 + [slow] * 10) == 10
+    assert accept_burst.find_knee([fast] * 20) is None
+
+
+def test_a_short_dip_is_not_a_knee_but_a_lasting_one_is():
+    speeds = [10.0] * 6 + [40.0, 40.0] + [10.0] * 6              # two slow rounds only: below the 3 in a row needed
+    assert accept_burst.find_knee(speeds) is None
+    assert accept_burst.find_knee([10.0] * 6 + [40.0, 40.0, 40.0] + [10.0] * 3) == 6
+
+
+def test_find_knee_needs_enough_rounds():
+    assert accept_burst.find_knee([10.0, 10.0, 10.0, 40.0]) is None
+
+
+def make_rounds(speeds, seconds_each=60.0):
+    return [{"round": i + 1, "elapsed_s": (i + 1) * seconds_each, "speed": s} for i, s in enumerate(speeds)]
+
+
+def test_summary_compares_the_opening_speed_with_the_last_quarter_and_dates_the_knee():
+    summary = accept_burst.summarize_rounds(make_rounds([10.0] * 12 + [50.0] * 12))
+    assert summary["burst_s_per_video_hour"] == 10.0 and summary["sustained_s_per_video_hour"] == 50.0
+    assert summary["slowdown_ratio"] == 5.0 and summary["knee_round"] == 12 and summary["knee_after_minutes"] == 13.0
+
+
+def test_a_machine_that_never_slows_down_has_no_knee_and_a_ratio_of_one():
+    summary = accept_burst.summarize_rounds(make_rounds([12.0] * 20))
+    assert summary["knee_round"] is None and summary["slowdown_ratio"] == 1.0
+
+
+def test_too_few_rounds_cannot_be_judged():
+    with pytest.raises(ValueError):
+        accept_burst.summarize_rounds(make_rounds([10.0, 10.0, 10.0]))
+
+
+def test_burst_verdict_needs_a_fast_start_and_a_sustained_speed_inside_the_marks():
+    assert accept_burst.burst_verdict({"burst_s_per_video_hour": 20.0, "sustained_s_per_video_hour": 55.0})["passed"]
+    slow_start = accept_burst.burst_verdict({"burst_s_per_video_hour": 26.0, "sustained_s_per_video_hour": 30.0})
+    assert not slow_start["passed"] and not slow_start["burst_ok"] and slow_start["sustained_ok"]
+    throttled = accept_burst.burst_verdict({"burst_s_per_video_hour": 15.0, "sustained_s_per_video_hour": 61.0})
+    assert not throttled["passed"] and throttled["burst_ok"] and not throttled["sustained_ok"]
+
+
+def test_the_burst_marks_are_the_agreed_ones():
+    assert accept_burst.BURST_LIMIT_S_PER_VIDEO_HOUR == 25.0 and accept_burst.SUSTAINED_LIMIT_S_PER_VIDEO_HOUR == 60.0

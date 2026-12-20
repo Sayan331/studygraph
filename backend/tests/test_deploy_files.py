@@ -79,9 +79,22 @@ def test_one_worker_because_the_rate_limits_live_in_process_memory(compose):
 
 def test_the_api_has_limits_a_healthcheck_and_reads_secrets_from_the_server_env_file(compose):
     api = compose["services"]["api"]
-    assert api["mem_limit"] == "4g" and "healthcheck" in api and api["restart"] == "unless-stopped"
+    assert "healthcheck" in api and api["restart"] == "unless-stopped"
     assert "STUDYGRAPH_ENV_FILE" in api["env_file"] and "/opt/studygraph/.env" in api["env_file"]
     assert "environment" not in api, "no values may be written in the compose file"
+
+
+def megabytes(size: str) -> int:
+    match = re.fullmatch(r"(\d+)([mg])", size)
+    assert match, f"unexpected size {size!r}"
+    return int(match.group(1)) * (1024 if match.group(2) == "g" else 1)
+
+
+def test_the_memory_limits_fit_a_2_gb_server_with_room_for_the_system_and_swap_is_capped(compose):
+    api, caddy = compose["services"]["api"], compose["services"]["caddy"]
+    assert megabytes(api["mem_limit"]) + megabytes(caddy["mem_limit"]) <= 1536, "leave at least 500 MB of the 2 GB for Ubuntu and Docker"
+    assert megabytes(api["memswap_limit"]) - megabytes(api["mem_limit"]) <= 512, "the API may use only a little swap"
+    assert megabytes(api["mem_limit"]) >= 1024, "the API peaked near 600 MB; below this it would be killed while embedding"
 
 
 def test_no_secret_looking_value_appears_in_the_deploy_folder():
@@ -201,8 +214,9 @@ def test_allow_dev_bypass_false_and_windows_line_endings_are_fine(tmp_path):
 @needs_bash
 def test_the_sampler_summary_reads_a_recording(tmp_path):
     csv = tmp_path / "run.csv"
-    csv.write_text("time,api_mem_mb,machine_used_mb,cpu_busy_pct,cpu_steal_pct,load1\n"
-                   "10:00:00,500,1500,40.0,1.00,0.5\n10:00:02,900,1900,80.0,3.00,1.5\n", encoding="utf-8", newline="\n")
+    csv.write_text("time,api_mem_mb,machine_used_mb,swap_used_mb,cpu_busy_pct,cpu_steal_pct,load1\n"
+                   "10:00:00,500,1500,0,40.0,1.00,0.5\n10:00:02,900,1900,120,80.0,3.00,1.5\n", encoding="utf-8", newline="\n")
     result = run_script((DEPLOY / "sample_system.sh").as_posix(), "summary", csv.as_posix())
     assert result.returncode == 0, result.stderr
-    assert "API container memory peak: 900 MB" in result.stdout and "CPU steal: average 2.00 %, peak 3.00 %" in result.stdout
+    assert "API container memory peak: 900 MB" in result.stdout and "swap used peak: 120 MB" in result.stdout
+    assert "CPU steal: average 2.00 %, peak 3.00 %" in result.stdout

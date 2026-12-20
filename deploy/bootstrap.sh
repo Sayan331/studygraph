@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# bootstrap.sh - turn a brand-new Ubuntu 24.04 VPS into a StudyGraph server. Safe to run again: every step checks first.
+# bootstrap.sh - turn a brand-new Ubuntu 24.04 server into a StudyGraph server. Safe to run again: every step checks first.
 #
-# Usage, on the new server, logged in as root through your SSH key:
-#   bash bootstrap.sh              everything below EXCEPT locking down SSH
-#   bash bootstrap.sh harden-ssh   lock down SSH (do this only after you have logged in as `deploy` in a SECOND window)
-#   bash bootstrap.sh reboot-off   stop automatic reboots (before an acceptance run)
-#   bash bootstrap.sh reboot-on    allow automatic reboots again, at 03:00 India time
+# Usage, on the new server, logged in with your SSH key as the normal user (`ubuntu` on AWS Lightsail), with sudo:
+#   sudo bash bootstrap.sh              everything below EXCEPT locking down SSH
+#   sudo bash bootstrap.sh harden-ssh   lock down SSH (do this only after the setup works, with a second window open)
+#   sudo bash bootstrap.sh reboot-off   stop automatic reboots (before an acceptance run)
+#   sudo bash bootstrap.sh reboot-on    allow automatic reboots again, at 03:00 India time
+#
+# Which user runs the app: the user who typed `sudo` (so `ubuntu` on Lightsail). If you run it as root directly, a user named `deploy`
+# is created instead (the provider's key for root is copied to it). Set DEPLOY_USER=name to choose another.
 #
 # What the default run does:
 #   1. stops at once unless this is x86-64 Ubuntu 24.04 (the packages in requirements.lock are built for that)
 #   2. sets the clock zone to India time, so "03:00" below means 03:00 in India
 #   3. installs updates, then ufw, fail2ban, unattended-upgrades, git, curl
-#   4. creates the `deploy` user with your SSH key
-#   5. firewall: allow only SSH (22), HTTP (80) and HTTPS (443); fail2ban watches SSH
+#   4. makes sure the app user exists and has your SSH key (an existing user such as `ubuntu` is left as it is)
+#   5. firewall: allow only SSH (22), HTTP (80) and HTTPS (443); fail2ban watches SSH (the provider's own firewall in front is a second layer)
 #   6. automatic security updates, rebooting only when needed and only at 03:00
 #   7. Docker from Docker's own package repository, with limited container logs
-#   8. a 2 GB swap file as a safety net, journald capped at 200 MB
+#   8. a 2 GB swap file as a safety net (this server has 2 GB of RAM), journald capped at 200 MB
 #   9. /opt/studygraph with the code (public repo) and an env file with the variable NAMES (you type the values)
 #
 # It never asks for, prints or stores a secret.
@@ -23,11 +26,12 @@ set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/Sayan331/studygraph.git}"
 APP_DIR=/opt/studygraph
-DEPLOY_USER=deploy
+DEPLOY_USER="${DEPLOY_USER:-${SUDO_USER:-deploy}}"
+[ "$DEPLOY_USER" = "root" ] && DEPLOY_USER=deploy
 UNATTENDED_FILE=/etc/apt/apt.conf.d/52studygraph-unattended
 
 say() { echo; echo "== $*"; }
-need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run this as root (you are $(id -un))."; exit 1; }; }
+need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run this with sudo: sudo bash bootstrap.sh (you are $(id -un))."; exit 1; }; }
 
 check_machine() {
   say "checking the machine"
@@ -45,6 +49,10 @@ check_machine() {
   echo "x86_64, ${PRETTY_NAME}"
   grep -m1 'model name' /proc/cpuinfo || true
   echo "cores: $(nproc), memory: $(free -m | awk '/^Mem:/ {print $2}') MB, disk free on /: $(df -h --output=avail / | tail -n 1 | tr -d ' ')"
+  if [ "$(free -m | awk '/^Mem:/ {print $2}')" -lt 1700 ]; then
+    echo "STOP: less than 2 GB of memory. The API, Caddy and the system need about 1.5 GB."
+    exit 1
+  fi
 }
 
 set_timezone() {
@@ -62,19 +70,21 @@ install_base_packages() {
 }
 
 create_deploy_user() {
-  say "user $DEPLOY_USER"
-  if ! id "$DEPLOY_USER" >/dev/null 2>&1; then
+  say "app user: $DEPLOY_USER"
+  local ssh_dir
+  if id "$DEPLOY_USER" >/dev/null 2>&1; then
+    echo "$DEPLOY_USER already exists; its groups and sudo rights are left as they are"
+  else
     adduser --disabled-password --gecos "" "$DEPLOY_USER"
+    usermod -aG sudo "$DEPLOY_USER"
+    # A key-only user has no password, so sudo must not ask for one.
+    echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$DEPLOY_USER"
+    chmod 440 "/etc/sudoers.d/90-$DEPLOY_USER"
+    visudo -cf "/etc/sudoers.d/90-$DEPLOY_USER"
   fi
-  usermod -aG sudo "$DEPLOY_USER"
-  # The key-only user has no password, so sudo must not ask for one.
-  echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$DEPLOY_USER"
-  chmod 440 "/etc/sudoers.d/90-$DEPLOY_USER"
-  visudo -cf "/etc/sudoers.d/90-$DEPLOY_USER"
-
-  local ssh_dir="/home/$DEPLOY_USER/.ssh"
+  ssh_dir="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)/.ssh"
   install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$ssh_dir"
-  if [ -s /root/.ssh/authorized_keys ] && [ ! -s "$ssh_dir/authorized_keys" ]; then
+  if [ -s /root/.ssh/authorized_keys ] && [ ! -s "$ssh_dir/authorized_keys" ] && ! grep -q 'login as' /root/.ssh/authorized_keys; then
     install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /root/.ssh/authorized_keys "$ssh_dir/authorized_keys"
     echo "copied root's authorized SSH key(s) to $DEPLOY_USER"
   fi
@@ -104,6 +114,7 @@ EOF
   systemctl enable --now fail2ban
   systemctl restart fail2ban
   echo "Note: Docker publishes ports 80 and 443 itself and bypasses ufw for them; that is intended. Nothing else is published."
+  echo "Also check the provider's own firewall (AWS Lightsail: the instance's Networking tab) allows only 22, 80 and 443, for IPv4 and IPv6."
 }
 
 setup_auto_updates() {
@@ -196,12 +207,14 @@ setup_app_dir() {
 
 harden_ssh() {
   say "locking down SSH"
-  local keys="/home/$DEPLOY_USER/.ssh/authorized_keys"
+  local keys
+  keys="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)/.ssh/authorized_keys"
   if [ ! -s "$keys" ]; then
     echo "STOP: $keys is empty. Locking down SSH now would lock you out."
     exit 1
   fi
-  echo "This will disable root login and passwords. Have you logged in as $DEPLOY_USER in another window? (type yes)"
+  echo "This will disable root login and password logins; only $DEPLOY_USER may log in, with a key."
+  echo "Keep this window open. Is the setup working and do you have your key loaded? (type yes)"
   read -r answer
   [ "$answer" = "yes" ] || { echo "Not changed."; exit 1; }
   # The 10- prefix makes this file win over the provider's own files in the same folder (the first value found is used).
@@ -215,7 +228,7 @@ EOF
   systemctl reload ssh
   echo "effective settings:"
   sshd -T | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|allowusers) '
-  echo "Keep this window open and test a NEW login as $DEPLOY_USER now. If it fails, fix it from here."
+  echo "Keep this window open and test a NEW login as $DEPLOY_USER from a second window now. If it fails, fix it from here."
 }
 
 main() {
@@ -232,10 +245,10 @@ main() {
       setup_swap_and_logs
       setup_app_dir
       say "done"
-      echo "Next: 1) log in as $DEPLOY_USER from a second window and check it works"
-      echo "      2) as $DEPLOY_USER type the secret values into $APP_DIR/.env (nano $APP_DIR/.env)"
+      echo "Next: 1) log out and log in again as $DEPLOY_USER (this picks up the new docker group; without it docker says permission denied)"
+      echo "      2) type the secret values into $APP_DIR/.env (nano $APP_DIR/.env)"
       echo "      3) $APP_DIR/repo/deploy/update.sh"
-      echo "      4) back here: bash bootstrap.sh harden-ssh"
+      echo "      4) then: sudo bash $APP_DIR/repo/deploy/bootstrap.sh harden-ssh"
       ;;
     harden-ssh) harden_ssh ;;
     reboot-off) set_reboot false ;;

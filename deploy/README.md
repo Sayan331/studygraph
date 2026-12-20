@@ -1,7 +1,8 @@
 # Deploying the API
 
-The backend runs as two containers on one Linux server: the API (FastAPI, one worker) and Caddy in front of it, which gets and
-renews the HTTPS certificate. The frontend is deployed separately (Vercel). The database is Supabase.
+The backend runs as two containers on one small Linux server (AWS Lightsail, Mumbai, Ubuntu 24.04, 2 GB of memory, 2 burstable vCPUs): the
+API (FastAPI, one worker) and Caddy in front of it, which gets and renews the HTTPS certificate. The frontend is deployed separately
+(Vercel). The database is Supabase, in the same AWS region as the server.
 
 | File | What it is |
 |---|---|
@@ -10,19 +11,27 @@ renews the HTTPS certificate. The frontend is deployed separately (Vercel). The 
 | `Caddyfile` | HTTPS, security headers, a rotated access log with request headers removed, and the proxy to the API. |
 | `server.env.example` | The names of the settings the server needs. The real file lives on the server only. |
 | `check_env.sh` | Refuses an unsafe env file (dev bypass on, wildcard origin, missing database URL...). Never prints a value. |
-| `bootstrap.sh` | Sets up a fresh Ubuntu 24.04 x86-64 server: user, firewall, fail2ban, updates, Docker, swap, code, env file. |
+| `bootstrap.sh` | Sets up a fresh Ubuntu 24.04 x86-64 server (at least 2 GB of memory): firewall, fail2ban, updates, Docker, 2 GB swap, code, env file. |
 | `update.sh` | Deploys the newest code (or a given commit) and waits until the API is healthy. |
 | `sample_system.sh` | Records memory, CPU and CPU-steal every 2 seconds during an acceptance test. |
 
 ## First-time setup
 
-1. On a new Ubuntu 24.04 server, as root: copy `bootstrap.sh` over (or `curl` it from the repository) and run `bash bootstrap.sh`.
-   It stops at once if the machine is not x86-64.
-2. Log in as `deploy` from a second window and check that it works.
-3. As `deploy`, type the secret values into `/opt/studygraph/.env` (`nano /opt/studygraph/.env`). The file is created with the names only.
+1. Create the instance (Ubuntu 24.04, your SSH public key uploaded at creation), attach a static IP, and open ports 22, 80 and 443 in the
+   provider's firewall for IPv4 and IPv6. Log in as the normal user (`ubuntu` on Lightsail) with your key.
+2. Run the setup: copy `bootstrap.sh` over (or `curl` it from the repository) and run
+   `sudo bash bootstrap.sh`. It stops at once if the machine is not x86-64 Ubuntu 24.04 with about 2 GB of memory. The app runs as the user
+   who typed `sudo`.
+3. Log out and in again (so the new `docker` group applies), then type the secret values into `/opt/studygraph/.env`
+   (`nano /opt/studygraph/.env`). The file is created with the names only.
 4. `/opt/studygraph/repo/deploy/update.sh`
-5. Back as root: `bash bootstrap.sh harden-ssh` (disables root and password logins), then test a new login.
-6. Point the DNS record for the API name (`API_HOST`, default `api.studygraph.sayansadhukhan.dev`) at the server. Port 80 must stay open: Let's Encrypt checks the domain over it.
+5. Optional hardening: `sudo bash /opt/studygraph/repo/deploy/bootstrap.sh harden-ssh` (no root login, no password login), then test a new
+   login from a second window.
+6. Point the DNS record for the API name (`API_HOST`, default `api.studygraph.sayansadhukhan.dev`) at the server's static IP. Port 80 must stay
+   open: Let's Encrypt checks the domain over it.
+
+Memory budget (2 GB): the API container is capped at 1.3 GB (it peaks near 600 MB while embedding), Caddy at 128 MB, the rest is Ubuntu and
+Docker. A 2 GB swap file is the safety net; the API may use at most 300 MB of it.
 
 ## Updating and rolling back
 
@@ -41,18 +50,23 @@ and starts uvicorn with `--proxy-headers --forwarded-allow-ips <that address>`. 
 invent a new address on every request and never be limited; trusting nobody would put all visitors in one shared bucket.
 `python -m scripts.check_proxy` proves both on a running server (see its docstring).
 
-## Acceptance tests (run once on a new server, before committing to a long contract)
+## Acceptance tests (run once on a new server, before relying on it)
 
-All three read existing data and spend no API credits.
+All of them read existing data and spend no API credits (except where stated).
 
 ```
-# record the machine while a test runs
+# record the machine while a test runs (memory, swap, CPU, CPU steal every 2 seconds)
 deploy/sample_system.sh start evening
-docker compose exec api python -m scripts.accept_embed --label evening      # embedding speed and peak memory
+docker compose exec api python -m scripts.accept_embed --label evening      # embedding speed and peak memory, short run = burst speed
 docker compose exec api python -m scripts.accept_db --url http://127.0.0.1:8000   # database distance and page times
 docker compose exec -e STUDYGRAPH_ZERO_BUDGET=supadata api python -m scripts.accept_job --roadmap <id>   # one real prepare job (asks for your LLM key, hidden)
 deploy/sample_system.sh stop
 deploy/sample_system.sh summary /opt/studygraph/acceptance/evening-<time>.csv
+
+# does the speed drop when the CPU burst credits run out? (about 40 minutes of full CPU)
+deploy/sample_system.sh start burst
+docker compose exec api python -m scripts.accept_burst --minutes 40
+deploy/sample_system.sh stop
 
 # rate limits behind the proxy
 docker compose run --rm --no-deps api python -m scripts.check_proxy spoof http://api:8000
@@ -60,19 +74,20 @@ python -m scripts.check_proxy burst https://api.studygraph.sayansadhukhan.dev   
 python -m scripts.accept_db --url https://api.studygraph.sayansadhukhan.dev        # page times as a visitor sees them
 ```
 
-The database is in Mumbai and the server in Singapore, so a query costs about 55-75 ms instead of 2-3 ms. The tests therefore judge by
-what a learner feels, not by ping:
-
 | Check | Pass mark |
 |---|---|
-| one `select 1` (median) | under 100 ms (only a sanity check on the route) |
-| sample roadmap and path reads, on the server | median at most 1.0 s, p95 at most 2.0 s |
-| the same reads from a laptop over the internet | median at most 1.8 s, p95 at most 3.5 s |
-| one prepare job | finishes inside the 15-minute deadline, and the extra time caused by the distance is at most 10% of the job |
-| embedding | at most 12 s per hour of video; peak memory under 1.2 GB |
+| embedding at burst speed | at most 25 s per hour of video; peak memory of the test process under 800 MB |
+| embedding sustained (last quarter of the 40-minute run) | at most 60 s per hour of video (a module prepare embeds up to about 8 video-hours) |
+| the whole machine during the tests | swap use stays small (the sampler summary shows its peak); no container is killed |
+| one `select 1` to the database (median) | under 15 ms (server and database share a region) |
+| sample roadmap and path reads, on the server | median at most 0.7 s, p95 at most 1.5 s |
+| the same reads from a laptop over the internet | median at most 1.2 s, p95 at most 2.5 s |
+| one prepare job | finishes inside the 15-minute deadline, and the extra time caused by distance is at most 10% of the job |
 
 Run the embedding test twice at different times of day: shared CPUs can be slower at peak hours, and the slower run decides.
-Switch automatic reboots off while a run is in progress (`bash bootstrap.sh reboot-off`) and back on afterwards (`reboot-on`).
+Open the Lightsail console's Metrics tab (Burst capacity) during the long run; the point where this script reports the speed dropping should
+match the credits running out there. Switch automatic reboots off while a run is in progress (`sudo bash bootstrap.sh reboot-off`) and back
+on afterwards (`reboot-on`).
 
 ## What has not been run on a real server yet
 

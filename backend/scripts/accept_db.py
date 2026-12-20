@@ -2,11 +2,12 @@
 accept_db.py - server acceptance test 4: how far is the database from the server, and what does that cost a learner?
 
 Why this file exists:
-- The API is only as fast as its round trips to Supabase (Mumbai). The server is in Singapore (India was out of stock), so one round trip
-  takes roughly 55-75 ms instead of 2-3 ms. A distance number alone says little; what matters is how long a page takes. One read of the
-  sample roadmap makes 6 database queries and the path read makes 4, so the page time is about (queries x round trip) + the API's own work.
+- The API is only as fast as its round trips to Supabase. Both the server (AWS Lightsail, Mumbai) and the database (Supabase, AWS Mumbai) are in
+  the same region, so a round trip should take a few milliseconds. A distance number alone says little, though; what matters is how long a page
+  takes. One read of the sample roadmap makes 6 database queries and the path read makes 4, so page time is about
+  (queries + 1 connection check) x round trip + the API's own work.
 - Part 1: 200 times `select 1` on one connection from the pool the app uses (same DATABASE_URL, same driver). Reports median, 95th
-  percentile and maximum. Sanity mark: median under 100 ms. A Singapore to Mumbai link above that means a bad route, not just distance.
+  percentile and maximum. Sanity mark: median under 15 ms (the same region should be well under that; above it means the route is wrong).
 - Part 2 (with --url): times the two reads a page makes, `GET /roadmaps/<sample>` and `GET /roadmaps/<sample>/path`, against one or more API
   addresses. An address on the server itself (127.0.0.1, localhost, the compose name `api`) is judged by the "server" marks, any other
   (the public https address, from your laptop) by the "public" marks, which add the internet and TLS. These are the pass marks.
@@ -27,9 +28,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-ROUND_TRIP_MEDIAN_LIMIT_MS = 100.0        # sanity limit for one query; expected 55-75 ms (an estimate until measured on the server)
-SERVER_PAGE_LIMITS_MS = {"median_ms": 1000.0, "p95_ms": 2000.0}    # 7 round trips (6 queries + the connection health check) at up to 100 ms, + about 250 ms of the API's own work
-PUBLIC_PAGE_LIMITS_MS = {"median_ms": 1800.0, "p95_ms": 3500.0}    # the same plus the internet and TLS, measured from the laptop
+ROUND_TRIP_MEDIAN_LIMIT_MS = 15.0         # sanity limit for one query inside one region (expected 1-5 ms; a far-away database measured 55 ms from a home PC)
+SERVER_PAGE_LIMITS_MS = {"median_ms": 700.0, "p95_ms": 1500.0}     # 7 round trips (6 queries + the connection health check) at 15 ms, + about 250 ms of the API's own work, doubled for a slow burstable CPU
+PUBLIC_PAGE_LIMITS_MS = {"median_ms": 1200.0, "p95_ms": 2500.0}    # the same plus the internet and TLS, measured from the laptop
 PAGE_PATHS = ("", "/path")                                         # the two reads the roadmap page makes
 ROUND_TRIPS = 200
 HTTP_REQUESTS = 20

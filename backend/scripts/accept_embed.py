@@ -2,20 +2,22 @@
 accept_embed.py - server acceptance test 1: how fast does the server embed transcripts, and how much memory does that take?
 
 Why this file exists:
-- Before paying for a 12-month server contract we measure the real machine instead of trusting its spec sheet. The old free host
-  needed 2 to 3.5 minutes of embedding per hour of video; a rented 4-core server should be at least 10 times faster.
+- Before relying on a server we measure the real machine instead of trusting its spec sheet. The old free host needed 2 to 3.5 minutes of
+  embedding per hour of video. The server is a small one (AWS Lightsail, 2 GB of memory, 2 burstable vCPUs), so memory is the tight resource.
 - It spends NOTHING: it reads transcripts that are already saved in the database (`resources.raw_segments`), cuts and embeds
   them in memory, and saves nothing. No credits, no API keys, no writes.
 - Shared virtual CPUs can be slowed by neighbours, so it also records CPU "steal" time (the share of time the hypervisor gave our
   CPU to someone else). Run it twice at different times of day (evening and early morning) and judge by the slower run.
+- This is a short run, so it shows the BURST speed. Whether the speed drops when the burst credits run out is measured by accept_burst.py.
 
 Run on the server, inside the API container (it needs DATABASE_URL):
     docker compose exec api python -m scripts.accept_embed --label evening
     docker compose exec api python -m scripts.accept_embed --label morning
     docker compose exec api python -m scripts.accept_embed --compare scripts/output/accept_embed_evening.json scripts/output/accept_embed_morning.json
 
-Pass marks (the constants below): peak memory under 1.2 GB with the model loaded, and at most 12 seconds of work per hour of video
-(10 times faster than the best case of the old host, 2 minutes per video-hour).
+Pass marks (the constants below): peak memory of this process under 800 MB with the model loaded (the API peaked near 570 MB when measured,
+and the whole server has 2 GB), and at most 25 seconds of work per hour of video at burst speed (about 5 times faster than the best case of
+the old host, 2 minutes per video-hour).
 """
 import argparse
 import asyncio
@@ -24,8 +26,8 @@ import sys
 import time
 from pathlib import Path
 
-PEAK_MEMORY_LIMIT_MB = 1200
-SECONDS_PER_VIDEO_HOUR_LIMIT = 12.0
+PEAK_MEMORY_LIMIT_MB = 800
+SECONDS_PER_VIDEO_HOUR_LIMIT = 25.0
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
@@ -84,14 +86,13 @@ def read_cpu_times() -> dict[str, int]:
     return parse_cpu_times(Path("/proc/stat").read_text())
 
 
-async def measure(videos: int, label: str) -> dict:
+async def load_saved_transcripts(videos: int) -> dict:
+    """The `videos` longest saved transcripts as {youtube_id: [TranscriptSegment]}. Read-only; exits if the database has none."""
     import app.main  # noqa: F401  - load what the real server holds (FastAPI, litellm, the database engine), so the memory number is honest
     from sqlalchemy import text
 
     from app.db import resources_repo
     from app.db.session import SessionLocal, engine
-    from app.ingestion.chunker import chunk_transcript
-    from app.ingestion.embedder import FastEmbedder
 
     async with SessionLocal() as session:
         rows = (await session.execute(text(
@@ -102,6 +103,14 @@ async def measure(videos: int, label: str) -> dict:
     loaded = {vid: segs for vid, segs in loaded.items() if segs}
     if not loaded:
         raise SystemExit("No saved transcripts in the database to measure with. Resolve one module first.")
+    return loaded
+
+
+async def measure(videos: int, label: str) -> dict:
+    from app.ingestion.chunker import chunk_transcript
+    from app.ingestion.embedder import FastEmbedder
+
+    loaded = await load_saved_transcripts(videos)
 
     embedder = FastEmbedder()
     started = time.perf_counter()

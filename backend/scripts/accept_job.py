@@ -2,10 +2,10 @@
 accept_job.py - server acceptance test 3: one real "Prepare this module" job, timed from start to finish.
 
 Why this file exists:
-- Ping and `select 1` numbers say little about what a learner feels. The server is in Singapore and the database in Mumbai, so every
-  query pays the distance. A prepare job makes many queries; this runs one real job and reports how long it took, how many queries it
-  made, how much of the time was spent inside the database, and how much of that is the extra cost of the distance
-  (query time minus what the same queries would take with the database next door, `LOCAL_ROUND_TRIP_S` each).
+- Ping and `select 1` numbers say little about what a learner feels. A prepare job makes many queries and calls LLMs; this runs one real
+  job and reports how long it took, how many queries it made, how much of the time was spent inside the database, and how much of that is
+  the extra cost of distance (query time minus what the same queries would take with the database next door, `LOCAL_ROUND_TRIP_S` each).
+  Server and database are both in Mumbai, so this should be tiny; it is the check that the two really are close.
 - It runs the same function the "Prepare this module" button starts (`run_roadmap_job`), inside the API container, on a module of YOUR
   roadmap. It writes real rows for that module (resources, path steps), exactly like the button.
 - It spends nothing unless you say so: it refuses to run unless STUDYGRAPH_ZERO_BUDGET is set (`supadata` blocks only transcript credits),
