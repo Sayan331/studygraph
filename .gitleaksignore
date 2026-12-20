@@ -1,0 +1,2 @@
+# A fake test value (tvly-SECRET-KEY-123) used to check that keys are never echoed; flagged by the generic-api-key rule in the history scan.
+a7449fa62e15206a60eec1b1fd4735c6813e7f61:backend/tests/test_websearch.py:generic-api-key:18
