@@ -24,6 +24,7 @@ from app.llm.gateway import load_models
 from app.pipeline.runner import run_generate_job
 from app.schemas.jobs import JobStatus
 from app.schemas.roadmaps import RoadmapCreated
+from app import quota
 from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -66,6 +67,7 @@ async def retry_job(
     # The reads above already opened this session's transaction, so commit the writes explicitly.
     if await repo.has_active_job(session, old.roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "retry")
     new_job_id = await repo.create_job(session, old.roadmap_id, user_id)
     await repo.set_roadmap_status(session, old.roadmap_id, "planning")
     await session.commit()

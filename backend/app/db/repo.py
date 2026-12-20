@@ -30,7 +30,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.architect import ArchitectProgress, study_order
-from app.db import progress_repo
+from app.db import progress_repo, quota_repo
 from app.schemas.graph import (
     ConceptDetail, ConceptGraph, ConceptOutline, Edge, MarketSnapshot,
 )
@@ -479,12 +479,8 @@ async def load_module_rows(session: AsyncSession, roadmap_id: str, user_id: str,
 
 
 async def transcripts_fetched_today(session: AsyncSession, user_id: str) -> int:
-    """Transcripts this user's resolve jobs fetched today (for the per-user daily cap)."""
-    row = await session.execute(
-        text("""select coalesce(sum((counts->>'transcripts_fetched')::int), 0) from jobs
-                where user_id = cast(:u as uuid) and kind = 'resolve_module' and created_at >= date_trunc('day', now())"""),
-        {"u": user_id})
-    return int(row.scalar())
+    """Transcripts this user's jobs fetched today, for the per-user daily cap. Counts every kind of job that fetches them: the SQL is in quota_repo."""
+    return await quota_repo.transcripts_fetched_today(session, user_id)
 
 
 async def gap_concept_ids(session: AsyncSession, roadmap_id: str, module_id: str, include_filled: bool = False) -> set[str]:

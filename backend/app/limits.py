@@ -136,6 +136,17 @@ class RateLimits(BaseModel):
     job_per_user: int = Field(gt=0, le=1_000)
 
 
+class PerUserLimits(BaseModel):
+    """What one learner may spend of the shared quotas. Enforced when a job is admitted: app/quota.py."""
+    roadmaps_per_day: int = Field(ge=0, le=1_000)
+    jobs_per_day: int = Field(ge=0, le=10_000)
+    running_jobs: int = Field(ge=1, le=20)
+    stuck_after_minutes: int = Field(ge=1, le=240)
+    supadata_credits_per_cycle: int = Field(ge=0, le=1_000)
+    web_searches_per_day: int = Field(ge=0, le=1_000)
+    youtube_searches_per_day: int = Field(ge=0, le=1_000)
+
+
 class Limits(BaseModel):
     youtube: YouTubeLimits
     web_search: WebSearchLimits
@@ -151,6 +162,7 @@ class Limits(BaseModel):
     scoring: ScoringLimits
     path: PathLimits
     rate_limits: RateLimits
+    per_user: PerUserLimits
 
 
 def load_limits(path: Path = LIMITS_FILE) -> Limits:

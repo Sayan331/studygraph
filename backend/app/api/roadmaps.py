@@ -35,6 +35,7 @@ from app.schemas.profile import Intake, ProfilerQuestions
 from app.schemas.path import PathView
 from app.schemas.progress import ProgressSaved, ProgressUpdate, RoadmapList
 from app.schemas.roadmaps import BuildPathRequest, FillGapsRequest, PrepareEstimate, ResolveRequest, RoadmapCreated, RoadmapView
+from app import quota
 from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
@@ -80,6 +81,7 @@ async def create_roadmap(
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
     async with session.begin():
+        await quota.admit(session, user_id, "roadmap")
         roadmap_id, job_id = await repo.create_roadmap_and_job(session, user_id, intake)
     background.add_task(
         run_generate_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id,
@@ -144,6 +146,7 @@ async def resolve_module(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "resolve_module")
     job_id = await repo.create_resolve_job(session, roadmap_id, user_id)
     await session.commit()
     background.add_task(
@@ -173,6 +176,7 @@ async def start_build_path(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "build_path")
     job_id = await repo.create_build_job(session, roadmap_id, user_id)
     await session.commit()
     background.add_task(
@@ -201,6 +205,7 @@ async def start_run(
         raise HTTPException(status_code=404, detail="Roadmap not found, or it has no modules yet (plan it first with POST /roadmaps).")
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "run_roadmap")
     job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap")
     await session.commit()
     background.add_task(run_roadmap_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key)
@@ -239,6 +244,7 @@ async def prepare_module(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "run_roadmap")
     job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap")
     await session.commit()
     background.add_task(run_roadmap_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key,
@@ -266,6 +272,7 @@ async def start_fill_gaps(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "fill_gaps")
     job_id = await repo.create_fill_job(session, roadmap_id, user_id)
     await session.commit()
     background.add_task(run_fill_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=body.module_id,

@@ -127,3 +127,12 @@ rate_limits:                      # requests per MINUTE, counted in memory (one 
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address
   read_per_user: 120              # reads and small writes of a signed-in learner (the page polls a few times a minute); an anonymous reader of the sample counts by address
   job_per_user: 10                # anything that starts a job or makes an LLM call
+
+per_user:                         # what ONE learner may spend of the shared free quotas. Counted from the user's own `jobs` and `roadmaps` rows.
+  roadmaps_per_day: 3             # new roadmaps a day (day = UTC midnight = 05:30 IST)
+  jobs_per_day: 8                 # resolve / prepare / path / fill-gaps / regenerate jobs a day (a roadmap's first "generate" job is the roadmap itself and not counted here)
+  running_jobs: 1                 # jobs queued or running at once; a job with no sign of life for stuck_after_minutes does not count, so a crash cannot lock someone out
+  stuck_after_minutes: 20
+  supadata_credits_per_cycle: 30  # transcript credits one learner may spend per billing cycle (the global cap is `supadata.credit_cap`)
+  web_searches_per_day: 10        # Tavily credits a day
+  youtube_searches_per_day: 5     # YouTube search.list calls a day (each costs 100 units)

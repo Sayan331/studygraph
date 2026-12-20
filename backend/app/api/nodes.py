@@ -19,6 +19,7 @@ from app.db.session import get_session
 from app.llm.gateway import load_models
 from app.pipeline.fill_runner import run_fill_job
 from app.schemas.roadmaps import RoadmapCreated
+from app import quota
 from app.api.throttle import rate_limit
 
 router = APIRouter(prefix="/nodes", tags=["nodes"])
@@ -48,6 +49,7 @@ async def regenerate_node(
         raise HTTPException(status_code=409, detail="This concept already has a video; only concepts without one can be regenerated.")
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
+    await quota.admit(session, user_id, "regenerate_node")
     job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="regenerate_node")
     await session.commit()
     background.add_task(run_fill_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=module_id, provider=provider,
