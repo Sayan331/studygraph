@@ -1,8 +1,8 @@
 """
-smoke_quota_db.py - 's live check of the per-user quota SQL (app/db/quota_repo.py) against the real database, rolled back at the end (no quota spent).
+smoke_quota_db.py - live check of the per-user quota SQL (app/db/quota_repo.py) against the real database, rolled back at the end (no quota spent).
 
 Why this file exists: tests/test_quota.py proves the RULES with plain numbers; this proves the SQL that produces the numbers reads the real tables right:
-  -: the per-user daily transcript cap must count transcripts fetched by EVERY kind of job (resolve, fill gaps, run), not only `resolve_module`;
+  - the per-user daily transcript cap must count transcripts fetched by EVERY kind of job (resolve, fill gaps, run), not only `resolve_module`;
   - roadmaps and jobs made today are counted, yesterday's are not, and a learner only ever sees their OWN numbers;
   - a job that has shown no sign of life for `stuck_after_minutes` does not count as "running" (a crash must not lock a learner out);
   - credits are summed from the start of the billing cycle, the other numbers from the start of the UTC day.

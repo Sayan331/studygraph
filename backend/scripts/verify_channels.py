@@ -2,7 +2,7 @@
 verify_channels.py - check the seed channels against the YouTube API and write config/channels.yaml.
 
 Why this file exists:
--: the seed list must contain only channels that really exist, with their real channel ids.
+- the seed list must contain only channels that really exist, with their real channel ids.
   Handles are never trusted: each candidate is looked up with channels.list (forHandle, 1 YouTube unit) and is
   kept only if YouTube returns a channel whose title matches the expected name. Anything else is reported.
 - The units spent are added to the api_usage ledger (migration 006) and confirmed channels are saved in the
@@ -27,7 +27,7 @@ from app.settings import get_settings
 CONFIG = Path(__file__).resolve().parent.parent / "config" / "channels.yaml"
 API = "https://www.googleapis.com/youtube/v3/channels"
 
-# (name the maintainer gave, handle to try, domains). The handle is a first attempt, not a fact: it is verified below.
+# (channel name, handle to try, domains). The handle is a first attempt, not a fact: it is verified below.
 CANDIDATES = [
     ("Krish Naik", "@krishnaik06", ["ai-ml", "rag"]),
     ("CampusX", "@campusx-official", ["ai-ml"]),
