@@ -31,7 +31,7 @@ describe("isNotInvited", () => {
 
 describe("refusals", () => {
   it("recognises the invite-only 403 by status and sentence", () => {
-    expect(isInviteOnlyRefusal(403, "StudyGraph is invite-only for now. You can still look at the sample roadmap.")).toBe(true);
+    expect(isInviteOnlyRefusal(403, "This app is invite-only for now. Ask the site admin to add your email.")).toBe(true);
     expect(isInviteOnlyRefusal(403, "This is the public sample; it cannot be changed.")).toBe(false);
     expect(isInviteOnlyRefusal(404, "invite-only")).toBe(false);
   });

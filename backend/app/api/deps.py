@@ -30,7 +30,7 @@ def _http(err: AuthError) -> HTTPException:
     return HTTPException(status_code=err.status_code, detail=err.detail, headers=headers)
 
 
-INVITE_ONLY = "StudyGraph is invite-only for now. You can still look at the sample roadmap; ask the owner to add your email address to build your own."
+INVITE_ONLY = "This app is invite-only for now. Ask the site admin to add your email."
 
 
 def invited_emails() -> frozenset[str]:
