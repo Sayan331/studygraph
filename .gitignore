@@ -15,7 +15,7 @@ downloads/
 eggs/
 .eggs/
 lib/
-# The Python template's lib/ must not hide the frontend's source folder.
+# The Python template's lib/ rule above must not hide the frontend's source folder.
 !frontend/lib/
 lib64/
 parts/
@@ -227,4 +227,7 @@ __marimo__/
 backend/scripts/output/
 
 .env.dev
-# Design reference captures (template screenshots): kept locally, not tracked.
+
+# Deployment: database dumps and server env files must never be committed.
+backups/
+deploy/*.env
