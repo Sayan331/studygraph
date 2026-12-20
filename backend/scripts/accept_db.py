@@ -1,13 +1,16 @@
 """
-accept_db.py - server acceptance test 4: how far is the database from the server?
+accept_db.py - server acceptance test 4: how far is the database from the server, and what does that cost a learner?
 
 Why this file exists:
-- The API is only as fast as its round trips to Supabase (Mumbai). The server is in the same city, so a round trip should take a few
-  milliseconds; if it took 80 ms every page would feel slow and a job with hundreds of queries would take minutes longer.
+- The API is only as fast as its round trips to Supabase (Mumbai). The server is in Singapore (India was out of stock), so one round trip
+  takes roughly 55-75 ms instead of 2-3 ms. A distance number alone says little; what matters is how long a page takes. One read of the
+  sample roadmap makes 6 database queries and the path read makes 4, so the page time is about (queries x round trip) + the API's own work.
 - Part 1: 200 times `select 1` on one connection from the pool the app uses (same DATABASE_URL, same driver). Reports median, 95th
-  percentile and maximum. Pass mark: median under 15 ms.
-- Part 2 (optional, with --url): times `GET /roadmaps/<sample id>` against one or more API addresses, e.g. the container itself and
-  the public https address, so the cost of the proxy and the internet is visible. It is a read of public data; no cost.
+  percentile and maximum. Sanity mark: median under 100 ms. A Singapore to Mumbai link above that means a bad route, not just distance.
+- Part 2 (with --url): times the two reads a page makes, `GET /roadmaps/<sample>` and `GET /roadmaps/<sample>/path`, against one or more API
+  addresses. An address on the server itself (127.0.0.1, localhost, the compose name `api`) is judged by the "server" marks, any other
+  (the public https address, from your laptop) by the "public" marks, which add the internet and TLS. These are the pass marks.
+  Both reads are of public data and cost nothing.
 - Reads only. Nothing is written.
 
 Run on the server inside the API container:
@@ -20,12 +23,17 @@ import json
 import statistics
 import sys
 import time
+from urllib.parse import urlsplit
 
 import httpx
 
-MEDIAN_LIMIT_MS = 15.0
+ROUND_TRIP_MEDIAN_LIMIT_MS = 100.0        # sanity limit for one query; expected 55-75 ms (an estimate until measured on the server)
+SERVER_PAGE_LIMITS_MS = {"median_ms": 1000.0, "p95_ms": 2000.0}    # 7 round trips (6 queries + the connection health check) at up to 100 ms, + about 250 ms of the API's own work
+PUBLIC_PAGE_LIMITS_MS = {"median_ms": 1800.0, "p95_ms": 3500.0}    # the same plus the internet and TLS, measured from the laptop
+PAGE_PATHS = ("", "/path")                                         # the two reads the roadmap page makes
 ROUND_TRIPS = 200
 HTTP_REQUESTS = 20
+ON_THE_SERVER = ("127.0.0.1", "localhost", "api")
 
 
 def summarize(values_ms: list[float]) -> dict[str, float]:
@@ -38,7 +46,17 @@ def summarize(values_ms: list[float]) -> dict[str, float]:
 
 
 def database_verdict(summary: dict[str, float]) -> bool:
-    return summary["median_ms"] < MEDIAN_LIMIT_MS
+    return summary["median_ms"] < ROUND_TRIP_MEDIAN_LIMIT_MS
+
+
+def limits_for(url: str) -> dict[str, float]:
+    """The page-time marks for an address: the server's own addresses get the stricter ones."""
+    host = urlsplit(url).hostname or ""
+    return SERVER_PAGE_LIMITS_MS if host in ON_THE_SERVER else PUBLIC_PAGE_LIMITS_MS
+
+
+def page_verdict(summary: dict[str, float], limits: dict[str, float]) -> bool:
+    return summary["median_ms"] <= limits["median_ms"] and summary["p95_ms"] <= limits["p95_ms"]
 
 
 async def time_select_one(n: int) -> tuple[float, list[float]]:
@@ -83,25 +101,34 @@ def time_http(url: str, path: str, n: int) -> dict[str, float]:
 async def main_async(urls: list[str]) -> int:
     connect_seconds, timings = await time_select_one(ROUND_TRIPS)
     db = summarize(timings)
-    report: dict = {"first_connection_seconds": round(connect_seconds, 2), "select_1": db, "select_1_ok": database_verdict(db), "http": {}}
+    report: dict = {"first_connection_seconds": round(connect_seconds, 2), "select_1": db, "select_1_ok": database_verdict(db), "pages": {}}
     print(f"first connection: {report['first_connection_seconds']} s")
     print(f"select 1 x{ROUND_TRIPS}: median {db['median_ms']} ms, p95 {db['p95_ms']} ms, max {db['max_ms']} ms "
-          f"(median limit {MEDIAN_LIMIT_MS} ms) -> {'OK' if report['select_1_ok'] else 'FAIL'}")
+          f"(median limit {ROUND_TRIP_MEDIAN_LIMIT_MS} ms) -> {'OK' if report['select_1_ok'] else 'FAIL'}")
+    all_ok = report["select_1_ok"]
     if urls:
         roadmap_id = await sample_roadmap_id()
         if roadmap_id is None:
-            print("No sample roadmap in the database; skipping the HTTP timing.")
+            print("No sample roadmap in the database; skipping the page timing.")
         for url in urls if roadmap_id else []:
-            http = time_http(url.rstrip("/"), f"/roadmaps/{roadmap_id}", HTTP_REQUESTS)
-            report["http"][url] = http
-            print(f"GET /roadmaps/<sample> via {url}: median {http['median_ms']} ms, p95 {http['p95_ms']} ms, max {http['max_ms']} ms")
+            limits = limits_for(url)
+            for suffix in PAGE_PATHS:
+                path = f"/roadmaps/{roadmap_id}{suffix}"
+                result = time_http(url.rstrip("/"), path, HTTP_REQUESTS)
+                ok = page_verdict(result, limits)
+                all_ok = all_ok and ok
+                report["pages"][f"{url} GET /roadmaps/<sample>{suffix}"] = result | {"ok": ok}
+                print(f"GET /roadmaps/<sample>{suffix} via {url}: median {result['median_ms']} ms, p95 {result['p95_ms']} ms, max {result['max_ms']} ms "
+                      f"(limits {limits['median_ms']} / {limits['p95_ms']} ms) -> {'OK' if ok else 'FAIL'}")
+    report["passed"] = all_ok
     print(json.dumps(report))
-    return 0 if report["select_1_ok"] else 1
+    print("PASSED" if all_ok else "FAILED")
+    return 0 if all_ok else 1
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--url", action="append", default=[], help="an API address to time the sample roadmap read against (repeatable)")
+    parser.add_argument("--url", action="append", default=[], help="an API address to time the sample roadmap reads against (repeatable)")
     return asyncio.run(main_async(parser.parse_args().url))
 
 

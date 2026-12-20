@@ -5,7 +5,7 @@ Why it exists: these scripts decide whether a rented server is kept or cancelled
 """
 import pytest
 
-from scripts import accept_db, accept_embed, check_proxy
+from scripts import accept_db, accept_embed, accept_job, check_proxy
 
 PROC_STAT = "cpu  100 0 50 800 20 0 10 20 0 0\ncpu0 25 0 12 200 5 0 2 5 0 0\n"
 
@@ -70,9 +70,58 @@ def test_summarize_of_one_value_and_of_nothing():
         accept_db.summarize([])
 
 
-def test_database_pass_mark_is_a_median_under_15_ms():
-    assert accept_db.database_verdict({"median_ms": 14.9})
-    assert not accept_db.database_verdict({"median_ms": 15.0})
+def test_database_sanity_mark_is_a_median_under_100_ms_for_the_singapore_to_mumbai_link():
+    assert accept_db.database_verdict({"median_ms": 99.9})
+    assert not accept_db.database_verdict({"median_ms": 100.0})
+
+
+def test_the_server_itself_gets_the_stricter_page_marks_and_a_public_address_the_looser():
+    for url in ("http://127.0.0.1:8000", "http://localhost:8000", "http://api:8000"):
+        assert accept_db.limits_for(url) == accept_db.SERVER_PAGE_LIMITS_MS
+    assert accept_db.limits_for("https://api.studygraph.sayansadhukhan.dev") == accept_db.PUBLIC_PAGE_LIMITS_MS
+    assert accept_db.SERVER_PAGE_LIMITS_MS["median_ms"] < accept_db.PUBLIC_PAGE_LIMITS_MS["median_ms"]
+
+
+def test_a_page_passes_only_when_both_the_median_and_the_p95_are_inside_the_marks():
+    limits = {"median_ms": 800.0, "p95_ms": 1500.0}
+    assert accept_db.page_verdict({"median_ms": 800.0, "p95_ms": 1500.0}, limits)
+    assert not accept_db.page_verdict({"median_ms": 801.0, "p95_ms": 900.0}, limits)
+    assert not accept_db.page_verdict({"median_ms": 300.0, "p95_ms": 1500.1}, limits)
+
+
+def test_distance_cost_is_query_time_minus_what_the_same_queries_cost_next_door():
+    assert accept_job.distance_cost_seconds(query_seconds=30.0, statements=400) == pytest.approx(28.8)
+    assert accept_job.distance_cost_seconds(query_seconds=0.5, statements=400) == 0.0          # never negative
+
+
+def test_job_verdict_needs_a_finished_job_in_time_with_a_small_distance_share():
+    assert accept_job.job_verdict("done", 300.0, 20.0)["passed"]                  # 6.7 %
+    assert not accept_job.job_verdict("done", 300.0, 31.0)["passed"]              # 10.3 %
+    assert not accept_job.job_verdict("failed", 300.0, 1.0)["passed"]
+    slow = accept_job.job_verdict("done", 901.0, 1.0)
+    assert not slow["passed"] and not slow["in_time"]
+
+
+def test_the_query_meter_counts_statements_and_adds_up_their_time():
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine("sqlite://")
+
+    class AsyncLike:                       # the meter listens on engine.sync_engine, which a real async engine has
+        sync_engine = engine
+
+    meter = accept_job.QueryMeter(AsyncLike())
+    with engine.connect() as conn:
+        for _ in range(5):
+            conn.execute(text("select 1"))
+    assert meter.statements == 5 and meter.seconds > 0
+
+
+def test_the_job_script_refuses_to_run_without_the_no_spend_switch(monkeypatch):
+    monkeypatch.delenv("STUDYGRAPH_ZERO_BUDGET", raising=False)
+    monkeypatch.setattr("sys.argv", ["accept_job", "--roadmap", "x"])
+    with pytest.raises(SystemExit, match="STUDYGRAPH_ZERO_BUDGET"):
+        accept_job.main()
 
 
 def test_spoof_check_passes_only_when_a_429_appears():

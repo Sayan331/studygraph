@@ -49,14 +49,27 @@ All three read existing data and spend no API credits.
 # record the machine while a test runs
 deploy/sample_system.sh start evening
 docker compose exec api python -m scripts.accept_embed --label evening      # embedding speed and peak memory
-docker compose exec api python -m scripts.accept_db --url http://127.0.0.1:8000   # database round trips
+docker compose exec api python -m scripts.accept_db --url http://127.0.0.1:8000   # database distance and page times
+docker compose exec -e STUDYGRAPH_ZERO_BUDGET=supadata api python -m scripts.accept_job --roadmap <id>   # one real prepare job (asks for your LLM key, hidden)
 deploy/sample_system.sh stop
 deploy/sample_system.sh summary /opt/studygraph/acceptance/evening-<time>.csv
 
 # rate limits behind the proxy
 docker compose run --rm --no-deps api python -m scripts.check_proxy spoof http://api:8000
 python -m scripts.check_proxy burst https://api.studygraph.sayansadhukhan.dev     # from a laptop, then check from a phone
+python -m scripts.accept_db --url https://api.studygraph.sayansadhukhan.dev        # page times as a visitor sees them
 ```
+
+The database is in Mumbai and the server in Singapore, so a query costs about 55-75 ms instead of 2-3 ms. The tests therefore judge by
+what a learner feels, not by ping:
+
+| Check | Pass mark |
+|---|---|
+| one `select 1` (median) | under 100 ms (only a sanity check on the route) |
+| sample roadmap and path reads, on the server | median at most 1.0 s, p95 at most 2.0 s |
+| the same reads from a laptop over the internet | median at most 1.8 s, p95 at most 3.5 s |
+| one prepare job | finishes inside the 15-minute deadline, and the extra time caused by the distance is at most 10% of the job |
+| embedding | at most 12 s per hour of video; peak memory under 1.2 GB |
 
 Run the embedding test twice at different times of day: shared CPUs can be slower at peak hours, and the slower run decides.
 Switch automatic reboots off while a run is in progress (`bash bootstrap.sh reboot-off`) and back on afterwards (`reboot-on`).
