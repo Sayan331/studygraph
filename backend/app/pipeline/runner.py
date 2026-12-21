@@ -30,19 +30,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import architect, market_analyst, profiler
 from app.agents.architect import ArchitectProgress, PartialGraphError
-from app.db import repo
+from app.db import quota_repo, repo
+from app.ingestion.ledger import CountingLedger, DbLedger
+from app.limits import get_limits
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError, resolve_model
 
-def market_search(factory):
+def market_search(factory, ledger=None):
     """Web search for the market analyst, or None when no key is configured: then the snapshot stays model-knowledge only.
-    Capped at two searches per roadmap and counted in the shared ledger (`web_searches`)."""
+    Capped at two searches per roadmap and counted in the shared ledger (`web_searches`). `ledger` lets the job pass a CountingLedger
+    around the shared one, so it can save its own spend in the job's counts."""
     from app.ingestion.ledger import DbLedger
     from app.ingestion.websearch import LimitedSearch, SearchNotConfigured, make_web_search
     from app.settings import get_settings
     settings = get_settings()
     try:
-        return LimitedSearch(make_web_search(DbLedger(factory), settings.tavily_api_key, settings.serper_api_key), market_analyst.QUERIES)
+        return LimitedSearch(make_web_search(ledger or DbLedger(factory), settings.tavily_api_key, settings.serper_api_key), market_analyst.QUERIES)
     except SearchNotConfigured:
         return None
 
@@ -61,6 +64,17 @@ class _JobState:
     progress: ArchitectProgress | None = None
     outline_saved: bool = False                       # roadmaps.outline already holds step 1's result
     counts: dict[str, int] = field(default_factory=dict)   # last progress numbers, kept for failure reports
+    web: CountingLedger | None = None                 # this job's own web-search credits (market analyst), saved as `web_credits_used`
+
+    def web_credits(self) -> dict[str, int]:
+        return {"web_credits_used": self.web.net("web_searches") if self.web else 0}
+
+
+async def _web_credits_left(factory, user_id: str) -> int:
+    """What is left of this learner's daily web searches (credits), counted from their own job rows (creation included)."""
+    async with factory() as session:
+        used = await quota_repo.web_credits_today(session, user_id)
+    return max(0, get_limits().per_user.web_searches_per_day - used)
 
 
 def tally(records: list[CallRecord], provider: str) -> dict[str, int]:
@@ -139,7 +153,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         try:
             status = "needs_key" if kind == "auth" else "failed"
             await write(repo.update_job, job_id, status=status, error=repo.format_error(kind, message),
-                        counts=state.counts | tally(records, provider))
+                        counts=state.counts | tally(records, provider) | state.web_credits())
             await write(repo.set_roadmap_status, roadmap_id, "failed")
         except Exception:   # the database itself is the problem: nothing more we can do
             log.exception("job %s: could not record the failure", job_id)
@@ -185,13 +199,25 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             if resume:
                 async with factory() as session:
                     market_value = await repo.load_latest_market_snapshot(session, domain)
-            if market_value is None:
+            if market_value is not None:
+                log.info("job %s resume: reusing the saved market snapshot", job_id)
+            elif (web_left := await _web_credits_left(factory, user_id)) <= 0:
+                # The learner has used today's web searches: take a saved snapshot if there is one (free), else the model's own knowledge (search=None). Spend 0.
+                async with factory() as session:
+                    market_value = await repo.load_latest_market_snapshot(session, domain)
+                if market_value is None:
+                    log.info("job %s: web-search allowance used up, market analysis from model knowledge only", job_id)
+                    market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key, search=None)
+                    market_value = market.value
+                    await write(repo.save_market_snapshot, market_value)
+                else:
+                    log.info("job %s: web-search allowance used up, reusing the saved market snapshot", job_id)
+            else:
+                state.web = CountingLedger(DbLedger(factory), caps={"web_searches": web_left})      # can never spend more than the learner has left today
                 market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
-                                                      search=market_search(factory))
+                                                      search=market_search(factory, state.web))
                 market_value = market.value
                 await write(repo.save_market_snapshot, market_value)
-            else:
-                log.info("job %s resume: reusing the saved market snapshot", job_id)
 
             await stage("architect")
             graph = await architect.build_graph(
@@ -225,7 +251,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         await fail("internal", f"Unexpected error ({type(err).__name__}).")
         return
 
-    counts = tally(records, provider) | {
+    counts = tally(records, provider) | state.web_credits() | {
         "concepts": len(graph.value.concepts), "modules": len(graph.value.modules),
         "modules_done": len(graph.value.modules), "seconds": round(asyncio.get_running_loop().time() - started),
     }

@@ -186,3 +186,57 @@ def test_memory_ledger_and_zero_budget_still_work_with_the_cycle_period(monkeypa
     run(MemoryLedger().spend("supadata_credits", 90))
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
     assert cap_for("supadata_credits", get_limits()) == (0, "total")
+
+
+# ---------------------------------------------------------------- CountingLedger
+
+def test_counting_ledger_counts_only_what_its_owner_spent_net_of_refunds():
+    import asyncio
+    from app.ingestion.ledger import CountingLedger, MemoryLedger
+    shared = MemoryLedger()
+    mine = CountingLedger(shared)
+
+    async def go():
+        await shared.spend("web_searches", 5)                       # somebody else
+        await mine.spend("web_searches", 2)
+        await mine.spend("web_searches", 1)
+        await mine.refund("web_searches", 1)                        # the provider said it did not charge
+        await mine.refund("web_searches", 9)                        # never below zero
+        await mine.spend("web_searches", 1)
+        await mine.used("web_searches")                              # reading passes through
+    asyncio.run(go())
+    assert mine.net("web_searches") == 1
+    assert mine.net("supadata_credits") == 0
+
+
+def test_counting_ledger_does_not_count_a_refused_spend_and_passes_the_error_on():
+    import asyncio
+    import pytest
+    from app.ingestion.ledger import BudgetExceeded, CountingLedger, MemoryLedger
+    cap = MemoryLedger().limits.web_search.monthly_cap
+    mine = CountingLedger(MemoryLedger())
+
+    async def go():
+        await mine.spend("web_searches", cap)
+        with pytest.raises(BudgetExceeded):
+            await mine.spend("web_searches", 1)
+    asyncio.run(go())
+    assert mine.net("web_searches") == cap
+
+
+def test_counting_ledger_caps_stop_a_spend_before_the_inner_ledger_sees_it():
+    import asyncio
+    import pytest
+    from app.ingestion.ledger import BudgetExceeded, CountingLedger, MemoryLedger
+    inner = MemoryLedger()
+    mine = CountingLedger(inner, caps={"web_searches": 3})
+
+    async def go():
+        await mine.spend("web_searches", 2)
+        with pytest.raises(BudgetExceeded) as err:
+            await mine.spend("web_searches", 2)                         # 2 + 2 > 3: refused whole
+        assert err.value.cap == 3
+        await mine.spend("web_searches", 1)                              # exactly the allowance is fine
+        await mine.spend("supadata_credits", 1)                          # services without a cap are not limited
+    asyncio.run(go())
+    assert mine.net("web_searches") == 3 and inner.amounts["web_searches"] == 3

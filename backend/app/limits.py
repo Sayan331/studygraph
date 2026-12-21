@@ -139,6 +139,7 @@ class RateLimits(BaseModel):
 class PerUserLimits(BaseModel):
     """What one learner may spend of the shared quotas. Enforced when a job is admitted: app/quota.py."""
     roadmaps_per_day: int = Field(ge=0, le=1_000)
+    generate_jobs_per_day: int = Field(ge=0, le=10_000)
     jobs_per_day: int = Field(ge=0, le=10_000)
     running_jobs: int = Field(ge=1, le=20)
     stuck_after_minutes: int = Field(ge=1, le=240)

@@ -129,7 +129,8 @@ rate_limits:                      # requests per MINUTE, counted in memory (one 
   job_per_user: 10                # anything that starts a job or makes an LLM call
 
 per_user:                         # what ONE learner may spend of the shared free quotas. Counted from the user's own `jobs` and `roadmaps` rows.
-  roadmaps_per_day: 3             # new roadmaps a day (day = UTC midnight = 05:30 IST)
+  roadmaps_per_day: 3             # new roadmaps a day (day = UTC midnight = 05:30 IST); a roadmap that failed and has no modules is not counted
+  generate_jobs_per_day: 6        # "generate" jobs started a day, retries included: each one spends Tavily credits and LLM calls, so failures that are free for roadmaps_per_day are still bounded here
   jobs_per_day: 8                 # resolve / prepare / path / fill-gaps / regenerate jobs a day (a roadmap's first "generate" job is the roadmap itself and not counted here)
   running_jobs: 1                 # jobs queued or running at once; a job with no sign of life for stuck_after_minutes does not count, so a crash cannot lock someone out
   stuck_after_minutes: 20

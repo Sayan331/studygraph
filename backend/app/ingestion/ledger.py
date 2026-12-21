@@ -100,6 +100,38 @@ class MemoryLedger:
         self.amounts[service] = max(0, self.amounts.get(service, 0) - amount)
 
 
+class CountingLedger:
+    """Wraps another ledger and remembers what THIS caller spent (spends minus refunds), per service.
+
+    Why: the shared ledger is global, so "used now minus used before" would also include other learners' searches that ran at the same time.
+    A job that must save its own spend in its `counts` (the per-learner quota reads it) passes its search provider one of these.
+    `caps` gives that caller a ceiling of its own (the learner's remaining daily web searches): a spend over it raises BudgetExceeded, which the
+    market analyst already treats as "skip the search".
+    """
+
+    def __init__(self, inner: Ledger, caps: dict[str, int] | None = None) -> None:
+        self._inner = inner
+        self._net: dict[str, int] = {}
+        self._caps = caps or {}          # optional per-caller ceilings, e.g. what is left of one learner's daily web searches
+
+    def net(self, service: Service) -> int:
+        return self._net.get(service, 0)
+
+    async def used(self, service: Service) -> int:
+        return await self._inner.used(service)
+
+    async def spend(self, service: Service, amount: int) -> None:
+        cap = self._caps.get(service)
+        if cap is not None and self._net.get(service, 0) + amount > cap:
+            raise BudgetExceeded(f"{service}_for_this_learner", self._net.get(service, 0), amount, cap)     # nothing is sent to the provider
+        await self._inner.spend(service, amount)             # raises BudgetExceeded first: nothing is counted for a refused spend
+        self._net[service] = self._net.get(service, 0) + amount
+
+    async def refund(self, service: Service, amount: int) -> None:
+        await self._inner.refund(service, amount)
+        self._net[service] = max(0, self._net.get(service, 0) - amount)
+
+
 class DbLedger:
     """The api_usage table. Every call is its own short transaction on a session from `session_factory`."""
 

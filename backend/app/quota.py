@@ -6,7 +6,8 @@ Why this file exists:
   (usage numbers in, a refusal or nothing out) so every rule is tested with plain numbers (tests/test_quota.py); `admit` reads the numbers from the database
   (app/db/quota_repo.py) and turns a refusal into an HTTP 429 with a plain sentence and when to come back.
 - Kinds of work: "roadmap" (a new roadmap: counts against roadmaps_per_day), "resolve_module" / "build_path" / "fill_gaps" / "run_roadmap" / "regenerate_node"
-  (count against jobs_per_day) and "retry" (a failed roadmap's second attempt: only the one-job-at-a-time rule). Which of them may spend which shared
+  (count against jobs_per_day) and "retry" (a failed roadmap's next attempt). Both "roadmap" and "retry" start a `generate` job, so both also count against
+  generate_jobs_per_day; a failed roadmap with no modules does not count against roadmaps_per_day. Which of them may spend which shared
   quota is in SPENDS below; a learner at a spending cap is refused the kinds that spend it, but can still read, tick progress and build paths from the library.
 - Per-roadmap and global caps (credits per roadmap, the daily search cap, the monthly ledger) still apply on top; these are the per-LEARNER ones.
 - The transcript cap per learner per day (supadata.transcripts_per_user_per_day) is enforced inside the resolver as before (it degrades to "use the cached
@@ -35,6 +36,7 @@ SPENDS: dict[str, tuple[bool, bool, bool]] = {
     "run_roadmap": (True, True, True),
 }
 COUNTS_AS_JOB = {"resolve_module", "build_path", "fill_gaps", "run_roadmap", "regenerate_node"}
+COUNTS_AS_GENERATE = {"roadmap", "retry"}       # both start a "generate" job: the first attempt and every retry share one daily cap
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,9 @@ def decide(kind: str, usage: Usage, limits: Limits, now: datetime) -> Refusal | 
         return Refusal("You already have a job running. Wait for it to finish (it shows in your roadmap), then start the next one.", 60)
     if kind == "roadmap" and usage.roadmaps_today >= q.roadmaps_per_day:
         return Refusal(f"You have already made {q.roadmaps_per_day} roadmaps today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
+    if kind in COUNTS_AS_GENERATE and usage.generates_today >= q.generate_jobs_per_day:
+        return Refusal(f"You have already started {q.generate_jobs_per_day} roadmap-building attempts today (retries count), which is the daily limit. "
+                       f"The limit resets {_in(tomorrow)}.", tomorrow)
     if kind in COUNTS_AS_JOB and usage.jobs_today >= q.jobs_per_day:
         return Refusal(f"You have already started {q.jobs_per_day} jobs today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
     credits, web, searches = SPENDS[kind]

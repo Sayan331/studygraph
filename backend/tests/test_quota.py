@@ -28,6 +28,7 @@ def usage(**kw) -> Usage:
 
 def test_the_approved_numbers_are_in_the_limits_file():
     assert (Q.roadmaps_per_day, Q.jobs_per_day, Q.running_jobs, Q.supadata_credits_per_cycle, Q.web_searches_per_day, Q.youtube_searches_per_day) == (3, 8, 1, 30, 10, 5)
+    assert Q.generate_jobs_per_day == 6
     assert (LIMITS.rate_limits.public_per_ip, LIMITS.rate_limits.read_per_user, LIMITS.rate_limits.job_per_user) == (60, 120, 10)
 
 
@@ -55,6 +56,35 @@ def test_eight_jobs_a_day_for_work_kinds_only():
         assert "8 jobs today" in quota.decide(kind, usage(jobs_today=8), LIMITS, NOON).message
     assert quota.decide("roadmap", usage(jobs_today=99), LIMITS, NOON) is None
     assert quota.decide("retry", usage(jobs_today=99), LIMITS, NOON) is None
+
+
+def test_six_generate_jobs_a_day_retries_included_and_only_for_roadmap_and_retry():
+    for kind in ("roadmap", "retry"):
+        assert quota.decide(kind, usage(generates_today=5), LIMITS, NOON) is None, kind
+        r = quota.decide(kind, usage(generates_today=6), LIMITS, NOON)
+        assert r and "6 roadmap-building attempts today" in r.message and "retries count" in r.message and "in about 12 hours" in r.message, kind
+        assert r.retry_after_seconds == 12 * 3600
+    for kind in quota.COUNTS_AS_JOB:                                                             # work on an existing roadmap is a different budget
+        assert quota.decide(kind, usage(generates_today=99), LIMITS, NOON) is None, kind
+
+
+def test_the_generate_cap_is_independent_of_the_roadmap_cap_and_a_running_job_comes_first():
+    # 3 roadmaps made but only 2 generate jobs (one roadmap failed empty and was not counted): the roadmap cap is what refuses a 4th roadmap, not the generate cap
+    r = quota.decide("roadmap", usage(roadmaps_today=3, generates_today=4), LIMITS, NOON)
+    assert r and "3 roadmaps today" in r.message
+    # a learner who abandoned failed roadmaps (roadmaps_today stays 0) is still stopped by the generate cap
+    r = quota.decide("roadmap", usage(roadmaps_today=0, generates_today=6), LIMITS, NOON)
+    assert r and "roadmap-building attempts" in r.message
+    r = quota.decide("retry", usage(running_jobs=1, generates_today=6), LIMITS, NOON)
+    assert r and "already have a job running" in r.message
+
+
+def test_a_generate_job_with_web_credits_counts_toward_the_daily_web_searches():
+    """quota_repo sums web_credits_used over SPENDING_KINDS; `generate` must be in it, or creation's Tavily credits never reach the per-learner number."""
+    from app.db import quota_repo
+    assert "generate" in quota_repo.SPENDING_KINDS
+    r = quota.decide("fill_gaps", usage(web_searches_today=10), LIMITS, NOON)                    # e.g. 4 from two creations + 6 from gap filling
+    assert r and "10 web searches" in r.message
 
 
 def test_monthly_credits_block_only_the_kinds_that_spend_them_and_say_when_they_reset():

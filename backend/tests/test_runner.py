@@ -94,6 +94,15 @@ def world(monkeypatch):
         return Result(_graph(), [])
 
     w.arch = ok_arch
+    w.web_today, w.saved_snapshot = 0, None          # web credits the learner already used today; the market snapshot "in the database" (non-resume path)
+
+    async def fake_web_today(_session, user_id):
+        return w.web_today
+
+    async def fake_snapshot(_session, domain):
+        return w.saved_snapshot
+    monkeypatch.setattr(runner.quota_repo, "web_credits_today", fake_web_today)
+    monkeypatch.setattr(runner.repo, "load_latest_market_snapshot", fake_snapshot)
     monkeypatch.setattr(runner.profiler, "build_profile", fake_profile)
     monkeypatch.setattr(runner.market_analyst, "analyse", fake_market)
     monkeypatch.setattr(runner.architect, "build_graph", fake_build_graph)
@@ -294,3 +303,150 @@ def test_the_followup_answers_in_the_intake_reach_the_profiler_as_question_to_an
 def test_no_answers_means_an_empty_dict(world):
     world.run()
     assert world.answers_seen == {}
+
+
+# ---------------------------------------------------------------- the generate job saves its own web-search credits
+
+def _spending_market(monkeypatch, world, per_search=1, searches=2, then_fail=False):
+    """The market analyst makes `searches` real-looking searches through the ledger the runner gave the search provider."""
+    from app.ingestion.ledger import MemoryLedger
+    shared = MemoryLedger()
+    world.shared_ledger = shared
+
+    class Search:
+        def __init__(self, ledger):
+            self.ledger = ledger
+
+        async def search(self, query, max_results):
+            await self.ledger.spend("web_searches", per_search)
+            return []
+
+    monkeypatch.setattr(runner, "DbLedger", lambda factory: shared)
+    monkeypatch.setattr(runner, "market_search", lambda factory, ledger=None: Search(ledger))
+
+    async def analyse(domain, role, *, provider, api_key, search=None):
+        for _ in range(searches):
+            await search.search("q", 3)
+        if then_fail:
+            raise LLMError("The provider is overloaded right now.", "unavailable")
+        _call("cheap")
+        return Result("MARKET", [])
+    monkeypatch.setattr(runner.market_analyst, "analyse", analyse)
+
+
+def test_a_finished_generate_job_saves_the_web_credits_it_spent(world, monkeypatch):
+    _spending_market(monkeypatch, world, per_search=1, searches=2)
+    world.run()
+    final = _job_updates(world)[-1]
+    assert final["status"] == "done" and final["counts"]["web_credits_used"] == 2
+
+
+def test_credits_are_counted_not_searches(world, monkeypatch):
+    _spending_market(monkeypatch, world, per_search=2, searches=2)                  # "advanced" depth: 2 credits a search
+    world.run()
+    assert _job_updates(world)[-1]["counts"]["web_credits_used"] == 4
+
+
+def test_a_failed_generate_job_still_saves_the_credits_it_spent(world, monkeypatch):
+    """A job that fails after its searches (provider overloaded) has still spent those credits: they count."""
+    _spending_market(monkeypatch, world, per_search=1, searches=2, then_fail=True)
+    world.run()
+    last = _job_updates(world)[-1]
+    assert last["status"] == "failed" and last["counts"]["web_credits_used"] == 2
+
+
+def test_only_this_jobs_own_spend_is_counted_not_the_whole_shared_ledger(world, monkeypatch):
+    _spending_market(monkeypatch, world, per_search=1, searches=1)
+    import asyncio as _a
+    _a.run(world.shared_ledger.spend("web_searches", 7))                              # another learner's job spent 7 meanwhile
+    world.run()
+    assert _job_updates(world)[-1]["counts"]["web_credits_used"] == 1
+
+
+def test_a_job_with_no_web_search_saves_zero(world):
+    world.run()
+    assert _job_updates(world)[-1]["counts"]["web_credits_used"] == 0
+
+
+def test_a_retry_that_reuses_the_saved_market_snapshot_spends_and_saves_zero(resumable):
+    resumable.run(resume=True)
+    assert _job_updates(resumable)[-1]["counts"]["web_credits_used"] == 0
+
+
+# ---------------------------------------------------------------- a learner at the web-search cap still gets a roadmap, spending 0
+
+def _tripwire_search(monkeypatch):
+    def boom(factory, ledger=None):
+        raise AssertionError("a learner at the cap must not reach the search provider")
+    monkeypatch.setattr(runner, "market_search", boom)
+
+
+def test_at_the_daily_web_cap_the_roadmap_is_still_built_from_model_knowledge_and_spends_zero(world, monkeypatch):
+    world.web_today = 10                                                  # per_user.web_searches_per_day
+    _tripwire_search(monkeypatch)
+    seen = {}
+
+    async def analyse(domain, role, *, provider, api_key, search=None):
+        seen["search"] = search
+        _call("cheap")
+        return Result("MARKET-FROM-KNOWLEDGE", [])
+    monkeypatch.setattr(runner.market_analyst, "analyse", analyse)
+    world.run()
+    last = _job_updates(world)[-1]
+    assert last["status"] == "done" and last["counts"]["web_credits_used"] == 0
+    assert seen == {"search": None}                                        # no search provider at all
+    assert "save_market_snapshot" in [n for n, *_ in world.log]
+
+
+def test_at_the_daily_web_cap_a_saved_snapshot_is_reused_and_the_analyst_does_not_run(world, monkeypatch):
+    world.web_today, world.saved_snapshot = 10, "SAVED-MARKET"
+    _tripwire_search(monkeypatch)
+
+    async def analyse(*a, **k):
+        raise AssertionError("the analyst must not run when a saved snapshot exists")
+    monkeypatch.setattr(runner.market_analyst, "analyse", analyse)
+    world.run()
+    last = _job_updates(world)[-1]
+    assert last["status"] == "done" and last["counts"]["web_credits_used"] == 0
+    assert "save_market_snapshot" not in [n for n, *_ in world.log]
+
+
+def test_over_the_cap_counts_as_at_the_cap(world, monkeypatch):
+    world.web_today = 14                                                  # e.g. credits from jobs that ran together
+    _tripwire_search(monkeypatch)
+    world.run()
+    assert _job_updates(world)[-1]["status"] == "done" and _job_updates(world)[-1]["counts"]["web_credits_used"] == 0
+
+
+def test_with_one_credit_left_the_job_can_spend_only_one(world, monkeypatch):
+    from app.ingestion.ledger import BudgetExceeded
+    world.web_today = 9
+    _spending_market(monkeypatch, world, per_search=1, searches=0)        # installs the fake search + shared ledger; the analyst below does the searching
+    inner_spends = []
+    real_spend = world.shared_ledger.spend
+
+    async def spy(service, amount):
+        inner_spends.append(amount)
+        await real_spend(service, amount)
+    world.shared_ledger.spend = spy
+
+    async def analyse(domain, role, *, provider, api_key, search=None):
+        for _ in range(2):                                                # the real analyst asks for two and survives a refusal
+            try:
+                await search.search("q", 3)
+            except BudgetExceeded:
+                pass
+        _call("cheap")
+        return Result("MARKET", [])
+    monkeypatch.setattr(runner.market_analyst, "analyse", analyse)
+    world.run()
+    last = _job_updates(world)[-1]
+    assert last["status"] == "done" and last["counts"]["web_credits_used"] == 1
+    assert inner_spends == [1]                                            # the second search never reached the shared ledger
+
+
+def test_a_retry_at_the_cap_with_a_saved_snapshot_spends_zero(resumable, monkeypatch):
+    resumable.web_today = 10
+    _tripwire_search(monkeypatch)
+    resumable.run(resume=True)
+    assert _job_updates(resumable)[-1]["counts"]["web_credits_used"] == 0
