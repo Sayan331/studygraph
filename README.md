@@ -86,6 +86,8 @@ Notes: sign-in needs a GitHub OAuth app set up in your Supabase project. `ALLOWE
 
 _TODO: not measured yet._ The plan is hand-written gold concept sets for a few topics (RAG, database indexing, operating-system scheduling), and these numbers per topic over several runs: concept recall against the gold set, share of concepts with a good segment, watch time compared with watching every full video, prerequisite-order violations (must be zero), and cost and time per roadmap. Results will be added here with the date they were measured.
 
+The public sample roadmap's text was lightly corrected by hand after it was generated (article links and a few sentences). Evaluation numbers for it are measured on an unedited copy saved before those corrections.
+
 ## Status and limits
 
 Live at <https://studygraph.sayansadhukhan.dev>, invite-only: anyone can read the public sample roadmap, and building a roadmap needs an invited account. Built and tested: the planning agents, the transcript pipeline, the segment mapper, the path builder, gap filling, the reviewer, the web app, sign-in, ownership rules, rate limits and quotas. The evaluation above is in progress (no numbers yet). Not done yet: the later features (Project mode, research papers, community picks). Videos and articles are linked and timestamped, never copied or re-hosted. ChatGPT support exists but has not been checked with a real key.
