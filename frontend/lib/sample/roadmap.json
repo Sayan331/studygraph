@@ -1,153 +1,72 @@
 {
- "id": "b03300fa-df93-4e8b-ae31-86a673012a23",
- "title": "retrieval-augmented generation (RAG)",
+ "id": "95b3e170-6f94-41ab-bd98-c7fd4907548c",
+ "title": "RAG",
  "topics": [
-  "retrieval-augmented generation (RAG)"
+  "RAG"
  ],
  "status": "ready",
- "learner_profile": {
-  "levels": [
-   {
-    "domain": "Python",
-    "level": "intermediate",
-    "reason": "You mentioned you are comfortable with Python in your background."
-   },
-   {
-    "domain": "Machine Learning",
-    "level": "beginner",
-    "reason": "You took one ML course as part of your final-year BTech CSE."
-   },
-   {
-    "domain": "Natural Language Processing",
-    "level": "none",
-    "reason": "No prior experience or coursework in NLP was mentioned."
-   },
-   {
-    "domain": "Large Language Models",
-    "level": "none",
-    "reason": "No mention of working with LLMs in your background."
-   },
-   {
-    "domain": "Retrieval-Augmented Generation (RAG)",
-    "level": "none",
-    "reason": "This is your target learning topic."
-   }
-  ],
-  "known_concepts": [
-   "Python programming"
-  ],
-  "target_depth": "core",
-  "deadline_days": null,
-  "feasibility": "comfortable",
-  "feasibility_note": "Since you have no strict deadline and 15 hours per week, you have plenty of time to build a solid, interview-ready grasp of RAG from your current foundation.",
-  "assumptions": [
-   "Assumed no prior NLP or LLM experience, as none was mentioned.",
-   "Assumed a flexible timeframe since no deadline was provided."
-  ],
-  "weekly_minutes": 900,
-  "total_hours": null
- },
+ "learner_profile": null,
  "modules": [
   {
-   "id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
-   "title": "NLP and LLM Fundamentals",
+   "id": "585883a7-6b75-434f-97c1-50cca16d6ff5",
+   "title": "Python Fundamentals for RAG",
    "position": 1
   },
   {
-   "id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
-   "title": "Vector Embeddings and Indexing",
+   "id": "aeecfe34-a2a4-42ec-b7fa-7475d508604d",
+   "title": "NLP and Large Language Model Foundations",
    "position": 2
   },
   {
-   "id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
-   "title": "Document Parsing and Chunking Strategies",
+   "id": "30386dc2-819f-4164-ae0f-acd69e60f0cf",
+   "title": "Document Processing and Vector Indexing",
    "position": 3
   },
   {
-   "id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
-   "title": "Retrieval, Search, and Reranking",
+   "id": "ee24d5a6-2470-4e19-8b0a-519d7156e43d",
+   "title": "Retrieval and Search Engineering",
    "position": 4
   },
   {
-   "id": "005690c3-0799-4407-ba48-2d03427db3c5",
-   "title": "Context Management and Generation",
+   "id": "b49111e8-6fe3-45f6-ba73-6d23a82d0c83",
+   "title": "RAG Generation and Pipeline Orchestration",
    "position": 5
   },
   {
-   "id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
-   "title": "RAG Evaluation and Observability",
+   "id": "834a9817-e93c-4172-8283-0018c03f762f",
+   "title": "RAG Evaluation and Advanced Patterns",
    "position": 6
-  },
-  {
-   "id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
-   "title": "Framework Orchestration and Deployment",
-   "position": 7
   }
  ],
  "concepts": [
   {
-   "id": "06dabb24-f5b1-47cf-b26a-4b18153859f0",
-   "slug": "context-generation.context-window-optimization",
-   "title": "Context Window Management and Packing",
-   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
+   "id": "1f1d0310-6b44-4ca2-adad-04b293582cd9",
+   "slug": "document-processing-indexing.data-ingestion-parsing",
+   "title": "Document Ingestion and Parsing",
+   "module_id": "30386dc2-819f-4164-ae0f-acd69e60f0cf",
    "level": "core",
-   "description": "Context window optimization involves managing token limits and organizing retrieved chunks to ensure critical information isn't lost. Techniques like strategic chunk ordering help mitigate positional bias, such as the tendency for models to ignore information buried in the middle of long prompts.",
-   "why_it_matters": "Real-world systems frequently hit token limits or suffer from the 'lost-in-the-middle' phenomenon where LLMs ignore context placed in the center. Interviewers test this concept to see if you can scale RAG beyond simple toy examples without blowing up API costs or latency.",
-   "relates_to_summary": "Building upon Context-Augmented Prompt Engineering, this concept bridges the gap before Hallucination Control Techniques by ensuring the model receives the right data in the correct order.",
+   "description": "Document ingestion and parsing involves extracting raw text and structural metadata from heterogeneous files such as PDFs, HTML pages, and Word documents. This process transforms messy, unstructured source files into clean text streams that downstream RAG components can process.",
+   "why_it_matters": "Real-world data is rarely clean; interviewers test your ability to handle complex document layouts, tables, and parse errors before any text reaches the LLM.",
+   "relates_to_summary": "Building upon Python Syntax and Data Structures, this concept bridges raw file handling with Fixed-Size Text Chunking.",
    "key_terms": [
-    "token limit",
-    "lost-in-the-middle effect",
-    "context packing",
-    "positional bias",
-    "sliding context"
+    "Document parsing",
+    "Metadata extraction",
+    "Unstructured data",
+    "PDF extraction",
+    "OCR"
    ],
    "interview_questions": [
     {
-     "question": "What is the 'lost-in-the-middle' phenomenon in LLMs, and how do you optimize your prompt layout to counteract it?",
+     "question": "How do you handle parsing a PDF containing complex layouts, tables, and multi-column text for a RAG pipeline?",
      "follow_ups": [
-      "How does increasing the total token count impact inference latency and cost?",
-      "When would you choose to truncate chunks versus summarizing them before packing?"
+      "What specific Python libraries or tools would you use for this task?",
+      "How do you preserve table structures so they remain meaningful to the LLM?"
      ],
      "strong_answer_includes": [
-      "Explanation of how attention degrades in the middle of long input sequences",
-      "Placing the highest-scoring retrieved chunks at the very beginning and very end of the prompt",
-      "Using relevance scores to drop noisy or redundant chunks",
-      "Balancing token budgets between system instructions and retrieved context"
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.800000011920929
-  },
-  {
-   "id": "494b2a01-2775-4424-93a0-4e48ea9da5b2",
-   "slug": "context-generation.llm-quantization-and-local-inference",
-   "title": "Local LLMs and Quantization Formats",
-   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
-   "level": "core",
-   "description": "Local LLM quantization involves running open-source models on your own hardware using compressed, lower-precision weight formats like GGUF or AWQ. This significantly reduces the memory footprint and computational requirements without drastically degrading generation quality.",
-   "why_it_matters": "Many organizations have strict data privacy requirements or want to eliminate recurring API costs from third-party LLM providers. Interviewers look for your ability to deploy, configure, and optimize open-source models efficiently on local infrastructure.",
-   "relates_to_summary": "Rooted in the foundational LLM Decoding Strategies, it completes the context generation pipeline alongside Hallucination Control Techniques before moving into RAG Evaluation and Observability.",
-   "key_terms": [
-    "quantization",
-    "GGUF",
-    "AWQ",
-    "precision (FP16/INT4)",
-    "vLLM",
-    "local inference"
-   ],
-   "interview_questions": [
-    {
-     "question": "What is model quantization, and why would you choose a GGUF format over full FP16 weights when deploying a local RAG system?",
-     "follow_ups": [
-      "How does reducing precision from 16-bit to 4-bit affect accuracy versus memory usage?",
-      "What frameworks or serving tools would you use to serve these quantized models efficiently in production?"
-     ],
-     "strong_answer_includes": [
-      "Explanation of weight compression from floating-point to lower-bit integers",
-      "Significant VRAM reduction allowing larger models to run on standard GPUs",
-      "Minimal drop in semantic benchmark performance for common RAG tasks",
-      "Mention of modern serving engines like Ollama, llama.cpp, or vLLM"
+      "Mentioning specialized parsers like pdfplumber, PyPDF, or Unstructured",
+      "Extracting structural metadata such as titles, page numbers, and headers",
+      "Handling scanned documents using Optical Character Recognition (OCR)",
+      "Converting tables into Markdown or HTML formats for better LLM comprehension"
      ]
     }
    ],
@@ -155,471 +74,670 @@
    "market_weight": 0.6000000238418579
   },
   {
-   "id": "6b8f12f3-aef6-4a14-a039-f1322c27e1c9",
-   "slug": "context-generation.mitigating-hallucinations",
-   "title": "Hallucination Control Techniques",
-   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
+   "id": "4598a95f-9cba-476c-8d17-ce810b540282",
+   "slug": "document-processing-indexing.fixed-size-chunking",
+   "title": "Fixed-Size Text Chunking",
+   "module_id": "30386dc2-819f-4164-ae0f-acd69e60f0cf",
    "level": "core",
-   "description": "Hallucination control techniques constrain LLM outputs strictly to the provided passages through grounded prompt constraints and fallback rules. By enforcing strict verification logic, these methods reduce the likelihood of the model making up plausible-sounding false information.",
-   "why_it_matters": "In production applications, hallucinations can lead to severe user errors, brand damage, or legal liability. Interviewers prioritize this topic because a RAG system that hallucinates is fundamentally broken despite having an advanced retrieval pipeline.",
-   "relates_to_summary": "Coming after Context Window Management and Packing, it directly feeds into RAG Triad Metrics where faithfulness and generation quality are measured.",
+   "description": "Fixed-size chunking splits a document into uniform pieces based on character or token counts, using a sliding window with overlap to maintain context between chunks. This ensures that text segments fit neatly within LLM context windows and retrieval limits.",
+   "why_it_matters": "Choosing the right chunk size is critical for balancing retrieval precision and context completeness. Interviewers frequently ask about chunking parameters and their trade-offs.",
+   "relates_to_summary": "Following Document Ingestion and Parsing, it provides structured inputs for Recursive and Structural Chunking and Embedding Model Selection and Batching.",
    "key_terms": [
-    "hallucination",
-    "grounding",
-    "citation enforcement",
-    "fallback rule",
-    "temperature tuning"
+    "Chunk size",
+    "Chunk overlap",
+    "Sliding window",
+    "Token limits"
    ],
    "interview_questions": [
     {
-     "question": "How do you design your RAG pipeline to minimize hallucinations when the retrieved context is ambiguous or incomplete?",
+     "question": "Why do we need chunking in a RAG pipeline, and how do you determine the optimal chunk size and overlap?",
      "follow_ups": [
-      "How do system instructions and temperature settings affect hallucination rates?",
-      "How can you programmatically force the model to cite specific source chunks?"
+      "What happens if your chunk size is too large or too small?",
+      "How does chunk overlap prevent the loss of critical context at boundaries?"
      ],
      "strong_answer_includes": [
-      "Setting generation temperature close to zero for deterministic extraction",
-      "Explicitly programming a fallback response when evidence is missing",
-      "Instructing the model to quote sentence snippets or source IDs",
-      "Validating generated outputs against the retrieved context before returning to the user"
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.800000011920929
-  },
-  {
-   "id": "bec272e3-cde7-4c06-82e2-c1eedbd3c309",
-   "slug": "context-generation.rag-prompt-templates",
-   "title": "Context-Augmented Prompt Engineering",
-   "module_id": "005690c3-0799-4407-ba48-2d03427db3c5",
-   "level": "foundation",
-   "description": "Context-augmented prompt templates structure system instructions, retrieved context blocks, and user queries so the LLM knows how to answer. They provide a predictable format that guides the model to use the retrieved information rather than relying solely on its internal parametric memory.",
-   "why_it_matters": "Poorly structured prompts lead to ignored context, formatting failures, and higher hallucination rates in production. It is the primary interface between your retrieval pipeline and your generation engine, making it a frequent point of discussion in system design interviews.",
-   "relates_to_summary": "Following LLM Decoding Strategies and Hybrid Search and Reciprocal Rank Fusion, it structures the retrieved text into a coherent format before Context Window Management and Packing optimizes how that text is laid out.",
-   "key_terms": [
-    "system prompt",
-    "user prompt",
-    "context block",
-    "delimiters",
-    "instruction tuning"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do you structure a RAG prompt to ensure the LLM strictly relies on the provided context?",
-     "follow_ups": [
-      "What specific delimiters do you use to separate the context from instructions?",
-      "How do you handle cases where the retrieved context does not contain the answer?"
-     ],
-     "strong_answer_includes": [
-      "Clear separation of system instructions and user roles",
-      "Explicit fallback instructions (e.g., instructing the model to say 'I don't know')",
-      "Use of structured delimiters like XML tags or markdown blocks",
-      "Few-shot examples demonstrating proper context usage"
-     ]
-    }
-   ],
-   "est_minutes": 30,
-   "market_weight": 0.800000011920929
-  },
-  {
-   "id": "d44d4218-a434-4656-8939-e2e89e7d92f6",
-   "slug": "document-processing.document-parsing-and-layout",
-   "title": "Document Parsing and Layout Extraction",
-   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
-   "level": "core",
-   "description": "Document parsing and layout extraction involves reading complex unstructured formats like PDFs, DOCX, or HTML to cleanly extract headings, paragraphs, and tables. It separates raw structural content from visual presentation elements so downstream chunkers receive clean text.",
-   "why_it_matters": "Real-world data is rarely clean markdown or plain text; it lives in messy PDFs with tables, columns, and headers. Interviewers test this to see if you can handle garbage-in, garbage-out failure modes in ingestion.",
-   "relates_to_summary": "Connected to Fixed-Size and Sliding Window Chunking before it, this concept prepares the text for Chunk Metadata Enrichment.",
-   "key_terms": [
-    "layout extraction",
-    "OCR",
-    "bounding box",
-    "table parsing",
-    "unstructured data"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do you handle tables and multi-column layouts when parsing PDFs for a RAG pipeline?",
-     "follow_ups": [
-      "What tools or libraries would you use for parsing complex document layouts?",
-      "Why is standard text extraction insufficient for scanned documents?"
-     ],
-     "strong_answer_includes": [
-      "Using specialized layout parsers to convert tables into markdown or HTML format.",
-      "Applying OCR for scanned or image-based PDFs.",
-      "Ensuring reading order is preserved in multi-column documents.",
-      "Preventing table cells from being scrambled during raw text extraction."
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.75
-  },
-  {
-   "id": "10d26f0e-0d71-4c32-a022-b2ea106ee21a",
-   "slug": "document-processing.fixed-size-chunking",
-   "title": "Fixed-Size and Sliding Window Chunking",
-   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
-   "level": "foundation",
-   "description": "Fixed-size chunking splits raw text documents into uniform blocks based on a predetermined character or token count. A sliding window approach is often used with a small overlap between adjacent chunks to prevent sentences from being cut off abruptly at boundaries.",
-   "why_it_matters": "Interviewers frequently ask about fixed-size chunking as a baseline method because it is computationally inexpensive and easy to implement. Knowing its limitations regarding semantic coherence demonstrates your practical understanding of ingestion bottlenecks.",
-   "relates_to_summary": "Building upon Tokens and Subword Tokenization from the foundational module, this concept transitions into Document Parsing and Layout Extraction and Semantic and Structural Chunking.",
-   "key_terms": [
-    "chunk size",
-    "chunk overlap",
-    "sliding window",
-    "token boundary",
-    "character limit"
-   ],
-   "interview_questions": [
-    {
-     "question": "What is the primary trade-off when choosing a fixed chunk size in a RAG pipeline?",
-     "follow_ups": [
-      "How does adding a chunk overlap affect your token consumption and retrieval overlap?",
-      "What happens if your chunk size is smaller than the average length of a relevant paragraph?"
-     ],
-     "strong_answer_includes": [
-      "Smaller chunks preserve specific details but lose wider context.",
-      "Larger chunks retain context but dilute semantic similarity scores.",
-      "Overlap prevents information loss at chunk boundaries.",
-      "Token limits of embedding models dictate the maximum chunk size."
-     ]
-    }
-   ],
-   "est_minutes": 25,
-   "market_weight": 0.949999988079071
-  },
-  {
-   "id": "5ca14c15-c621-4316-b44a-ecb1348853bf",
-   "slug": "document-processing.metadata-enrichment",
-   "title": "Chunk Metadata Enrichment",
-   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
-   "level": "core",
-   "description": "Metadata enrichment attaches contextual properties\u2014such as source file names, section titles, dates, and summaries\u2014directly to text chunks before they are stored in a vector database. This allows retrieval queries to filter or leverage context beyond just the raw text block.",
-   "why_it_matters": "A common production failure is retrieving a chunk without knowing where it came from or what section it belongs to. Interviewers look for metadata tagging strategies to filter search results and improve answer grounding.",
-   "relates_to_summary": "Following Document Parsing and Layout Extraction, it leads directly into RAG Orchestration with LangChain and Data Ingestion and Indexing with LlamaIndex.",
-   "key_terms": [
-    "metadata filtering",
-    "contextual headers",
-    "provenance",
-    "source attribution",
-    "enriched chunk"
-   ],
-   "interview_questions": [
-    {
-     "question": "Why is metadata enrichment important for improving retrieval accuracy in enterprise RAG systems?",
-     "follow_ups": [
-      "Give an example of metadata you would attach to a chunk from an internal HR policy document.",
-      "How can metadata be used during the vector search phase to narrow down candidate matches?"
-     ],
-     "strong_answer_includes": [
-      "Provides source provenance and document lineage for generated answers.",
-      "Enables pre-filtering or post-filtering based on attributes like date, department, or category.",
-      "Helps prepend hierarchical headers to chunks to restore lost context.",
-      "Reduces false positives by restricting search to relevant metadata partitions."
-     ]
-    }
-   ],
-   "est_minutes": 30,
-   "market_weight": 0.8500000238418579
-  },
-  {
-   "id": "9321e03c-b302-4c51-b5de-57997957ab69",
-   "slug": "document-processing.semantic-chunking",
-   "title": "Semantic and Structural Chunking",
-   "module_id": "2ece9005-7cda-40d0-b43a-ed49a5c578af",
-   "level": "core",
-   "description": "Semantic chunking analyzes the meaning and similarity between adjacent sentences to determine natural breakpoints in a text. Instead of cutting text at arbitrary character limits, it groups sentences that share high semantic similarity into the same chunk.",
-   "why_it_matters": "Production RAG systems suffer heavily when context is split mid-thought. Understanding semantic chunking shows interviewers you know how to maximize retrieval precision by keeping related ideas together.",
-   "relates_to_summary": "Coming after Fixed-Size and Sliding Window Chunking, it bridges into Document Parsing and Layout Extraction and Chunk Metadata Enrichment.",
-   "key_terms": [
-    "semantic similarity",
-    "breakpoint threshold",
-    "sentence embeddings",
-    "coherence",
-    "breakpoint percentile"
-   ],
-   "interview_questions": [
-    {
-     "question": "How does semantic chunking differ from fixed-size chunking, and when would you choose to use it?",
-     "follow_ups": [
-      "What metric is typically used to decide where to split sentences?",
-      "What are the computational drawbacks of semantic chunking on large corpora?"
-     ],
-     "strong_answer_includes": [
-      "Splits text based on embedding distance rather than hard character counts.",
-      "Improves retrieval quality by keeping related sentences together.",
-      "Requires generating sentence-level embeddings, increasing ingestion time and cost.",
-      "Useful for unstructured narratives and long-form articles."
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.949999988079071
-  },
-  {
-   "id": "9079d565-4029-473f-86a3-08a972e59416",
-   "slug": "nlp-foundations.llm-decoding-strategies",
-   "title": "LLM Decoding Strategies",
-   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
-   "level": "foundation",
-   "description": "LLM decoding strategies govern how a model selects the next token during text generation using parameters like temperature, top-k, and top-p. Tuning these parameters allows you to control the creativity, determinism, and randomness of the model's output.",
-   "why_it_matters": "In production RAG systems, setting incorrect decoding parameters can lead to hallucinations, overly rigid answers, or erratic formatting.",
-   "relates_to_summary": "Following Transformer Architecture, decoding strategies conclude the fundamental concepts of this module before moving into Context-Augmented Prompt Engineering.",
-   "key_terms": [
-    "Temperature",
-    "Top-k sampling",
-    "Top-p (nucleus) sampling",
-    "Greedy decoding",
-    "Logits"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do temperature and top-p sampling affect the token generation process in language models?",
-     "follow_ups": [
-      "When would you set the temperature to zero in a RAG application?",
-      "What is the difference between top-k and top-p sampling?"
-     ],
-     "strong_answer_includes": [
-      "Explains scaling logits by temperature before softmax",
-      "Defines top-p cumulative probability thresholding",
-      "Recommends low or zero temperature for factual RAG retrieval tasks to reduce hallucination"
-     ]
-    }
-   ],
-   "est_minutes": 30,
-   "market_weight": 0.800000011920929
-  },
-  {
-   "id": "5696a1a3-ff75-4528-9473-95aaf6893cf2",
-   "slug": "nlp-foundations.text-embeddings",
-   "title": "Dense Text Embeddings",
-   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
-   "level": "foundation",
-   "description": "Dense text embeddings convert words, sentences, or entire documents into high-dimensional numerical vectors where semantically similar meanings are positioned close to one another. These vectors form the core representation used in vector searches and RAG retrieval pipelines.",
-   "why_it_matters": "Vector embeddings are the absolute backbone of RAG; if your embeddings do not capture semantic similarity well, your retrieval step will fail.",
-   "relates_to_summary": "Extending from Transformer Architecture, text embeddings prepare you for Vector Similarity Metrics and the entire Vector Storage and Indexing module.",
-   "key_terms": [
-    "Vector embedding",
-    "Semantic space",
-    "Dimensionality",
-    "Bi-encoder",
-    "Embedding model"
-   ],
-   "interview_questions": [
-    {
-     "question": "What makes a dense text embedding 'semantic', and how do embedding models capture meaning compared to simple keyword matching?",
-     "follow_ups": [
-      "What happens to the vector representation if you change the embedding model dimensions?",
-      "How do you handle documents that exceed the maximum token length of an embedding model?"
-     ],
-     "strong_answer_includes": [
-      "Explains mapping text to a continuous vector space",
-      "Mentions training objectives like contrastive learning",
-      "Highlights the distinction between lexical overlap and conceptual proximity"
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 1.0
-  },
-  {
-   "id": "6d702af8-afd7-4e25-ba37-8741c776893d",
-   "slug": "nlp-foundations.tokens-and-tokenization",
-   "title": "Tokens and Subword Tokenization",
-   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
-   "level": "foundation",
-   "description": "Subword tokenization splits raw text strings into smaller units called tokens using algorithms like Byte-Pair Encoding (BPE). These tokens are then mapped to unique numerical IDs that language models can process as inputs.",
-   "why_it_matters": "Interviewers test this to see if you understand context window limits, token costs, and why certain words or code blocks consume more tokens than expected.",
-   "relates_to_summary": "This serves as the foundational starting point for the module, flowing directly into Transformer Architecture and Dense Text Embeddings.",
-   "key_terms": [
-    "Token",
-    "Subword tokenization",
-    "Byte-Pair Encoding (BPE)",
-    "Vocabulary",
-    "Token ID"
-   ],
-   "interview_questions": [
-    {
-     "question": "What is subword tokenization, and why do modern LLMs use it instead of word-level or character-level tokenization?",
-     "follow_ups": [
-      "How does BPE handle out-of-vocabulary words?",
-      "Why might a programming snippet take significantly more tokens than an equivalent sentence in English?"
-     ],
-     "strong_answer_includes": [
-      "Explains the vocabulary size vs. sequence length trade-off",
-      "Mentions handling of rare or unseen words via subword merging",
-      "Notes efficiency with non-English text or specialized syntax"
-     ]
-    }
-   ],
-   "est_minutes": 25,
-   "market_weight": 0.800000011920929
-  },
-  {
-   "id": "a5a06f39-67f9-40bc-8f18-c8bcdc7e98c9",
-   "slug": "nlp-foundations.transformer-architecture",
-   "title": "Transformer Architecture and Self-Attention",
-   "module_id": "612d6498-d0c1-404c-a07f-3ed30ad0ec78",
-   "level": "foundation",
-   "description": "The transformer architecture relies on the self-attention mechanism to process entire text sequences in parallel rather than sequentially. This allows the model to capture complex relationships and dependencies between words regardless of their distance apart.",
-   "why_it_matters": "Understanding transformers is essential for grasping context windows, attention bottlenecks, and how embeddings are generated under the hood.",
-   "relates_to_summary": "Building upon Tokens and Subword Tokenization, this concept explains how tokens are processed, leading into Dense Text Embeddings and LLM Decoding Strategies.",
-   "key_terms": [
-    "Self-attention",
-    "Query, Key, Value (QKV)",
-    "Multi-head attention",
-    "Positional encoding",
-    "Encoder-decoder"
-   ],
-   "interview_questions": [
-    {
-     "question": "Can you explain how the self-attention mechanism works in a transformer model?",
-     "follow_ups": [
-      "What is the computational complexity of self-attention with respect to sequence length?",
-      "Why are positional encodings necessary in transformer architectures?"
-     ],
-     "strong_answer_includes": [
-      "Describes Query, Key, and Value projections",
-      "Explains scaled dot-product attention calculation",
-      "Mentions quadratic complexity $O(N^2)$ relative to sequence length"
-     ]
-    }
-   ],
-   "est_minutes": 45,
-   "market_weight": 0.75
-  },
-  {
-   "id": "458b22d1-e570-466e-bfc3-2d1a4bfa478e",
-   "slug": "production-deployment.containerizing-rag-services",
-   "title": "Containerizing RAG Microservices",
-   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
-   "level": "core",
-   "description": "Containerizing RAG services involves packaging your FastAPI application, embedding models, and environment dependencies into a lightweight, reproducible Docker container. This ensures that the application runs identically across local development, staging, and production cloud environments.",
-   "why_it_matters": "Deployment consistency is critical for ML engineers to avoid environment discrepancy bugs and to streamline cloud deployments on platforms like AWS, GCP, or Kubernetes.",
-   "relates_to_summary": "Building upon Async API Serving with FastAPI, it represents the final deployment step of the entire RAG pipeline curriculum outline.",
-   "key_terms": [
-    "Dockerfile",
-    "Container Image",
-    "Base Image",
-    "Environment Variables",
-    "Multi-stage builds"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do you optimize a Docker image size for a Python-based ML application containing heavy dependencies like PyTorch and Hugging Face?",
-     "follow_ups": [
-      "How do you handle sensitive API keys securely inside containerized environments?",
-      "What is the role of multi-stage builds in Docker?"
-     ],
-     "strong_answer_includes": [
-      "Using slim or alpine base images where applicable and avoiding unnecessary build tools",
-      "Leveraging multi-stage builds to separate compilation environments from runtime environments",
-      "Mounting large model weights or caches via volumes instead of baking them directly into image layers",
-      "Injecting secrets via environment variables or secret managers rather than hardcoding them"
+      "Balancing retrieval precision with sufficient contextual background",
+      "Avoiding LLM context window limits and token truncation issues",
+      "Explaining how overlap ensures continuous information isn't cut in half",
+      "Mentioning common defaults (e.g., 500-1000 characters with 10-20% overlap)"
      ]
     }
    ],
    "est_minutes": 40,
-   "market_weight": 0.550000011920929
-  },
-  {
-   "id": "1aff3a71-f5ea-46b0-971e-dced0105349b",
-   "slug": "production-deployment.data-indexing-with-llamaindex",
-   "title": "Data Ingestion and Indexing with LlamaIndex",
-   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
-   "level": "core",
-   "description": "LlamaIndex is a data-centric framework specifically tailored for connecting custom, disparate data sources to language models through specialized ingestion pipelines and indexing structures. It abstracts away the complexity of parsing documents, generating embeddings, and storing them in vector databases.",
-   "why_it_matters": "In real-world enterprise environments, data comes in messy formats like PDFs, Notion pages, and SQL databases, requiring robust, scalable indexing pipelines that LlamaIndex excels at organizing.",
-   "relates_to_summary": "Following Chunk Metadata Enrichment, it serves as an alternative or complementary framework to RAG Orchestration with LangChain, leading directly into Async API Serving with FastAPI.",
-   "key_terms": [
-    "LlamaIndex",
-    "Data Connectors",
-    "Document Nodes",
-    "Query Engine",
-    "Storage Context"
-   ],
-   "interview_questions": [
-    {
-     "question": "When would you choose LlamaIndex over LangChain for building a RAG application?",
-     "follow_ups": [
-      "How does LlamaIndex handle hierarchical document indexing?",
-      "What is a query engine in LlamaIndex?"
-     ],
-     "strong_answer_includes": [
-      "Highlighting LlamaIndex's strength in data ingestion, structuring, and complex search over custom data sources",
-      "Contrasting it with LangChain's broader focus on general agent workflows and chat orchestration",
-      "Mentioning node abstractions and vector store integrations"
-     ]
-    }
-   ],
-   "est_minutes": 45,
-   "market_weight": 0.8500000238418579
-  },
-  {
-   "id": "82c2db99-b3ee-4bb6-be96-23b8cdcff5b1",
-   "slug": "production-deployment.orchestration-with-langchain",
-   "title": "RAG Orchestration with LangChain",
-   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
-   "level": "core",
-   "description": "LangChain is a popular Python framework designed to simplify building applications with language models by chaining together various components like prompts, models, and memory. It provides standard interfaces for document loaders, text splitters, and retrieval chains so developers can prototype end-to-end RAG workflows quickly.",
-   "why_it_matters": "ML engineers are expected to rapidly build and iterate on LLM applications using standard industry frameworks rather than writing custom boilerplate code for API calls and state management.",
-   "relates_to_summary": "Building on Context-Augmented Prompt Engineering, it connects to Data Ingestion and Indexing with LlamaIndex as an alternative framework approach before moving into Async API Serving with FastAPI.",
-   "key_terms": [
-    "LangChain",
-    "Chains",
-    "Prompts",
-    "Memory",
-    "Document Loaders",
-    "RetrievalQA"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do you structure a custom RAG chain in LangChain, and how does it manage conversational memory across turns?",
-     "follow_ups": [
-      "How do you handle custom prompt templates inside the chain?",
-      "What are the limitations of standard chain abstractions when scaling to production?"
-     ],
-     "strong_answer_includes": [
-      "Mentioning LangChain Expression Language (LCEL) and Runnable sequences",
-      "Integrating vector stores as retrievers using `as_retriever()`",
-      "Using memory components like `ConversationBufferMemory` to maintain history",
-      "Streaming intermediate outputs using async runnables"
-     ]
-    }
-   ],
-   "est_minutes": 45,
    "market_weight": 0.8999999761581421
   },
   {
-   "id": "69662564-6ad2-44d8-8e79-3fe59615f6a2",
-   "slug": "production-deployment.serving-rag-apis-fastapi",
-   "title": "Async API Serving with FastAPI",
-   "module_id": "62c81dc5-da35-4a4c-b987-63bd8a3bd8c8",
+   "id": "c8a924be-5b26-4083-948f-62e51468b9ae",
+   "slug": "document-processing-indexing.recursive-semantic-chunking",
+   "title": "Recursive and Structural Chunking",
+   "module_id": "30386dc2-819f-4164-ae0f-acd69e60f0cf",
    "level": "core",
-   "description": "FastAPI is a modern, high-performance Python web framework for building APIs with automatic interactive documentation and native support for asynchronous programming. It allows ML engineers to serve RAG pipelines as scalable microservices that can handle concurrent client requests and stream token responses efficiently.",
-   "why_it_matters": "A RAG pipeline is only valuable if it can be reliably accessed by frontend applications or other services with low latency, proper validation, and clean error handling.",
-   "relates_to_summary": "Building on RAG Orchestration with LangChain and Data Ingestion and Indexing with LlamaIndex, it prepares the service for Containerizing RAG Microservices.",
+   "description": "Recursive and structural chunking divides text along natural boundaries like paragraphs, sentences, or section headers rather than arbitrary character limits. This keeps related thoughts together and dramatically improves search relevance.",
+   "why_it_matters": "Fixed-size chunking often cuts sentences mid-thought, degrading RAG quality. Recursive chunking preserves semantic units, which is a key topic in production system design.",
+   "relates_to_summary": "Acting as an alternative or refinement to Fixed-Size Text Chunking, it feeds directly into Embedding Model Selection and Batching.",
    "key_terms": [
-    "FastAPI",
-    "Asynchronous endpoints",
-    "Pydantic",
-    "StreamingResponse",
-    "Uvicorn"
+    "Recursive splitting",
+    "Semantic chunking",
+    "Document hierarchy",
+    "Separator hierarchy"
    ],
    "interview_questions": [
     {
-     "question": "How do you implement token streaming in a FastAPI endpoint for an LLM or RAG application?",
+     "question": "How does recursive chunking differ from fixed-size chunking, and when would you choose one over the other?",
      "follow_ups": [
-      "Why is asynchronous programming important when dealing with external LLM APIs?",
-      "How do you use Pydantic for request validation in ML services?"
+      "What separator hierarchy does a recursive splitter typically try first?",
+      "How does preserving natural semantic boundaries impact retrieval accuracy?"
      ],
      "strong_answer_includes": [
-      "Using `async def` route handlers to prevent blocking the event loop",
-      "Returning a `StreamingResponse` backed by an async generator",
-      "Leveraging Pydantic models for strict type checking and request payload validation",
-      "Managing dependencies and connection lifecycles properly"
+      "Splitting by double newlines, single newlines, spaces, and characters sequentially",
+      "Preserving paragraphs and section headers to maintain complete thoughts",
+      "Improving retrieval accuracy by preventing fragmented or orphan sentences",
+      "Handling variable document structures like markdown or code blocks"
+     ]
+    }
+   ],
+   "est_minutes": 50,
+   "market_weight": 0.8999999761581421
+  },
+  {
+   "id": "617d6ece-cfa6-48d7-affb-c07750f71535",
+   "slug": "document-processing-indexing.vector-databases-indexing",
+   "title": "Vector Store Indexing and Metadata Storage",
+   "module_id": "30386dc2-819f-4164-ae0f-acd69e60f0cf",
+   "level": "core",
+   "description": "Vector database indexing involves storing text embeddings alongside their corresponding payload metadata into specialized databases optimized for fast similarity searches. Indexing algorithms organize these vectors so the system can quickly retrieve the closest matches to a query.",
+   "why_it_matters": "Traditional relational databases cannot efficiently search high-dimensional vectors at scale, making vector databases a cornerstone of modern production RAG architectures.",
+   "relates_to_summary": "Concluding the document processing workflow after Embedding Model Selection and Batching, it feeds directly into Vector Similarity and k-NN Search.",
+   "key_terms": [
+    "Vector database",
+    "Indexing",
+    "Approximate Nearest Neighbors (ANN)",
+    "Metadata payload",
+    "HNSW"
+   ],
+   "interview_questions": [
+    {
+     "question": "What is the role of a vector database in a RAG system, and how do indexing algorithms like HNSW speed up search?",
+     "follow_ups": [
+      "How do you store and utilize metadata alongside vectors for filtering?",
+      "What is the trade-off between index build time, memory usage, and search recall?"
+     ],
+     "strong_answer_includes": [
+      "Specialized storage optimized for high-dimensional vector distance calculations",
+      "Using Approximate Nearest Neighbors (ANN) algorithms like HNSW or IVF to avoid exhaustive linear searches",
+      "Combining vector search with metadata filtering for hybrid queries",
+      "Mentioning popular vector databases like Pinecone, Chroma, Qdrant, or FAISS"
+     ]
+    }
+   ],
+   "est_minutes": 55,
+   "market_weight": 0.8799999952316284
+  },
+  {
+   "id": "1dd1f03c-041c-47b1-8451-5ba47a3ce25c",
+   "slug": "document-processing-indexing.vector-embeddings-generation",
+   "title": "Embedding Model Selection and Batching",
+   "module_id": "30386dc2-819f-4164-ae0f-acd69e60f0cf",
+   "level": "core",
+   "description": "Vector embedding generation converts text chunks into arrays of numbers called dense vectors using specialized encoder models. These numerical representations capture the semantic meaning of the text so similar concepts cluster closely together in a vector space.",
+   "why_it_matters": "Embeddings are the foundation of semantic search, allowing systems to retrieve relevant information even when exact keywords don't match the user query.",
+   "relates_to_summary": "Following Fixed-Size Text Chunking, it turns each chunk into a vector ready for Vector Store Indexing and Metadata Storage. Chunks from Recursive and Structural Chunking, studied next, are embedded the same way.",
+   "key_terms": [
+    "Vector embedding",
+    "Embedding model",
+    "High-dimensional space",
+    "Semantic similarity",
+    "Batching"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do embedding models represent text, and why is batching important when generating embeddings for a large document corpus?",
+     "follow_ups": [
+      "What is the impact of choosing a smaller versus larger embedding dimension?",
+      "How do you handle domain-specific jargon that out-of-the-box models might miss?"
+     ],
+     "strong_answer_includes": [
+      "Mapping text into continuous high-dimensional vector spaces",
+      "Using batch processing to optimize GPU memory utilization and API rate limits",
+      "Balancing embedding dimensionality with storage and retrieval speed",
+      "Selecting domain-appropriate pre-trained encoder models"
+     ]
+    }
+   ],
+   "est_minutes": 45,
+   "market_weight": 0.949999988079071
+  },
+  {
+   "id": "b9fb4f7d-3082-4048-8340-7df2110c216c",
+   "slug": "nlp-llm-foundations.llm-apis",
+   "title": "LLM API Integration and Parameters",
+   "module_id": "aeecfe34-a2a4-42ec-b7fa-7475d508604d",
+   "level": "core",
+   "description": "LLM APIs allow developers to send text prompts and receive generative responses from hosted model endpoints over the internet. Configuring parameters like temperature and max tokens allows control over the creativity and length of the output.",
+   "why_it_matters": "API integration is the primary way software engineers connect applications, data pipelines, and RAG architectures to frontier language models.",
+   "relates_to_summary": "Building on HTTP Requests and API Interacting along with Tokenization Limits and Context Windows, it sets the stage for Context Injection Prompt Design.",
+   "key_terms": [
+    "API endpoint",
+    "Temperature",
+    "Max tokens",
+    "System prompt",
+    "Inference"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do configuration parameters like temperature and top_p affect LLM generation outputs?",
+     "follow_ups": [
+      "How would you handle rate limits or API timeouts in a production application?",
+      "What is the difference between system prompts and user prompts?"
+     ],
+     "strong_answer_includes": [
+      "Temperature controls randomness and creativity of token selection",
+      "System prompts establish behavioral constraints and persona for the model",
+      "Implementation requires retry logic and exponential backoff for resilience"
+     ]
+    }
+   ],
+   "est_minutes": 40,
+   "market_weight": 0.6000000238418579
+  },
+  {
+   "id": "6951b7f4-637a-4279-a739-77cc8fa6ee31",
+   "slug": "nlp-llm-foundations.text-preprocessing",
+   "title": "Text Cleaning and Tokenization Basics",
+   "module_id": "aeecfe34-a2a4-42ec-b7fa-7475d508604d",
+   "level": "foundation",
+   "description": "Text cleaning involves stripping away unwanted characters, normalizing casing, and removing noise from raw data. Tokenization then breaks this cleaned text down into smaller subword or word units that models can process.",
+   "why_it_matters": "Raw text is inherently messy and unstructured; clean preprocessing ensures that downstream models receive consistent inputs, reducing noise and improving overall retrieval and generation quality.",
+   "relates_to_summary": "Building upon Python Functions and Modular Code, this concept prepares raw data for Text Embeddings and Dense Representations.",
+   "key_terms": [
+    "Tokenization",
+    "Lowercasing",
+    "Normalization",
+    "Stop words",
+    "Lemmatization"
+   ],
+   "interview_questions": [
+    {
+     "question": "Why is text preprocessing necessary before passing data into an embedding model or LLM?",
+     "follow_ups": [
+      "What happens if you skip normalization steps like lowercasing?",
+      "How does subword tokenization handle out-of-vocabulary words?"
+     ],
+     "strong_answer_includes": [
+      "Removes noise and irrelevant formatting characters",
+      "Ensures consistent token boundaries for models",
+      "Handles rare or unseen words via subword splitting algorithms like BPE"
+     ]
+    }
+   ],
+   "est_minutes": 40,
+   "market_weight": 0.6200000047683716
+  },
+  {
+   "id": "dffc16f7-0e50-4326-9b29-6cf1cf73bdad",
+   "slug": "nlp-llm-foundations.tokens-context-windows",
+   "title": "Tokenization Limits and Context Windows",
+   "module_id": "aeecfe34-a2a4-42ec-b7fa-7475d508604d",
+   "level": "core",
+   "description": "Tokens are the fundamental units—words or subwords—that LLMs read and write, and the context window defines the maximum number of tokens a model can process in a single request. Managing this limit is critical when passing large documents or extensive retrieved context.",
+   "why_it_matters": "Exceeding a model's context window leads to truncation errors or API failures, making proper token management and chunk sizing vital for reliable RAG applications.",
+   "relates_to_summary": "Following Transformer Architecture Fundamentals, this concept transitions into LLM API Integration and Parameters.",
+   "key_terms": [
+    "Token",
+    "Context window",
+    "Truncation",
+    "Tokenizer",
+    "Byte-Pair Encoding"
+   ],
+   "interview_questions": [
+    {
+     "question": "What is an LLM context window, and why does exceeding it cause issues in RAG systems?",
+     "follow_ups": [
+      "How do you estimate token counts before sending a prompt to an API?",
+      "What strategies can you use if your retrieved context is larger than the window?"
+     ],
+     "strong_answer_includes": [
+      "Defines the hard limit on input plus output tokens",
+      "Exceeding it results in truncated prompts or errors",
+      "Mitigated by better chunking, reranking, or summarizing retrieved passages"
+     ]
+    }
+   ],
+   "est_minutes": 45,
+   "market_weight": 0.699999988079071
+  },
+  {
+   "id": "9a4ed920-ca76-4fc0-adff-3fdf1e13ee54",
+   "slug": "nlp-llm-foundations.transformer-architecture-overview",
+   "title": "Transformer Architecture Fundamentals",
+   "module_id": "aeecfe34-a2a4-42ec-b7fa-7475d508604d",
+   "level": "core",
+   "description": "The transformer architecture uses self-attention mechanisms to process entire sequences of text simultaneously rather than word-by-word. This allows the model to weigh the importance of different words in a sentence relative to each other regardless of their distance.",
+   "why_it_matters": "Transformers form the backbone of virtually all modern Large Language Models and embedding models used in production RAG systems today.",
+   "relates_to_summary": "Building upon Text Embeddings and Dense Representations, it leads directly into understanding Tokenization Limits and Context Windows.",
+   "key_terms": [
+    "Self-attention",
+    "Encoder-decoder",
+    "Query-Key-Value",
+    "Multi-head attention"
+   ],
+   "interview_questions": [
+    {
+     "question": "Explain how the self-attention mechanism works in a transformer model.",
+     "follow_ups": [
+      "Why is self-attention better at handling long-range dependencies than RNNs?",
+      "What is the role of multi-head attention?"
+     ],
+     "strong_answer_includes": [
+      "Computes attention scores using Query, Key, and Value matrices",
+      "Allows every token to attend to every other token in the sequence",
+      "Enables parallel training unlike sequential models"
+     ]
+    }
+   ],
+   "est_minutes": 60,
+   "market_weight": 0.699999988079071
+  },
+  {
+   "id": "33d9a8bd-2af4-43c5-a016-e0290e49248d",
+   "slug": "nlp-llm-foundations.word-embeddings",
+   "title": "Text Embeddings and Dense Representations",
+   "module_id": "aeecfe34-a2a4-42ec-b7fa-7475d508604d",
+   "level": "foundation",
+   "description": "Word embeddings map words or text passages into continuous high-dimensional vector spaces where semantic meanings are represented by numerical coordinates. Words with similar meanings are positioned close together in this space.",
+   "why_it_matters": "Embeddings are the foundational mathematical bridge that enables semantic search, allowing systems to find relevant information based on conceptual meaning rather than exact keyword matches.",
+   "relates_to_summary": "Following Text Cleaning and Tokenization Basics, it provides the numerical basis required for Transformer Architecture Fundamentals and vector indexing.",
+   "key_terms": [
+    "Vector space",
+    "Dimensionality",
+    "Semantic similarity",
+    "Cosine distance",
+    "Dense vectors"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do dense embeddings differ from traditional sparse representations like TF-IDF?",
+     "follow_ups": [
+      "What does it mean for two vectors to have a high cosine similarity?",
+      "How does dimensionality affect vector storage and retrieval?"
+     ],
+     "strong_answer_includes": [
+      "Dense vectors capture semantic relationships and context",
+      "Sparse representations rely on exact term matching and high dimensionality with many zeros",
+      "Cosine similarity measures the angle between vectors independent of magnitude"
+     ]
+    }
+   ],
+   "est_minutes": 50,
+   "market_weight": 0.949999988079071
+  },
+  {
+   "id": "00f73f68-a4f2-4939-b308-909108e47b1a",
+   "slug": "python-fundamentals.api-requests",
+   "title": "HTTP Requests and API Interacting",
+   "module_id": "585883a7-6b75-434f-97c1-50cca16d6ff5",
+   "level": "foundation",
+   "description": "HTTP requests enable your Python code to communicate with external web services, servers, and cloud endpoints using standard methods like GET and POST. By sending and receiving JSON payloads, your scripts can interact directly with remote APIs.",
+   "why_it_matters": "Modern RAG systems rely heavily on external APIs for calling LLM providers and embedding services, making HTTP request handling a daily requirement for AI engineers.",
+   "relates_to_summary": "Following Python Functions and Modular Code, this concept completes the fundamental programming toolkit, serving as a direct prerequisite for LLM API Integration and NLP and Large Language Model Foundations.",
+   "key_terms": [
+    "HTTP GET",
+    "HTTP POST",
+    "Status code",
+    "JSON",
+    "Headers"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do you send a JSON payload in an HTTP POST request using Python, and how do you handle error status codes?",
+     "follow_ups": [
+      "What is the difference between status codes in the 200s, 400s, and 500s?",
+      "How do you pass API keys or authentication tokens securely?"
+     ],
+     "strong_answer_includes": [
+      "Using the requests library and passing the json parameter",
+      "Checking response.status_code or using response.raise_for_status()",
+      "Distinguishing client errors (4xx) from server errors (5xx)",
+      "Using request headers for authorization tokens"
+     ]
+    }
+   ],
+   "est_minutes": 35,
+   "market_weight": 0.6000000238418579
+  },
+  {
+   "id": "60f7c588-2171-42dd-9614-26d85e2a2358",
+   "slug": "python-fundamentals.functions-modules",
+   "title": "Python Functions and Modular Code",
+   "module_id": "585883a7-6b75-434f-97c1-50cca16d6ff5",
+   "level": "foundation",
+   "description": "Functions allow you to encapsulate blocks of reusable logic, accepting arguments and returning outputs to keep code clean and organized. Modules enable you to split code across multiple files and import standard libraries or custom packages to build structured applications.",
+   "why_it_matters": "Writing modular code is essential in production AI environments where ingestion, retrieval, and generation pipelines must be cleanly separated and easy to maintain or test.",
+   "relates_to_summary": "Building directly on Python Syntax and Data Structures, this concept prepares you to write organized scripts before learning how to make HTTP Requests and API Interacting.",
+   "key_terms": [
+    "Function",
+    "Argument",
+    "Return value",
+    "Module",
+    "Import"
+   ],
+   "interview_questions": [
+    {
+     "question": "Why do we encapsulate code into functions and modules instead of writing everything in a single script?",
+     "follow_ups": [
+      "What is the difference between positional and keyword arguments?",
+      "How does Python resolve imported modules from different directories?"
+     ],
+     "strong_answer_includes": [
+      "Code reusability and DRY (Don't Repeat Yourself) principle",
+      "Improved readability and maintainability",
+      "Easier debugging and unit testing",
+      "Clear separation of concerns across different files"
+     ]
+    }
+   ],
+   "est_minutes": 35,
+   "market_weight": 0.699999988079071
+  },
+  {
+   "id": "cb978b93-79c7-430a-9e08-1a419dc450fb",
+   "slug": "python-fundamentals.syntax-data-structures",
+   "title": "Python Syntax and Data Structures",
+   "module_id": "585883a7-6b75-434f-97c1-50cca16d6ff5",
+   "level": "foundation",
+   "description": "Python syntax and basic data types form the foundational building blocks for writing any program, allowing you to store and manipulate information. Lists and dictionaries are essential data structures used to organize collections of items and key-value pairs, which are critical for handling text data and pipeline configurations.",
+   "why_it_matters": "Every AI engineer and developer must be comfortable manipulating basic data structures because text chunks, metadata, and configuration files are constantly handled as lists and dictionaries in Python.",
+   "relates_to_summary": "As the starting point of the Python Fundamentals for RAG module, it provides the prerequisite knowledge needed before moving on to Python Functions and Modular Code.",
+   "key_terms": [
+    "Variable",
+    "List",
+    "Dictionary",
+    "String",
+    "Integer",
+    "Boolean"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do you access and modify values in a Python dictionary, and how do you handle missing keys?",
+     "follow_ups": [
+      "What is the time complexity of looking up a key in a dictionary?",
+      "How does a dictionary differ fundamentally from a list?"
+     ],
+     "strong_answer_includes": [
+      "Using square bracket notation or the .get() method",
+      "Handling KeyError or providing default values with .get()",
+      "Explaining hash tables for O(1) average lookup time",
+      "Contrasting ordered index-based lists with key-based dictionaries"
+     ]
+    }
+   ],
+   "est_minutes": 45,
+   "market_weight": 0.699999988079071
+  },
+  {
+   "id": "8dd698a2-4c04-4c17-93f3-8e7356d90dd2",
+   "slug": "rag-evaluation-advanced-patterns.generation-metrics-ragas",
+   "title": "LLM Response Evaluation and RAGAS",
+   "module_id": "834a9817-e93c-4172-8283-0018c03f762f",
+   "level": "core",
+   "description": "Evaluates answer faithfulness, context relevance, and answer relevance using automated evaluation frameworks like RAGAS. It uses an LLM-as-a-judge approach to score the quality of generated answers without needing exhaustive manual review.",
+   "why_it_matters": "Production systems require continuous monitoring to ensure answers are grounded in the provided context and do not contain hallucinations.",
+   "relates_to_summary": "Follows Retrieval Evaluation Metrics to complete the evaluation loop, and connects to Hallucination Control and Guardrails.",
+   "key_terms": [
+    "Faithfulness",
+    "Answer Relevance",
+    "Context Relevance",
+    "LLM-as-a-Judge",
+    "RAGAS"
+   ],
+   "interview_questions": [
+    {
+     "question": "What is RAGAS and how do you evaluate the generation part of a RAG pipeline?",
+     "follow_ups": [
+      "How do you measure faithfulness versus answer relevance?",
+      "What are the limitations and costs of using an LLM as a judge?"
+     ],
+     "strong_answer_includes": [
+      "Explaining faithfulness (whether the answer comes from context)",
+      "Explaining context relevance (whether retrieved chunks match the query)",
+      "Using LLM-as-a-judge frameworks",
+      "Addressing token costs and evaluation latency"
+     ]
+    }
+   ],
+   "est_minutes": 55,
+   "market_weight": 0.7300000190734863
+  },
+  {
+   "id": "eb12b007-e5a0-49c1-ab09-d7c797b59e6f",
+   "slug": "rag-evaluation-advanced-patterns.hallucination-mitigation",
+   "title": "Hallucination Control and Guardrails",
+   "module_id": "834a9817-e93c-4172-8283-0018c03f762f",
+   "level": "core",
+   "description": "Applies system constraints, fallback rules, and verification steps to minimize ungrounded LLM output. It ensures the model admits when it doesn't know the answer instead of making things up.",
+   "why_it_matters": "Hallucinations destroy user trust in enterprise applications, making mitigation strategies critical for production deployments.",
+   "relates_to_summary": "Extends End-to-End Naive RAG Architecture with safety layers. Retrieval Evaluation Metrics and LLM Response Evaluation and RAGAS, studied next, show how to measure whether they work.",
+   "key_terms": [
+    "Groundedness",
+    "Fallback",
+    "Guardrails",
+    "Source Citation",
+    "Temperature Tuning"
+   ],
+   "interview_questions": [
+    {
+     "question": "How would you prevent an LLM from hallucinating when the retrieved context lacks the answer?",
+     "follow_ups": [
+      "What prompt design techniques help enforce grounding?",
+      "How do you implement a robust fallback behavior?"
+     ],
+     "strong_answer_includes": [
+      "Strict system instructions ('if unsure, say I don't know')",
+      "Requiring inline source citations",
+      "Post-generation validation checks",
+      "Lowering generation temperature"
+     ]
+    }
+   ],
+   "est_minutes": 50,
+   "market_weight": 0.7300000190734863
+  },
+  {
+   "id": "5f27b057-f5e1-4bc7-9f27-697239a3b3ad",
+   "slug": "rag-evaluation-advanced-patterns.parent-document-retrieval",
+   "title": "Parent Document Retrieval",
+   "module_id": "834a9817-e93c-4172-8283-0018c03f762f",
+   "level": "advanced",
+   "description": "Matching small text chunks during search while returning larger parent documents to the LLM context. This provides precise matching capabilities while giving the LLM enough surrounding context to understand the broader topic.",
+   "why_it_matters": "Small chunks improve vector search accuracy, but large chunks give better generation context; parent-document retrieval solves this trade-off.",
+   "relates_to_summary": "Builds upon Recursive and Structural Chunking and Reranking with Cross-Encoders to optimize the retrieval-to-generation handover.",
+   "key_terms": [
+    "Parent Document",
+    "Child Chunks",
+    "Hierarchical Indexing",
+    "Context Window Optimization"
+   ],
+   "interview_questions": [
+    {
+     "question": "Explain parent-document retrieval and the problem it solves in RAG architectures.",
+     "follow_ups": [
+      "How do you structure the storage for parent and child chunks?",
+      "What is the trade-off regarding context window size and token costs?"
+     ],
+     "strong_answer_includes": [
+      "Balancing precise embedding match with rich context",
+      "Splitting documents into smaller child chunks that point to larger parent IDs",
+      "Improving generation quality by feeding broader context",
+      "Managing vector store references and metadata"
+     ]
+    }
+   ],
+   "est_minutes": 50,
+   "market_weight": 0.8999999761581421
+  },
+  {
+   "id": "099d3fea-80e2-4647-a64c-fb84e977badd",
+   "slug": "rag-evaluation-advanced-patterns.query-transformations",
+   "title": "Query Rewriting and Expansion",
+   "module_id": "834a9817-e93c-4172-8283-0018c03f762f",
+   "level": "advanced",
+   "description": "Transforms user queries through rewriting, sub-query decomposition, or expansion to improve retrieval recall. It bridges the gap between ambiguous user inputs and the precise keywords or concepts needed for vector search.",
+   "why_it_matters": "Users often type vague or poorly structured questions; query transformation ensures the system still retrieves the right documents.",
+   "relates_to_summary": "Follows Parent Document Retrieval as a final optimization of End-to-End Naive RAG Architecture: that pattern improves what you return, this one improves what you search for.",
+   "key_terms": [
+    "Query Rewriting",
+    "Sub-query Decomposition",
+    "Query Expansion",
+    "HyDE"
+   ],
+   "interview_questions": [
+    {
+     "question": "What are query transformations and why are they useful in advanced RAG pipelines?",
+     "follow_ups": [
+      "Can you explain HyDE (Hypothetical Document Embeddings)?",
+      "When would you use sub-query decomposition?"
+     ],
+     "strong_answer_includes": [
+      "Improving retrieval recall for complex or vague queries",
+      "Using an LLM to generate alternative phrasing or synthetic documents",
+      "Breaking multi-part questions into sub-queries",
+      "Balancing latency overhead with retrieval quality"
+     ]
+    }
+   ],
+   "est_minutes": 55,
+   "market_weight": 0.8199999928474426
+  },
+  {
+   "id": "42988e00-405b-4753-9708-ce1c54f134e6",
+   "slug": "rag-evaluation-advanced-patterns.retrieval-metrics",
+   "title": "Retrieval Evaluation Metrics",
+   "module_id": "834a9817-e93c-4172-8283-0018c03f762f",
+   "level": "core",
+   "description": "Measures search retrieval performance using metrics like Hit Rate and Mean Reciprocal Rank (MRR) against ground truth datasets. It tells you whether your retriever is actually finding the right chunks before sending them to the LLM.",
+   "why_it_matters": "Interviewers care because a RAG system is only as good as its retrieval; if the right document isn't retrieved, the LLM cannot generate a correct answer.",
+   "relates_to_summary": "Builds directly on End-to-End Naive RAG Architecture by adding quantitative quality checks, and precedes LLM Response Evaluation and RAGAS.",
+   "key_terms": [
+    "Hit Rate",
+    "Mean Reciprocal Rank",
+    "Ground Truth",
+    "Recall@K",
+    "Precision@K"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do you evaluate whether your RAG retrieval component is performing well?",
+     "follow_ups": [
+      "What is the difference between Hit Rate and Mean Reciprocal Rank (MRR)?",
+      "How do you build a ground truth evaluation dataset for a new domain?"
+     ],
+     "strong_answer_includes": [
+      "Mentioning metrics like Hit@K and MRR",
+      "Using a labeled dataset of query-document pairs",
+      "Tracking precision and recall of the retrieved context",
+      "Automating evaluation pipelines in CI/CD"
+     ]
+    }
+   ],
+   "est_minutes": 45,
+   "market_weight": 0.7300000190734863
+  },
+  {
+   "id": "54cbf4c7-df90-4dd8-a99f-92a55e39c042",
+   "slug": "rag-generation-orchestration.context-injection-prompt-engineering",
+   "title": "Context Injection Prompt Design",
+   "module_id": "b49111e8-6fe3-45f6-ba73-6d23a82d0c83",
+   "level": "core",
+   "description": "Context injection prompt design involves structuring prompt templates to cleanly insert retrieved passage contexts and instructions into large language model inputs. This ensures the model treats the external text as the primary source of truth for generating answers.",
+   "why_it_matters": "Interviewers and engineering teams care deeply about this because poorly formatted context templates lead to prompt injection vulnerabilities or cause the model to ignore retrieved data and hallucinate.",
+   "relates_to_summary": "Building upon LLM API Integration and Parameters, this concept prepares you for assembling the End-to-End Naive RAG Architecture.",
+   "key_terms": [
+    "System prompt",
+    "User prompt",
+    "Context placeholder",
+    "Grounding instructions",
+    "Delimiters"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do you structure a prompt template to prevent the LLM from ignoring retrieved context?",
+     "follow_ups": [
+      "How do you handle cases where the retrieved context contradicts the base model's pre-trained knowledge?",
+      "What role do explicit delimiters like XML tags play in prompt construction?"
+     ],
+     "strong_answer_includes": [
+      "Separating system instructions from user queries and context blocks clearly",
+      "Adding explicit fallback instructions (e.g., 'If the answer is not in the context, state that you do not know')",
+      "Using clear XML or markdown delimiters to bound the retrieved passages",
+      "Instructing the model to cite specific source chunks when possible"
+     ]
+    }
+   ],
+   "est_minutes": 40,
+   "market_weight": 0.800000011920929
+  },
+  {
+   "id": "623973c6-58fb-4181-aef0-e66388790064",
+   "slug": "rag-generation-orchestration.langchain-llamaindex",
+   "title": "Orchestration Frameworks",
+   "module_id": "b49111e8-6fe3-45f6-ba73-6d23a82d0c83",
+   "level": "core",
+   "description": "Orchestration frameworks like LangChain and LlamaIndex provide pre-built abstractions to chain together document loaders, vector stores, retrievers, and language models. They simplify the development of complex, multi-step AI workflows.",
+   "why_it_matters": "Production applications rarely write raw API loops for every component, so companies test your familiarity with these libraries to gauge how quickly you can build and maintain scalable pipelines.",
+   "relates_to_summary": "Following the implementation of the End-to-End Naive RAG Architecture, this topic transitions into Local Model Serving and Execution.",
+   "key_terms": [
+    "Chain",
+    "Document Loader",
+    "Retriever",
+    "Agent",
+    "Index"
+   ],
+   "interview_questions": [
+    {
+     "question": "When would you choose LlamaIndex over LangChain for a document-heavy RAG application?",
+     "follow_ups": [
+      "What are the main drawbacks of relying heavily on high-level abstraction frameworks?",
+      "How do you debug an issue when a framework chain fails silently?"
+     ],
+     "strong_answer_includes": [
+      "LlamaIndex excels at structured document indexing, connecting data sources, and advanced tree-based retrieval",
+      "LangChain is generally more versatile for general-purpose chaining, memory management, and agent orchestration",
+      "Acknowledging that heavy abstractions can obscure underlying API calls and make fine-grained debugging difficult",
+      "Using framework inspection tools or falling back to raw Python scripts for debugging"
+     ]
+    }
+   ],
+   "est_minutes": 65,
+   "market_weight": 0.8500000238418579
+  },
+  {
+   "id": "a3ef9a40-2c5d-4585-bb79-fd5019390e7e",
+   "slug": "rag-generation-orchestration.local-llm-serving",
+   "title": "Local Model Serving and Execution",
+   "module_id": "b49111e8-6fe3-45f6-ba73-6d23a82d0c83",
+   "level": "core",
+   "description": "Local model serving involves running open-weight large language models on local hardware or private infrastructure using specialized inference runtimes like Ollama or llama.cpp. This enables off-cloud generation for cost savings and data privacy.",
+   "why_it_matters": "Many enterprise environments require strict data compliance and on-premise deployments, making local LLM serving and quantization critical skills for real-world engineering roles.",
+   "relates_to_summary": "Connecting back to LLM API Integration and Parameters, this concept prepares you for Retrieval Evaluation Metrics.",
+   "key_terms": [
+    "Open-weight model",
+    "Quantization",
+    "Ollama",
+    "GGUF format",
+    "Inference runtime"
+   ],
+   "interview_questions": [
+    {
+     "question": "How do you serve an open-source LLM locally for a RAG pipeline, and what hardware constraints should you consider?",
+     "follow_ups": [
+      "What is model quantization and why is it important for local execution?",
+      "How do inference speed and memory footprint trade off when selecting model sizes?"
+     ],
+     "strong_answer_includes": [
+      "Using tools like Ollama or llama.cpp to spin up local model endpoints",
+      "Evaluating VRAM availability on GPUs versus system RAM requirements",
+      "Explaining quantization formats like GGUF that reduce model size and memory usage with minimal accuracy loss",
+      "Balancing token generation speed against hardware limitations"
      ]
     }
    ],
@@ -627,716 +745,375 @@
    "market_weight": 0.6499999761581421
   },
   {
-   "id": "1f390b03-dd22-4700-9be1-8edf15e2060c",
-   "slug": "rag-evaluation.generation-evaluation-metrics",
-   "title": "RAG Triad Metrics",
-   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
+   "id": "04a92c95-3e49-4340-be44-d6b79550e4df",
+   "slug": "rag-generation-orchestration.naive-rag-pipeline",
+   "title": "End-to-End Naive RAG Architecture",
+   "module_id": "b49111e8-6fe3-45f6-ba73-6d23a82d0c83",
    "level": "core",
-   "description": "Generation evaluation metrics assess the quality of the final text produced by the LLM by examining the relationship between the query, the retrieved context, and the answer. The core RAG triad framework evaluates context relevance, faithfulness, and answer relevance to catch hallucinations.",
-   "why_it_matters": "Production applications cannot tolerate fabricated information; interviewers expect you to know how to quantitatively check if answers are strictly grounded in retrieved evidence.",
-   "relates_to_summary": "Directly follows Retrieval Evaluation Metrics and serves as the conceptual foundation for LLM-as-a-Judge and Ragas Framework.",
+   "description": "An end-to-end naive RAG architecture assembles the complete operational flow from receiving a user query, retrieving relevant text chunks, stitching them into a prompt, and generating a final response. It serves as the baseline implementation pattern for retrieval-augmented generation systems.",
+   "why_it_matters": "This is a staple system design topic in interviews to verify whether candidates understand the fundamental data path and interactions between vector stores, prompt templates, and LLMs.",
+   "relates_to_summary": "Connecting Vector Store Indexing and Metadata Storage with Context Injection Prompt Design, this concept leads directly into exploring Orchestration Frameworks.",
    "key_terms": [
-    "Faithfulness",
-    "Answer Relevance",
-    "Context Relevance",
-    "Hallucination Rate"
+    "User query",
+    "Retriever",
+    "Prompt assembly",
+    "Generation step",
+    "Pipeline flow"
    ],
    "interview_questions": [
     {
-     "question": "What is the RAG Triad, and how do you use its components to debug a failing application?",
+     "question": "Walk me through the end-to-end data flow of a naive RAG pipeline when a user submits a query.",
      "follow_ups": [
-      "How do you mathematically or logically define faithfulness?",
-      "What do you do if context relevance is high but answer relevance is low?"
+      "What are the primary failure modes of a naive RAG setup?",
+      "How does the system decide how many chunks to retrieve?"
      ],
      "strong_answer_includes": [
-      "Lists the three components: Context Relevance, Faithfulness, and Answer Relevance",
-      "Explains that faithfulness measures whether the answer can be inferred entirely from the context",
-      "Identifies specific failure modes like generator hallucination despite good retrieval",
-      "Mentions automated evaluation tooling concepts"
+      "User query is embedded into a vector representation",
+      "Vector database performs similarity search to find top-k relevant text chunks",
+      "Retrieved chunks are formatted and injected into a prompt template",
+      "LLM processes the augmented prompt and generates the final answer",
+      "Identifying retrieval misses and context window limits as key failure points"
      ]
     }
    ],
-   "est_minutes": 40,
-   "market_weight": 0.75
-  },
-  {
-   "id": "4e41a476-4791-4944-82b2-0d54bcf24239",
-   "slug": "rag-evaluation.llm-as-a-judge",
-   "title": "LLM-as-a-Judge and Ragas Framework",
-   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
-   "level": "core",
-   "description": "The LLM-as-a-judge pattern uses a powerful language model to automatically score and critique the outputs of your RAG pipeline using specific evaluation rubrics. Frameworks like Ragas operationalize this approach to run continuous, reference-free tests on pipeline changes.",
-   "why_it_matters": "Manual human review does not scale for continuous integration in machine learning pipelines, making automated LLM evaluation standard industry practice for tracking quality regressions.",
-   "relates_to_summary": "Extends RAG Triad Metrics into an automated workflow, leading into RAG Observability and Step Tracing.",
-   "key_terms": [
-    "LLM-as-a-Judge",
-    "Ragas",
-    "Reference-free Evaluation",
-    "Evaluation Rubric"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do you implement an LLM-as-a-judge evaluation loop, and what are the main biases or failure modes of using an LLM to evaluate another LLM?",
-     "follow_ups": [
-      "How do you prevent position bias or verbosity bias in your judge model?",
-      "Why use specialized frameworks like Ragas instead of standard prompting?"
-     ],
-     "strong_answer_includes": [
-      "Describes using a strong model like GPT-4 with structured prompt rubrics",
-      "Identifies positional bias and self-enhancement bias as key risks",
-      "Explains how frameworks like Ragas standardize test datasets and scoring pipelines",
-      "Emphasizes correlating automated judge scores with human judgment"
-     ]
-    }
-   ],
-   "est_minutes": 40,
-   "market_weight": 0.75
-  },
-  {
-   "id": "618b59c1-2efb-49b3-adaa-cf7cb8902875",
-   "slug": "rag-evaluation.rag-observability-and-tracing",
-   "title": "RAG Observability and Step Tracing",
-   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
-   "level": "core",
-   "description": "RAG observability and tracing involve tracking every intermediate step, token count, latency value, and component input-output across your entire RAG execution graph. This visibility allows engineers to pinpoint exactly where latency spikes or failure points occur in complex pipelines.",
-   "why_it_matters": "Debugging production systems requires more than final outputs; interviewers look for engineers who can trace execution graphs to optimize latency and token costs.",
-   "relates_to_summary": "Completes the module by wrapping up LLM-as-a-Judge and Ragas Framework insights with end-to-end operational visibility.",
-   "key_terms": [
-    "Tracing",
-    "Latency",
-    "Token Usage",
-    "Span",
-    "Observability"
-   ],
-   "interview_questions": [
-    {
-     "question": "Why is traditional application monitoring insufficient for RAG pipelines, and what specific telemetry data do you need to capture?",
-     "follow_ups": [
-      "What is a span in execution tracing?",
-      "How do you track and optimize token spend across multi-step retrieval workflows?"
-     ],
-     "strong_answer_includes": [
-      "Contrasts traditional metrics like CPU/memory with LLM-specific telemetry like token counts and prompt/response pairs",
-      "Explains tracing concepts like spans for individual retrieval, reranking, and generation steps",
-      "Mentions tracking end-to-end user latency bottlenecks",
-      "Highlights integration with observability tools"
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.44999998807907104
-  },
-  {
-   "id": "28bf56ad-afda-4cde-95a1-8ed0fbf42b6e",
-   "slug": "rag-evaluation.retrieval-evaluation-metrics",
-   "title": "Retrieval Evaluation Metrics",
-   "module_id": "f1e5e58c-b6ab-4ef8-9b1f-a5f5583edf0c",
-   "level": "core",
-   "description": "Retrieval evaluation metrics measure how accurately your search system surfaces relevant document chunks for a given user query. Metrics like Hit Rate, Mean Reciprocal Rank (MRR), and Precision at K help you determine if the right information is being fetched before it ever reaches the language model.",
-   "why_it_matters": "In a RAG interview, you must be able to isolate whether a poor final answer is caused by bad retrieval or bad generation; these metrics prove your search component is working properly.",
-   "relates_to_summary": "Building directly upon Dense Vector Retrieval, these metrics establish baseline search quality before flowing into RAG Triad Metrics.",
-   "key_terms": [
-    "Hit Rate",
-    "Mean Reciprocal Rank",
-    "Precision at K",
-    "Recall at K",
-    "NDCG"
-   ],
-   "interview_questions": [
-    {
-     "question": "How do you evaluate whether your RAG retrieval pipeline is performing well before involving the generator LLM?",
-     "follow_ups": [
-      "What is the difference between Hit Rate and Mean Reciprocal Rank?",
-      "When would you prioritize Recall over Precision in a RAG system?"
-     ],
-     "strong_answer_includes": [
-      "Explains offline evaluation datasets with ground truth queries and relevant doc IDs",
-      "Defines Hit Rate as the percentage of queries where the correct doc is in top-k",
-      "Defines MRR as factoring in the exact rank position of the first relevant document",
-      "Connects retrieval evaluation directly to downstream generation success"
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.75
-  },
-  {
-   "id": "87bad712-4884-461c-a5b3-acc435b8fc15",
-   "slug": "retrieval-ranking.cross-encoder-reranking",
-   "title": "Cross-Encoder Reranking",
-   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
-   "level": "core",
-   "description": "Cross-encoder reranking passes a candidate list of query-document pairs simultaneously through a transformer model to capture deep interactions between every query token and document token. This provides high-fidelity relevance scoring at the cost of higher latency, making it ideal for refining the top-k results.",
-   "why_it_matters": "Interviewers look for your ability to balance latency and precision by using a fast retriever followed by a precise reranker.",
-   "relates_to_summary": "It takes the output of Dense Vector Retrieval and acts as an enhancement before passing refined documents to Context-Augmented Prompt Engineering.",
-   "key_terms": [
-    "Cross-Encoder",
-    "Reranking",
-    "Query-Document Pairs",
-    "Attention Interaction",
-    "Top-K Precision"
-   ],
-   "interview_questions": [
-    {
-     "question": "Why can't we use a cross-encoder to search through millions of documents directly in a production RAG system?",
-     "follow_ups": [
-      "What is the typical two-stage retrieval pipeline pattern that solves this?",
-      "How does a cross-encoder differ computationally from a bi-encoder during inference?"
-     ],
-     "strong_answer_includes": [
-      "Cross-encoders have O(N) inference cost where N is the number of documents because they cannot be pre-computed",
-      "Two-stage pattern uses a fast retriever for top-k selection followed by a cross-encoder reranker",
-      "Full attention across query and document tokens requires joint processing"
-     ]
-    }
-   ],
-   "est_minutes": 40,
-   "market_weight": 0.699999988079071
-  },
-  {
-   "id": "bcd75565-d76a-4837-9435-9e391f302184",
-   "slug": "retrieval-ranking.dense-vector-retrieval",
-   "title": "Dense Vector Retrieval",
-   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
-   "level": "core",
-   "description": "Dense vector retrieval uses bi-encoder models to convert both queries and documents into continuous vector representations in a shared semantic space. By computing similarity scores like cosine distance, the system retrieves passages that share underlying concepts even if they use completely different wording.",
-   "why_it_matters": "This is the core mechanism behind modern semantic search and is tested in almost every RAG system design interview.",
-   "relates_to_summary": "It builds directly on Vector Databases and Metadata Filtering from the Vector Embeddings and Indexing module and is contrasted with Lexical Keyword Search and BM25 before both are merged in Hybrid Search and Reciprocal Rank Fusion.",
-   "key_terms": [
-    "Bi-encoder",
-    "Dense Retrieval",
-    "Semantic Space",
-    "Query Embedding",
-    "Document Embedding"
-   ],
-   "interview_questions": [
-    {
-     "question": "What is the architectural difference between a bi-encoder and a cross-encoder in retrieval systems?",
-     "follow_ups": [
-      "Why do we use bi-encoders for the initial retrieval phase instead of cross-encoders?",
-      "How does index pre-computation speed up bi-encoder search?"
-     ],
-     "strong_answer_includes": [
-      "Bi-encoders embed query and documents independently",
-      "Enables pre-computation of document embeddings for fast vector search",
-      "Cross-encoders process query and document together at a higher computational cost"
-     ]
-    }
-   ],
-   "est_minutes": 35,
+   "est_minutes": 60,
    "market_weight": 1.0
   },
   {
-   "id": "3b184295-01ee-47e8-869e-a099dca771ae",
-   "slug": "retrieval-ranking.hybrid-search-reciprocal-rank-fusion",
-   "title": "Hybrid Search and Reciprocal Rank Fusion",
-   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "id": "29311ef5-0df2-4814-a669-6842de8c5608",
+   "slug": "retrieval-techniques.bm25-keyword-search",
+   "title": "BM25 and Lexical Search",
+   "module_id": "ee24d5a6-2470-4e19-8b0a-519d7156e43d",
    "level": "core",
-   "description": "Hybrid search combines the precision of lexical keyword matching with the semantic breadth of dense vector retrieval to capture both exact terms and conceptual intent. Reciprocal Rank Fusion (RRF) is a popular rank-aggregation algorithm that merges these separate ranked lists without requiring score normalization.",
-   "why_it_matters": "Real-world enterprise data contains both specific identifiers and broad conceptual queries, making hybrid search a production requirement.",
-   "relates_to_summary": "It bridges Lexical Keyword Search and BM25 along with Dense Vector Retrieval, feeding its consolidated results into Context Window Management and Packing in the next module.",
+   "description": "BM25 is a robust lexical search algorithm based on term frequency and inverse document frequency, allowing systems to locate exact keyword matches. Unlike vector search which captures conceptual meaning, BM25 excels at finding specific technical terms, product codes, or proper nouns.",
+   "why_it_matters": "Pure vector search frequently misses exact keyword lookups and specific identifiers, making BM25 an essential, time-tested baseline for reliable lexical retrieval.",
+   "relates_to_summary": "Serving as an alternative to Vector Similarity and k-NN Search, BM25 and Lexical Search offers a keyword-based perspective that is subsequently combined in Hybrid Search and Reciprocal Rank Fusion.",
    "key_terms": [
-    "Hybrid Search",
-    "Reciprocal Rank Fusion",
-    "Rank Aggregation",
-    "Sparse and Dense",
-    "Score Normalization"
-   ],
-   "interview_questions": [
-    {
-     "question": "Why is Reciprocal Rank Fusion (RRF) preferred over simply summing raw scores when combining lexical and vector search results?",
-     "follow_ups": [
-      "How does RRF handle different scale ranges between BM25 scores and cosine similarities?",
-      "What is the typical constant 'k' used in the RRF formula and what does it control?"
-     ],
-     "strong_answer_includes": [
-      "Raw scores have incompatible scales and distributions",
-      "RRF relies only on relative rank positions rather than absolute score values",
-      "The constant k dampens the influence of outlier ranks"
-     ]
-    }
-   ],
-   "est_minutes": 40,
-   "market_weight": 0.8500000238418579
-  },
-  {
-   "id": "177f1fa5-5569-4a75-b4f3-b7ba179f27b0",
-   "slug": "retrieval-ranking.hyde-hypothetical-document-embeddings",
-   "title": "Hypothetical Document Embeddings (HyDE)",
-   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
-   "level": "advanced",
-   "description": "Hypothetical Document Embeddings (HyDE) uses an LLM to generate a plausible, synthetic answer to a user query, even if it contains hallucinations. The embedding of this hypothetical document is then used to perform vector search against the actual document corpus, bridging the linguistic gap between short queries and detailed passages.",
-   "why_it_matters": "Advanced interviews use HyDE to test your knowledge of overcoming the vocabulary mismatch problem when user queries are very short or vague.",
-   "relates_to_summary": "It builds upon Query Rewriting, Expansion, and Decomposition as an advanced retrieval technique before transitioning into Context-Augmented Prompt Engineering in the next module.",
-   "key_terms": [
-    "HyDE",
-    "Hypothetical Document",
-    "Synthetic Answer",
-    "Vocabulary Mismatch",
-    "Semantic Bridge"
-   ],
-   "interview_questions": [
-    {
-     "question": "Explain how HyDE bridges the vocabulary gap between a user query and a target document.",
-     "follow_ups": [
-      "What happens if the LLM generates a completely incorrect hypothetical answer in HyDE?",
-      "How does HyDE impact end-to-end response latency?"
-     ],
-     "strong_answer_includes": [
-      "Queries are often short and keyword-heavy while documents are dense and descriptive",
-      "A hypothetical document matches the style and vocabulary of the real corpus better than a raw query",
-      "Increases latency due to an extra LLM generation call before vector lookup"
-     ]
-    }
-   ],
-   "est_minutes": 30,
-   "market_weight": 0.5
-  },
-  {
-   "id": "dfe5a6d3-fbb4-4ba8-bae4-0c03fca7d472",
-   "slug": "retrieval-ranking.lexical-search-bm25",
-   "title": "Lexical Keyword Search and BM25",
-   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
-   "level": "foundation",
-   "description": "Lexical keyword search uses term frequency and inverse document frequency to match exact words between a query and documents. BM25 improves on basic frequency counting by scaling down the impact of excessively repeated terms and accounting for document length.",
-   "why_it_matters": "Interviewers expect you to know that vector search isn't always enough; exact keyword matches (like product IDs, serial numbers, or specific names) still rely heavily on BM25.",
-   "relates_to_summary": "It builds on Tokens and Subword Tokenization from the NLP and LLM Fundamentals module and serves as a foundational alternative to Dense Vector Retrieval before they are combined in Hybrid Search and Reciprocal Rank Fusion.",
-   "key_terms": [
-    "Term Frequency",
-    "Inverse Document Frequency",
     "BM25",
-    "Lexical Search",
-    "Exact Match"
+    "term frequency (TF)",
+    "inverse document frequency (IDF)",
+    "lexical search",
+    "exact matching"
    ],
    "interview_questions": [
     {
-     "question": "How does BM25 handle document length when scoring a query-document match?",
+     "question": "When would you choose to use BM25 instead of a vector semantic search in a document retrieval pipeline?",
      "follow_ups": [
-      "Why can long documents penalize term frequency if uncorrected?",
-      "When would you prefer BM25 over dense vector search?"
+      "What are the primary limitations of BM25 when handling synonyms or paraphrased queries?",
+      "How does BM25 improve upon standard TF-IDF?"
      ],
      "strong_answer_includes": [
-      "Explains document length normalization parameter (b)",
-      "Mentions term frequency saturation (k1)",
-      "Contrasts exact keyword matching with semantic matching"
+      "BM25 excels at rare proper nouns, specific codes, and exact keyword matches where semantic models might drift.",
+      "It struggles with synonyms, semantic intent, and conceptual phrasing because it relies strictly on token matching.",
+      "BM25 introduces term frequency saturation limits to prevent excessively repeated words from dominating relevance scores."
      ]
     }
    ],
-   "est_minutes": 35,
-   "market_weight": 0.8500000238418579
+   "est_minutes": 50,
+   "market_weight": 0.8199999928474426
   },
   {
-   "id": "91241604-e50a-418f-8fa0-86886ef6a3bd",
-   "slug": "retrieval-ranking.query-decomposition-and-expansion",
-   "title": "Query Rewriting, Expansion, and Decomposition",
-   "module_id": "6a1a3763-b9ac-460f-aea0-e249f51c1da8",
+   "id": "5da09381-23c0-47ff-b97e-a7c33ce4272f",
+   "slug": "retrieval-techniques.cosine-similarity-knn",
+   "title": "Vector Similarity and k-NN Search",
+   "module_id": "ee24d5a6-2470-4e19-8b0a-519d7156e43d",
    "level": "core",
-   "description": "Query decomposition and expansion involve using an LLM to break complex user questions into multiple simpler sub-queries or generate alternative phrasing variations. This expands the search coverage and ensures that different facets of a multi-part question successfully hit relevant documents.",
-   "why_it_matters": "Complex enterprise questions often fail with single-shot vector queries, making query transformation a crucial technique for improving system recall.",
-   "relates_to_summary": "It extends Dense Vector Retrieval by preprocessing user inputs and logically leads into Hypothetical Document Embeddings (HyDE) for advanced retrieval strategies.",
+   "description": "Vector similarity and k-NN search involve calculating the distance or angle between high-dimensional vectors to find the most semantically related text passages. By measuring cosine similarity against a user query embedding, we efficiently retrieve the top-k nearest neighbors from a vector database.",
+   "why_it_matters": "This is the core foundational operation of semantic search, determining how accurately your RAG system uncovers relevant context from stored document embeddings.",
+   "relates_to_summary": "Following BM25 and Lexical Search, it searches by meaning instead of exact words, using the vectors from Embedding Model Selection and Batching. Hybrid Search and Reciprocal Rank Fusion combines the two next.",
    "key_terms": [
-    "Query Decomposition",
-    "Query Expansion",
-    "Sub-Query Generation",
-    "Recall Improvement",
-    "Prompting Strategy"
+    "cosine similarity",
+    "dot product",
+    "k-nearest neighbors (k-NN)",
+    "vector distance",
+    "top-k retrieval",
+    "embedding space"
    ],
    "interview_questions": [
     {
-     "question": "When would you recommend using query decomposition instead of a single vector search for a RAG pipeline?",
+     "question": "How do you choose between cosine similarity and Euclidean distance when querying a vector database?",
      "follow_ups": [
-      "How do you handle merging the retrieved results from multiple sub-queries?",
-      "What are the latency tradeoffs of adding an LLM call before the retrieval step?"
+      "When would dot product be preferred over cosine similarity?",
+      "How does vector normalization affect cosine similarity calculations?"
      ],
      "strong_answer_includes": [
-      "Effective for multi-hop or multi-part questions",
-      "Results can be combined using deduplication and rank fusion techniques",
-      "Adds an extra LLM generation latency overhead that must be balanced against accuracy gains"
+      "Cosine similarity measures the angle between vectors, ignoring magnitude differences, which is ideal for text length variations.",
+      "Euclidean distance measures absolute distance in vector space and is sensitive to vector magnitude.",
+      "If vectors are L2-normalized, cosine similarity and dot product yield identical ranking results.",
+      "Dot product is computationally faster when magnitude carries meaningful semantic weight."
      ]
     }
    ],
-   "est_minutes": 35,
-   "market_weight": 0.5
+   "est_minutes": 45,
+   "market_weight": 0.8199999928474426
   },
   {
-   "id": "1e4109d4-219c-403b-b98e-cb869569309e",
-   "slug": "vector-storage-indexing.ann-indexing-hnsw",
-   "title": "HNSW Graph Indexing",
-   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "id": "635be56a-ccdf-4746-9c06-fa3816ebf774",
+   "slug": "retrieval-techniques.cross-encoder-reranking",
+   "title": "Reranking with Cross-Encoders",
+   "module_id": "ee24d5a6-2470-4e19-8b0a-519d7156e43d",
    "level": "core",
-   "description": "Hierarchical Navigable Small World (HNSW) graphs structure vectors into multi-layer skip-lists that enable logarithmic search times. During queries, the algorithm navigates from coarse top layers down to dense lower layers to quickly locate nearest neighbors.",
-   "why_it_matters": "HNSW is the industry gold standard for low-latency, high-recall vector search and is implemented as the default indexing engine in many modern vector databases.",
-   "relates_to_summary": "Following Exact vs Approximate Nearest Neighbors as a high-performance ANN method, it serves as an alternative to Inverted File (IVF) before culminating in Vector Databases and Metadata Filtering.",
+   "description": "Cross-encoders are deep learning models that evaluate a user query and a retrieved document together simultaneously, producing a highly accurate relevance score. Because they are computationally expensive, they are applied only to the top-k candidate results returned by initial retrieval stages.",
+   "why_it_matters": "Reranking significantly boosts precision by filtering out false positives from initial retrieval stages, ensuring only the most contextually relevant passages reach the LLM.",
+   "relates_to_summary": "Building on the outputs of Hybrid Search and Reciprocal Rank Fusion, Reranking with Cross-Encoders provides final precision tuning before passing context into Context Injection Prompt Design.",
    "key_terms": [
-    "HNSW",
-    "Skip-list",
-    "Layer graph",
-    "Entry point",
-    "efConstruction"
+    "cross-encoder",
+    "bi-encoder",
+    "reranking",
+    "relevance scoring",
+    "precision vs recall"
    ],
    "interview_questions": [
     {
-     "question": "How does HNSW balance search speed and memory overhead during index construction?",
+     "question": "What is the structural difference between a bi-encoder and a cross-encoder, and why can't we use a cross-encoder for initial vector search?",
      "follow_ups": [
-      "What happens to build time and memory usage when you increase the M parameter?",
-      "How does HNSW handle high-dimensional spaces compared to tree-based indices?"
+      "How many candidate documents do you typically pass to a cross-encoder reranker in production?",
+      "What is the latency impact of adding a cross-encoder reranking step?"
      ],
      "strong_answer_includes": [
-      "Explains multi-layer skip-list navigation from sparse to dense layers",
-      "Discusses memory footprint required to store graph edges",
-      "Mentions tuning parameters like M and efSearch for speed-recall trade-offs"
+      "Bi-encoders embed queries and documents independently, allowing pre-computation and fast vector index lookups.",
+      "Cross-encoders process the query and document jointly in self-attention layers, capturing deep cross-interactions at the cost of high compute.",
+      "A cross-encoder cannot pre-compute document embeddings because the score depends on the specific query pairing.",
+      "Typically, top 20 to 50 documents from initial retrieval are passed to the reranker to balance accuracy and latency."
      ]
     }
    ],
-   "est_minutes": 40,
-   "market_weight": 0.8999999761581421
+   "est_minutes": 55,
+   "market_weight": 0.75
   },
   {
-   "id": "2d426ba9-670b-4a31-b616-f2c21d116127",
-   "slug": "vector-storage-indexing.ann-indexing-ivf",
-   "title": "Inverted File (IVF) and Vector Quantization",
-   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
+   "id": "3b17de3a-df53-4b5e-ba16-be686f3f661f",
+   "slug": "retrieval-techniques.hybrid-search-reciprocal-rank-fusion",
+   "title": "Hybrid Search and Reciprocal Rank Fusion",
+   "module_id": "ee24d5a6-2470-4e19-8b0a-519d7156e43d",
    "level": "core",
-   "description": "Inverted File (IVF) indexing partitions the vector space into a set of Voronoi cells using clustering algorithms like k-means. When a query arrives, the system only searches the vectors residing within the closest cells rather than scanning the entire dataset.",
-   "why_it_matters": "IVF is essential for memory-constrained environments and massive datasets where keeping an entire graph-based index in RAM is too expensive.",
-   "relates_to_summary": "It serves as an alternative approach to HNSW Graph Indexing for scaling ANN search, feeding into comprehensive Vector Databases and Metadata Filtering.",
+   "description": "Hybrid search combines dense vector retrieval and sparse lexical search to capture both semantic meaning and exact keyword matches. Reciprocal Rank Fusion (RRF) is then used to merge the ranked lists from both methods cleanly without requiring score normalization.",
+   "why_it_matters": "Real-world production queries often require a mix of conceptual understanding and strict keyword filtering, making hybrid search an industry standard for robust information retrieval.",
+   "relates_to_summary": "Combining the results of Vector Similarity and k-NN Search and BM25 and Lexical Search, Hybrid Search and Reciprocal Rank Fusion merges them into a unified list, paving the way for finer refinement using Reranking with Cross-Encoders.",
    "key_terms": [
-    "IVF",
-    "Voronoi cells",
-    "k-means clustering",
-    "nlist",
-    "nprobe"
+    "hybrid search",
+    "Reciprocal Rank Fusion (RRF)",
+    "dense retrieval",
+    "sparse retrieval",
+    "rank normalization"
    ],
    "interview_questions": [
     {
-     "question": "How do the nlist and nprobe parameters affect the performance of an IVF index?",
+     "question": "Why do we use Reciprocal Rank Fusion (RRF) instead of simply adding raw similarity scores when combining vector and keyword search?",
      "follow_ups": [
-      "What is the risk if nprobe is set too low during query execution?",
-      "How does IVF differ from HNSW in terms of memory footprint and build time?"
+      "How does the tuning constant k in RRF affect the final ranking behavior?",
+      "What are the latency trade-offs of implementing hybrid search in production?"
      ],
      "strong_answer_includes": [
-      "Defines nlist as the number of cluster centroids and nprobe as clusters searched",
-      "Explains the trade-off between search speed and recall",
-      "Compares storage overhead and clustering requirements favorably against graph indexes"
+      "Vector similarity scores and BM25 scores exist on completely different numerical scales, making direct arithmetic addition invalid.",
+      "RRF relies purely on the relative rank position of documents rather than their raw scores.",
+      "The constant k in RRF mitigates the influence of high-ranking outliers from either search method.",
+      "Hybrid search requires executing two separate retrieval queries concurrently, increasing compute overhead and latency."
      ]
     }
    ],
-   "est_minutes": 40,
-   "market_weight": 0.8500000238418579
-  },
-  {
-   "id": "83d4d015-9f2e-41a7-85c4-946d61716953",
-   "slug": "vector-storage-indexing.exact-vs-approximate-nearest-neighbors",
-   "title": "Exact vs Approximate Nearest Neighbors",
-   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
-   "level": "core",
-   "description": "Exact nearest neighbor search scans every vector in a dataset to guarantee 100% recall, which becomes computationally prohibitive at scale. Approximate Nearest Neighbors (ANN) algorithms trade a tiny fraction of accuracy to achieve high-speed search across massive vector datasets.",
-   "why_it_matters": "Understanding the speed-accuracy tradeoff is critical in production ML systems where query latency must remain under 100 milliseconds for millions of documents.",
-   "relates_to_summary": "This concept scales up the calculations introduced in Vector Similarity Metrics and leads directly into specialized index structures like HNSW Graph Indexing and Inverted File (IVF).",
-   "key_terms": [
-    "Exact Search",
-    "Approximate Nearest Neighbors",
-    "Recall",
-    "Latency",
-    "Curse of Dimensionality"
-   ],
-   "interview_questions": [
-    {
-     "question": "Why can't we use brute-force exact search for billion-scale vector databases in production?",
-     "follow_ups": [
-      "What is the core trade-off introduced by ANN algorithms?",
-      "How do you measure the quality loss of using an approximate search method?"
-     ],
-     "strong_answer_includes": [
-      "Explains O(N) linear time complexity of exact search",
-      "Discusses strict latency requirements in user-facing applications",
-      "Defines recall@k as the key metric to evaluate lost accuracy"
-     ]
-    }
-   ],
-   "est_minutes": 35,
-   "market_weight": 0.949999988079071
-  },
-  {
-   "id": "4587a4a8-0f36-43e0-ac3d-1838cd42342b",
-   "slug": "vector-storage-indexing.vector-databases",
-   "title": "Vector Databases and Metadata Filtering",
-   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
-   "level": "core",
-   "description": "Vector databases persist high-dimensional embeddings while simultaneously supporting structured metadata filtering and transactional updates. They combine traditional database capabilities with high-speed ANN search engines.",
-   "why_it_matters": "Real-world RAG applications require filtering chunks by user permissions, dates, or categories alongside vector search, making vector databases a core production component.",
-   "relates_to_summary": "It synthesizes all previous concepts from Vector Similarity Metrics and ANN indexing into a unified system that feeds directly into Dense Vector Retrieval.",
-   "key_terms": [
-    "Vector Database",
-    "Metadata Filtering",
-    "Pre-filtering",
-    "Post-filtering",
-    "Scalability"
-   ],
-   "interview_questions": [
-    {
-     "question": "What is the difference between pre-filtering and post-filtering when combining metadata filters with vector search?",
-     "follow_ups": [
-      "What are the failure modes of post-filtering in high-dimensional search?",
-      "How do modern vector databases implement hybrid filtering efficiently?"
-     ],
-     "strong_answer_includes": [
-      "Explains pre-filtering reducing the search space before ANN execution",
-      "Explains post-filtering retrieving top-k and then filtering, which can return fewer than k results",
-      "Discusses performance overhead and index design strategies"
-     ]
-    }
-   ],
-   "est_minutes": 40,
-   "market_weight": 0.800000011920929
-  },
-  {
-   "id": "c3c8cc0c-a02e-4519-9353-9b3d708feb93",
-   "slug": "vector-storage-indexing.vector-similarity-metrics",
-   "title": "Vector Similarity Metrics",
-   "module_id": "2cc63c4a-31f2-492d-80bb-3ed674426cdd",
-   "level": "foundation",
-   "description": "Mathematical distance functions like Cosine Similarity, Dot Product, and Euclidean distance compare vector directions and magnitudes. They allow you to quantify how semantically similar two pieces of text are by calculating distances in a high-dimensional space.",
-   "why_it_matters": "Interviewers frequently test your understanding of how to choose the right distance metric for normalized versus unnormalized embeddings, as picking the wrong one degrades retrieval accuracy.",
-   "relates_to_summary": "Building directly on Dense Text Embeddings, this concept explains how vector representations are compared numerically, setting the stage for Exact vs Approximate Nearest Neighbors.",
-   "key_terms": [
-    "Cosine Similarity",
-    "Euclidean Distance",
-    "Dot Product",
-    "L2 Norm",
-    "Normalization"
-   ],
-   "interview_questions": [
-    {
-     "question": "When should you use Cosine Similarity versus Euclidean Distance for text embeddings?",
-     "follow_ups": [
-      "How does vector normalization affect your choice of metric?",
-      "What happens to the calculation if your embedding vectors are not normalized?"
-     ],
-     "strong_answer_includes": [
-      "Explains that cosine similarity measures angle while euclidean measures absolute distance",
-      "Notes that for normalized vectors, cosine similarity is equivalent to normalized dot product",
-      "Mentions computational efficiency and scale sensitivity"
-     ]
-    }
-   ],
-   "est_minutes": 30,
-   "market_weight": 1.0
+   "est_minutes": 60,
+   "market_weight": 0.8199999928474426
   }
  ],
  "edges": [
   {
-   "source": "context-generation.mitigating-hallucinations",
-   "target": "rag-evaluation.generation-evaluation-metrics",
+   "source": "document-processing-indexing.data-ingestion-parsing",
+   "target": "document-processing-indexing.fixed-size-chunking",
    "kind": "prerequisite"
   },
   {
-   "source": "context-generation.rag-prompt-templates",
-   "target": "context-generation.mitigating-hallucinations",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "context-generation.rag-prompt-templates",
-   "target": "production-deployment.orchestration-with-langchain",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "document-processing.fixed-size-chunking",
-   "target": "document-processing.document-parsing-and-layout",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "document-processing.fixed-size-chunking",
-   "target": "document-processing.metadata-enrichment",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "document-processing.fixed-size-chunking",
-   "target": "document-processing.semantic-chunking",
+   "source": "document-processing-indexing.fixed-size-chunking",
+   "target": "document-processing-indexing.recursive-semantic-chunking",
    "kind": "alternative_to"
   },
   {
-   "source": "document-processing.metadata-enrichment",
-   "target": "production-deployment.data-indexing-with-llamaindex",
+   "source": "document-processing-indexing.fixed-size-chunking",
+   "target": "document-processing-indexing.recursive-semantic-chunking",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.llm-decoding-strategies",
-   "target": "context-generation.llm-quantization-and-local-inference",
+   "source": "document-processing-indexing.fixed-size-chunking",
+   "target": "document-processing-indexing.vector-embeddings-generation",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.llm-decoding-strategies",
-   "target": "context-generation.rag-prompt-templates",
+   "source": "document-processing-indexing.recursive-semantic-chunking",
+   "target": "rag-evaluation-advanced-patterns.parent-document-retrieval",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.text-embeddings",
-   "target": "document-processing.semantic-chunking",
+   "source": "document-processing-indexing.vector-databases-indexing",
+   "target": "rag-generation-orchestration.naive-rag-pipeline",
+   "kind": "part_of"
+  },
+  {
+   "source": "document-processing-indexing.vector-databases-indexing",
+   "target": "retrieval-techniques.cosine-similarity-knn",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.text-embeddings",
-   "target": "vector-storage-indexing.vector-similarity-metrics",
+   "source": "document-processing-indexing.vector-embeddings-generation",
+   "target": "document-processing-indexing.vector-databases-indexing",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.tokens-and-tokenization",
-   "target": "document-processing.fixed-size-chunking",
+   "source": "nlp-llm-foundations.llm-apis",
+   "target": "rag-generation-orchestration.context-injection-prompt-engineering",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.tokens-and-tokenization",
-   "target": "nlp-foundations.text-embeddings",
+   "source": "nlp-llm-foundations.llm-apis",
+   "target": "rag-generation-orchestration.local-llm-serving",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.tokens-and-tokenization",
-   "target": "nlp-foundations.transformer-architecture",
+   "source": "nlp-llm-foundations.text-preprocessing",
+   "target": "nlp-llm-foundations.word-embeddings",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.tokens-and-tokenization",
-   "target": "retrieval-ranking.lexical-search-bm25",
+   "source": "nlp-llm-foundations.text-preprocessing",
+   "target": "retrieval-techniques.bm25-keyword-search",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.transformer-architecture",
-   "target": "nlp-foundations.llm-decoding-strategies",
+   "source": "nlp-llm-foundations.tokens-context-windows",
+   "target": "nlp-llm-foundations.llm-apis",
    "kind": "prerequisite"
   },
   {
-   "source": "nlp-foundations.transformer-architecture",
-   "target": "retrieval-ranking.cross-encoder-reranking",
-   "kind": "uses"
+   "source": "nlp-llm-foundations.transformer-architecture-overview",
+   "target": "nlp-llm-foundations.tokens-context-windows",
+   "kind": "prerequisite"
   },
   {
-   "source": "production-deployment.orchestration-with-langchain",
-   "target": "production-deployment.data-indexing-with-llamaindex",
+   "source": "nlp-llm-foundations.word-embeddings",
+   "target": "document-processing-indexing.vector-embeddings-generation",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "nlp-llm-foundations.word-embeddings",
+   "target": "nlp-llm-foundations.transformer-architecture-overview",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "nlp-llm-foundations.word-embeddings",
+   "target": "retrieval-techniques.cosine-similarity-knn",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "python-fundamentals.api-requests",
+   "target": "nlp-llm-foundations.llm-apis",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "python-fundamentals.functions-modules",
+   "target": "nlp-llm-foundations.text-preprocessing",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "python-fundamentals.functions-modules",
+   "target": "python-fundamentals.api-requests",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "python-fundamentals.syntax-data-structures",
+   "target": "document-processing-indexing.data-ingestion-parsing",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "python-fundamentals.syntax-data-structures",
+   "target": "python-fundamentals.functions-modules",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "rag-evaluation-advanced-patterns.retrieval-metrics",
+   "target": "rag-evaluation-advanced-patterns.generation-metrics-ragas",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "rag-generation-orchestration.context-injection-prompt-engineering",
+   "target": "rag-generation-orchestration.naive-rag-pipeline",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "rag-generation-orchestration.naive-rag-pipeline",
+   "target": "rag-evaluation-advanced-patterns.hallucination-mitigation",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "rag-generation-orchestration.naive-rag-pipeline",
+   "target": "rag-evaluation-advanced-patterns.query-transformations",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "rag-generation-orchestration.naive-rag-pipeline",
+   "target": "rag-evaluation-advanced-patterns.retrieval-metrics",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "rag-generation-orchestration.naive-rag-pipeline",
+   "target": "rag-generation-orchestration.langchain-llamaindex",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "retrieval-techniques.bm25-keyword-search",
+   "target": "retrieval-techniques.hybrid-search-reciprocal-rank-fusion",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "retrieval-techniques.cosine-similarity-knn",
+   "target": "rag-generation-orchestration.naive-rag-pipeline",
+   "kind": "prerequisite"
+  },
+  {
+   "source": "retrieval-techniques.cosine-similarity-knn",
+   "target": "retrieval-techniques.bm25-keyword-search",
    "kind": "alternative_to"
   },
   {
-   "source": "production-deployment.orchestration-with-langchain",
-   "target": "production-deployment.serving-rag-apis-fastapi",
+   "source": "retrieval-techniques.cosine-similarity-knn",
+   "target": "retrieval-techniques.cross-encoder-reranking",
    "kind": "prerequisite"
   },
   {
-   "source": "production-deployment.serving-rag-apis-fastapi",
-   "target": "production-deployment.containerizing-rag-services",
+   "source": "retrieval-techniques.cosine-similarity-knn",
+   "target": "retrieval-techniques.hybrid-search-reciprocal-rank-fusion",
    "kind": "prerequisite"
   },
   {
-   "source": "rag-evaluation.generation-evaluation-metrics",
-   "target": "rag-evaluation.llm-as-a-judge",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "rag-evaluation.generation-evaluation-metrics",
-   "target": "rag-evaluation.rag-observability-and-tracing",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.dense-vector-retrieval",
-   "target": "rag-evaluation.retrieval-evaluation-metrics",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.dense-vector-retrieval",
-   "target": "retrieval-ranking.cross-encoder-reranking",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.dense-vector-retrieval",
-   "target": "retrieval-ranking.hybrid-search-reciprocal-rank-fusion",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.dense-vector-retrieval",
-   "target": "retrieval-ranking.query-decomposition-and-expansion",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.hybrid-search-reciprocal-rank-fusion",
-   "target": "context-generation.context-window-optimization",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.lexical-search-bm25",
-   "target": "retrieval-ranking.dense-vector-retrieval",
-   "kind": "alternative_to"
-  },
-  {
-   "source": "retrieval-ranking.lexical-search-bm25",
-   "target": "retrieval-ranking.hybrid-search-reciprocal-rank-fusion",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "retrieval-ranking.query-decomposition-and-expansion",
-   "target": "retrieval-ranking.hyde-hypothetical-document-embeddings",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "vector-storage-indexing.ann-indexing-hnsw",
-   "target": "vector-storage-indexing.vector-databases",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "vector-storage-indexing.ann-indexing-ivf",
-   "target": "vector-storage-indexing.ann-indexing-hnsw",
-   "kind": "alternative_to"
-  },
-  {
-   "source": "vector-storage-indexing.exact-vs-approximate-nearest-neighbors",
-   "target": "vector-storage-indexing.ann-indexing-hnsw",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "vector-storage-indexing.exact-vs-approximate-nearest-neighbors",
-   "target": "vector-storage-indexing.ann-indexing-ivf",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "vector-storage-indexing.vector-databases",
-   "target": "retrieval-ranking.dense-vector-retrieval",
-   "kind": "prerequisite"
-  },
-  {
-   "source": "vector-storage-indexing.vector-similarity-metrics",
-   "target": "vector-storage-indexing.exact-vs-approximate-nearest-neighbors",
+   "source": "retrieval-techniques.cross-encoder-reranking",
+   "target": "rag-evaluation-advanced-patterns.parent-document-retrieval",
    "kind": "prerequisite"
   }
  ],
  "study_order": [
-  "nlp-foundations.tokens-and-tokenization",
-  "nlp-foundations.text-embeddings",
-  "nlp-foundations.transformer-architecture",
-  "nlp-foundations.llm-decoding-strategies",
-  "vector-storage-indexing.vector-similarity-metrics",
-  "vector-storage-indexing.exact-vs-approximate-nearest-neighbors",
-  "vector-storage-indexing.ann-indexing-hnsw",
-  "vector-storage-indexing.ann-indexing-ivf",
-  "vector-storage-indexing.vector-databases",
-  "document-processing.fixed-size-chunking",
-  "document-processing.semantic-chunking",
-  "document-processing.metadata-enrichment",
-  "document-processing.document-parsing-and-layout",
-  "retrieval-ranking.lexical-search-bm25",
-  "retrieval-ranking.dense-vector-retrieval",
-  "retrieval-ranking.hybrid-search-reciprocal-rank-fusion",
-  "retrieval-ranking.cross-encoder-reranking",
-  "retrieval-ranking.query-decomposition-and-expansion",
-  "retrieval-ranking.hyde-hypothetical-document-embeddings",
-  "context-generation.rag-prompt-templates",
-  "context-generation.context-window-optimization",
-  "context-generation.mitigating-hallucinations",
-  "context-generation.llm-quantization-and-local-inference",
-  "rag-evaluation.generation-evaluation-metrics",
-  "rag-evaluation.llm-as-a-judge",
-  "rag-evaluation.retrieval-evaluation-metrics",
-  "rag-evaluation.rag-observability-and-tracing",
-  "production-deployment.orchestration-with-langchain",
-  "production-deployment.data-indexing-with-llamaindex",
-  "production-deployment.serving-rag-apis-fastapi",
-  "production-deployment.containerizing-rag-services"
+  "python-fundamentals.syntax-data-structures",
+  "python-fundamentals.functions-modules",
+  "python-fundamentals.api-requests",
+  "nlp-llm-foundations.text-preprocessing",
+  "nlp-llm-foundations.word-embeddings",
+  "nlp-llm-foundations.transformer-architecture-overview",
+  "nlp-llm-foundations.tokens-context-windows",
+  "nlp-llm-foundations.llm-apis",
+  "document-processing-indexing.data-ingestion-parsing",
+  "document-processing-indexing.fixed-size-chunking",
+  "document-processing-indexing.vector-embeddings-generation",
+  "document-processing-indexing.recursive-semantic-chunking",
+  "document-processing-indexing.vector-databases-indexing",
+  "retrieval-techniques.bm25-keyword-search",
+  "retrieval-techniques.cosine-similarity-knn",
+  "retrieval-techniques.hybrid-search-reciprocal-rank-fusion",
+  "retrieval-techniques.cross-encoder-reranking",
+  "rag-generation-orchestration.context-injection-prompt-engineering",
+  "rag-generation-orchestration.naive-rag-pipeline",
+  "rag-generation-orchestration.langchain-llamaindex",
+  "rag-generation-orchestration.local-llm-serving",
+  "rag-evaluation-advanced-patterns.hallucination-mitigation",
+  "rag-evaluation-advanced-patterns.retrieval-metrics",
+  "rag-evaluation-advanced-patterns.generation-metrics-ragas",
+  "rag-evaluation-advanced-patterns.parent-document-retrieval",
+  "rag-evaluation-advanced-patterns.query-transformations"
  ]
 }

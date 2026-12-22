@@ -2,12 +2,12 @@
 
 **Give it a topic ("RAG", "B-tree indexing", "machine learning and AI") and a team of LLM agents builds an interview-ready map of the concepts you must know, then finds the exact timestamped minutes of YouTube videos (or article sections) that teach each one, in prerequisite order.**
 
-![The public sample roadmap (RAG, 31 concepts, 7 modules) in graph view: one lane per module, circles sized by estimated minutes, shape shows whether a concept has video, articles only, or a written note](docs/images/sample-roadmap-graph.png)
+![The public sample roadmap (RAG, 26 concepts, 6 modules) in graph view: one lane per module, circles sized by estimated minutes, shape shows whether a concept has video or articles only](docs/images/sample-roadmap-graph.png)
 
-*The public sample roadmap, taken from the local app. Filled circle = video segments, half = articles only, dashed ring = a note written by StudyGraph, hollow = not prepared yet.*
+*The public sample roadmap, taken from the local app. Filled circle = video segments, half = articles only.*
 
 - **Live demo:** <https://studygraph.sayansadhukhan.dev>
-- **Evaluation results:** _TODO: not measured yet; see [Evaluation](#evaluation)._
+- **Evaluation (RAG, first measurement):** core recall 61% (19 of 31), full recall 55% (21 of 38). How it was measured: [Evaluation](#evaluation).
 
 ## How it works
 
@@ -48,7 +48,7 @@ The pipeline, in plain steps:
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async) with asyncpg, Pydantic v2, LiteLLM (one gateway for every provider), LangGraph (the run graph), fastembed (`bge-small` embeddings on ONNX), PyJWT.
 - **Data:** Supabase (Postgres with pgvector, and sign-in with GitHub).
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Flow (`@xyflow/react`), TanStack Query, Zustand, Zod.
-- **Tests:** pytest (770 backend tests), Vitest (88), Playwright browser flows with a mocked sign-in (38, run locally).
+- **Tests:** pytest (956 backend tests), Vitest (92), Playwright browser flows with a mocked sign-in (46, run locally).
 - **Pinned versions:** every backend dependency is pinned with `==` in `backend/requirements.txt`; frontend versions are exact in `package.json`.
 
 ## Run it locally
@@ -84,13 +84,31 @@ Notes: sign-in needs a GitHub OAuth app set up in your Supabase project. `ALLOWE
 
 ## Evaluation
 
-_TODO: not measured yet._ The plan is hand-written gold concept sets for a few topics (RAG, database indexing, operating-system scheduling), and these numbers per topic over several runs: concept recall against the gold set, share of concepts with a good segment, watch time compared with watching every full video, prerequisite-order violations (must be zero), and cost and time per roadmap. Results will be added here with the date they were measured.
+First results, for **RAG only**, measured on 22 December 2026 on **one roadmap**: the public sample, in its unedited form.
 
-The public sample roadmap's text was lightly corrected by hand after it was generated (article links and a few sentences). Evaluation numbers for it are measured on an unedited copy saved before those corrections.
+| Measure | Result |
+|---|---|
+| Core recall: gold concepts listed by both sources that the roadmap teaches | **61%** (19 of 31) |
+| Full recall: all gold concepts | **55%** (21 of 38), with 26 concepts in the roadmap |
+| Concepts with a good video | 19 of 26 (the other 7 have articles) |
+| Watch time | 80.8 minutes of chosen segments, from 10 videos that run 656.6 minutes in full |
+| Study-order violations | 0, over 31 prerequisite links |
+
+How it was measured:
+
+- The [gold list](evals/gold/rag.json) was taken from a survey paper and a framework's documentation without looking at a generated roadmap, reviewed by the author, and committed before any recall number was computed ([method](evals/gold/README.md)).
+- **Two independent LLM judges** decided which roadmap concept, if any, teaches each gold concept. They agreed on 35 of 38, and the author resolved the 3 disagreements. The judges saw each concept's title, description and key terms, not the videos.
+- **"Good video" is decided by the app's own LLM judge** (a chosen segment scored 2 or higher out of 3). That is the system marking its own work, not a human rating.
+- Code computes the study order, so the violation count checks that this holds; it says nothing about the model.
+- The public sample's text was lightly corrected by hand after it was generated (article links and a few sentences). The numbers above come from an unedited copy saved before those corrections.
+
+The roadmap misses, among others: metadata filtering, HyDE, multi-query retrieval, query routing, context compression, knowledge-graph retrieval and agentic RAG.
+
+**Still to come:** machine learning (its gold list is written and frozen), several runs per topic, a human rating of the segments, and cost and time per roadmap.
 
 ## Status and limits
 
-Live at <https://studygraph.sayansadhukhan.dev>, invite-only: anyone can read the public sample roadmap, and building a roadmap needs an invited account. Built and tested: the planning agents, the transcript pipeline, the segment mapper, the path builder, gap filling, the reviewer, the web app, sign-in, ownership rules, rate limits and quotas. The evaluation above is in progress (no numbers yet). Not done yet: the later features (Project mode, research papers, community picks). Videos and articles are linked and timestamped, never copied or re-hosted. ChatGPT support exists but has not been checked with a real key.
+Live at <https://studygraph.sayansadhukhan.dev>, invite-only: anyone can read the public sample roadmap, and building a roadmap needs an invited account. Built and tested: the planning agents, the transcript pipeline, the segment mapper, the path builder, gap filling, the reviewer, the web app, sign-in, ownership rules, rate limits and quotas. The evaluation above covers RAG only so far. Not done yet: the later features (Project mode, research papers, community picks). Videos and articles are linked and timestamped, never copied or re-hosted. ChatGPT support exists but has not been checked with a real key.
 
 ## Licence
 

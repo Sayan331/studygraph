@@ -6,7 +6,7 @@ import { Settings } from "lucide-react";
 import Link from "next/link";
 import { UserMenu } from "./UserMenu";
 
-export const SAMPLE_ROADMAP_ID = "b03300fa-df93-4e8b-ae31-86a673012a23";
+export const SAMPLE_ROADMAP_ID = "95b3e170-6f94-41ab-bd98-c7fd4907548c";
 
 export function Header() {
   return (

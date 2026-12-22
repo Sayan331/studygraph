@@ -24,7 +24,7 @@ describe("withDone (the optimistic update)", () => {
   it("ticks a concept: id added, count and percent follow, the input is not changed", () => {
     const next = withDone(roadmap, a, true);
     expect(next.progress.done_concept_ids).toEqual([a]);
-    expect([next.progress.done, next.progress.total, next.progress.percent]).toEqual([1, 31, 3]);
+    expect([next.progress.done, next.progress.total, next.progress.percent]).toEqual([1, 26, 3]);
     expect(roadmap.progress.done).toBe(0);
   });
   it("is idempotent and can untick", () => {

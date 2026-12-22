@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import pathJson from "../../lib/sample/path.json";
-import { chainOf, conceptStatus, layoutGraph, wrapTitle } from "@/lib/graphModel";
+import { chainOf, conceptStatus, drawnEdges, layoutGraph, neighbours, wrapTitle } from "@/lib/graphModel";
 import { pathView, roadmapView } from "@/lib/schemas";
 
 const roadmap = roadmapView.parse(roadmapJson);
@@ -11,8 +11,8 @@ const layout = layoutGraph(roadmap);
 
 describe("layoutGraph", () => {
   it("places every concept exactly once", () => {
-    expect(layout.nodes).toHaveLength(31);
-    expect(new Set(layout.nodes.map((n) => n.slug)).size).toBe(31);
+    expect(layout.nodes).toHaveLength(26);
+    expect(new Set(layout.nodes.map((n) => n.slug)).size).toBe(26);
   });
 
   it("puts a prerequisite in an earlier column than the concept that needs it", () => {
@@ -49,29 +49,52 @@ describe("layoutGraph", () => {
 
   it("survives a cycle in the edges without hanging", () => {
     const cyclic = { ...roadmap, edges: [...roadmap.edges, { source: roadmap.edges[0]!.target, target: roadmap.edges[0]!.source, kind: "prerequisite" }] };
-    expect(layoutGraph(cyclic).nodes).toHaveLength(31);
+    expect(layoutGraph(cyclic).nodes).toHaveLength(26);
+  });
+});
+
+describe("edges of one pair and of different kinds (the sample has both)", () => {
+  const bm25 = "retrieval-techniques.bm25-keyword-search", vectors = "retrieval-techniques.cosine-similarity-knn";
+
+  it("draws one line per pair, so no two lines share a key", () => {
+    const keys = drawnEdges(roadmap).map((e) => `${e.source}->${e.target}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.length).toBeLessThan(roadmap.edges.length);
+  });
+  it("names only prerequisites as needed first, never an alternative that is studied later", () => {
+    expect(roadmap.edges.some((e) => e.kind === "alternative_to" && e.source === vectors && e.target === bm25)).toBe(true);
+    expect(neighbours(roadmap, bm25).needs).not.toContain(vectors);
+    for (const c of roadmap.concepts) {
+      const { needs, unlocks } = neighbours(roadmap, c.slug);
+      expect(new Set(needs).size).toBe(needs.length);
+      for (const n of needs) expect(roadmap.study_order.indexOf(n)).toBeLessThan(roadmap.study_order.indexOf(c.slug));
+      for (const u of unlocks) expect(roadmap.study_order.indexOf(u)).toBeGreaterThan(roadmap.study_order.indexOf(c.slug));
+    }
   });
 });
 
 describe("chainOf", () => {
   it("is the concept, everything it needs, and everything it unlocks", () => {
-    const chain = chainOf(roadmap, "nlp-foundations.llm-decoding-strategies");
-    expect(chain.has("nlp-foundations.llm-decoding-strategies")).toBe(true);
-    expect(chain.has("nlp-foundations.transformer-architecture")).toBe(true);            // a prerequisite
-    expect(chain.size).toBe(13);
+    const chain = chainOf(roadmap, "nlp-llm-foundations.transformer-architecture-overview");
+    expect(chain.has("nlp-llm-foundations.transformer-architecture-overview")).toBe(true);
+    expect(chain.has("nlp-llm-foundations.word-embeddings")).toBe(true);                 // a prerequisite
+    expect(chain.size).toBe(15);
   });
   it("is just the concept when it has no connections", () => {
-    expect(chainOf({ ...roadmap, edges: [] }, "nlp-foundations.llm-decoding-strategies").size).toBe(1);
+    expect(chainOf({ ...roadmap, edges: [] }, "nlp-llm-foundations.transformer-architecture-overview").size).toBe(1);
   });
 });
 
 describe("conceptStatus", () => {
   const byStatus = (s: string) => path.steps.filter((p) => conceptStatus(p) === s).length;
   it("tells video, article, note apart on real data", () => {
-    expect(byStatus("video")).toBe(10);
-    expect(byStatus("article") + byStatus("note")).toBe(21);
-    expect(byStatus("article")).toBeGreaterThan(0);
-    expect(byStatus("note")).toBeGreaterThan(0);
+    expect(byStatus("video")).toBe(19);
+    expect(byStatus("article")).toBe(7);
+    expect(byStatus("note")).toBe(0);
+  });
+  it("calls a step with only a written note a note (the sample has none, so one is made here)", () => {
+    const step = path.steps.find((s) => s.segments.length === 0)!;
+    expect(conceptStatus({ segments: [], fallback: [{ ...step.fallback[0]!, kind: "note" }] })).toBe("note");
   });
   it("is pending when there is no step for the concept yet", () => {
     expect(conceptStatus(undefined)).toBe("pending");

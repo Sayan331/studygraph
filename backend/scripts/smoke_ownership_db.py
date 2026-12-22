@@ -21,7 +21,7 @@ from app.db import path_repo, progress_repo, repo
 from app.db.session import SessionLocal, engine
 from app.settings import get_settings
 
-SAMPLE = UUID("b03300fa-df93-4e8b-ae31-86a673012a23")
+SAMPLE = UUID("95b3e170-6f94-41ab-bd98-c7fd4907548c")
 failures: list[str] = []
 
 

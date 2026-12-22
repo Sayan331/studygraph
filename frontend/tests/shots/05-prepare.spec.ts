@@ -1,5 +1,5 @@
 /**
- * 05-prepare.spec.ts - "Prepare this module" with the API mocked (no credits are spent): a roadmap whose modules 3-7 have no path steps yet.
+ * 05-prepare.spec.ts - "Prepare this module" with the API mocked (no credits are spent): a roadmap whose modules 3-6 have no path steps yet.
  * Checks: waiting modules show the button; pressing it shows the credit estimate and starts nothing; Start posts the module id with the BYOK
  * headers; progress follows the stages; when the job ends the path is refetched and the module shows its steps.
  */
@@ -54,7 +54,7 @@ test("prepare a waiting module: estimate, start, progress, result", async ({ pag
   await card.screenshot({ path: `${SHOTS}/05-prepare-progress-phone.png` });
 
   stages.splice(0, stages.length, job("done", "done"));
-  await expect(page.getByRole("heading", { name: "Hallucination Control Techniques" })).toBeVisible({ timeout: 20000 });   // the module's steps appear
+  await expect(page.getByRole("heading", { name: "Document Ingestion and Parsing" })).toBeVisible({ timeout: 20000 });   // the module's steps appear
   await expect(page.getByRole("group", { name: `Prepare module: ${thirdModule.title}` })).toBeHidden();
   await page.screenshot({ path: `${SHOTS}/05-prepare-done-phone.png` });
 });
@@ -94,7 +94,7 @@ test("graph shows the banner for waiting modules and hollow 'not prepared' nodes
   await page.route(`**/roadmaps/${ID}/path`, (r) => r.fulfill({ json: { ...fullPath, steps: fullPath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id)) } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/r/${ID}`);
-  await expect(page.getByText("5 modules are not prepared yet")).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText("4 modules are not prepared yet")).toBeVisible({ timeout: 20000 });
   await page.getByRole("button", { name: "Fit whole graph on screen" }).click();
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${SHOTS}/05-graph-waiting-modules-desktop.png` });
@@ -114,8 +114,8 @@ test("graph: Prepare buttons on lane titles and in an unprepared concept's panel
 
   // the first modules are prepared: no button on their titles; the zoom controls do not cover the first lane title
   await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible({ timeout: 20000 });
-  await expect(page.getByRole("button", { name: /^Prepare this module: NLP/ })).toHaveCount(0);
-  const title = await page.getByText("NLP and LLM Fundamentals").first().boundingBox();
+  await expect(page.getByRole("button", { name: /^Prepare this module: Python/ })).toHaveCount(0);
+  const title = await page.getByText("Python Fundamentals for RAG").first().boundingBox();
   const controls = await page.getByRole("button", { name: "Zoom in" }).boundingBox();
   expect(title!.x + title!.width).toBeLessThan(controls!.x);                       // title ends left of the controls (or they are on another row)
 

@@ -6,7 +6,7 @@
 import type { APIRequestContext } from "@playwright/test";
 
 export const API = "http://127.0.0.1:8000";
-export const SAMPLE_ID = "b03300fa-df93-4e8b-ae31-86a673012a23";
+export const SAMPLE_ID = "95b3e170-6f94-41ab-bd98-c7fd4907548c";
 
 type Roadmap = { concepts: { id: string; slug: string; title: string }[]; study_order: string[]; progress: { done: number; total: number; percent: number; done_concept_ids: string[] } };
 

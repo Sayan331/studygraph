@@ -24,13 +24,13 @@ test("desktop landing page: sections, real graph in the hero, real content", asy
   await open(page);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "How it works" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Build your roadmap" }).first()).toHaveAttribute("href", "/new");
-  await expect(page.getByRole("link", { name: "Try the sample" }).first()).toHaveAttribute("href", /\/r\/b03300fa/);
+  await expect(page.getByRole("link", { name: "Try the sample" }).first()).toHaveAttribute("href", /\/r\/95b3e170/);
   await expect(page.getByText("Stop tutorial hell")).toBeVisible();
   await expect(page.locator(".react-flow__node-concept").first()).toBeVisible({ timeout: 15000 });   // the real graph component
   await expect(page.getByText("Let's build the GPT Tokenizer").first()).toBeVisible();                           // step 3 card
-  await expect(page.getByText("0:00–4:03").first()).toBeVisible();
+  await expect(page.getByText("0:00–1:29").first()).toBeVisible();
   for (const h of ["From your goal to the exact minutes", "Measured on our own data", "Built to be read", "Your interview is coming. Study the minutes that matter."]) await expect(page.getByRole("heading", { name: h })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open the sample" })).toHaveAttribute("href", /\/r\/b03300fa/);
+  await expect(page.getByRole("link", { name: "Open the sample" })).toHaveAttribute("href", /\/r\/95b3e170/);
   const accentish = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => /rgb\((61, 123, 255|106, 166, 255|156, 194, 255|90, 160, 255)\)/.test(getComputedStyle(e).color + getComputedStyle(e).backgroundColor + getComputedStyle(e).borderColor)).length);
   expect(accentish).toBe(0);                                                                                    // no blue accents left
   await expect(page.getByText("Source:")).toHaveCount(4);                                                       // every number says where it comes from

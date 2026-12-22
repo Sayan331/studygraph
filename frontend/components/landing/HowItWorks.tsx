@@ -1,7 +1,7 @@
 "use client";
 /**
  * HowItWorks.tsx - the white rounded section: four calm bento cards with small, polished mockups and dark text. The mockups use real data from
- * the bundled sample roadmap (the Karpathy tokenizer segment, a real path step, the real first module's graph).
+ * the bundled sample roadmap (the Karpathy tokenizer segment, a real path step, one real module's graph).
  */
 import { ReactFlowProvider } from "@xyflow/react";
 import { Check, Play } from "lucide-react";
@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { GraphView } from "../graph/GraphView";
 import { Reveal } from "./Reveal";
 import { clock } from "@/lib/format";
-import { firstModuleSlugs, sampleRoadmap, samplePath, subRoadmap } from "@/lib/landing";
+import { featuredModule, sampleRoadmap, samplePath, subRoadmap } from "@/lib/landing";
 import { useMounted } from "@/lib/useMounted";
 
 const noop = () => {};
@@ -28,14 +28,13 @@ function Card({ n, title, text, children, className = "", delay = 0 }: { n: numb
 export function HowItWorks() {
   const mounted = useMounted();
   const [done, setDone] = useState(true);
-  const firstModule = sampleRoadmap.modules.slice().sort((a, b) => a.position - b.position)[0]!;
-  const sub = subRoadmap(sampleRoadmap, [firstModule.id]);
-  const tokens = samplePath.steps[0]!;
+  const sub = subRoadmap(sampleRoadmap, [featuredModule().id]);
+  const tokens = samplePath.steps.find((s) => s.concept_slug === "nlp-llm-foundations.text-preprocessing")!;
   const primary = tokens.segments.find((g) => g.role === "primary")!;
   const video = tokens.videos[primary.youtube_id]!;
   const duration = video.duration_s ?? primary.end_s;
   const pct = ((primary.end_s - primary.start_s) / duration) * 100;
-  const second = samplePath.steps[1]!;
+  const second = samplePath.steps.find((s) => s.position === tokens.position + 1)!;
   const field = "rounded-xl border-[0.8px] border-black/10 bg-white px-3.5 py-2.5 text-ink";
 
   return (
@@ -60,7 +59,7 @@ export function HowItWorks() {
           <Card n={2} title="We map the concepts" text="An interview-ready graph of what to learn, with prerequisites, so nothing is missing and nothing comes too early." className="lg:col-span-7" delay={0.06}>
             <div className="h-56 overflow-hidden rounded-[18px] bg-bg sm:h-60">
               {mounted ? <ReactFlowProvider><GraphView roadmap={sub} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
-                readOnly={{ highlight: "nlp-foundations.text-embeddings", fitSlugs: firstModuleSlugs(), padding: 0.1, shrink: 0.86, maxZoom: 1 }} /></ReactFlowProvider> : null}
+                readOnly={{ highlight: "nlp-llm-foundations.word-embeddings", fitSlugs: [`lane-${featuredModule().id}`], padding: 0.04, maxZoom: 1 }} /></ReactFlowProvider> : null}
             </div>
           </Card>
           <Card n={3} title="We find the exact minutes" text="Not the whole video: the part that teaches this concept, linked to the second it starts." className="lg:col-span-7">
@@ -78,7 +77,7 @@ export function HowItWorks() {
           <Card n={4} title="You follow the path" text="Concepts in study order with the time each needs. Tick them off as you go." className="lg:col-span-5" delay={0.06}>
             <div className="rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
               <div className="flex items-center gap-3">
-                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/70 text-sm font-medium">2</span>
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/70 text-sm font-medium">{second.position}</span>
                 <div className="min-w-0 flex-1"><p className="font-medium leading-tight">{second.concept_title}</p><p className="text-xs text-[#6b6e7d]">est. {second.est_minutes} min · {Math.round(second.watch_minutes)} min of video</p></div>
                 <button type="button" role="checkbox" aria-checked={done} onClick={() => setDone(!done)} aria-label={`Mark ${second.concept_title} as done (demo)`}
                   className={`grid size-7 place-items-center rounded-lg border-[1.5px] transition-colors ${done ? "border-accent bg-accent text-white" : "border-ink/30 bg-white"}`}>{done && <Check size={16} aria-hidden />}</button>

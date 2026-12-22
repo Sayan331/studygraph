@@ -129,7 +129,7 @@ test.describe("signed out", () => {
  * request as the developer and show the developer's own ticks. The real anonymous answer is checked by the backend tests and scripts.smoke_ownership_db.)
  */
 async function anonymousAnswers(page: Page) {
-  const none = { done: 0, total: 31, percent: 0, done_concept_ids: [] };
+  const none = { done: 0, total: 26, percent: 0, done_concept_ids: [] };
   await page.route(new RegExp(`:8000/roadmaps/${SAMPLE_ID}$`), async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), progress: none } }));
   await page.route(new RegExp(`:8000/roadmaps/${SAMPLE_ID}/path`), async (route) => {
     const path = await (await route.fetch()).json();
