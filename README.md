@@ -88,7 +88,7 @@ _TODO: not measured yet._ The plan is hand-written gold concept sets for a few t
 
 ## Status and limits
 
-Built and tested: the planning agents, the transcript pipeline, the segment mapper, the path builder, gap filling, the reviewer, the web app, sign-in, ownership rules, rate limits and quotas. Not done yet: public deployment, the evaluation above, and the later features (Project mode, research papers, community picks). Videos and articles are linked and timestamped, never copied or re-hosted. ChatGPT support exists but has not been checked with a real key.
+Live at <https://studygraph.sayansadhukhan.dev>, invite-only: anyone can read the public sample roadmap, and building a roadmap needs an invited account. Built and tested: the planning agents, the transcript pipeline, the segment mapper, the path builder, gap filling, the reviewer, the web app, sign-in, ownership rules, rate limits and quotas. The evaluation above is in progress (no numbers yet). Not done yet: the later features (Project mode, research papers, community picks). Videos and articles are linked and timestamped, never copied or re-hosted. ChatGPT support exists but has not been checked with a real key.
 
 ## Licence
 
