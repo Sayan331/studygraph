@@ -53,22 +53,29 @@ Choosing which single-source items to keep and which to merge is a judgement cal
 
 ## Matching and review
 
-`python -m scripts.run_eval match --gold rag --roadmap ID` (from `backend/`) writes `evals/results/rag-<id>-matches.csv`, one row per gold concept:
+Matches are **matched by two independent LLM judges; the author resolved disagreements**. This replaced a review of the automatic suggestions by
+the author, and was decided on 22 December 2026, before any recall number was computed. The gold lists did not change.
 
-- **exact**: a name or alias equals a generated title. The verdict is already `y`.
-- **similar** / **weak**: suggested by the local embedding model from the meaning of both texts.
-- **none**: nothing close enough; the three nearest are still listed.
+1. Each judge gets the same packet: all the roadmap's concepts (title, description, key terms) and all the gold concepts (id, name, aliases,
+   description). It holds no automatic suggestion and no `core`/`extended` label, and the gold concepts are shuffled, because the file order
+   would give the tiers away.
+2. For each gold concept a judge picks the ONE roadmap concept that really teaches it, or NONE. "Really teaches" means a learner who studied it
+   could answer a basic interview question on the gold concept. A passing mention is not enough, and an unsure judge picks NONE. One roadmap
+   concept may be used for several gold concepts.
+3. Where the two judges give the same answer, that is the verdict. Where they differ, the author decides.
+4. The share of gold concepts on which the judges agreed is reported with the recall numbers.
 
-Fill the `verdict` column: `y` (the suggestion is right), `n` (the roadmap has no concept for it), or the slug or title of the right concept
-(all of them are in the `-concepts.csv` file next to it). To give one concept to several gold rows, type its slug or title in each.
-Then run `recall`. While rows are blank the result says `"reviewed": false` and is not a number to publish.
+`python -m scripts.run_eval match --gold rag --roadmap ID` (from `backend/`) writes `evals/results/rag-<id>-matches.csv`, one row per gold
+concept, with suggestions from name matching and the local embedding model (the judges do not see them). The verdicts go in its `verdict` column:
+the slug or title of the right concept, or `n` for none. Then run `recall`. While rows are blank the result says `"reviewed": false` and is not
+a number to publish.
 
 ## Scoring rules
 
 1. Every concept has a `tier`: **core** if it was found in both of its topic's sources, **extended** if it was found in one.
 2. The headline number is **core recall**. **Full recall** (core and extended together) is reported beside it, with the number of concepts in the
    roadmap.
-3. A person reviews every row. The automatic suggestions are one-to-one, but in the review one generated concept may be given to several gold
-   concepts, only if it really teaches each one. The result reports how many concepts were used more than once.
+3. Every row gets a verdict as described above. One generated concept may be given to several gold concepts, only if it really teaches each
+   one. The result reports how many concepts were used more than once.
 4. Every gold concept counts in the total, taken from the gold file: the review file must have each one exactly once.
 5. A result is publishable only when every row has a verdict.
