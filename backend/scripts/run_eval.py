@@ -6,7 +6,7 @@ Why this file exists: the claims about the product (concept recall, coverage, wa
 
 Run from backend/ (the roadmap id is the one in the site's address):
     python -m scripts.run_eval match    --gold rag --roadmap ID     writes a review file: which generated concept matches each gold one
-    python -m scripts.run_eval recall   --gold rag --roadmap ID     recall from your verdicts in that file
+    python -m scripts.run_eval recall   --gold rag --roadmap ID     core recall (headline) and full recall from your verdicts
     python -m scripts.run_eval metrics  --roadmap ID                study-order violations, coverage, watch time, cost and time
     python -m scripts.run_eval segments --roadmap ID                writes 20 segments for you to watch and rate
     python -m scripts.run_eval ratings  --roadmap ID                summary of your ratings
@@ -117,7 +117,7 @@ def save_json(name: str, data: dict) -> None:
 
 def match_rows(matches: list[core.Match], concepts: list[core.Concept]) -> list[dict]:
     titles = {c.slug: c.title for c in concepts}
-    return [{"gold_id": m.gold.id, "gold_name": m.gold.name, "suggested_title": titles.get(m.slug, ""), "suggested_slug": m.slug,
+    return [{"gold_id": m.gold.id, "gold_name": m.gold.name, "tier": m.gold.tier, "suggested_title": titles.get(m.slug, ""), "suggested_slug": m.slug,
              "method": m.method, "similarity": m.similarity,
              "other_candidates": " | ".join(f"{slug} ({score})" for slug, score in m.alternatives),
              "verdict": "y" if m.method == "exact" else ""} for m in matches]
@@ -130,8 +130,11 @@ async def run(args, embedder=None) -> None:
     if args.command in ("match", "recall"):
         matches_path = RESULTS_DIR / f"{args.gold}-{short}-matches.csv"
         if args.command == "recall":
-            result = core.recall(read_csv(matches_path), data["concepts"])
+            result = core.recall(read_csv(matches_path), data["concepts"], load_gold(args.gold))
             save_json(f"{args.gold}-{short}-recall.json", {"roadmap": roadmap_id, "title": data["title"], **result})
+            print(f"Core recall {result['core_recall']} ({result['core_matched']}/{result['core_gold']}) | "
+                  f"full recall {result['full_recall']} ({result['full_matched']}/{result['full_gold']}) | "
+                  f"concepts in the roadmap: {result['concepts_in_roadmap']}" + ("" if result["reviewed"] else " | PROVISIONAL: rows not reviewed"))
             return
         gold, embedder = load_gold(args.gold), embedder or FastEmbedder()
         gold_vectors = await embedder.embed([core.gold_text(g) for g in gold])

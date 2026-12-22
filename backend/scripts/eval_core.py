@@ -9,6 +9,12 @@ How a generated concept is matched to a gold concept:
   2. Otherwise by meaning: the local embedding model compares "name. aliases. description" with "title. description. key terms".
   Pairs are taken best first, and each gold and each generated concept is used at most once. A suggestion is only a suggestion:
   a person confirms or corrects every row in the review file, and the reported recall comes from those verdicts.
+
+How recall is scored:
+  - Every gold concept has a tier: "core" (found in both of its sources) or "extended" (found in one).
+  - The headline is core recall; full recall (both tiers) is reported beside it, with the number of concepts in the roadmap.
+  - In the review, one generated concept may be given to several gold concepts, if it really teaches each one.
+  - The totals and tiers come from the gold list, never from the review file, which must have each gold concept exactly once.
 """
 import math
 import random
@@ -16,6 +22,7 @@ import re
 from dataclasses import dataclass, field
 
 # Similarity of the local embedding model (bge-small: related texts around 0.8, unrelated around 0.45). Not calibrated for this use: every row is reviewed.
+TIERS = ("core", "extended")
 SIMILAR = 0.80          # "similar": suggested, and counted in the provisional number
 WEAK = 0.65             # "weak": shown as a suggestion, not counted until confirmed
 GOOD_COVERAGE = 2.0     # the judge's scale: 2 = explains the concept reasonably
@@ -28,6 +35,7 @@ class Gold:
     name: str
     aliases: tuple[str, ...] = ()
     description: str = ""
+    tier: str = "core"
 
 
 @dataclass(frozen=True)
@@ -56,8 +64,12 @@ def parse_gold(data: dict) -> list[Gold]:
             problems.append(f"concept {n}: needs both 'id' and 'name'")
         elif gid in seen:
             problems.append(f"concept {n}: id '{gid}' is used twice")
+        tier = str(raw.get("tier", "")).strip()
+        if tier not in TIERS:
+            problems.append(f"concept {n}: 'tier' must be one of {', '.join(TIERS)}")
         seen.add(gid)
-        items.append(Gold(gid, name, tuple(str(a).strip() for a in raw.get("aliases", []) if str(a).strip()), str(raw.get("description", "")).strip()))
+        items.append(Gold(gid, name, tuple(str(a).strip() for a in raw.get("aliases", []) if str(a).strip()),
+                          str(raw.get("description", "")).strip(), tier))
     if not items:
         problems.append("no concepts in the file")
     if problems:
@@ -111,8 +123,8 @@ def match(gold: list[Gold], concepts: list[Concept], gold_vectors: list[list[flo
     return result
 
 
-def recall(rows: list[dict], concepts: list[Concept]) -> dict:
-    """Recall from the review rows ({gold_id, suggested_slug, method, verdict}).
+def recall(rows: list[dict], concepts: list[Concept], gold: list[Gold]) -> dict:
+    """Recall from the review rows ({gold_id, suggested_slug, method, verdict}) against the gold list.
 
     verdict: 'y' = the suggestion is right; 'n' = no generated concept covers it; a slug or title = that one covers it; '' = not reviewed
     (counted only for 'exact' and 'similar' suggestions, and the result is then marked as provisional).
@@ -120,6 +132,11 @@ def recall(rows: list[dict], concepts: list[Concept]) -> dict:
     by_name = {c.slug.lower(): c.slug for c in concepts} | {normalise(c.title): c.slug for c in concepts}
     matched: dict[str, str] = {}
     missed, unreviewed, problems = [], 0, []
+    ids = [row["gold_id"] for row in rows]
+    known = {g.id for g in gold}
+    problems += [f"{g.id}: missing from the review file" for g in gold if g.id not in ids]
+    problems += [f"{gid}: not in the gold list" for gid in sorted(set(ids) - known)]
+    problems += [f"{gid}: more than one row in the review file" for gid in sorted(known) if ids.count(gid) > 1]
     for row in rows:
         gid, verdict = row["gold_id"], str(row.get("verdict", "")).strip()
         slug = ""
@@ -144,9 +161,14 @@ def recall(rows: list[dict], concepts: list[Concept]) -> dict:
     if problems:
         raise ValueError("; ".join(problems))
     used = list(matched.values())
-    return {"gold": len(rows), "matched": len(matched), "recall": round(len(matched) / len(rows), 3) if rows else 0.0,
+    core_ids = [g.id for g in gold if g.tier == "core"]
+    core_matched = sum(1 for gid in core_ids if gid in matched)
+    return {"core_recall": round(core_matched / len(core_ids), 3) if core_ids else 0.0,
+            "full_recall": round(len(matched) / len(gold), 3) if gold else 0.0,
+            "concepts_in_roadmap": len(concepts),
+            "core_matched": core_matched, "core_gold": len(core_ids), "full_matched": len(matched), "full_gold": len(gold),
             "reviewed": unreviewed == 0, "unreviewed_rows": unreviewed, "missed": missed,
-            "generated": len(concepts), "generated_matching_no_gold": len({c.slug for c in concepts} - set(used)),
+            "generated_matching_no_gold": len({c.slug for c in concepts} - set(used)),
             "generated_covering_several_gold": sum(1 for s in set(used) if used.count(s) > 1)}
 
 

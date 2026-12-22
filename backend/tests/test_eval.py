@@ -4,6 +4,7 @@ test_eval.py - the evaluation arithmetic and the review files. No database, no n
 Why this file exists: the numbers from scripts/run_eval.py are what gets published, so each one is checked on a small case worked out by hand.
 """
 import asyncio
+import json
 
 import pytest
 
@@ -39,36 +40,68 @@ def test_a_weak_similarity_is_suggested_but_not_counted_until_confirmed():
     weak = core.match([core.Gold("x", "Something")], [core.Concept("a", "Else")], [[1, 0]], [[0.7, 0.714]])[0]
     assert weak.method == "weak"
     row = {"gold_id": "x", "suggested_slug": "a", "method": "weak", "verdict": ""}
-    assert core.recall([row], [core.Concept("a", "Else")])["matched"] == 0
-    assert core.recall([{**row, "verdict": "y"}], [core.Concept("a", "Else")])["matched"] == 1
+    gold = [core.Gold("x", "Something")]
+    assert core.recall([row], [core.Concept("a", "Else")], gold)["full_matched"] == 0
+    assert core.recall([{**row, "verdict": "y"}], [core.Concept("a", "Else")], gold)["full_matched"] == 1
 
 
 def test_recall_follows_the_verdicts_and_says_when_it_is_only_provisional():
     rows = run_eval.match_rows(core.match(GOLD, CONCEPTS, GOLD_V, CONCEPT_V), CONCEPTS)
-    first = core.recall(rows, CONCEPTS)
-    assert (first["matched"], first["recall"], first["reviewed"], first["unreviewed_rows"]) == (3, 0.75, False, 2)
+    first = core.recall(rows, CONCEPTS, GOLD)
+    assert (first["full_matched"], first["full_recall"], first["reviewed"], first["unreviewed_rows"]) == (3, 0.75, False, 2)
     by_id = {r["gold_id"]: r for r in rows}
     by_id["rr"]["verdict"] = "n"
     by_id["bm25"]["verdict"] = "Prompt Caching"                                  # corrected by title
-    result = core.recall(rows, CONCEPTS)
-    assert result["reviewed"] and result["matched"] == 3 and result["missed"] == ["rr"]
+    result = core.recall(rows, CONCEPTS, GOLD)
+    assert result["reviewed"] and result["full_matched"] == 3 and result["missed"] == ["rr"]
     assert result["generated_matching_no_gold"] == 1
 
 
 def test_a_verdict_that_names_no_concept_is_an_error_not_a_silent_miss():
     with pytest.raises(ValueError, match="not a slug or title"):
-        core.recall([{"gold_id": "x", "verdict": "Chunkng"}], CONCEPTS)
+        core.recall([{"gold_id": "x", "verdict": "Chunkng"}], CONCEPTS, [core.Gold("x", "Chunking")])
 
 
 def test_one_concept_covering_two_gold_concepts_is_counted_and_reported():
     rows = [{"gold_id": "a", "verdict": "rag.rag"}, {"gold_id": "b", "verdict": "rag.rag"}]
-    assert core.recall(rows, CONCEPTS)["generated_covering_several_gold"] == 1
+    result = core.recall(rows, CONCEPTS, [core.Gold("a", "A"), core.Gold("b", "B")])
+    assert (result["full_matched"], result["full_recall"], result["generated_covering_several_gold"]) == (2, 1.0, 1)
+    assert result["generated_matching_no_gold"] == len(CONCEPTS) - 1
+
+
+def test_core_recall_is_counted_apart_from_full_recall():
+    gold = [core.Gold("a", "A"), core.Gold("b", "B"), core.Gold("c", "C", tier="extended"), core.Gold("d", "D", tier="extended"),
+            core.Gold("e", "E", tier="extended")]
+    rows = [{"gold_id": g.id, "verdict": "rag.rag" if g.id in ("a", "c", "d") else "n"} for g in gold]
+    result = core.recall(rows, CONCEPTS, gold)
+    assert (result["core_matched"], result["core_gold"], result["core_recall"]) == (1, 2, 0.5)
+    assert (result["full_matched"], result["full_gold"], result["full_recall"]) == (3, 5, 0.6)
+    assert result["concepts_in_roadmap"] == 4 and list(result)[:3] == ["core_recall", "full_recall", "concepts_in_roadmap"]
+
+
+@pytest.mark.parametrize("ids, problem", [(["a"], "b: missing"), (["a", "b", "b"], "b: more than one row"), (["a", "b", "z"], "z: not in the gold list")])
+def test_the_review_file_must_hold_each_gold_concept_exactly_once(ids, problem):
+    rows = [{"gold_id": i, "verdict": "n"} for i in ids]
+    with pytest.raises(ValueError, match=problem):
+        core.recall(rows, CONCEPTS, [core.Gold("a", "A"), core.Gold("b", "B")])
+
+
+@pytest.mark.parametrize("name, core_count, extended_count", [("rag", 31, 7), ("ml", 17, 21)])
+def test_the_published_gold_lists_load_and_core_means_both_sources(name, core_count, extended_count):
+    data = json.loads((run_eval.GOLD_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    gold = core.parse_gold(data)
+    assert [sum(1 for g in gold if g.tier == t) for t in core.TIERS] == [core_count, extended_count]
+    for raw in data["concepts"]:
+        sources = {source.split(":")[0] for source in raw["sources"]}
+        assert raw["tier"] == ("core" if len(sources) == 2 else "extended"), raw["id"]
 
 
 def test_the_gold_file_is_checked():
-    assert core.parse_gold({"concepts": [{"id": "a", "name": "A"}]})[0].name == "A"
+    assert core.parse_gold({"concepts": [{"id": "a", "name": "A", "tier": "extended"}]})[0].tier == "extended"
     with pytest.raises(ValueError, match="used twice"):
-        core.parse_gold({"concepts": [{"id": "a", "name": "A"}, {"id": "a", "name": "B"}]})
+        core.parse_gold({"concepts": [{"id": "a", "name": "A", "tier": "core"}, {"id": "a", "name": "B", "tier": "core"}]})
+    with pytest.raises(ValueError, match="'tier' must be"):
+        core.parse_gold({"concepts": [{"id": "a", "name": "A"}]})
     with pytest.raises(ValueError, match="no concepts"):
         core.parse_gold({})
 
@@ -139,4 +172,14 @@ def test_match_then_recall_through_the_files(tmp_path, monkeypatch):
     args = ["--gold", "rag", "--roadmap", "b03300fa-df93-4e8b-ae31-86a673012a23"]
     asyncio.run(run_eval.run(run_eval.parse_args(["match", *args]), Vectors()))
     asyncio.run(run_eval.run(run_eval.parse_args(["recall", *args])))
-    assert '"matched": 3' in (tmp_path / "rag-b03300fa-recall.json").read_text(encoding="utf-8")
+    assert '"full_matched": 3' in (tmp_path / "rag-b03300fa-recall.json").read_text(encoding="utf-8")
+
+    # The reviewer may give one generated concept to several gold ones: rag.chunking to its own row ('y') and to two more, by slug and by title.
+    path = tmp_path / "rag-b03300fa-matches.csv"
+    rows = run_eval.read_csv(path)
+    for row in rows:
+        row["verdict"] = {"rag": "n", "chunk": "y", "rr": "rag.chunking", "bm25": "Text Chunking"}[row["gold_id"]]
+    run_eval.write_csv(path, rows, overwrite=True)
+    asyncio.run(run_eval.run(run_eval.parse_args(["recall", *args])))
+    result = json.loads((tmp_path / "rag-b03300fa-recall.json").read_text(encoding="utf-8"))
+    assert (result["full_matched"], result["core_recall"], result["reviewed"], result["generated_covering_several_gold"]) == (3, 0.75, True, 1)
