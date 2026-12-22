@@ -1,7 +1,7 @@
 /** landing.test.ts - the landing page's numbers come from the real sample, and the module sub-graph keeps only what belongs to it. */
 import { describe, expect, it } from "vitest";
 import { chainOf } from "@/lib/graphModel";
-import { featuredModule, featuredSlugs, HERO_CONCEPT, hoursMinutes, sampleRoadmap, samplePath, segmentStats, subRoadmap } from "@/lib/landing";
+import { featuredModule, featuredSlugs, HERO_CONCEPT, hoursMinutes, orderCheck, sampleRoadmap, samplePath, segmentStats, subRoadmap } from "@/lib/landing";
 
 describe("landing numbers", () => {
   it("derives the segment-versus-video figures from the sample and they are sane", () => {
@@ -12,6 +12,10 @@ describe("landing numbers", () => {
     expect(s.segmentMinutes).toBeLessThan(s.videoMinutes);
     expect(s.percent).toBeGreaterThan(0);
     expect(s.percent).toBeLessThan(100);
+  });
+  it("checks every prerequisite link against the study order, and notices a wrong one", () => {
+    expect(orderCheck()).toEqual({ links: 31, broken: 0 });
+    expect(orderCheck({ ...sampleRoadmap, study_order: [...sampleRoadmap.study_order].reverse() }).broken).toBe(31);
   });
   it("formats minutes", () => {
     expect(hoursMinutes(37)).toBe("37 min");

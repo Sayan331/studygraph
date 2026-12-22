@@ -87,9 +87,15 @@ export function hoursMinutes(minutes: number): string {
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
 
+/** The sample's prerequisite links, and how many have their first concept later than their second in the study order. */
+export function orderCheck(r: RoadmapView = sampleRoadmap): { links: number; broken: number } {
+  const at = new Map(r.study_order.map((slug, i) => [slug, i]));
+  const links = r.edges.filter((e) => e.kind === "prerequisite");
+  return { links: links.length, broken: links.filter((e) => !((at.get(e.source) ?? Infinity) < (at.get(e.target) ?? -1))).length };
+}
+
 /** Measured figures that are not derived from the sample file; each says where it comes from. */
 export const MEASURED = {
-  planningSeconds: { value: 91, source: "A live run on 19 December 2026: one request for a RAG roadmap took 91 seconds and used 10 model calls." },
   agents: { value: 8, source: "Counted in the project's code: profiler, market analyst, curriculum architect, channel scout, segment judge, educator, gap filler and reviewer." },
   repeatCredits: { value: 0, source: "A live rebuild of one module's path on 20 December 2026 used 0 transcript credits and 1 low-cost model call." },
 } as const;
