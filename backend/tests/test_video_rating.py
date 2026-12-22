@@ -5,7 +5,10 @@ Why this file exists: similarity cannot tell neighbouring subjects apart, so a m
 CODE does with that answer: what is bought first, when the call is made, and that a failed call leaves the old ranking in place.
 """
 import asyncio
+import logging
+import time
 
+import litellm
 import pytest
 
 from app.agents import video_rater
@@ -14,6 +17,7 @@ from app.ingestion.channels import SeedChannel
 from app.ingestion.ledger import BudgetExceeded, MemoryLedger
 from app.ingestion.transcripts import FixtureProvider
 from app.limits import get_limits
+from app.llm import gateway
 from app.llm.gateway import LLMError
 from app.pipeline import resolver
 from app.pipeline.resolver import ConceptWork, Deps, ModuleWork, resolve_module
@@ -172,3 +176,63 @@ def test_the_weights_in_the_config_rise_and_the_real_runner_uses_the_rater(monke
     from app.pipeline import resolve_runner
     monkeypatch.setattr(resolve_runner, "get_embedder", lambda: None)
     assert resolve_runner.build_deps(lambda: None, "gemini", "k").rate is video_rater.rate_videos
+
+
+def similarity_only_purchases():
+    deps, _, provider = rig(None)
+    run(deps)
+    return provider.calls
+
+
+def run_with_model(monkeypatch, caplog, behaviour, budget):
+    """The real rater and gateway with only the provider faked, so the time limit is tested around the real retries."""
+    attempts = []
+
+    async def acompletion(**kwargs):
+        attempts.append(kwargs["model"])
+        return await behaviour()
+
+    monkeypatch.setattr(gateway.litellm, "acompletion", acompletion)
+    monkeypatch.setattr(get_limits().funnel, "rating_timeout_s", budget)
+    caplog.set_level(logging.INFO, logger="studygraph.resolver")
+    deps, _, provider = rig(video_rater.rate_videos)
+    start = time.perf_counter()
+    counts = run(deps)
+    return counts, provider.calls, attempts, time.perf_counter() - start
+
+
+def test_a_slow_model_is_given_up_on_and_similarity_decides(monkeypatch, caplog):
+    async def slow():
+        await asyncio.sleep(30)                                                   # within the gateway's own 30 s per attempt
+
+    counts, bought, attempts, seconds = run_with_model(monkeypatch, caplog, slow, 0.2)
+    assert seconds < 5 and len(attempts) == 1 and bought == similarity_only_purchases()
+    assert counts["rating_timed_out"] == 1 and counts["videos_rated"] == 0 and "rating_failed" not in counts
+    assert "choosing by similarity" in caplog.text and "not finished in" in caplog.text
+
+
+def overloaded():
+    async def fail():
+        raise litellm.ServiceUnavailableError("overloaded", "gemini", "m")
+    return fail
+
+
+def test_the_time_limit_includes_the_waits_between_retries_on_an_overloaded_model(monkeypatch, caplog):
+    counts, bought, attempts, seconds = run_with_model(monkeypatch, caplog, overloaded(), 0.2)
+    assert gateway.BACKOFF_SECONDS["background"][0] > 0.2                         # the first wait alone is longer than the limit
+    assert seconds < 3 and len(attempts) == 1 and counts["rating_timed_out"] == 1 and bought == similarity_only_purchases()
+
+
+def test_an_overloaded_model_that_gives_up_in_time_is_logged_as_failed(monkeypatch, caplog):
+    monkeypatch.setitem(gateway.BACKOFF_SECONDS, "background", [0, 0])
+    counts, bought, attempts, _ = run_with_model(monkeypatch, caplog, overloaded(), 10)
+    assert len(attempts) == 3 and counts["rating_failed"] == 1 and "rating_timed_out" not in counts
+    assert "failed (unavailable)" in caplog.text and bought == similarity_only_purchases()
+
+
+def test_a_rating_that_was_used_is_logged_and_the_limit_is_20_seconds(caplog):
+    caplog.set_level(logging.INFO, logger="studygraph.resolver")
+    deps, _, _ = rig(rater(GOOD_RATINGS, []))
+    run(deps)
+    assert "video rating: used for 3 of 3 videos" in caplog.text
+    assert get_limits().funnel.rating_timeout_s == 20

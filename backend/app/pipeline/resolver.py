@@ -9,7 +9,7 @@ Why this file exists:
     2. cache    - add what is free (transcripts already paid for, chapter titles) and map this module's concepts against the library
     3. buy      - before the first purchase, one cheap LLM call rates the candidates by title and chapter titles (agents/video_rater.py). Then,
                   while concepts have no video and the module's share of credits lasts: buy ONE transcript, the one that helps most concepts
-                  (algorithms/fair_share.py), then map again. transcript -> chunks -> vectors -> saved. If the rating fails, similarity decides.
+                  (algorithms/fair_share.py), then map again. transcript -> chunks -> vectors -> saved. The rating gets 20 s at most; if it is late or fails, similarity decides.
     4. share    - modules prepared earlier whose gap concepts list a newly bought video are mapped and rebuilt
   Mapping, per concept: retrieve the closest chunks, one cheap LLM call judges them, code merges and scores.
 - All outside contact goes through injected parts (`Deps`) and one `ResolveStore`, so the whole flow runs in tests
@@ -17,6 +17,7 @@ Why this file exists:
 - It returns plain counts (`videos_considered`, `transcripts_fetched`, `cache_hits`, `credits_used`, `units_used`...)
   computed in code, for the job row. Transcript text never leaves this module's storage calls.
 """
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -336,12 +337,22 @@ async def resolve_module(
         rating_asked = True
         await stage("rating")
         counts["videos_to_rate"] = len(best)
-        try:
-            ratings.update(await deps.rate([w.concept for w in gaps], [pool[v] for v in sorted(best, key=lambda v: (-best[v], v))],
-                                           provider=deps.provider, api_key=deps.api_key))
+        budget = limits.funnel.rating_timeout_s
+        try:                        # a learner is waiting on this job: the whole step, retries included, gets `budget` seconds and no more
+            ratings.update(await asyncio.wait_for(
+                deps.rate([w.concept for w in gaps], [pool[v] for v in sorted(best, key=lambda v: (-best[v], v))],
+                          provider=deps.provider, api_key=deps.api_key), budget))
+        except TimeoutError:        # the gateway reports its own time limits as LLMError, so this one is ours
+            counts["rating_timed_out"] = 1
+            log.warning("video rating: not finished in %.0f s, choosing by similarity", budget)
         except Exception as err:                                        # any failure: similarity alone decides, as if there were no rating
-            log.warning("video rating failed, choosing by similarity: %s", type(err).__name__)
             counts["rating_failed"] = 1
+            log.warning("video rating: failed (%s), choosing by similarity", getattr(err, "kind", None) or type(err).__name__)
+        else:
+            if ratings:
+                log.info("video rating: used for %d of %d videos", len(ratings), len(best))
+            else:
+                log.warning("video rating: empty answer, choosing by similarity")
         counts["videos_rated"] = len(ratings)
 
     def buying_scores(gaps: list[ConceptWork], elsewhere: list[ConceptWork], pool: dict[str, VideoMeta], states: dict):

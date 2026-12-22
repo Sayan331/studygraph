@@ -69,6 +69,7 @@ class FunnelLimits(BaseModel):
     unflagged_caption_weight: float = Field(gt=0, le=1)
     other_module_weight: float = Field(ge=0, le=1)
     rating_weights: list[float] = Field(min_length=4, max_length=4)    # what a video rating of 0, 1, 2, 3 is worth when buying
+    rating_timeout_s: float = Field(gt=0, le=60)                       # the whole rating step, retries included; then similarity decides
 
     @field_validator("rating_weights")
     @classmethod
