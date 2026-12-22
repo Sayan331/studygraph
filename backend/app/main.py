@@ -35,12 +35,21 @@ started_version()          # remember which code this process loaded, before any
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """At startup, mark jobs left 'queued'/'running' by a previous process as 'needs_key' (their background task died with it). A database
-    that cannot be reached must not stop the server from starting, so any error here is only logged."""
+    """At startup, mark jobs left 'queued'/'running' by a previous process as 'needs_key' (their background task died with it). Only in
+    production or with SWEEP_INTERRUPTED_JOBS=true (see settings). A database that cannot be reached must not stop the server from starting, so
+    any error here is only logged."""
     if deps.auth_mode(settings) == "dev-bypass":
         logging.getLogger("studygraph").warning("DEV BYPASS IS ON (APP_ENV=local, ALLOW_DEV_BYPASS=true): requests without a login token act as DEV_USER_ID. Never on a deployed server.")
     invited = len(settings.allowed_emails_set)                       # a count only: the emails themselves are never logged
     logging.getLogger("studygraph").info("invite list: %d email(s)%s", invited, "" if invited else " (EMPTY: nobody can start work, only the sample is readable)")
+    if settings.sweeps_at_startup:
+        await _mark_interrupted_jobs()
+    else:
+        logging.getLogger("studygraph").info("startup job sweep is off (not production): unfinished jobs are left as they are")
+    yield
+
+
+async def _mark_interrupted_jobs() -> None:
     try:
         async with SessionLocal() as session, session.begin():
             count = await repo.interrupt_unfinished_jobs(session)
@@ -48,7 +57,6 @@ async def lifespan(_app: FastAPI):
             logging.getLogger("studygraph").warning("marked %d interrupted job(s) as needs_key", count)
     except Exception:
         logging.getLogger("studygraph").exception("could not check for interrupted jobs at startup")
-    yield
 
 
 app = FastAPI(

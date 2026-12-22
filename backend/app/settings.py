@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     dev_user_id: str = ""
     allow_dev_bypass: bool = False
 
+    # At startup the API marks jobs still 'queued'/'running' as 'needs_key' (the process that ran them is gone). Only the deployed server does that
+    # by itself: a developer's PC uses the same database, so a local start would interrupt a learner's live job. SWEEP_INTERRUPTED_JOBS=true switches
+    # it on elsewhere (to test kill-and-resume; without it a killed local job counts as running for up to `stuck_after_minutes`).
+    sweep_interrupted_jobs: bool = False
+
     allowed_origins: str = "http://localhost:3000"
 
     # Invite-only launch: only these emails may start work or spend quota; everyone else may read the public sample.
@@ -69,6 +74,10 @@ class Settings(BaseSettings):
         if self.allow_dev_bypass and not self.dev_user_id:
             raise ValueError("ALLOW_DEV_BYPASS=true needs DEV_USER_ID to be set (the user the bypass acts as).")
         return self
+
+    @property
+    def sweeps_at_startup(self) -> bool:
+        return self.app_env == "production" or self.sweep_interrupted_jobs
 
     @property
     def allowed_emails_set(self) -> frozenset[str]:

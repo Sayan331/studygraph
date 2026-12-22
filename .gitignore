@@ -231,3 +231,6 @@ backend/scripts/output/
 # Deployment: database dumps and server env files must never be committed.
 backups/
 deploy/*.env
+
+# Screenshots written by the browser tests.
+test-output/

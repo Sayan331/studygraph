@@ -6,7 +6,7 @@
 
 *The public sample roadmap, taken from the local app. Filled circle = video segments, half = articles only, dashed ring = a note written by StudyGraph, hollow = not prepared yet.*
 
-- **Live demo:** _TODO: the site is not deployed yet; the link goes here after launch._
+- **Live demo:** <https://studygraph.sayansadhukhan.dev>
 - **Evaluation results:** _TODO: not measured yet; see [Evaluation](#evaluation)._
 
 ## How it works
