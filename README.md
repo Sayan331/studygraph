@@ -102,7 +102,7 @@ How it was measured:
 - Code computes the study order, so the violation count checks that this holds; it says nothing about the model.
 - The public sample's text was lightly corrected by hand after it was generated (article links and a few sentences). The numbers above come from an unedited copy saved before those corrections.
 
-The roadmap misses, among others: metadata filtering, HyDE, multi-query retrieval, query routing, context compression, knowledge-graph retrieval and agentic RAG.
+The roadmap misses, among others: metadata filtering, HyDE, multi-query retrieval, query routing, context compression, knowledge-graph retrieval and agentic RAG. Most of the missed core concepts are advanced retrieval topics, and this run planned for a beginner.
 
 **Still to come:** machine learning (its gold list is written and frozen), several runs per topic, a human rating of the segments, and cost and time per roadmap.
 
