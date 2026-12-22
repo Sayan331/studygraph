@@ -145,8 +145,13 @@ async def _module_details(
     """Step 2 for one module, with one retry if any concept is missing."""
     testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)   # no-op unless the test variable is set
     wanted = [c.slug for c in outline.concepts if c.module == module.slug]
+    # The outline lists concepts in the order the model thought of them, which is not always the order they are studied in.
+    # Code works out the study order first, so "before" and "after" in the text match what the learner sees.
+    titles = {c.slug: c.title for c in outline.concepts}
+    ordered = "\n".join(f"{n}. {titles[slug]}" for n, slug in enumerate(study_order(outline), start=1))
     base = (
         f"{context}\n<outline>\n{outline.model_dump_json()}\n</outline>\n"
+        f"<study_order>\n{ordered}\n</study_order>\n"
         f"<module>{module.slug}: {module.title}</module>\n"
         f"<module_concepts>{json.dumps(wanted)}</module_concepts>"
     )

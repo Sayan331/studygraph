@@ -109,3 +109,27 @@ def test_allow_fallback_defaults_to_true_everywhere(monkeypatch):
     seen.clear()
     asyncio.run(build_graph(None, None, None, provider="gemini", api_key="k", allow_fallback=False))
     assert seen and not any(seen)                   # only an explicit False turns it off
+
+
+def test_each_module_is_told_the_study_order_that_code_computed(monkeypatch):
+    """Listed order and study order differ here: "Second" is listed first but has the lower market weight."""
+    from app.schemas.graph import ModuleDetails
+
+    outline = ConceptOutline(
+        modules=[Module(slug="a", title="A")],
+        concepts=[
+            OutlineConcept(slug=slug, title=title, module="a", level="core", summary="x", est_minutes=30, market_weight=weight)
+            for slug, title, weight in (("two", "Second", 0.2), ("one", "First", 0.9))
+        ],
+    )
+    sent = []
+
+    async def fake_generate(schema, *, user, **settings):
+        sent.append(user)
+        return type("Result", (), {"value": ModuleDetails(concepts=[_detail("two"), _detail("one")]), "calls": []})()
+
+    monkeypatch.setattr(architect, "generate_structured", fake_generate)
+    asyncio.run(architect._module_details(outline.modules[0], outline, "ctx", {}))
+
+    assert architect.study_order(outline) == ["one", "two"]
+    assert "<study_order>\n1. First\n2. Second\n</study_order>" in sent[0]
