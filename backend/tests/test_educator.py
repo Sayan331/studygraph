@@ -4,8 +4,8 @@ test_educator.py - the educator's input is built from summaries only and its ans
 import asyncio
 
 from app.agents import educator
-from app.agents.educator import EducatorInput, build_user_message, cut_at_word, reconcile, run_educator
-from app.limits import PathLimits
+from app.agents.educator import EducatorInput, build_user_message, keep_whole_sentences, reconcile, run_educator
+from app.limits import PathLimits, get_limits
 from app.schemas.path import EducatorBatch, EducatorStep, PathSegment, VideoInfo
 
 LIM = PathLimits(follow_up_max_minutes=8, follow_ups_per_concept=1, merge_gap_minutes=3, score_tie_margin=0.05, min_overlap_seconds=30, max_vetoes_per_concept=1, why_next_max_chars=60)
@@ -31,10 +31,28 @@ def test_the_prompt_input_has_titles_summaries_and_refs_but_no_transcript_field(
     assert 'slug="a"' in msg and msg.index('slug="a"') < msg.index('slug="b"')                # the fixed order is kept
 
 
-def test_a_valid_answer_is_kept_and_long_lines_are_cut_at_a_word():
+def test_a_long_line_keeps_only_its_whole_sentences():
+    two = "Now that text is tokens, we turn each one into a vector. " + "Then " + "word " * 40 + "ends."
+    out = reconcile(steps(), batch({"slug": "a", "why_next": two}, {"slug": "b", "why_next": "Builds on tokens."}), LIM)
+    assert out.why_next == {"a": "Now that text is tokens, we turn each one into a vector.", "b": "Builds on tokens."}
+
+
+def test_a_single_sentence_over_the_limit_is_left_out_and_never_cut():
     out = reconcile(steps(), batch({"slug": "a", "why_next": "word " * 40}, {"slug": "b", "why_next": "Builds on tokens."}), LIM)
-    assert out.why_next["b"] == "Builds on tokens." and len(out.why_next["a"]) <= 64 and out.why_next["a"].endswith("...")
-    assert cut_at_word("short line", 60) == "short line"
+    assert out.why_next == {"b": "Builds on tokens."}
+
+
+def test_a_dot_inside_a_sentence_is_not_taken_as_its_end():
+    line = "Ranking with scores, e.g. BM25 at version 1.5 of the index, comes before the vector search that follows it."
+    assert keep_whole_sentences(line, 60) == ""
+    assert keep_whole_sentences("Is it ranked? " + line, 60) == "Is it ranked?"
+
+
+def test_a_200_to_300_character_line_is_shown_whole():
+    limit = get_limits().path.why_next_max_chars
+    assert limit == 300
+    line = "With tokens and vectors understood, " + "this step builds on both of them " * 7 + "before retrieval."
+    assert 200 < len(line) <= limit and keep_whole_sentences(line, limit) == line
 
 
 def test_unknown_slugs_and_duplicates_are_ignored_and_missing_steps_get_no_line():

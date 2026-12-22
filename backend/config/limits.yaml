@@ -124,7 +124,7 @@ path:                             # choosing segments per module, follow-ups, th
   title_tie_margin: 0.05          # tie-break 2: similarity of the video TITLE to the concept (dedicated videos win); within this counts as equal; then tie-break 3 = concepts taught per minute
   min_overlap_seconds: 30         # two segments of one video overlapping at least this long count as the same stretch (covers both concepts)
   max_vetoes_per_concept: 1       # the educator may veto at most this many segments per concept
-  why_next_max_chars: 200         # longer educator lines are cut at a word boundary
+  why_next_max_chars: 300         # a longer educator line keeps only its whole sentences that fit (or is left out)
 
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address

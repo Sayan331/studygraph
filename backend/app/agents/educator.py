@@ -6,12 +6,13 @@ Why this file exists:
   occasional judgement that a chosen segment does not fit. It never changes the order and never adds a segment.
 - It sees what we hold server-side only: concept titles, the judge's one-sentence summaries, video titles, scores. Never transcript text.
 - Code, not the model, checks the answer (code computes, the model judges): unknown slugs are ignored, a veto must name one of that concept's own segments and
-  give a reason, at most `path.max_vetoes_per_concept` per concept, lines are cut at `path.why_next_max_chars`. Vetoes the model got wrong
-  are counted as rejected, not applied.
+  give a reason, at most `path.max_vetoes_per_concept` per concept. A line longer than `path.why_next_max_chars` keeps only its whole
+  sentences that fit, so a learner never reads half a sentence. Vetoes the model got wrong are counted as rejected, not applied.
 - Which tier runs it comes from models.yaml `educator_tier` per provider (cheap for Gemini, strong for Anthropic); it runs only inside
   a background job.
 - `veto_rate` (vetoes applied / segments reviewed) is recorded per run: our first signal of judge quality.
 """
+import re
 from dataclasses import dataclass, field
 
 from app.limits import PathLimits, get_limits
@@ -20,6 +21,10 @@ from app.llm.prompts import load_prompt
 from app.llm.structured import generate_structured
 from app.schemas.path import EducatorBatch, PathSegment, VideoInfo
 from app.schemas.profile import LearnerProfile
+
+# a full stop, "!" or "?" followed by the start of another sentence (capital or digit), or by the end of the text
+SENTENCE_END = re.compile(r"""[.!?]["')\]]*(?=\s+["'(]?[A-Z0-9]|$)""")
+ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "etc.")   # their dot does not end a sentence
 
 
 @dataclass
@@ -51,6 +56,20 @@ def cut_at_word(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[:limit].rsplit(" ", 1)[0].rstrip(",;:- ") + "..."
+
+
+def keep_whole_sentences(text: str, limit: int) -> str:
+    """`text` if it fits, else its leading whole sentences that do; empty when even the first one is too long."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    kept = ""
+    for match in SENTENCE_END.finditer(text):
+        if match.end() > limit:
+            break
+        if not text[:match.end()].lower().endswith(ABBREVIATIONS):
+            kept = text[:match.end()]
+    return kept
 
 
 def build_user_message(profile: LearnerProfile | None, module_title: str, steps: list[EducatorInput], videos: dict[str, VideoInfo]) -> str:
@@ -88,7 +107,7 @@ def reconcile(steps: list[EducatorInput], batch: EducatorBatch, limits: PathLimi
         if step is None or step.slug in seen:
             continue
         seen.add(step.slug)
-        line = cut_at_word(item.why_next, limits.why_next_max_chars)
+        line = keep_whole_sentences(item.why_next, limits.why_next_max_chars)
         if line:
             result.why_next[step.slug] = line
         ref = item.veto_ref.strip()

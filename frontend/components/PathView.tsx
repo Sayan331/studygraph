@@ -77,7 +77,7 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
                       <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
                     </label>
                   </div>
-                  {s.why_next && <p className="mt-2.5 line-clamp-2 text-[13px] text-muted">{s.why_next}</p>}
+                  {s.why_next && <p className="mt-2.5 text-[13px] text-muted">{s.why_next}</p>}
                   <div className="mt-3"><Resources step={s} compact /></div>
                 </li>
               ))}
