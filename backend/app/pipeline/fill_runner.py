@@ -27,9 +27,10 @@ log = logging.getLogger("studygraph.gaps")
 FILL_DEADLINE_SECONDS = 900
 
 
-def build_gap_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id: str | None = None) -> GapDeps:
+def build_gap_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id: str | None = None, job_id: UUID | None = None,
+                   user_id: str | None = None) -> GapDeps:
     settings = get_settings()
-    base = build_deps(factory, provider, api_key, roadmap_id)
+    base = build_deps(factory, provider, api_key, roadmap_id, job_id, user_id)
     try:
         search = LimitedSearch(make_web_search(DbLedger(factory), settings.tavily_api_key, settings.serper_api_key),
                                get_limits().web_search.per_roadmap)
@@ -70,9 +71,9 @@ async def run_fill_job(
         if deps is None and not (settings.youtube_api_key and settings.supadata_api_key):
             await fail("not_configured", "The server has no YouTube or Supadata key configured.", counts)
             return
-        await write(repo.update_job, job_id, status="running", stage="starting")
+        await write(repo.update_job, job_id, status="running", stage="starting", counts={"credits_used": 0})
         try:
-            deps = deps or build_gap_deps(factory, provider, api_key, str(roadmap_id))
+            deps = deps or build_gap_deps(factory, provider, api_key, str(roadmap_id), job_id, user_id)
             async with asyncio.timeout(deadline_seconds):
                 counts = await fill_gaps(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), refill=refill,
                                          only_concept_ids=only_concept_ids, video_only=video_only, on_stage=on_stage)

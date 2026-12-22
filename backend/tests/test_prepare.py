@@ -85,7 +85,7 @@ def api(monkeypatch):
         st.jobs.append(kind)
         return uuid4()
 
-    async def numbers(session, roadmap_id, module_id):
+    async def numbers(session, roadmap_id, module_id, user_id):
         return st.numbers
 
     async def task(**kw):

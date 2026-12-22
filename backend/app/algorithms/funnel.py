@@ -1,6 +1,8 @@
 """
 funnel.py - picks which videos are worth spending transcript credits on (pure function, no network).
 
+The resolver now uses it only for the FREE videos (budget 0): which video to buy is chosen one at a time by algorithms/fair_share.py.
+
 Why this file exists:
 - The scout finds a few candidate videos per concept, but a transcript costs a scarce Supadata credit
   (at most 6 fetches per roadmap). A video that serves 5 concepts is worth far more than five

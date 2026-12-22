@@ -15,7 +15,7 @@ from app.agents.channel_scout import Candidate
 from app.db import repo
 from app.db import resources_repo as rr
 from app.ingestion.ingest import DbStore
-from app.pipeline.resolver import ConceptWork, ModuleWork, RetrievedChunk
+from app.pipeline.resolver import ConceptWork, ModulePlan, ModuleWork, RetrievedChunk
 from app.schemas.graph import Concept
 from app.schemas.mapping import ChunkVerdict, Segment
 from app.schemas.resources import VideoMeta
@@ -40,6 +40,20 @@ class DbResolveStore(DbStore):
         return ModuleWork(topics=rows["topics"], preferred_channels=list(rows["intake"].get("preferred_channels", [])),
                           concepts=[ConceptWork(str(r["id"]), _concept(r)) for r in usable],
                           skipped_no_details=len(rows["concepts"]) - len(usable))
+
+    async def load_plans(self, roadmap_id, user_id) -> list[ModulePlan]:
+        async with self.session_factory() as session:
+            rows = await repo.load_plan_rows(session, roadmap_id, user_id)
+        plans: dict[str, ModulePlan] = {}
+        for r in rows:
+            plan = plans.setdefault(str(r["module_id"]), ModulePlan(str(r["module_id"]), [], 0, True))
+            plan.size += 1
+            plan.prepared = plan.prepared and bool(r["built"])
+            if not r["has_video"]:
+                plan.without_video.add(str(r["id"]))
+            if r["description"]:
+                plan.concepts.append(ConceptWork(str(r["id"]), _concept(r)))
+        return list(plans.values())
 
     async def transcripts_fetched_today(self, user_id) -> int:
         async with self.session_factory() as session:

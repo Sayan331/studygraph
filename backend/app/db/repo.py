@@ -100,14 +100,18 @@ async def update_job(
     session: AsyncSession, job_id: UUID, *, status: str = _UNSET, stage: str | None = _UNSET,
     counts: dict[str, int] = _UNSET, error: str | None = _UNSET,
 ) -> None:
-    """Change only the fields that are given (updated_at is kept current by a trigger)."""
+    """Change only the fields that are given (updated_at is kept current by a trigger).
+
+    `counts` replaces the row's counts EXCEPT the credit figures already on the row: those were written at the moment of each purchase and only
+    another purchase or refund may change them. So a job that ends, fails or is retried cannot lose or double them."""
     sets, params = [], {"id": str(job_id)}
     if status is not _UNSET:
         sets.append("status = :status"); params["status"] = status
     if stage is not _UNSET:
         sets.append("stage = :stage"); params["stage"] = stage
     if counts is not _UNSET:
-        sets.append("counts = cast(:counts as jsonb)"); params["counts"] = json.dumps(counts)
+        sets.append("""counts = cast(:counts as jsonb) || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(jobs.counts) as e
+                       where e.key = 'credits_used' or starts_with(e.key, 'credits_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
     if error is not _UNSET:
         sets.append("error = :error"); params["error"] = error
     if sets:
@@ -396,16 +400,6 @@ async def concept_location(session: AsyncSession, concept_id: UUID, user_id: str
     return None if row is None else (row[0], row[1], bool(row[2]))
 
 
-async def roadmap_credits_used(session: AsyncSession, roadmap_id: str) -> int:
-    """Supadata credits recorded in the finished jobs of one roadmap (the per-roadmap credit cap)."""
-    row = await session.execute(
-        text("""select coalesce(sum((counts->>'credits_used')::int), 0) from jobs
-                where roadmap_id = cast(:r as uuid) and status in ('done', 'failed', 'needs_key')
-                  and kind in ('resolve_module', 'fill_gaps', 'regenerate_node', 'run_roadmap')"""),
-        {"r": roadmap_id})
-    return int(row.scalar())
-
-
 async def module_ids(session: AsyncSession, roadmap_id: str, user_id: str) -> list[str]:
     """The roadmap's modules in study order (empty if the roadmap is not the user's)."""
     rows = await session.execute(
@@ -476,6 +470,20 @@ async def load_module_rows(session: AsyncSession, roadmap_id: str, user_id: str,
                 from concepts where roadmap_id = cast(:r as uuid) and module_id = cast(:m as uuid) order by slug"""),
         {"r": roadmap_id, "m": module_id})).mappings().all()
     return {"topics": list(head["topics"]), "intake": _json(head["intake"]) or {}, "concepts": [dict(c) for c in concepts]}
+
+
+async def load_plan_rows(session: AsyncSession, roadmap_id: str, user_id: str) -> list[dict]:
+    """Every concept of the user's roadmap in module order, with whether its step is built and whether it has a video."""
+    rows = await session.execute(
+        text("""select m.id as module_id, c.id, c.slug, c.title, c.level, c.description, c.why_it_matters, c.relates_to_summary, c.key_terms,
+                       c.est_minutes, (p.built_at is not null) as built,
+                       coalesce(not p.gap and jsonb_array_length(p.segments) > 0, false) as has_video
+                from roadmaps r join modules m on m.roadmap_id = r.id join concepts c on c.module_id = m.id
+                     left join path_steps p on p.concept_id = c.id
+                where r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid)
+                order by m.position, c.slug"""),
+        {"r": roadmap_id, "u": user_id})
+    return [dict(r) for r in rows.mappings().all()]
 
 
 async def transcripts_fetched_today(session: AsyncSession, user_id: str) -> int:

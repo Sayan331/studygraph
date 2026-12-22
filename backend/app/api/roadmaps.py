@@ -220,7 +220,7 @@ async def prepare_estimate(
     await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
-    numbers = await prepare_numbers(session, str(roadmap_id), str(module_id))
+    numbers = await prepare_numbers(session, str(roadmap_id), str(module_id), user_id)
     return estimate_prepare(limits=get_limits(), **numbers)
 
 

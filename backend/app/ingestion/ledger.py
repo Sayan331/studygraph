@@ -12,16 +12,21 @@ Why this file exists:
 Things a beginner may find surprising:
 - "Check, then add" is two steps, so two jobs could both pass the check. The database version takes a lock
   (pg_advisory_xact_lock) around both steps, so the cap really holds when jobs run at the same time.
+- A transcript credit is also written onto the JOB that bought it, in the same transaction as the global ledger. So the per-roadmap and
+  per-learner limits see it even if the job later fails or the process is killed, and a retry (a new job) never counts it again.
 """
 import os
-from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
-from datetime import date
+from collections.abc import Callable, Iterator
+from contextlib import AbstractAsyncContextManager, contextmanager
+from contextvars import ContextVar
+from datetime import date, datetime, timezone
+from uuid import UUID
 from typing import Literal, Protocol
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import quota_repo
 from app.limits import Limits, get_limits
 
 Service = Literal["youtube_units", "supadata_credits", "youtube_searches", "web_searches"]
@@ -39,6 +44,35 @@ class Ledger(Protocol):
     async def spend(self, service: Service, amount: int) -> None: ...
     async def refund(self, service: Service, amount: int) -> None: ...
     async def used(self, service: Service) -> int: ...
+
+
+_buying_for: ContextVar[str | None] = ContextVar("buying_for", default=None)
+
+
+@contextmanager
+def buying_for(module_id: str) -> Iterator[None]:
+    """Credits bought inside this block belong to `module_id`: each module may only use its own share of the roadmap's credits."""
+    token = _buying_for.set(str(module_id))
+    try:
+        yield
+    finally:
+        _buying_for.reset(token)
+
+
+def current_module() -> str | None:
+    return _buying_for.get()
+
+
+def check_purchase(*, amount: int, roadmap: int, cycle: int, today: int, limits: Limits) -> None:
+    """Raise BudgetExceeded if buying `amount` more transcript credits would pass the roadmap's cap or one of this learner's two caps.
+    The three numbers are what is ALREADY recorded on job rows. A pure function, so the real ledger and the test one cannot disagree."""
+    for service, used, cap in (
+        ("supadata_credits_for_this_roadmap", roadmap, limits.supadata.credits_per_roadmap),
+        ("supadata_credits_for_this_learner_this_month", cycle, limits.per_user.supadata_credits_per_cycle),
+        ("supadata_credits_for_this_learner_today", today, limits.supadata.transcripts_per_user_per_day),
+    ):
+        if used + amount > cap:
+            raise BudgetExceeded(service, used, amount, cap)
 
 
 ZERO_BUDGET_VARIABLE = "STUDYGRAPH_ZERO_BUDGET"
@@ -133,11 +167,14 @@ class CountingLedger:
 
 
 class DbLedger:
-    """The api_usage table. Every call is its own short transaction on a session from `session_factory`."""
+    """The api_usage table. Every call is its own short transaction on a session from `session_factory`.
+    With `job_id`, transcript credits are also recorded on that job's row (see the note at the top of the file)."""
 
-    def __init__(self, session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], limits: Limits | None = None) -> None:
+    def __init__(self, session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], limits: Limits | None = None,
+                 job_id: UUID | None = None) -> None:
         self.session_factory = session_factory
         self.limits = limits or get_limits()
+        self.job_id = str(job_id) if job_id else None
 
     _SUM = {
         "day": "day = current_date",
@@ -167,6 +204,12 @@ class DbLedger:
             used = await self._used(session, service)
             if used + amount > cap:
                 raise BudgetExceeded(service, used, amount, cap)
+            if service == "supadata_credits" and self.job_id:
+                # still under the ledger lock, so two jobs cannot both take the last credit of a roadmap or a learner
+                start = cycle_start(datetime.now(timezone.utc).date(), self.limits.supadata.credit_reset_day)
+                roadmap, cycle, today = await quota_repo.recorded_credits(session, self.job_id, datetime(start.year, start.month, start.day, tzinfo=timezone.utc))
+                check_purchase(amount=amount, roadmap=roadmap, cycle=cycle, today=today, limits=self.limits)
+                await quota_repo.record_job_credits(session, self.job_id, amount, current_module())
             await session.execute(
                 text("""insert into api_usage (day, service, amount) values (current_date, :s, :n)
                         on conflict (day, service) do update set amount = api_usage.amount + excluded.amount"""),
@@ -177,3 +220,5 @@ class DbLedger:
             await session.execute(
                 text("update api_usage set amount = greatest(0, amount - :n) where day = current_date and service = :s"),
                 {"s": service, "n": amount})
+            if service == "supadata_credits" and self.job_id:
+                await quota_repo.record_job_credits(session, self.job_id, -amount, current_module())

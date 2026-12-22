@@ -3,7 +3,7 @@ fakes_resolve.py - in-memory stand-ins for the resolver's database store, YouTub
 """
 from app.agents.channel_scout import Candidate
 from app.ingestion.ingest import MemoryStore
-from app.pipeline.resolver import ModuleWork, RetrievedChunk
+from app.pipeline.resolver import ModulePlan, ModuleWork, RetrievedChunk
 from app.schemas.mapping import ChunkVerdict, Segment
 from app.schemas.resources import ChannelInfo, VideoMeta
 
@@ -21,9 +21,16 @@ class MemoryResolveStore(MemoryStore):
         self.fresh_channels: set[str] = set()
         self.fallback: dict[str, list] = {}
         self.gap_ids: set[str] | None = None            # None = every concept without segments
+        self.plans: list[ModulePlan] | None = None      # None = a roadmap with just the one module in `work`
 
     async def load_work(self, roadmap_id, user_id, module_id):
         return self.work
+
+    async def load_plans(self, roadmap_id, user_id):
+        plans = self.plans or [ModulePlan("m", list(self.work.concepts), len(self.work.concepts))]
+        for plan in plans:
+            plan.without_video = {w.id for w in plan.concepts if not self.segments.get(w.id)}
+        return plans
 
     async def transcripts_fetched_today(self, user_id):
         return self.today

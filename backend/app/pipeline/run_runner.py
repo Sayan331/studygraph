@@ -73,8 +73,9 @@ class DbReviewStore:
             await repo.save_review(session, roadmap_id, record.model_dump_json())
 
 
-def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str, provider: str, api_key: str) -> OrchestratorDeps:
-    gap_deps = build_gap_deps(factory, provider, api_key, roadmap_id)
+def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str, provider: str, api_key: str,
+                       job_id: UUID | None = None) -> OrchestratorDeps:
+    gap_deps = build_gap_deps(factory, provider, api_key, roadmap_id, job_id, user_id)
     path_deps = PathDeps(store=path_runner.DbPathStore(factory), provider=provider, api_key=api_key, embedder=get_embedder())
     kw = {"roadmap_id": roadmap_id, "user_id": user_id}
 
@@ -134,10 +135,10 @@ async def run_roadmap_job(
         if deps is None and not (settings.youtube_api_key and settings.supadata_api_key):
             await fail("not_configured", "The server has no YouTube or Supadata key configured.", counts)
             return
-        await write(repo.update_job, job_id, status="running", stage="starting")
+        await write(repo.update_job, job_id, status="running", stage="starting", counts={"credits_used": 0})
         await write(repo.set_roadmap_status, roadmap_id, "resolving")
         try:
-            deps = deps or build_orchestrator(factory, roadmap_id=str(roadmap_id), user_id=user_id, provider=provider, api_key=api_key)
+            deps = deps or build_orchestrator(factory, roadmap_id=str(roadmap_id), user_id=user_id, provider=provider, api_key=api_key, job_id=job_id)
             async with asyncio.timeout(deadline_seconds):
                 counts = await run_roadmap(deps, roadmap_id=str(roadmap_id), user_id=user_id, only_module=str(module_id) if module_id else None, on_stage=on_stage)
             await write(repo.update_job, job_id, status="done", stage="done", counts=counts | tally(records, provider), error=None)

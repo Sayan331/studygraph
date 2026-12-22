@@ -1,31 +1,35 @@
 """
-credit_guard.py - how many Supadata credits ONE roadmap may still spend.
+credit_guard.py - how many Supadata credits ONE module of a roadmap may still spend.
 
 Why this file exists: the shared transcript library makes later modules cheaper, but a roadmap must still have a ceiling so one run cannot
-eat the monthly cycle. `supadata.credits_per_roadmap` (limits.yaml) counts credits over all the roadmap's jobs together:
-  earlier = credits recorded in this roadmap's finished jobs (job rows, read once per job)
-  spent now = the ledger's rise since this job started
-  left = cap - earlier - spent now (never below 0)
-The resolver and the gap filler take `min(their own per-run limit, left)`. A job killed before it wrote its counts loses its figure
-(it would have been counted otherwise); the global ledger and the monthly cap still hold in that case.
+eat the monthly cycle (`supadata.credits_per_roadmap`, limits.yaml), and that ceiling must be divided so the first modules prepared cannot
+take all of it (algorithms/fair_share.py). Every purchase is written onto its job row as it happens (ingestion/ledger.py), so the job rows
+are the whole truth, including jobs that failed, were killed or are still running. The ledger checks the roadmap cap again inside each
+purchase; the share is kept here.
 """
-from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Protocol
 
-from app.ingestion.ledger import Ledger
+from app.algorithms.fair_share import module_share
 from app.limits import get_limits
 
-CreditsLeft = Callable[[], Awaitable[int]]
+
+class ModuleSize(Protocol):
+    module_id: str
+    size: int                 # concepts in the module
+    prepared: bool            # its path has been built
 
 
-def make_credits_left(earlier: Callable[[], Awaitable[int]], ledger: Ledger, cap: int | None = None) -> CreditsLeft:
+@dataclass(frozen=True)
+class Spent:
+    roadmap: int              # credits recorded on all of the roadmap's jobs
+    module: int               # of which bought for the module asked about
+
+
+def share_left(plans: list[ModuleSize], module_id: str, spent: Spent, cap: int | None = None) -> int:
     cap = get_limits().supadata.credits_per_roadmap if cap is None else cap
-    state: dict[str, int] = {}
-
-    async def left() -> int:
-        if not state:
-            state["earlier"] = await earlier()
-            state["start"] = await ledger.used("supadata_credits")
-        spent_now = await ledger.used("supadata_credits") - state["start"]
-        return max(0, cap - state["earlier"] - spent_now)
-
-    return left
+    target = next((p for p in plans if p.module_id == module_id), None)
+    if target is None:
+        return 0
+    return module_share(cap=cap, roadmap_spent=spent.roadmap, module_spent=spent.module, module_concepts=target.size,
+                        other_unprepared=[p.size for p in plans if p.module_id != module_id and not p.prepared])

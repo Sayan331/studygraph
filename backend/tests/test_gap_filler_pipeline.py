@@ -15,6 +15,7 @@ from app.ingestion.websearch import LimitedSearch, SearchResult
 from app.limits import get_limits
 from app.agents import gap_filler as agent_module
 from app.pipeline import resolver
+from app.pipeline.credit_guard import Spent
 from app.pipeline.gap_filler import GapDeps, fill_gaps
 from app.pipeline.resolver import ConceptWork, Deps, ModuleWork
 from app.schemas.fallback import FallbackItem
@@ -201,9 +202,9 @@ def test_the_roadmap_credit_cap_stops_the_youtube_search_stage(fakes):
     good = video("hnswv", "HNSW graph indexing", "hnsw")
     deps, store, provider, ledger = rig(search=FakeSearch([]), videos=[good])
 
-    async def none_left():
-        return 0
-    deps.resolve.credits_left = none_left
+    async def all_spent(module_id):
+        return Spent(12, 0)
+    deps.resolve.spent = all_spent
     counts = go(deps)
     assert deps.resolve.youtube.calls == [] and counts["youtube_search_skipped_no_credits"] == 1 and counts["outcomes"] == {"rag.hnsw": "note"}
 

@@ -24,13 +24,14 @@ from typing import Any
 from app.agents import gap_filler as agent
 from app.agents.channel_scout import concept_query
 from app.ingestion.ingest import ingest_videos
-from app.ingestion.ledger import BudgetExceeded, cap_for, zero_budget
+from app.ingestion.ledger import BudgetExceeded, buying_for, cap_for, zero_budget
 from app.ingestion.transcripts import ProviderFailed
 from app.ingestion.websearch import WebSearchProvider
 from app.ingestion.youtube import YouTubeError
 from app.limits import get_limits
 from app.llm.gateway import LLMError
 from app.pipeline import resolver
+from app.pipeline.credit_guard import share_left
 from app.pipeline.resolver import ConceptWork, Deps
 from app.schemas.resources import VideoMeta
 
@@ -124,8 +125,8 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     # 4. YouTube search + transcript ---------------------------------------------------------------------------
     searches = 0
     credits_left = limits.gap_fill.transcripts_per_run
-    if base.credits_left is not None:
-        credits_left = min(credits_left, await base.credits_left())
+    if base.spent is not None:            # the module's share, the same one the resolver draws from: no separate allowance
+        credits_left = min(credits_left, share_left(await base.store.load_plans(roadmap_id, user_id), module_id, await base.spent(module_id)))
     cap, _ = cap_for("supadata_credits", limits)
     if left() and (credits_left <= 0 or cap - await base.ledger.used("supadata_credits") <= 0):         # a search could not be followed by a transcript: do not spend 100 units
         counts["youtube_search_skipped_no_credits"] = 1
@@ -155,7 +156,8 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
             continue
         qvec, *vecs = await base.embedder.embed([concept_query(w.concept)] + [f"{v.title}. {v.description[:500]}" for v in found])
         best: VideoMeta = max(zip(found, vecs), key=lambda pair: _cosine(qvec, pair[1]))[0]
-        stats = await ingest_videos([best], base.store, base.transcripts, base.embedder)
+        with buying_for(module_id):
+            stats = await ingest_videos([best], base.store, base.transcripts, base.embedder)
         credits_left -= stats.provider_calls
         counts["transcripts_fetched"] = counts.get("transcripts_fetched", 0) + stats.transcripts_fetched
         newly = await resolver.map_concepts(base, roadmap_id, [w], set(), counts, {"judge_calls": 0}, save_empty=not video_only)

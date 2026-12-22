@@ -15,6 +15,7 @@ from app.ingestion.embedder import FakeEmbedder
 from app.ingestion.ledger import MemoryLedger
 from app.ingestion.transcripts import FixtureProvider
 from app.pipeline import resolver
+from app.pipeline.credit_guard import Spent
 from app.pipeline.resolver import ConceptWork, Deps, ModuleWork, ResolveError, resolve_module
 from app.schemas.graph import Concept
 from app.schemas.mapping import ChunkVerdict
@@ -80,7 +81,7 @@ def test_resolves_a_module_saves_segments_and_flags_the_gap(judge):
         stages.append(name)
 
     counts = run(deps, on_stage=on_stage)
-    assert stages == ["scouting", "ingesting", "mapping"]
+    assert stages == ["scouting", "mapping", "ingesting", "mapping", "mapping"]       # library first, then buy, then look again
     assert provider.calls == ["good"]                                           # only the relevant video cost a credit
     segs = store.segments["id-rag.chunking"]
     assert segs and segs[0].youtube_id == "good" and 0 <= segs[0].start_s < segs[0].end_s <= 140
@@ -308,9 +309,9 @@ def test_job_counts_say_how_many_fetches_were_sync_and_async(judge):
 def test_the_roadmap_credit_cap_limits_how_many_transcripts_a_resolve_may_buy(judge):
     deps, store, provider = rig()
 
-    async def none_left():
-        return 0
-    deps.credits_left = none_left
+    async def all_spent(module_id):
+        return Spent(12, 0)
+    deps.spent = all_spent
     counts = run(deps)
     assert provider.calls == [] and counts["transcript_budget"] == 0 and counts["transcripts_fetched"] == 0
 
@@ -318,8 +319,8 @@ def test_the_roadmap_credit_cap_limits_how_many_transcripts_a_resolve_may_buy(ju
 def test_a_cap_with_room_does_not_change_anything(judge):
     deps, store, provider = rig()
 
-    async def plenty():
-        return 5
-    deps.credits_left = plenty
+    async def some_spent(module_id):
+        return Spent(7, 0)
+    deps.spent = some_spent
     counts = run(deps)
     assert provider.calls == ["good"] and counts["transcript_budget"] == 5

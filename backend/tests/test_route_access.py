@@ -226,7 +226,7 @@ def world(monkeypatch):
     async def list_roadmaps(s, uid):
         return [RoadmapListItem(id=PRIVATE.id, title="t", topics=["t"], status="ready", created_at=NOW, modules=1, prepared_modules=1, concepts=1, done=0, percent=0)] if uid == OWNER else []
 
-    async def prepare_numbers(s, rid, mid):
+    async def prepare_numbers(s, rid, mid, uid):
         return {"steps": 1, "resolved": 1, "built": 1, "roadmap_credits_used": 0, "cycle_credits_used": 0}
 
     def estimate(**k):
