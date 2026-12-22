@@ -109,3 +109,15 @@ export function wrapTitle(title: string): string[] {
   }
   return best;
 }
+
+/** One line to draw per pair of concepts. A pair can carry two edges (say "prerequisite" and "alternative_to"); two lines would lie on top of
+ * each other and share one React key. */
+export function drawnEdges(roadmap: Pick<RoadmapView, "edges">): RoadmapView["edges"] {
+  return [...new Map(roadmap.edges.map((e) => [`${e.source}->${e.target}`, e])).values()];
+}
+
+/** What a concept needs first and what it unlocks. Only prerequisite edges say that: an "alternative_to" concept may well be studied later. */
+export function neighbours(roadmap: Pick<RoadmapView, "edges">, slug: string): { needs: string[]; unlocks: string[] } {
+  const before = roadmap.edges.filter((e) => e.kind === "prerequisite");
+  return { needs: before.filter((e) => e.target === slug).map((e) => e.source), unlocks: before.filter((e) => e.source === slug).map((e) => e.target) };
+}

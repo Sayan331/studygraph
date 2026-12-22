@@ -12,7 +12,7 @@ import "@xyflow/react/dist/style.css";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleStates } from "@/lib/modules";
-import { chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
+import { drawnEdges, chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
 import { doneIdSet } from "@/lib/progress";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { CHAIN, moduleColor } from "@/lib/theme";
@@ -65,7 +65,7 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
     return [...lanes, ...concept];
   }, [layout, roadmap.study_order, concepts, doneIds, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule, readOnly]);
 
-  const edges = useMemo<Edge[]>(() => roadmap.edges.map((e) => {
+  const edges = useMemo<Edge[]>(() => drawnEdges(roadmap).map((e) => {
     const inChain = chain !== null && chain.has(e.source) && chain.has(e.target);
     const cross = moduleOf.get(e.source) !== moduleOf.get(e.target);
     const dimmed = chain !== null && !inChain;
@@ -75,7 +75,7 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
       style: inChain ? { stroke: CHAIN.stroke, strokeWidth: 3, filter: `drop-shadow(0 0 5px ${CHAIN.glow})` }
         : { stroke: moduleColor(moduleOf.get(e.source) ?? 0, 70, 50), strokeWidth: 1.4, opacity: dimmed ? 0.05 : cross ? 0.12 : 0.34 },
     };
-  }), [roadmap.edges, chain, moduleOf]);
+  }), [roadmap, chain, moduleOf]);
 
   // Opening view: desktop = zoomed on the first module; phone = centred on the selected node (or the first concept).
   const opened = useRef(false);

@@ -11,7 +11,7 @@ import { JobProgress } from "./JobProgress";
 import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
 import { regenerateNode } from "@/lib/api";
-import { conceptStatus } from "@/lib/graphModel";
+import { neighbours, conceptStatus } from "@/lib/graphModel";
 import type { ModuleState } from "@/lib/modules";
 import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
 import { llmHeaders, useSettings } from "@/lib/settings";
@@ -23,8 +23,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const [jobId, setJobId] = useState<string | null>(null);
   const qc = useQueryClient();
   const regenerate = useMutation({ mutationFn: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())), onSuccess: (r) => setJobId(r.job_id) });
-  const needs = roadmap.edges.filter((e) => e.target === concept.slug).map((e) => e.source);
-  const unlocks = roadmap.edges.filter((e) => e.source === concept.slug).map((e) => e.target);
+  const { needs, unlocks } = neighbours(roadmap, concept.slug);
   const title = (slug: string) => roadmap.concepts.find((c) => c.slug === slug)?.title ?? slug;
   const moduleTitle = roadmap.modules.find((m) => m.id === concept.module_id)?.title ?? "";
   const status = conceptStatus(step);
