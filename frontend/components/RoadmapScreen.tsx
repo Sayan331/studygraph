@@ -59,10 +59,11 @@ export function RoadmapScreen({ id }: { id: string }) {
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title, or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>
       )}
       <div className="flex min-h-0 flex-1">
+        {/* The Path list scrolls in its own box, which must be `relative`: otherwise absolutely positioned things in the list make the whole page tall. */}
         <div className="relative min-w-0 flex-1" role="tabpanel">
           {shown === "graph"
             ? <GraphView roadmap={r} steps={steps} selected={selected} onSelect={select} onPrepareModule={prepareModule} phone={phone} />
-            : <div className="h-full overflow-y-auto"><PathView roadmap={r} steps={steps} selected={selected} onShowInGraph={(slug) => { setSelected(slug); setTab("graph"); }} /></div>}
+            : <div className="relative h-full overflow-y-auto"><PathView roadmap={r} steps={steps} selected={selected} onShowInGraph={(slug) => { setSelected(slug); setTab("graph"); }} /></div>}
         </div>
         {shown === "graph" && concept && <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={conceptModule} roadmap={r} phone={phone} onSelect={select} onClose={() => setSelected(null)} />}
         {shown === "graph" && !concept && preparing && <ModulePanel key={preparing.moduleId} roadmapId={r.id} module={preparing} phone={phone} readOnly={r.is_sample} onClose={() => setPrepareId(null)} />}

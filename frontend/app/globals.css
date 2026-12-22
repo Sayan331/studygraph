@@ -8,6 +8,7 @@
  * Module hues for the graph live in lib/theme.ts (softened to sit inside this palette).
  */
 :root {
+  color-scheme: dark;   /* scrollbars and native form controls are drawn for a dark page */
   --bg: #121116;
   --panel: #1c1825;
   --panel-2: #241f31;

@@ -70,8 +70,9 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
                       <p className="text-xs text-muted">{s.level} · est. {s.est_minutes} min{s.watch_minutes > 0 ? ` · ${Number(s.watch_minutes.toFixed(1))} min video` : ""}</p>
                     </div>
                     <button type="button" onClick={() => onShowInGraph(s.concept_slug)} aria-label={`Show ${s.concept_title} in the graph`} title="Show in graph" className="rounded-full p-2 text-muted hover:bg-panel2"><Network size={18} aria-hidden /></button>
-                    <label className={`grid size-11 shrink-0 place-items-center sm:size-9 ${signedIn ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`} title={signedIn ? "Mark as done" : "Sign in to save your progress"}>
-                      {/* A real checkbox (keyboard and screen readers) drawn as a custom box: 44px tap target on phones, purple when checked. */}
+                    <label className={`relative grid size-11 shrink-0 place-items-center sm:size-9 ${signedIn ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`} title={signedIn ? "Mark as done" : "Sign in to save your progress"}>
+                      {/* A real checkbox (keyboard and screen readers) drawn as a custom box: 44px tap target on phones, purple when checked.
+                          It is hidden with position:absolute, so the label is `relative`: the hidden box stays beside the drawn one. */}
                       <input type="checkbox" className="peer sr-only" disabled={!signedIn} checked={done.has(s.concept_id)} onChange={() => toggle(s.concept_id, !done.has(s.concept_id))} aria-label={`Mark ${s.concept_title} as done`} />
                       <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
                     </label>
