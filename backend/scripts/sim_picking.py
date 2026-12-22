@@ -7,6 +7,8 @@ real resolver (scout, share, choice of video, caps) against the real catalogue i
   - a fake transcript provider (no Supadata credits) and an empty transcript cache,
   - no judge (no LLM): a concept is "reached" when one of its candidate videos has been bought.
 So the figures compare picking rules with each other; real coverage is lower, because the judge rejects some videos.
+IT COUNTS PURCHASES, NOT RELEVANCE: any candidate video that is bought "reaches" its concept. A change that adds more candidates, relevant or
+not, therefore raises the figure. Never use it to compare different sets of candidate videos; replay those against stored judge results.
 The database is read in read-only transactions. The figures move when the catalogue of videos changes.
 
 Cases: every module prepared, over many module orders; and only the first two modules.

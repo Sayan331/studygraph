@@ -107,15 +107,36 @@ def test_the_splitter_video_is_bought_ahead_of_the_semantic_chunking_videos():
     assert (counts["videos_to_rate"], counts["videos_rated"], counts.get("rating_failed", 0)) == (3, 3, 0)
 
 
+AS_WITHOUT_A_RATING = ["methods", "semantic", "splitters"]    # usual channel first; the backup video only after the judge rejected both
+
+
 @pytest.mark.parametrize("rate", [None, "fails", "empty"])
-def test_without_a_usable_rating_similarity_decides_as_before(rate):
+def test_without_a_usable_rating_the_purchases_are_those_of_no_rating_at_all(rate):
     calls = []
     chosen = {None: None, "fails": rater({}, calls, LLMError("overloaded", "unavailable")), "empty": rater({}, calls)}[rate]
     deps, store, provider = rig(chosen)
     counts = run(deps)
-    assert provider.calls[:2] == ["methods", "semantic"] and provider.calls[-1] == "splitters"     # the old order: the semantic videos first
+    assert provider.calls == AS_WITHOUT_A_RATING
     assert store.segments["id-recursive"][0].youtube_id == "splitters"
     assert counts.get("rating_failed", 0) == (1 if rate == "fails" else 0) and len(calls) == (0 if rate is None else 1)
+
+
+def ratings_with_splitters(rating):
+    splitters = {} if rating is None else {"splitters": {"fixed": rating, "recursive": rating}}
+    return {"methods": {"fixed": 1, "recursive": 1}, "semantic": {"fixed": 1, "recursive": 1}, **splitters}
+
+
+@pytest.mark.parametrize("rating", [None, 0, 1])                                   # None = the model left the video out
+def test_a_backup_channel_video_is_not_bought_without_a_rating_of_2_or_3(rating):
+    deps, _, provider = rig(rater(ratings_with_splitters(rating), []))
+    counts = run(deps)
+    assert provider.calls == ["methods", "semantic"] and counts["concepts_gap"] == 2      # not even by the look after judging
+
+
+def test_a_backup_channel_video_rated_2_is_bought():
+    deps, _, provider = rig(rater(ratings_with_splitters(2), []))
+    run(deps)
+    assert provider.calls == ["splitters"]
 
 
 def test_videos_rated_off_topic_are_not_bought():
@@ -132,7 +153,6 @@ def test_no_rating_call_when_nothing_would_be_bought():
     provider.calls.clear()
     run(deps)                                                                      # everything is cached and mapped now
     assert calls == [] and provider.calls == []
-    deps, _, provider = rig(rater(GOOD_RATINGS, calls))
     deps.store.today = 10                                                          # this learner's transcripts for today are used up
     run(deps)
     assert calls == [] and provider.calls == []
@@ -178,12 +198,6 @@ def test_the_weights_in_the_config_rise_and_the_real_runner_uses_the_rater(monke
     assert resolve_runner.build_deps(lambda: None, "gemini", "k").rate is video_rater.rate_videos
 
 
-def similarity_only_purchases():
-    deps, _, provider = rig(None)
-    run(deps)
-    return provider.calls
-
-
 def run_with_model(monkeypatch, caplog, behaviour, budget):
     """The real rater and gateway with only the provider faked, so the time limit is tested around the real retries."""
     attempts = []
@@ -201,14 +215,14 @@ def run_with_model(monkeypatch, caplog, behaviour, budget):
     return counts, provider.calls, attempts, time.perf_counter() - start
 
 
-def test_a_slow_model_is_given_up_on_and_similarity_decides(monkeypatch, caplog):
+def test_a_slow_model_is_given_up_on(monkeypatch, caplog):
     async def slow():
         await asyncio.sleep(30)                                                   # within the gateway's own 30 s per attempt
 
     counts, bought, attempts, seconds = run_with_model(monkeypatch, caplog, slow, 0.2)
-    assert seconds < 5 and len(attempts) == 1 and bought == similarity_only_purchases()
+    assert seconds < 5 and len(attempts) == 1 and bought == AS_WITHOUT_A_RATING
     assert counts["rating_timed_out"] == 1 and counts["videos_rated"] == 0 and "rating_failed" not in counts
-    assert "choosing by similarity" in caplog.text and "not finished in" in caplog.text
+    assert "choosing as without it" in caplog.text and "not finished in" in caplog.text
 
 
 def overloaded():
@@ -220,14 +234,14 @@ def overloaded():
 def test_the_time_limit_includes_the_waits_between_retries_on_an_overloaded_model(monkeypatch, caplog):
     counts, bought, attempts, seconds = run_with_model(monkeypatch, caplog, overloaded(), 0.2)
     assert gateway.BACKOFF_SECONDS["background"][0] > 0.2                         # the first wait alone is longer than the limit
-    assert seconds < 3 and len(attempts) == 1 and counts["rating_timed_out"] == 1 and bought == similarity_only_purchases()
+    assert seconds < 3 and len(attempts) == 1 and counts["rating_timed_out"] == 1 and bought == AS_WITHOUT_A_RATING
 
 
 def test_an_overloaded_model_that_gives_up_in_time_is_logged_as_failed(monkeypatch, caplog):
     monkeypatch.setitem(gateway.BACKOFF_SECONDS, "background", [0, 0])
     counts, bought, attempts, _ = run_with_model(monkeypatch, caplog, overloaded(), 10)
     assert len(attempts) == 3 and counts["rating_failed"] == 1 and "rating_timed_out" not in counts
-    assert "failed (unavailable)" in caplog.text and bought == similarity_only_purchases()
+    assert "failed (unavailable)" in caplog.text and bought == AS_WITHOUT_A_RATING
 
 
 def test_a_rating_that_was_used_is_logged_and_the_limit_is_20_seconds(caplog):
