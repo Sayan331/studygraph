@@ -102,8 +102,8 @@ async def update_job(
 ) -> None:
     """Change only the fields that are given (updated_at is kept current by a trigger).
 
-    `counts` replaces the row's counts EXCEPT the credit figures already on the row: those were written at the moment of each purchase and only
-    another purchase or refund may change them. So a job that ends, fails or is retried cannot lose or double them."""
+    `counts` replaces the row's counts EXCEPT what was written on the row while the job ran: the credit figures (only another purchase or
+    refund may change them) and the video rating results. So a job that ends, fails or is retried cannot lose or double them."""
     sets, params = [], {"id": str(job_id)}
     if status is not _UNSET:
         sets.append("status = :status"); params["status"] = status
@@ -111,11 +111,18 @@ async def update_job(
         sets.append("stage = :stage"); params["stage"] = stage
     if counts is not _UNSET:
         sets.append("""counts = cast(:counts as jsonb) || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(jobs.counts) as e
-                       where e.key = 'credits_used' or starts_with(e.key, 'credits_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
+                       where e.key = 'credits_used' or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
     if error is not _UNSET:
         sets.append("error = :error"); params["error"] = error
     if sets:
         await session.execute(text(f"update jobs set {', '.join(sets)} where id = cast(:id as uuid)"), params)
+
+
+async def record_job_rating(session: AsyncSession, job_id: UUID, module_id: str, outcome: dict) -> None:
+    """What the video rating of one module gave (used / timed out / failed, seconds, ratings), added to the job's counts as it happens."""
+    await session.execute(
+        text("update jobs set counts = counts || jsonb_build_object(cast(:k as text), cast(:v as jsonb)) where id = cast(:id as uuid)"),
+        {"k": f"rating_module:{module_id}", "v": json.dumps(outcome), "id": str(job_id)})
 
 
 def format_error(kind: str, message: str) -> str:

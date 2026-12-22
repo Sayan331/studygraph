@@ -3,7 +3,7 @@ smoke_credits_db.py - live check of the transcript-credit SQL against the real d
 
 Why this file exists: tests/test_credit_recording.py proves the behaviour with in-memory job rows; this proves the real SQL follows the same rules:
   - a purchase is written on the job row (and per module) in the same transaction as the global ledger, and a refund takes it off again;
-  - ending or failing a job cannot overwrite that figure;
+  - ending or failing a job cannot overwrite that figure, nor a video rating result saved while it ran;
   - the roadmap and learner totals read job rows of every status, including a job still "running" (what a killed process leaves behind);
   - the roadmap cap refuses the purchase and leaves the global ledger untouched;
   - the resolver reads the roadmap's modules (sizes, prepared, concepts without a video) correctly.
@@ -107,10 +107,16 @@ async def main() -> None:
 
             check("a RUNNING job (what a killed process leaves) counts for the roadmap", (await write(quota_repo.roadmap_credits, str(rid)))[0] == 2)
 
+            rating = {"result": "used", "seconds": 17.3, "asked": 2, "rated": 2, "videos": {"a": {"c1": 3}, "b": {}}}
+            await write(repo.record_job_rating, job, m2, rating)
+            seen = await counts_of(job)
+            check("a rating result is added to the job row beside the credits",
+                  seen == {"credits_used": 2, f"credits_module:{m2}": 2, f"rating_module:{m2}": rating}, seen)
+
             await write(repo.update_job, job, status="failed", error="x: y", counts={"llm_calls": 3, "credits_used": 99})
             seen = await counts_of(job)
-            check("ending or failing the job keeps the recorded figure",
-                  seen == {"llm_calls": 3, "credits_used": 2, f"credits_module:{m2}": 2}, seen)
+            check("ending or failing the job keeps the recorded figure and the rating",
+                  seen == {"llm_calls": 3, "credits_used": 2, f"credits_module:{m2}": 2, f"rating_module:{m2}": rating}, seen)
 
             retry = await write(repo.create_resolve_job, rid, uid)
             await write(repo.update_job, retry, status="running", counts={"credits_used": 0})

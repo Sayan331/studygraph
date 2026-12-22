@@ -55,10 +55,14 @@ def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id:
         deps = PathDeps(store=DbPathStore(factory), provider=provider, api_key=api_key, embedder=get_embedder())
         await build_path(deps, roadmap_id=roadmap_id, user_id=user_id, module_id=module_id)
 
+    async def record_rating(module_id: str, outcome: dict) -> None:
+        async with factory() as session, session.begin():
+            await repo.record_job_rating(session, job_id, module_id, outcome)
+
     return Deps(store=DbResolveStore(factory), youtube=YouTubeClient(settings.youtube_api_key, ledger),
                 transcripts=SupadataProvider(settings.supadata_api_key, ledger), embedder=get_embedder(), ledger=ledger,
                 provider=provider, api_key=api_key, spent=spent if roadmap_id else None, rebuild=rebuild if roadmap_id and user_id else None,
-                rate=rate_videos)
+                rate=rate_videos, record_rating=record_rating if job_id else None)
 
 
 async def run_resolve_job(

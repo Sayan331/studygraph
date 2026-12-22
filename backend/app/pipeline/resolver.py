@@ -9,7 +9,7 @@ Why this file exists:
     3. buy      - before the first purchase, one cheap LLM call rates the candidates, those of the backup channels too, by title and chapter
                   titles (agents/video_rater.py). Then, while concepts have no video and the module's share of credits lasts: buy ONE transcript,
                   the one that helps most concepts (algorithms/fair_share.py), then map again. transcript -> chunks -> vectors -> saved.
-                  A backup-channel video is bought on a rating only if rated 2 or 3 for a concept. The rating gets 20 s at most; if it is late,
+                  A backup-channel video is bought on a rating only if rated 2 or 3 for a concept. The rating gets 45 s at most; if it is late,
                   fails or answers nothing, the usual channels decide by similarity, exactly as without a rating.
     4. share    - modules prepared earlier whose gap concepts list a newly bought video are mapped and rebuilt
   Mapping, per concept: retrieve the closest chunks, one cheap LLM call judges them, code merges and scores.
@@ -20,6 +20,7 @@ Why this file exists:
 """
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -118,6 +119,7 @@ class Deps:
     spent: Callable[[str], Awaitable[Spent]] | None = None       # module id -> credits recorded on the roadmap and for that module; None = no roadmap cap
     rebuild: Callable[[str], Awaitable[object]] | None = None    # module id -> build that module's path again (a prepared module gained a video)
     rate: Callable[..., Awaitable[dict[str, dict[str, int]]]] | None = None     # agents.video_rater.rate_videos; None = choose by similarity alone
+    record_rating: Callable[[str, dict], Awaitable[None]] | None = None          # module id, what the rating gave: saved on the job row
 
 
 class ResolveError(Exception):
@@ -333,6 +335,15 @@ async def resolve_module(
     backup_ids = {channel_id for channel_id, _ in second_pairs}
     rating_asked = False
 
+    async def record(outcome: dict) -> None:
+        """Saved at once, not with the job's final counts: it must survive a later failure. Never allowed to change or stop the choice."""
+        if deps.record_rating is None:
+            return
+        try:
+            await deps.record_rating(module_id, outcome)
+        except Exception:
+            log.exception("video rating: could not save the result on the job row")
+
     async def rate(gaps: list[ConceptWork], pool: dict[str, VideoMeta]) -> None:
         """Once per job, right before the first purchase: have the candidates that would cost a credit, those of the backup channels too, rated
         by title and chapters. Only a rating that arrives changes anything: when it is late, fails or is empty, `candidates` and `pool` stay as
@@ -363,11 +374,13 @@ async def resolve_module(
         await stage("rating")
         counts["videos_to_rate"] = len(best)
         budget = limits.funnel.rating_timeout_s
+        result, started = "failed", time.monotonic()                    # an empty answer is recorded as failed too: nothing was used
         try:                        # a learner is waiting on this job: the whole call, retries included, gets `budget` seconds and no more
             ratings.update(await asyncio.wait_for(
                 deps.rate([w.concept for w in gaps], [wider_pool[v] for v in sorted(best, key=lambda v: (-best[v], v))],
                           provider=deps.provider, api_key=deps.api_key), budget))
         except TimeoutError:        # the gateway reports its own time limits as LLMError, so this one is ours
+            result = "timed_out"
             counts["rating_timed_out"] = 1
             log.warning("video rating: not finished in %.0f s, choosing as without it", budget)
         except Exception as err:                                        # any failure: as if there were no rating
@@ -375,10 +388,13 @@ async def resolve_module(
             log.warning("video rating: failed (%s), choosing as without it", getattr(err, "kind", None) or type(err).__name__)
         else:
             if ratings:
+                result = "used"
                 log.info("video rating: used for %d of %d videos", len(ratings), len(best))
             else:
                 log.warning("video rating: empty answer, choosing as without it")
         counts["videos_rated"] = len(ratings)
+        await record({"result": result, "seconds": round(time.monotonic() - started, 1), "asked": len(best), "rated": len(ratings),
+                      "videos": ratings})
         if ratings:
             candidates.update(widened)
             pool.update(wider_pool)

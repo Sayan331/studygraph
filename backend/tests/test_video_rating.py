@@ -244,9 +244,89 @@ def test_an_overloaded_model_that_gives_up_in_time_is_logged_as_failed(monkeypat
     assert "failed (unavailable)" in caplog.text and bought == AS_WITHOUT_A_RATING
 
 
-def test_a_rating_that_was_used_is_logged_and_the_limit_is_20_seconds(caplog):
+def test_a_rating_that_was_used_is_logged_and_the_limit_is_45_seconds(caplog):
     caplog.set_level(logging.INFO, logger="studygraph.resolver")
     deps, _, _ = rig(rater(GOOD_RATINGS, []))
     run(deps)
     assert "video rating: used for 3 of 3 videos" in caplog.text
-    assert get_limits().funnel.rating_timeout_s == 20
+    assert get_limits().funnel.rating_timeout_s == 45
+
+
+def saved_by(deps) -> list:
+    saved = []
+
+    async def record_rating(module_id, outcome):
+        saved.append((module_id, outcome))
+
+    deps.record_rating = record_rating
+    return saved
+
+
+def test_a_used_rating_is_saved_with_each_candidates_rating():
+    ratings = {**GOOD_RATINGS, "methods": {}}                                      # a video that teaches nothing is saved too
+    deps, _, _ = rig(rater(ratings, []))
+    saved = saved_by(deps)
+    run(deps)
+    [(module_id, outcome)] = saved
+    assert module_id == "m" and outcome.pop("seconds") >= 0
+    assert outcome == {"result": "used", "asked": 3, "rated": 3, "videos": ratings}
+
+
+@pytest.mark.parametrize("error", [LLMError("overloaded", "unavailable"), None])   # None = an empty answer
+def test_a_failed_or_empty_rating_is_saved_as_failed(error):
+    deps, _, _ = rig(rater({}, [], error))
+    saved = saved_by(deps)
+    run(deps)
+    [(_, outcome)] = saved
+    assert (outcome["result"], outcome["asked"], outcome["rated"], outcome["videos"]) == ("failed", 3, 0, {})
+
+
+def test_a_rating_that_timed_out_is_saved_with_the_seconds_it_took(monkeypatch):
+    async def slow(concepts, videos, *, provider, api_key):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(get_limits().funnel, "rating_timeout_s", 0.2)
+    deps, _, _ = rig(slow)
+    saved = saved_by(deps)
+    run(deps)
+    [(_, outcome)] = saved
+    assert outcome["result"] == "timed_out" and outcome["rated"] == 0 and 0.1 <= outcome["seconds"] < 5
+
+
+def test_a_result_that_cannot_be_saved_changes_no_purchase(caplog):
+    deps, _, provider = rig(rater(GOOD_RATINGS, []))
+
+    async def broken(module_id, outcome):
+        raise RuntimeError("database gone")
+
+    deps.record_rating = broken
+    run(deps)
+    assert provider.calls == ["splitters"] and "could not save the result" in caplog.text
+
+
+def test_the_real_runner_writes_the_result_on_its_job_row(monkeypatch):
+    from contextlib import asynccontextmanager
+    from uuid import uuid4
+
+    from app.pipeline import resolve_runner
+    written = []
+
+    class Session:
+        @asynccontextmanager
+        async def begin(self):
+            yield
+
+        async def execute(self, statement, params):
+            written.append((str(statement), params))
+
+    @asynccontextmanager
+    async def factory():
+        yield Session()
+
+    monkeypatch.setattr(resolve_runner, "get_embedder", lambda: None)
+    job = uuid4()
+    asyncio.run(resolve_runner.build_deps(factory, "gemini", "k", job_id=job).record_rating("m1", {"result": "used"}))
+    [(sql, params)] = written
+    assert "update jobs set counts = counts ||" in sql
+    assert params == {"k": "rating_module:m1", "v": '{"result": "used"}', "id": str(job)}
+    assert resolve_runner.build_deps(factory, "gemini", "k").record_rating is None      # no job row, nothing to write on
