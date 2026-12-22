@@ -183,3 +183,38 @@ def test_match_then_recall_through_the_files(tmp_path, monkeypatch):
     asyncio.run(run_eval.run(run_eval.parse_args(["recall", *args])))
     result = json.loads((tmp_path / "rag-b03300fa-recall.json").read_text(encoding="utf-8"))
     assert (result["full_matched"], result["core_recall"], result["reviewed"], result["generated_covering_several_gold"]) == (3, 0.75, True, 1)
+
+
+TABLES = {"roadmaps": [{"title": "RAG"}],
+          "concepts": [{"slug": "a", "title": "A", "description": "", "key_terms": []}, {"slug": "b", "title": "B", "description": "", "key_terms": []}],
+          "concept_edges": [{"source": "a", "target": "b", "kind": "prerequisite"}, {"source": "b", "target": "a", "kind": "alternative_to"}],
+          "path_steps": [{"slug": "a", "title": "A", "position": 1, "built_at": "2026-12-22", "segments": [], "chosen_segments": [seg("v", 0, 60)]},
+                         {"slug": "b", "title": "B", "position": 2, "built_at": "2026-12-22", "segments": [],
+                          "chosen_segments": [{"kind": "article", "title": "t", "url": "u", "domain": "d", "summary": "s"}]}],
+          "jobs": [], "resources": [{"youtube_id": "v", "title": "V", "channel": "c", "duration_s": 600}]}
+
+
+def test_a_snapshot_is_measured_from_the_file_without_the_database_and_is_never_overwritten(tmp_path, monkeypatch):
+    roadmap = "b03300fa-df93-4e8b-ae31-86a673012a23"
+
+    async def stored(roadmap_id):
+        return TABLES
+
+    async def closed(roadmap_id):
+        raise AssertionError("the database was read")
+
+    path = tmp_path / "snap.json"
+    monkeypatch.setattr(run_eval, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(run_eval, "fetch_tables", stored)
+    asyncio.run(run_eval.run(run_eval.parse_args(["snapshot", "--roadmap", roadmap, "--snapshot", str(path)])))
+    with pytest.raises(SystemExit):
+        asyncio.run(run_eval.run(run_eval.parse_args(["snapshot", "--roadmap", roadmap, "--snapshot", str(path)])))
+
+    monkeypatch.setattr(run_eval, "fetch_tables", closed)
+    asyncio.run(run_eval.run(run_eval.parse_args(["metrics", "--snapshot", str(path)])))
+    result = json.loads((tmp_path / "b03300fa-metrics.json").read_text(encoding="utf-8"))
+    assert result["order"] == {"prerequisite_edges": 1, "violations": 0, "wrong": []}
+    assert (result["coverage"]["with_good_video"], result["coverage"]["article_only"], result["coverage"]["neither"]) == (1, 1, 0)
+    assert result["watch_time"]["segment_minutes"] == 1.0
+    with pytest.raises(SystemExit):
+        asyncio.run(run_eval.run(run_eval.parse_args(["metrics", "--snapshot", str(path), "--roadmap", "95b3e170-6f94-41ab-bd98-c7fd4907548c"])))

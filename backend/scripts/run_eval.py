@@ -10,6 +10,8 @@ Run from backend/ (the roadmap id is the one in the site's address):
     python -m scripts.run_eval metrics  --roadmap ID                study-order violations, coverage, watch time, cost and time
     python -m scripts.run_eval segments --roadmap ID                writes 20 segments for you to watch and rate
     python -m scripts.run_eval ratings  --roadmap ID                summary of your ratings
+    python -m scripts.run_eval snapshot --roadmap ID --snapshot FILE  saves the roadmap as it is now; add --snapshot FILE to any command
+                                                                    above to measure that copy instead of the database
 Gold lists: evals/gold/<name>.json (format in evals/gold/README.md). Output: evals/results/. A review file is never overwritten without --overwrite.
 """
 import argparse
@@ -17,6 +19,8 @@ import asyncio
 import csv
 import io
 import json
+import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -36,40 +40,87 @@ def _json(value):
     return json.loads(value) if isinstance(value, str) else value
 
 
-async def load_roadmap(roadmap_id: str) -> dict:
-    """Everything the measurements need, in one read-only transaction. No transcript text is selected."""
+async def fetch_tables(roadmap_id: str) -> dict:
+    """One roadmap's rows exactly as stored, read in one read-only transaction: what a snapshot file holds and what every measurement is
+    computed from. No transcript text, no embedding and no user id is selected."""
     p = {"r": roadmap_id}
     async with engine.connect() as conn:
         await conn.execute(text("set transaction read only"))
 
         async def rows(sql: str, params: dict = p):
-            return (await conn.execute(text(sql), params)).mappings().all()
+            return [dict(row) for row in (await conn.execute(text(sql), params)).mappings().all()]
 
-        head = await rows("select title from roadmaps where id = cast(:r as uuid)")
-        if not head:
+        tables = {"roadmaps": await rows("""select id, title, topics, status, preferred_channels, intake, outline, review, is_sample, created_at, updated_at
+                                            from roadmaps where id = cast(:r as uuid)""")}
+        if not tables["roadmaps"]:
             raise SystemExit("No roadmap with that id.")
-        concepts = await rows("select slug, title, description, key_terms from concepts where roadmap_id = cast(:r as uuid) order by slug")
-        edges = await rows("""select s.slug as first, t.slug as after from concept_edges e join concepts s on s.id = e.source_id
-                              join concepts t on t.id = e.target_id where e.roadmap_id = cast(:r as uuid) and e.kind = 'prerequisite'""")
-        steps = await rows("""select p.position, (p.built_at is not null) as built, p.chosen_segments, p.segments, c.slug, c.title
-                              from path_steps p join concepts c on c.id = p.concept_id where p.roadmap_id = cast(:r as uuid) order by p.position""")
-        jobs = await rows("""select kind, status, extract(epoch from updated_at - created_at) as seconds, counts from jobs
-                             where roadmap_id = cast(:r as uuid) order by created_at""")
-        parsed, relevant = [], set()
-        for row in steps:
-            shown, fallback = split_stored(_json(row["chosen_segments"]) or [])
-            candidates, _ = split_stored(_json(row["segments"]) or [])
-            relevant.update(c["youtube_id"] for c in candidates if c["coverage"] >= core.GOOD_COVERAGE)
-            parsed.append({"slug": row["slug"], "title": row["title"], "position": row["position"], "built": row["built"],
-                           "segments": [s for s in shown if not s.get("veto_reason")], "has_article": any(f.kind == "article" for f in fallback)})
-        ids = sorted(relevant | {s["youtube_id"] for step in parsed for s in step["segments"]})
-        videos = await rows("select youtube_id, title, coalesce(channel_title, '') as channel, duration_s from resources where youtube_id = any(:ids)",
-                            {"ids": ids})
+        tables["learner_profiles"] = await rows("select profile, created_at from learner_profiles where roadmap_id = cast(:r as uuid)")
+        tables["modules"] = await rows("select id, title, position from modules where roadmap_id = cast(:r as uuid) order by position")
+        tables["concepts"] = await rows("""select id, module_id, slug, title, level, description, why_it_matters, relates_to_summary, key_terms,
+                                           interview_questions, est_minutes, market_weight from concepts where roadmap_id = cast(:r as uuid) order by slug""")
+        tables["concept_edges"] = await rows("""select s.slug as source, t.slug as target, e.kind from concept_edges e
+                                                join concepts s on s.id = e.source_id join concepts t on t.id = e.target_id
+                                                where e.roadmap_id = cast(:r as uuid) order by s.slug, t.slug, e.kind""")
+        tables["path_steps"] = await rows("""select p.position, p.concept_id, c.slug, c.title, p.gap, p.why_next, p.segments, p.chosen_segments, p.built_at
+                                             from path_steps p join concepts c on c.id = p.concept_id
+                                             where p.roadmap_id = cast(:r as uuid) order by p.position""")
+        tables["jobs"] = await rows("""select id, kind, status, stage, counts, error, created_at, updated_at,
+                                       extract(epoch from updated_at - created_at) as seconds from jobs
+                                       where roadmap_id = cast(:r as uuid) order by created_at""")
+        ids = set()
+        for step in tables["path_steps"]:
+            for column in ("segments", "chosen_segments"):
+                ids.update(item["youtube_id"] for item in split_stored(_json(step[column]) or [])[0])
+        tables["resources"] = await rows("""select youtube_id, url, title, coalesce(channel_title, '') as channel, duration_s from resources
+                                            where youtube_id = any(:ids) order by youtube_id""", {"ids": sorted(ids)})
         await conn.rollback()
-    return {"title": head[0]["title"], "steps": parsed, "relevant": relevant, "videos": {v["youtube_id"]: dict(v) for v in videos},
-            "concepts": [core.Concept(c["slug"], c["title"], c["description"], tuple(c["key_terms"] or ())) for c in concepts],
-            "prerequisites": [(e["first"], e["after"]) for e in edges],
-            "jobs": [{"kind": j["kind"], "status": j["status"], "seconds": float(j["seconds"] or 0), "counts": _json(j["counts"]) or {}} for j in jobs]}
+    return tables
+
+
+def shape(tables: dict) -> dict:
+    """The rows of one roadmap (from the database or a snapshot file) as the measurements need them."""
+    parsed, relevant = [], set()
+    for row in tables["path_steps"]:
+        shown, fallback = split_stored(_json(row["chosen_segments"]) or [])
+        candidates, _ = split_stored(_json(row["segments"]) or [])
+        relevant.update(c["youtube_id"] for c in candidates if c["coverage"] >= core.GOOD_COVERAGE)
+        parsed.append({"slug": row["slug"], "title": row["title"], "position": row["position"], "built": row["built_at"] is not None,
+                       "segments": [s for s in shown if not s.get("veto_reason")], "has_article": any(f.kind == "article" for f in fallback)})
+    ids = relevant | {s["youtube_id"] for step in parsed for s in step["segments"]}
+    return {"title": tables["roadmaps"][0]["title"], "steps": parsed, "relevant": relevant,
+            "videos": {v["youtube_id"]: dict(v) for v in tables["resources"] if v["youtube_id"] in ids},
+            "concepts": [core.Concept(c["slug"], c["title"], c["description"], tuple(c["key_terms"] or ())) for c in tables["concepts"]],
+            "prerequisites": [(e["source"], e["target"]) for e in tables["concept_edges"] if e["kind"] == "prerequisite"],
+            "jobs": [{"kind": j["kind"], "status": j["status"], "seconds": float(j["seconds"] or 0), "counts": _json(j["counts"]) or {}}
+                     for j in tables["jobs"]]}
+
+
+async def load_roadmap(roadmap_id: str) -> dict:
+    return shape(await fetch_tables(roadmap_id))
+
+
+def read_snapshot(path: Path) -> dict:
+    if not path.is_file():
+        raise SystemExit(f"Not found: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def code_commit() -> str:
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+async def save_snapshot(roadmap_id: str, path: Path) -> None:
+    """Keep the roadmap exactly as it is now, so that later hand corrections cannot change a published number. Never overwrites."""
+    if path.exists():
+        raise SystemExit(f"{path} already exists. A snapshot is never overwritten: choose another name.")
+    tables = await fetch_tables(roadmap_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"roadmap": roadmap_id, "taken_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "code_commit": code_commit(), "tables": tables}
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
+    print("saved:", path, "|", ", ".join(f"{len(rows)} {name}" for name, rows in tables.items()))
 
 
 def load_gold(name: str) -> list[core.Gold]:
@@ -124,8 +175,17 @@ def match_rows(matches: list[core.Match], concepts: list[core.Concept]) -> list[
 
 
 async def run(args, embedder=None) -> None:
-    roadmap_id = str(UUID(args.roadmap))
-    data = await load_roadmap(roadmap_id)
+    if args.command == "snapshot":
+        await save_snapshot(str(UUID(args.roadmap)), Path(args.snapshot))
+        return
+    if args.snapshot:                                   # measure the saved copy: the database is not opened at all
+        saved = read_snapshot(Path(args.snapshot))
+        if args.roadmap and str(UUID(args.roadmap)) != saved["roadmap"]:
+            raise SystemExit("--roadmap and --snapshot are about different roadmaps.")
+        roadmap_id, data = saved["roadmap"], shape(saved["tables"])
+    else:
+        roadmap_id = str(UUID(args.roadmap))
+        data = await load_roadmap(roadmap_id)
     short = roadmap_id[:8]
     if args.command in ("match", "recall"):
         matches_path = RESULTS_DIR / f"{args.gold}-{short}-matches.csv"
@@ -173,13 +233,18 @@ async def run(args, embedder=None) -> None:
 
 def parse_args(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description="Measure a finished roadmap (read-only, free).")
-    parser.add_argument("command", choices=["match", "recall", "metrics", "segments", "ratings"])
-    parser.add_argument("--roadmap", required=True, help="roadmap id")
+    parser.add_argument("command", choices=["match", "recall", "metrics", "segments", "ratings", "snapshot"])
+    parser.add_argument("--roadmap", help="roadmap id")
+    parser.add_argument("--snapshot", help="a saved copy of the roadmap: measure it instead of the database")
     parser.add_argument("--gold", help="name of the gold list, e.g. rag (match and recall)")
     parser.add_argument("--count", type=int, default=20, help="segments to rate")
     parser.add_argument("--seed", type=int, default=1, help="same seed, same segments")
     parser.add_argument("--overwrite", action="store_true", help="replace an existing review file")
     args = parser.parse_args(argv)
+    if args.command == "snapshot" and not (args.roadmap and args.snapshot):
+        parser.error("snapshot needs --roadmap and --snapshot (the file to write)")
+    if not (args.roadmap or args.snapshot):
+        parser.error("give --roadmap or --snapshot")
     if args.command in ("match", "recall") and not args.gold:
         parser.error("--gold is needed for match and recall")
     return args
