@@ -19,12 +19,15 @@ export type GraphLayout = { nodes: LayoutNode[]; lanes: Lane[]; width: number; h
 
 export const radiusFor = (minutes: number): number => 10 + Math.sqrt(Math.max(minutes, 1)) * 1.6;
 
+/** An "alternative_to" link says two concepts can stand in for each other, not that one comes first: layout and chain leave it out. */
+export const saysOrder = (e: RoadmapView["edges"][number]): boolean => e.kind !== "alternative_to";
+
 export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   const modules = [...roadmap.modules].sort((a, b) => a.position - b.position);
   const moduleIndex = new Map(modules.map((m, i) => [m.id, i]));
   const parents = new Map<string, string[]>();
   for (const c of roadmap.concepts) parents.set(c.slug, []);
-  for (const e of roadmap.edges) parents.get(e.target)?.push(e.source);
+  for (const e of roadmap.edges.filter(saysOrder)) parents.get(e.target)?.push(e.source);
 
   const column = new Map<string, number>();
   const visiting = new Set<string>();
@@ -80,7 +83,7 @@ export function chainOf(roadmap: Pick<RoadmapView, "edges">, slug: string): Set<
     const todo = [slug];
     while (todo.length) {
       const here = todo.pop()!;
-      for (const e of roadmap.edges) if (e[to] === here && !out.has(e[from])) { out.add(e[from]); todo.push(e[from]); }
+      for (const e of roadmap.edges.filter(saysOrder)) if (e[to] === here && !out.has(e[from])) { out.add(e[from]); todo.push(e[from]); }
     }
   }
   return out;
@@ -111,9 +114,10 @@ export function wrapTitle(title: string): string[] {
 }
 
 /** One line to draw per pair of concepts. A pair can carry two edges (say "prerequisite" and "alternative_to"); two lines would lie on top of
- * each other and share one React key. */
+ * each other and share one React key. The edge that says an order wins over an "alternative_to". */
 export function drawnEdges(roadmap: Pick<RoadmapView, "edges">): RoadmapView["edges"] {
-  return [...new Map(roadmap.edges.map((e) => [`${e.source}->${e.target}`, e])).values()];
+  const ordered = [...roadmap.edges].sort((a, b) => Number(saysOrder(a)) - Number(saysOrder(b)));       // later entries win in a Map
+  return [...new Map(ordered.map((e) => [`${e.source}->${e.target}`, e])).values()];
 }
 
 /** What a concept needs first and what it unlocks. Only prerequisite edges say that: an "alternative_to" concept may well be studied later. */

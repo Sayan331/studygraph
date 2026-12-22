@@ -12,7 +12,7 @@ import "@xyflow/react/dist/style.css";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleStates } from "@/lib/modules";
-import { drawnEdges, chainOf, conceptStatus, layoutGraph, radiusFor } from "@/lib/graphModel";
+import { drawnEdges, chainOf, conceptStatus, layoutGraph, radiusFor, saysOrder } from "@/lib/graphModel";
 import { doneIdSet } from "@/lib/progress";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { CHAIN, moduleColor } from "@/lib/theme";
@@ -65,17 +65,22 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
     return [...lanes, ...concept];
   }, [layout, roadmap.study_order, concepts, doneIds, stepBySlug, chain, selected, onSelect, waitingModules, onPrepareModule, readOnly]);
 
+  const columnOf = useMemo(() => new Map(layout.nodes.map((n) => [n.slug, n.column])), [layout]);
   const edges = useMemo<Edge[]>(() => drawnEdges(roadmap).map((e) => {
-    const inChain = chain !== null && chain.has(e.source) && chain.has(e.target);
+    const both = chain !== null && chain.has(e.source) && chain.has(e.target);
+    const ordered = saysOrder(e);
+    const inChain = both && ordered;                                   // an alternative is never lit as something to learn first
     const cross = moduleOf.get(e.source) !== moduleOf.get(e.target);
-    const dimmed = chain !== null && !inChain;
+    const dimmed = chain !== null && !both;
+    // an alternative has no direction, so draw it left to right whichever way it was written
+    const flip = !ordered && (columnOf.get(e.source) ?? 0) > (columnOf.get(e.target) ?? 0);
     return {
-      id: `${e.source}->${e.target}`, source: e.source, target: e.target, type: "default", selectable: false, focusable: false, zIndex: inChain ? 2 : 0,
+      id: `${e.source}->${e.target}`, source: flip ? e.target : e.source, target: flip ? e.source : e.target, type: "default", selectable: false, focusable: false, zIndex: inChain ? 2 : 0,
       markerEnd: inChain ? { type: MarkerType.ArrowClosed, color: CHAIN.marker, width: 14, height: 14 } : undefined,
       style: inChain ? { stroke: CHAIN.stroke, strokeWidth: 3, filter: `drop-shadow(0 0 5px ${CHAIN.glow})` }
-        : { stroke: moduleColor(moduleOf.get(e.source) ?? 0, 70, 50), strokeWidth: 1.4, opacity: dimmed ? 0.05 : cross ? 0.12 : 0.34 },
+        : { stroke: moduleColor(moduleOf.get(e.source) ?? 0, 70, 50), strokeWidth: 1.4, opacity: dimmed ? 0.05 : cross ? 0.12 : 0.34, strokeDasharray: ordered ? undefined : "6 5" },
     };
-  }), [roadmap, chain, moduleOf]);
+  }), [roadmap, chain, moduleOf, columnOf]);
 
   // Opening view: desktop = zoomed on the first module; phone = centred on the selected node (or the first concept).
   const opened = useRef(false);

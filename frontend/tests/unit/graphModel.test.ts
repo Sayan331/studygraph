@@ -17,7 +17,7 @@ describe("layoutGraph", () => {
 
   it("puts a prerequisite in an earlier column than the concept that needs it", () => {
     const col = new Map(layout.nodes.map((n) => [n.slug, n.column]));
-    for (const e of roadmap.edges) expect(col.get(e.source)!).toBeLessThan(col.get(e.target)!);
+    for (const e of roadmap.edges.filter((x) => x.kind !== "alternative_to")) expect(col.get(e.source)!).toBeLessThan(col.get(e.target)!);
   });
 
   it("never puts two nodes of one module at the same column and row", () => {
@@ -60,6 +60,16 @@ describe("edges of one pair and of different kinds (the sample has both)", () =>
     const keys = drawnEdges(roadmap).map((e) => `${e.source}->${e.target}`);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.length).toBeLessThan(roadmap.edges.length);
+  });
+  it("does not treat an alternative as a prerequisite: BM25 is drawn before Vector Similarity, as it is studied", () => {
+    const col = new Map(layout.nodes.map((n) => [n.slug, n.column]));
+    expect(roadmap.study_order.indexOf(bm25)).toBeLessThan(roadmap.study_order.indexOf(vectors));
+    expect(col.get(bm25)!).toBeLessThan(col.get(vectors)!);
+    expect(chainOf({ edges: [{ source: "a", target: "b", kind: "alternative_to" }] }, "b")).toEqual(new Set(["b"]));
+  });
+  it("keeps the edge that says an order when one pair also has an alternative", () => {
+    const pair = [{ source: "a", target: "b", kind: "prerequisite" }, { source: "a", target: "b", kind: "alternative_to" }];
+    for (const edges of [pair, [...pair].reverse()]) expect(drawnEdges({ edges })).toEqual([pair[0]]);
   });
   it("names only prerequisites as needed first, never an alternative that is studied later", () => {
     expect(roadmap.edges.some((e) => e.kind === "alternative_to" && e.source === vectors && e.target === bm25)).toBe(true);
