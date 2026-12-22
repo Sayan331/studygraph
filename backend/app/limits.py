@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 LIMITS_FILE = Path(__file__).resolve().parents[1] / "config" / "limits.yaml"
 
@@ -68,6 +68,14 @@ class FunnelLimits(BaseModel):
     chapter_only_per_resolve: int = Field(ge=0, le=20)
     unflagged_caption_weight: float = Field(gt=0, le=1)
     other_module_weight: float = Field(ge=0, le=1)
+    rating_weights: list[float] = Field(min_length=4, max_length=4)    # what a video rating of 0, 1, 2, 3 is worth when buying
+
+    @field_validator("rating_weights")
+    @classmethod
+    def ratings_weigh_more_as_they_rise(cls, weights: list[float]) -> list[float]:
+        if weights != sorted(weights) or weights[0] < 0 or weights[-1] > 1:
+            raise ValueError("funnel.rating_weights must rise from 0 to 1")
+        return weights
 
 
 class ScoutLimits(BaseModel):

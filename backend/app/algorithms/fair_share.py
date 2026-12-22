@@ -31,6 +31,22 @@ def module_share(*, cap: int, roadmap_spent: int, module_spent: int, module_conc
     return max(0, min(left, share - module_spent))
 
 
+def apply_ratings(own: dict[str, dict[str, float]], ratings: dict[str, dict[str, int]], weights: list[float],
+                  floor: dict[str, float]) -> dict[str, dict[str, float]]:
+    """Turn the scout's similarity scores into buying scores using a model's ratings of the videos (`ratings`: {video: {concept: 0-3}}).
+    A score is multiplied by the weight of its rating; a concept the model did not list for a rated video is rating 0; a video the model did
+    not answer about counts as rating 1 ("cannot tell"). A pair the model rates 2 or 3 counts even when similarity did not list it, with the
+    video's `floor` score."""
+    out: dict[str, dict[str, float]] = {}
+    for concept, per_video in own.items():
+        scores = {video: score * weights[ratings[video].get(concept, 0) if video in ratings else 1] for video, score in per_video.items()}
+        for video, rated in ratings.items():
+            if video not in scores and video in floor and rated.get(concept, 0) >= 2:
+                scores[video] = floor[video] * weights[rated[concept]]
+        out[concept] = scores
+    return out
+
+
 def choose_video(own: dict[str, dict[str, float]], others: dict[str, dict[str, float]], durations: dict[str, int], eligible: set[str],
                  other_weight: float) -> str | None:
     """`own` / `others`: {concept without a video: {video id: score}} for this module / for other modules. `eligible`: videos that would

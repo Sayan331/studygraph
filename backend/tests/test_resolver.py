@@ -144,25 +144,31 @@ def test_warm_run_reads_the_catalogue_from_the_database_and_calls_youtube_zero_t
 SECOND = SeedChannel(name="Broad", handle="@broad", channel_id="UCbbb", title="Broad", uploads_playlist_id="UUbbb", domains=["ai-ml"])
 
 
-def test_concepts_nothing_matched_in_the_rag_channels_look_in_the_ai_ml_channels(judge):
+def test_the_backup_channels_are_searched_before_anything_is_bought_and_add_to_the_candidates(judge):
     deps, store, provider = rig()
     deps.seeds = [SEED, SECOND]
     broad = VideoMeta(youtube_id="broadvid", title="Sourdough baking", description="fermenting flour and water for bread, sourdough baking",
                       channel_id="UCbbb", duration_s=900, has_captions=True)
     deps.youtube.videos.append(broad)
     provider.transcripts["broadvid"] = transcript("sourdough baking needs flour and water fermenting for bread.")
-    counts = run(deps)
-    assert counts["fallback_concepts"] == 1 and counts["fallback_concepts_matched"] == 1
+    stages = []
+
+    async def on_stage(name):
+        stages.append(name)
+
+    counts = run(deps, on_stage=on_stage)
+    assert counts["backup_concepts_matched"] == 1 and stages.index("ingesting") > stages.index("scouting") and stages.count("scouting") == 1
     assert ("uploads", "UUbbb") in deps.youtube.calls
     assert [c.youtube_id for c in store.candidates["id-rag.sourdough"]] == ["broadvid"]
     assert [c.youtube_id for c in store.candidates["id-rag.chunking"]] == ["good"]       # tier 1 result untouched
 
 
-def test_no_second_tier_lookup_when_every_concept_matched_in_the_first_tier(judge):
+def test_a_topic_without_backup_channels_lists_only_its_own(judge):
     deps, store, _ = rig(concepts=(CHUNKING,))
     deps.seeds = [SEED, SECOND]
+    store.work.topics = ["machine learning"]                    # an ai-ml topic: both channels are already the first tier or not wanted
     counts = run(deps)
-    assert "fallback_concepts" not in counts and ("uploads", "UUbbb") not in deps.youtube.calls
+    assert "backup_units" not in counts and "backup_concepts_matched" not in counts
 
 
 def test_zero_budget_run_refuses_judge_calls(judge, monkeypatch):
@@ -204,9 +210,9 @@ def test_an_unflagged_video_with_a_real_transcript_teaches_the_concept(judge):
     assert counts["transcripts_fetched"] == 1 and store.segments["id-rag.chunking"][0].youtube_id == "good"
 
 
-def test_a_gap_after_judging_looks_in_the_ai_ml_channels_once(monkeypatch):
-    """A first-tier candidate passes the similarity floor but the judge finds it does not teach the concept: only then the broader
-    channels are listed, their best video is ingested, and the concept is mapped."""
+def test_when_the_judge_rejects_the_first_video_a_backup_channel_video_is_next(monkeypatch):
+    """A first-tier candidate passes the similarity floor but the judge finds it does not teach the concept: the backup channel's video,
+    already among the candidates, is bought next and maps the concept."""
     async def judge_by_word(concept, chunks, *, provider, api_key):
         return {c.chunk_id: ChunkVerdict(ref="", coverage=3 if "fermenting" in c.text else 0, depth="working", clarity=3,
                                          summary="Explains fermentation." if "fermenting" in c.text else "") for c in chunks}, "m"
@@ -221,17 +227,9 @@ def test_a_gap_after_judging_looks_in_the_ai_ml_channels_once(monkeypatch):
     provider.transcripts.update({"decoy": transcript("we only mention baking and bread in passing here."),
                                  "broadvid": transcript("sourdough baking needs fermenting of flour and water overnight.")})
     counts = run(deps)
-    assert "fallback_concepts" not in counts                                    # it HAD a candidate, so the pre-judging tier did not run
-    assert counts["post_judging_concepts"] == 1 and counts["post_judging_concepts_mapped"] == 1 and ("uploads", "UUbbb") in deps.youtube.calls
+    assert ("uploads", "UUbbb") in deps.youtube.calls
     assert provider.calls == ["decoy", "broadvid"] and store.segments["id-rag.sourdough"][0].youtube_id == "broadvid"
     assert counts["concepts_mapped"] == 1 and counts["concepts_gap"] == 0
-
-
-def test_no_post_judging_lookup_when_the_concept_already_tried_the_second_tier(judge):
-    deps, store, provider = rig()
-    deps.seeds = [SEED, SECOND]
-    run(deps)                                                    # sourdough has no candidate -> pre-judging tier-2 pass
-    assert "post_judging_concepts" not in run(deps)
 
 
 def test_a_video_paid_for_earlier_but_never_finished_is_completed_without_a_new_credit(judge):

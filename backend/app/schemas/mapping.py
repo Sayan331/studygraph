@@ -25,6 +25,20 @@ class VerdictBatch(BaseModel):
     verdicts: list[ChunkVerdict]
 
 
+class ConceptRating(BaseModel):
+    concept: str = Field(description="The concept's ref: k1, k2, ...")
+    rating: int = Field(ge=0, le=3, description="How likely the video teaches it, from its title and chapter titles")
+
+
+class VideoRating(BaseModel):
+    ref: str = Field(description="The video's ref: v1, v2, ...")
+    teaches: list[ConceptRating] = Field(default_factory=list)
+
+
+class RatingBatch(BaseModel):
+    videos: list[VideoRating]
+
+
 class Segment(BaseModel):
     """One recommended stretch of one video for one concept. Never contains transcript text."""
 

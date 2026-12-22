@@ -83,6 +83,7 @@ supadata:
 funnel:
   chapter_only_per_resolve: 2     # videos KNOWN to have no transcript (asked Supadata before) rebuilt from chapter titles: 0 credits, but each adds chunks to judge
   other_module_weight: 0.5       # choosing the next video to buy: how much a concept of ANOTHER module counts, next to a concept of the module being prepared
+  rating_weights: [0.0, 0.1, 0.7, 1.0]  # a video rated 0 (off topic), 1 (might), 2, 3 for a concept: its similarity is multiplied by this before buying. 0 = never bought
   unflagged_caption_weight: 0.95  # YouTube's caption flag is only a hint (auto captions are often unflagged): unflagged videos compete for credit slots at 95% of their score
 
 scout:

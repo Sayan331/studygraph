@@ -165,7 +165,7 @@ class World:
             return pick
 
         kwargs = dict(store=self.store, youtube=NoYouTube(), transcripts=Provider(), embedder=NoEmbedding(), ledger=ledger, provider="gemini", api_key="-")
-        if code is resolver:
+        if "spent" in code.Deps.__dataclass_fields__:           # the newest interface: what was spent, per module
             async def spent(mid):
                 return Spent(world.spent, world.module_spent.get(mid, 0))
             deps = code.Deps(spent=spent, **kwargs)

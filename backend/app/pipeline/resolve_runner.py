@@ -21,6 +21,7 @@ from app.ingestion.transcripts import SupadataProvider
 from app.ingestion.youtube import YouTubeClient
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError
+from app.agents.video_rater import rate_videos
 from app.db import quota_repo
 from app.pipeline.credit_guard import Spent
 from app.pipeline.path_builder import PathDeps, build_path
@@ -56,7 +57,8 @@ def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id:
 
     return Deps(store=DbResolveStore(factory), youtube=YouTubeClient(settings.youtube_api_key, ledger),
                 transcripts=SupadataProvider(settings.supadata_api_key, ledger), embedder=get_embedder(), ledger=ledger,
-                provider=provider, api_key=api_key, spent=spent if roadmap_id else None, rebuild=rebuild if roadmap_id and user_id else None)
+                provider=provider, api_key=api_key, spent=spent if roadmap_id else None, rebuild=rebuild if roadmap_id and user_id else None,
+                rate=rate_videos)
 
 
 async def run_resolve_job(

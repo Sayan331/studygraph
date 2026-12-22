@@ -4,10 +4,12 @@ resolver.py - the `resolve_module` pipeline: find videos, get transcripts, map s
 Why this file exists:
 - Planning a roadmap only names concepts. Resolving a module attaches to each of its concepts the exact
   timestamped video segments that teach it. Steps, each testable alone:
-    1. scout    - build a catalogue of videos from trusted channels (YouTube API, cheap) and rank candidates for EVERY concept of the roadmap
+    1. scout    - build a catalogue of videos from trusted channels AND the broader backup channels (YouTube API, cheap) and rank candidates
+                  for EVERY concept of the roadmap
     2. cache    - add what is free (transcripts already paid for, chapter titles) and map this module's concepts against the library
-    3. buy      - while concepts have no video and the module's share of credits lasts: buy ONE transcript, the one that helps most concepts
-                  (algorithms/fair_share.py), then map again. transcript -> chunks -> vectors -> saved
+    3. buy      - before the first purchase, one cheap LLM call rates the candidates by title and chapter titles (agents/video_rater.py). Then,
+                  while concepts have no video and the module's share of credits lasts: buy ONE transcript, the one that helps most concepts
+                  (algorithms/fair_share.py), then map again. transcript -> chunks -> vectors -> saved. If the rating fails, similarity decides.
     4. share    - modules prepared earlier whose gap concepts list a newly bought video are mapped and rebuilt
   Mapping, per concept: retrieve the closest chunks, one cheap LLM call judges them, code merges and scores.
 - All outside contact goes through injected parts (`Deps`) and one `ResolveStore`, so the whole flow runs in tests
@@ -22,7 +24,7 @@ from typing import Protocol
 
 from app.agents.channel_scout import Candidate, concept_query, is_usable, scout
 from app.agents.segment_judge import JudgeChunk, concept_key, judge_chunks
-from app.algorithms.fair_share import choose_video
+from app.algorithms.fair_share import apply_ratings, choose_video
 from app.algorithms.funnel import select_videos
 from app.algorithms.segments import JudgedChunk, merge_and_score
 from app.ingestion.channels import SeedChannel, fallback_channels, load_seed_channels, match_preferred, select_channels
@@ -113,6 +115,7 @@ class Deps:
     seeds: list[SeedChannel] = field(default_factory=load_seed_channels)
     spent: Callable[[str], Awaitable[Spent]] | None = None       # module id -> credits recorded on the roadmap and for that module; None = no roadmap cap
     rebuild: Callable[[str], Awaitable[object]] | None = None    # module id -> build that module's path again (a prepared module gained a video)
+    rate: Callable[..., Awaitable[dict[str, dict[str, int]]]] | None = None     # agents.video_rater.rate_videos; None = choose by similarity alone
 
 
 class ResolveError(Exception):
@@ -249,26 +252,24 @@ async def resolve_module(
     channel_pairs, second_pairs, preferred_ids = await _pick_channels(deps, work, counts)
     concepts = [w.concept for w in work.concepts] + [w.concept for p in others for w in p.concepts]
     catalog, listed = await _build_catalog(deps, channel_pairs, counts)
-    counts["videos_in_catalog"] = len(catalog)
     candidates, vectors = await scout(concepts, catalog, deps.embedder, preferred_ids,
                                       known_vectors=await deps.store.known_vectors([v.youtube_id for v in catalog]))
-    # Second tier (changed 19 Dec): concepts nothing in the first-tier channels matched look in the broader channels.
-    unmatched = [c for c in concepts if not candidates.get(c.slug)]
-    if unmatched and second_pairs:
+    # The broader backup channels are searched now, BEFORE anything is bought: a video found after the credits are spent is no use.
+    if second_pairs:
         units_before = await deps.ledger.used("youtube_units")
         extra_catalog, extra_listed = await _build_catalog(deps, second_pairs, counts)
-        counts["fallback_units"] = await deps.ledger.used("youtube_units") - units_before
-        counts["fallback_concepts"] = sum(1 for c in unmatched if c.slug in own_slugs)
+        counts["backup_units"] = await deps.ledger.used("youtube_units") - units_before
         known = await deps.store.known_vectors([v.youtube_id for v in extra_catalog])
-        extra_candidates, extra_vectors = await scout(unmatched, extra_catalog, deps.embedder, preferred_ids, known_vectors=known)
+        extra_candidates, extra_vectors = await scout(concepts, extra_catalog, deps.embedder, preferred_ids, known_vectors=known)
         for slug, found in extra_candidates.items():
-            candidates[slug] = found
-        counts["fallback_concepts_matched"] = sum(1 for slug, found in extra_candidates.items() if found and slug in own_slugs)
+            seen = {c.youtube_id for c in candidates.get(slug, [])}
+            candidates[slug] = candidates.get(slug, []) + [c for c in found if c.youtube_id not in seen]
+        counts["backup_concepts_matched"] = sum(1 for slug, found in extra_candidates.items() if found and slug in own_slugs)
         known_ids = {v.youtube_id for v in catalog}
         catalog += [v for v in extra_catalog if v.youtube_id not in known_ids]
         vectors.update(extra_vectors)
         listed += extra_listed
-        counts["videos_in_catalog"] = len(catalog)
+    counts["videos_in_catalog"] = len(catalog)
     await deps.store.save_catalog([(v, vectors[v.youtube_id]) for v in catalog if v.youtube_id in vectors])
     await deps.store.mark_channels_fetched(listed)
     for w in work.concepts + [w for p in others if not p.prepared for w in p.concepts]:      # a prepared module keeps the candidates it was built from
@@ -317,6 +318,45 @@ async def resolve_module(
         await stage("mapping")
         mapped_slugs.update(await map_concepts(deps, roadmap_id, works, preferred_ids, counts, totals, save_empty=False))
 
+    ratings: dict[str, dict[str, int]] = {}                             # {video: {concept slug: 1-3}}, from the one rating call
+    rating_asked = False
+
+    async def rate(gaps: list[ConceptWork], pool: dict[str, VideoMeta], states: dict) -> None:
+        """Once per job, right before the first purchase: have the candidates that would cost a credit rated by title and chapters."""
+        nonlocal rating_asked
+        if rating_asked or deps.rate is None or zero_budget():
+            return
+        best: dict[str, float] = {}
+        for per_video in scores_for(work.concepts, pool, states).values():
+            for video, score in per_video.items():
+                if states.get(video) == "unfetched" and video not in tried:
+                    best[video] = max(score, best.get(video, 0.0))
+        if not best:
+            return
+        rating_asked = True
+        await stage("rating")
+        counts["videos_to_rate"] = len(best)
+        try:
+            ratings.update(await deps.rate([w.concept for w in gaps], [pool[v] for v in sorted(best, key=lambda v: (-best[v], v))],
+                                           provider=deps.provider, api_key=deps.api_key))
+        except Exception as err:                                        # any failure: similarity alone decides, as if there were no rating
+            log.warning("video rating failed, choosing by similarity: %s", type(err).__name__)
+            counts["rating_failed"] = 1
+        counts["videos_rated"] = len(ratings)
+
+    def buying_scores(gaps: list[ConceptWork], elsewhere: list[ConceptWork], pool: dict[str, VideoMeta], states: dict):
+        own, others = scores_for(gaps, pool, states), scores_for(elsewhere, pool, states)
+        if not ratings:
+            return own, others
+        weights = limits.funnel.rating_weights
+        floor = {v: (limits.scout.min_similarity + (PREFERRED_FUNNEL_BONUS if video.channel_id in preferred_ids else 0.0))
+                    * (1.0 if video.has_captions else limits.funnel.unflagged_caption_weight) for v, video in pool.items()}
+        own = apply_ratings(own, ratings, weights, floor)
+        # another module's concepts were not rated: a video counts for them as much as its best rating here allows
+        worth = {v: max(weights[rated.get(w.concept.slug, 0)] for w in gaps) for v, rated in ratings.items()}
+        others = {slug: {v: score * worth.get(v, weights[1]) for v, score in per_video.items()} for slug, per_video in others.items()}
+        return own, others
+
     async def cover(works: list[ConceptWork], pool: dict[str, VideoMeta]) -> None:
         nonlocal slots_used, failures_in_a_row
         states = await deps.store.states(list(pool))
@@ -333,7 +373,9 @@ async def resolve_module(
                 break
             states = await deps.store.states(list(pool))
             elsewhere = [w for p in others for w in p.concepts if w.id in p.without_video]
-            pick = choose_video(scores_for(gaps, pool, states), scores_for(elsewhere, pool, states), {v: pool[v].duration_s for v in pool},
+            await rate(gaps, pool, states)
+            own, others_scores = buying_scores(gaps, elsewhere, pool, states)
+            pick = choose_video(own, others_scores, {v: pool[v].duration_s for v in pool},
                                 {v for v in pool if states.get(v) == "unfetched" and v not in tried}, limits.funnel.other_module_weight)
             if pick is None:
                 break
@@ -347,32 +389,6 @@ async def resolve_module(
                 await map_now(gaps)
 
     await cover(work.concepts, by_id)
-
-    # post-judging fallback (approved 19 Dec): concepts that are STILL gaps after judging look in the broader ai-ml channels,
-    # unless they already did (the pre-judging tier-2 pass covers concepts with no candidate at all).
-    gaps = [w for w in work.concepts if w.concept.slug not in mapped_slugs]
-    retry = [w for w in gaps if w.concept not in unmatched]
-    if retry and second_pairs:
-        await stage("scouting")
-        units_before = await deps.ledger.used("youtube_units")
-        extra_catalog, extra_listed = await _build_catalog(deps, second_pairs, counts)
-        counts["post_judging_units"] = await deps.ledger.used("youtube_units") - units_before
-        counts["post_judging_concepts"] = len(retry)
-        extra_candidates, extra_vectors = await scout([w.concept for w in retry], extra_catalog, deps.embedder, preferred_ids,
-                                                      known_vectors=await deps.store.known_vectors([v.youtube_id for v in extra_catalog]))
-        await deps.store.save_catalog([(v, extra_vectors[v.youtube_id]) for v in extra_catalog if v.youtube_id in extra_vectors])
-        await deps.store.mark_channels_fetched(extra_listed)
-        pool = {v.youtube_id: v for v in extra_catalog}
-        pool.update(by_id)
-        for w in retry:
-            found = extra_candidates.get(w.concept.slug, [])
-            merged = candidates.get(w.concept.slug, []) + [c for c in found if c.youtube_id not in {x.youtube_id for x in candidates.get(w.concept.slug, [])}]
-            candidates[w.concept.slug] = merged
-            await deps.store.save_candidates(roadmap_id, w.id, merged)
-        counts["post_judging_concepts_with_new_candidates"] = sum(1 for w in retry if extra_candidates.get(w.concept.slug))
-        before = len(mapped_slugs)
-        await cover(retry, pool)
-        counts["post_judging_concepts_mapped"] = len(mapped_slugs) - before
 
     # a transcript bought later may teach an already mapped concept better: map those once more (judge verdicts are cached)
     if new_videos:
