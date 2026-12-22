@@ -3,6 +3,8 @@ test_acceptance_tools.py - the measuring and judging logic of the server accepta
 
 Why it exists: these scripts decide whether a rented server is kept or cancelled, so the arithmetic and the pass/fail rules are tested here.
 """
+import asyncio
+
 import pytest
 
 from scripts import accept_burst, accept_db, accept_embed, accept_job, check_proxy
@@ -92,6 +94,22 @@ def test_a_page_passes_only_when_both_the_median_and_the_p95_are_inside_the_mark
 def test_distance_cost_is_query_time_minus_what_the_same_queries_cost_next_door():
     assert accept_job.distance_cost_seconds(query_seconds=30.0, statements=400) == pytest.approx(28.8)
     assert accept_job.distance_cost_seconds(query_seconds=0.5, statements=400) == 0.0          # never negative
+
+
+def test_the_job_script_refuses_the_public_sample_and_unknown_roadmaps():
+    class Session:
+        def __init__(self, row):
+            self.row = row
+
+        async def execute(self, *_):
+            row = self.row
+            return type("R", (), {"first": lambda _self: row})()
+
+    assert asyncio.run(accept_job.owner_of(Session(("owner-id", False)), "r")) == "owner-id"
+    with pytest.raises(SystemExit, match="public sample"):
+        asyncio.run(accept_job.owner_of(Session(("owner-id", True)), "r"))
+    with pytest.raises(SystemExit, match="not found"):
+        asyncio.run(accept_job.owner_of(Session(None), "r"))
 
 
 def test_job_verdict_needs_a_finished_job_in_time_with_a_small_distance_share():

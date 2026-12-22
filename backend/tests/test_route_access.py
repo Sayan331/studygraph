@@ -250,7 +250,7 @@ def world(monkeypatch):
         (repo, "roadmap_access", roadmap_access), (repo, "load_roadmap", load_roadmap), (path_repo, "load_path", load_path),
         (repo, "module_exists", module_exists), (repo, "module_ids", module_ids), (repo, "concept_location", concept_location),
         (repo, "roadmap_of_concept", roadmap_of_concept), (repo, "get_job", get_job),
-        (repo, "load_resume_state", load_resume_state), (repo, "has_active_job", no), (repo, "create_resolve_job", new_job),
+        (repo, "load_resume_state", load_resume_state), (repo, "has_active_job", no), (repo, "has_saved_work", no), (repo, "create_resolve_job", new_job),
         (repo, "create_build_job", new_job), (repo, "create_fill_job", new_job), (repo, "create_job", new_job),
         (repo, "create_roadmap_and_job", create_roadmap_and_job), (repo, "set_roadmap_status", noop),
         (progress_repo, "set_done", set_done), (progress_repo, "list_roadmaps", list_roadmaps),

@@ -36,15 +36,24 @@ export function pollInterval(job: Pick<JobStatus, "status"> | undefined, ageSeco
 
 const KIND_HELP: Record<string, string> = {
   quota_exhausted: "The free quota for your key is used up for now. It resets on its own (the message says roughly when); try again then, or use another key.",
-  auth: "The provider rejected your key. Check it in Settings, then retry.",
-  timeout: "The model took too long to answer. Retrying usually works.",
-  deadline: "This took longer than the time limit. What was finished is kept; retry continues from there.",
-  unavailable: "The model is overloaded right now. Retry in a minute.",
+  auth: "The provider rejected your key. Check it in Settings, then try again.",
+  timeout: "The model took too long to answer. Trying again usually works.",
+  deadline: "This took longer than the time limit. What was finished is kept; trying again continues from there.",
+  unavailable: "The model is overloaded right now. Try again in a minute.",
 };
 
 export function failureHelp(job: Pick<JobStatus, "error" | "error_kind">): string {
   const help = job.error_kind ? KIND_HELP[job.error_kind] : undefined;
   return help ?? job.error ?? "Something went wrong.";
+}
+
+/**
+ * What to offer after a failed job. Only planning (`generate`) can be retried: the server's retry plans the roadmap again. Any other job is
+ * started again from its own route ("again"), which keeps finished work; with no way to start it again, there is no button.
+ */
+export function failedJobAction(kind: string, canStartAgain: boolean): "retry" | "again" | "none" {
+  if (kind === "generate") return "retry";
+  return canStartAgain ? "again" : "none";
 }
 
 export function needsNewKey(job: Pick<JobStatus, "status" | "error_kind">): boolean {

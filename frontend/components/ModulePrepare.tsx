@@ -43,7 +43,9 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly =
     <div className="rounded-3xl border border-dashed border-line-strong bg-panel p-5" role="group" aria-label={`Prepare module: ${title}`}>
       <p className="text-sm"><b>Not prepared yet.</b> {concepts} concepts are waiting for their videos and study order.</p>
       {activeJob ? (
-        <div className="mt-4"><JobProgress jobId={activeJob} steps={PREPARE_STEPS} onDone={finish} onRetry={(id) => { sessionStorage.setItem(jobKey(roadmapId, moduleId), id); setJobId(id); }} /></div>
+        <div className="mt-4"><JobProgress key={activeJob} jobId={activeJob} steps={PREPARE_STEPS} onDone={finish}
+          again={{ label: "Prepare again", start: () => prepareModule(roadmapId, moduleId, llmHeaders(useSettings.getState())) }}
+          onRetry={(id) => { sessionStorage.setItem(jobKey(roadmapId, moduleId), id); setJobId(id); }} /></div>
       ) : !choosing ? (
         <button type="button" onClick={() => setChoosing(true)} className="mt-3 inline-flex items-center gap-2 btn-primary btn-sm"><Wand2 size={16} aria-hidden />Prepare this module</button>
       ) : (

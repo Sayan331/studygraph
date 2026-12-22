@@ -117,6 +117,7 @@ def retry_api(monkeypatch):
                           counts={}, error="boom", error_kind="deadline", created_at=now, updated_at=now)
     state.saved = ResumeState(intake=Intake(topics=["RAG"]), profile=None, progress=None)
     state.active = False
+    state.has_work = False
 
     class FakeSession:
         async def commit(self):
@@ -141,13 +142,16 @@ def retry_api(monkeypatch):
     async def set_status(session, rid, status):
         state.new_status.append(status)
 
+    async def has_work(session, rid):
+        return state.has_work
+
     async def task(**kwargs):
         state.tasks.append(kwargs)
 
     app.dependency_overrides[get_session] = fake_session
     act_as_owner(app, monkeypatch)
     for name, fn in (("get_job", get_job), ("load_resume_state", load_state), ("has_active_job", has_active),
-                     ("create_job", create_job), ("set_roadmap_status", set_status)):
+                     ("create_job", create_job), ("set_roadmap_status", set_status), ("has_saved_work", has_work)):
         monkeypatch.setattr(jobs.repo, name, fn)
     monkeypatch.setattr(jobs, "run_generate_job", task)
     return TestClient(app), state
@@ -183,6 +187,25 @@ def test_retry_is_refused_when_it_would_be_wrong(retry_api):
     state.saved = state.saved.__class__(intake=None, profile=None, progress=None)
     assert _retry(client).status_code == 409                                              # old roadmap: no intake saved
     assert state.tasks == [] and state.committed == 0
+
+
+@pytest.mark.parametrize("kind", ["run_roadmap", "resolve_module", "regenerate_node", "build_path", "fill_gaps"])
+@pytest.mark.parametrize("status", ["failed", "needs_key"])
+def test_retry_refuses_every_job_that_is_not_planning(retry_api, kind, status):
+    """A failed "Prepare this module" (run_roadmap) used to be retried as planning, which replaces every concept of the roadmap."""
+    client, state = retry_api
+    state.job = state.job.model_copy(update={"kind": kind, "status": status})
+    r = _retry(client)
+    assert r.status_code == 409 and "Prepare this module" in r.json()["detail"]
+    assert state.tasks == [] and state.committed == 0 and state.new_status == []
+
+
+def test_retry_of_planning_is_refused_when_the_roadmap_has_prepared_work(retry_api):
+    client, state = retry_api
+    state.has_work = True                                       # a partly planned roadmap whose modules were prepared afterwards
+    r = _retry(client)
+    assert r.status_code == 409 and "would delete them" in r.json()["detail"]
+    assert state.tasks == [] and state.committed == 0 and state.new_status == []
 
 
 def test_retry_unknown_job_is_404(retry_api):

@@ -10,6 +10,8 @@ import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import pytest
+
 from app.agents.architect import ArchitectProgress
 from app.db import repo
 from app.schemas.graph import Concept, ConceptDetail, ConceptGraph, ConceptOutline, Edge, Module, OutlineConcept
@@ -58,7 +60,8 @@ def _graph() -> ConceptGraph:
 def test_save_graph_links_ids_and_keeps_the_given_order():
     s = FakeSession()
     asyncio.run(repo.save_graph(s, uuid4(), _graph(), ["c", "a", "b"]))
-    assert s.calls[0][0].startswith("delete from modules")        # re-saving replaces the old rows
+    assert s.calls[0][0].startswith("select exists")              # first: is there anything that must not be deleted?
+    assert s.calls[1][0].startswith("delete from modules")        # re-saving replaces the old rows
     modules, concepts = s.inserted("modules")[0], s.inserted("concepts")[0]
     assert [m["pos"] for m in modules] == [1, 2]
     by_slug = {c["slug"]: c for c in concepts}
@@ -82,6 +85,17 @@ def test_save_partial_leaves_unfinished_concepts_without_details():
     rows = {c["slug"]: c for c in s.inserted("concepts")[0]}
     assert rows["a"]["description"] == "desc" and rows["b"]["description"] == ""
     assert [p["pos"] for p in s.inserted("path_steps")[0]] == [1, 2]
+
+
+@pytest.mark.parametrize("save", [
+    lambda s: repo.save_graph(s, uuid4(), _graph(), ["c", "a", "b"]),
+    lambda s: repo.save_partial(s, uuid4(), ArchitectProgress(outline=_outline(), details={})),
+])
+def test_a_roadmap_with_prepared_work_is_never_replaced(save):
+    s = FakeSession(row=(True,))                                  # the database says: videos, a built path or a tick exist
+    with pytest.raises(repo.RoadmapHasWork):
+        asyncio.run(save(s))
+    assert len(s.calls) == 1 and s.calls[0][0].startswith("select exists")     # nothing was deleted or written
 
 
 def test_create_roadmap_and_job_saves_the_whole_intake():

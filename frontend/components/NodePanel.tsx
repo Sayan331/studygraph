@@ -56,7 +56,8 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
-              {jobId && <JobProgress jobId={jobId} steps={[{ id: "fill", label: "Looking for a video (this can use a Supadata credit)" }]} onDone={() => { void qc.invalidateQueries({ queryKey: ["path", roadmap.id] }); }} />}
+              {jobId && <JobProgress key={jobId} jobId={jobId} steps={[{ id: "fill", label: "Looking for a video (this can use a Supadata credit)" }]} onDone={() => { void qc.invalidateQueries({ queryKey: ["path", roadmap.id] }); }}
+                again={{ label: "Try again", start: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())) }} onRetry={setJobId} />}
             </div>
           )}
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs)}

@@ -6,9 +6,12 @@ Why this file exists:
   (queued/running/needs_key/done/failed), the stage (profiler, market_analyst, architect, saving, done),
   progress counts, and, for a failed job, `error_kind` (e.g. 'deadline', 'quota_exhausted', 'auth') with
   a safe message.
-- POST /jobs/{id}/retry restarts a failed (or needs_key) job: it makes a NEW job for the same roadmap
+- POST /jobs/{id}/retry restarts a failed (or needs_key) PLANNING job: it makes a NEW job for the same roadmap
   that reuses the saved intake, profile, outline and finished modules and builds only what is missing.
   The learner sends their key again (same headers as POST /roadmaps); it is never stored.
+- Only planning can be retried, and only while the roadmap has nothing to lose: planning replaces every
+  concept, and prepared modules, videos and ticks would be deleted with them. Other jobs (prepare a module,
+  find a video) are started again from their own routes, which keep finished work.
 """
 from typing import Annotated
 from uuid import UUID
@@ -61,6 +64,12 @@ async def retry_job(
     await require_writable(session, old.roadmap_id, user_id)           # the public sample is read-only, even for its owner
     if old.status not in ("failed", "needs_key"):
         raise HTTPException(status_code=409, detail=f"Only a failed job can be retried (this one is {old.status}).")
+    if old.kind != "generate":
+        raise HTTPException(status_code=409, detail='Only planning a roadmap can be retried. To try this again, open the roadmap and start it '
+                                                    'from there (for a module: "Prepare this module").')
+    if await repo.has_saved_work(session, old.roadmap_id):
+        raise HTTPException(status_code=409, detail="This roadmap already has prepared modules or ticked concepts, so planning it again "
+                                                    "would delete them. Nothing was changed.")
     saved = await repo.load_resume_state(session, old.roadmap_id, user_id)
     if saved is None or saved.intake is None:
         raise HTTPException(status_code=409, detail="This roadmap has no saved intake, so it cannot be retried.")

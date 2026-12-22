@@ -7,7 +7,7 @@ Why this file exists:
   the extra cost of distance (query time minus what the same queries would take with the database next door, `LOCAL_ROUND_TRIP_S` each).
   Server and database are both in Mumbai, so this should be tiny; it is the check that the two really are close.
 - It runs the same function the "Prepare this module" button starts (`run_roadmap_job`), inside the API container, on a module of YOUR
-  roadmap. It writes real rows for that module (resources, path steps), exactly like the button.
+  roadmap. It writes real rows for that module (resources, path steps), exactly like the button, so it refuses the public sample.
 - It spends nothing unless you say so: it refuses to run unless STUDYGRAPH_ZERO_BUDGET is set (`supadata` blocks only transcript credits),
   or you pass --spend. Your LLM key is asked for with a hidden prompt; it is never an argument, a file or part of the output.
 
@@ -81,6 +81,16 @@ async def pick_module(session, roadmap_id: str, wanted: str | None) -> tuple[str
     raise SystemExit("No such module, or every module of this roadmap is already prepared.")
 
 
+async def owner_of(session, roadmap_id: str) -> str:
+    """The roadmap's owner. Refuses the public sample: this script writes real rows to the roadmap it is given."""
+    row = (await session.execute(text("select user_id, is_sample from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).first()
+    if row is None:
+        raise SystemExit("Roadmap not found.")
+    if row[1]:
+        raise SystemExit("That roadmap is the public sample. This script writes to the roadmap it is given, so it refuses the sample.")
+    return str(row[0])
+
+
 async def run(roadmap_id: str, wanted_module: str | None, provider: str, api_key: str, label: str) -> dict:
     from uuid import UUID
 
@@ -90,9 +100,7 @@ async def run(roadmap_id: str, wanted_module: str | None, provider: str, api_key
 
     meter = QueryMeter(engine)
     async with SessionLocal() as session:
-        owner = (await session.execute(text("select user_id from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).scalar()
-        if owner is None:
-            raise SystemExit("Roadmap not found.")
+        owner = await owner_of(session, roadmap_id)
         module_id, title = await pick_module(session, roadmap_id, wanted_module)
         before = await repo.module_progress(session, roadmap_id, module_id)
     meter.statements, meter.seconds = 0, 0.0                      # count only the job itself

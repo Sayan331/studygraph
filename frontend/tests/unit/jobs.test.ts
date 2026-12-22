@@ -1,6 +1,6 @@
 /** jobs.test.ts - how job rows become steps, polling pace, and plain-language failure text. */
 import { describe, expect, it } from "vitest";
-import { failureHelp, needsNewKey, PLAN_STEPS, PREPARE_STEPS, pollInterval, stepIndex } from "@/lib/jobs";
+import { failedJobAction, failureHelp, needsNewKey, PLAN_STEPS, PREPARE_STEPS, pollInterval, stepIndex } from "@/lib/jobs";
 
 describe("stepIndex", () => {
   it("follows the stage", () => {
@@ -36,6 +36,16 @@ describe("failure text", () => {
     expect(needsNewKey({ status: "needs_key", error_kind: null })).toBe(true);
     expect(needsNewKey({ status: "failed", error_kind: "auth" })).toBe(true);
     expect(needsNewKey({ status: "failed", error_kind: "timeout" })).toBe(false);
+  });
+});
+
+describe("after a failed job", () => {
+  it("retries only planning; other jobs are started again by their own screen, never retried", () => {
+    expect(failedJobAction("generate", false)).toBe("retry");
+    for (const kind of ["run_roadmap", "resolve_module", "regenerate_node", "build_path", "fill_gaps"]) {
+      expect(failedJobAction(kind, true)).toBe("again");
+      expect(failedJobAction(kind, false)).toBe("none");
+    }
   });
 });
 

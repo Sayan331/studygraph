@@ -179,6 +179,21 @@ async def load_latest_market_snapshot(session: AsyncSession, domain: str, region
 
 # ---------------------------------------------------------------- the graph
 
+class RoadmapHasWork(Exception):
+    """Rewriting this roadmap's graph would delete prepared modules, videos or ticks."""
+
+
+async def has_saved_work(session: AsyncSession, roadmap_id: UUID) -> bool:
+    """True if planning this roadmap again would destroy something: a built study path, videos or articles attached to a concept, or a ticked
+    concept. All of them hang off the concepts, and planning replaces every concept."""
+    row = (await session.execute(
+        text("""select exists (select 1 from path_steps where roadmap_id = cast(:rid as uuid)
+                                                          and (built_at is not null or jsonb_array_length(segments) > 0))
+                    or exists (select 1 from progress where roadmap_id = cast(:rid as uuid) and status <> 'not_started')"""),
+        {"rid": str(roadmap_id)})).first()
+    return bool(row and row[0])
+
+
 async def _write_graph(
     session: AsyncSession, roadmap_id: UUID, module_titles: list[tuple[str, str]],
     concepts: list[dict[str, Any]], edges: list[Edge], order: list[str],
@@ -186,8 +201,11 @@ async def _write_graph(
     """Replace the roadmap's modules, concepts, edges and path steps (children cascade on delete).
 
     module_titles: [(module_slug, title)] in learning order; concepts carry `module` = module slug.
+    Raises RoadmapHasWork instead of replacing a roadmap that already has videos, built paths or ticks, whoever is calling.
     """
     rid = str(roadmap_id)
+    if await has_saved_work(session, roadmap_id):
+        raise RoadmapHasWork("This roadmap already has prepared modules or ticked concepts; planning it again would delete them.")
     await session.execute(text("delete from modules where roadmap_id = cast(:rid as uuid)"), {"rid": rid})
 
     module_ids = {slug: uuid4() for slug, _ in module_titles}

@@ -2,19 +2,23 @@
 /**
  * JobProgress.tsx - live progress of one background job: a stepper, elapsed time, and clear failure states.
  * Why: planning a roadmap takes minutes. The learner sees which step is running (polled from GET /jobs/{id}), can leave and come back,
- * and on failure gets plain words plus a Retry button (or a link to Settings when the key is the problem).
+ * and on failure gets plain words plus a button to try again (and a link to Settings when the key is the problem).
+ * The button depends on the job's kind as the server reports it: a planning job is retried, any other job is started again by the caller.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getJob, retryJob } from "@/lib/api";
-import { failureHelp, needsNewKey, pollInterval, stepIndex, type Step } from "@/lib/jobs";
+import { failedJobAction, failureHelp, needsNewKey, pollInterval, stepIndex, type Step } from "@/lib/jobs";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { jobId: string; steps: Step[]; onDone?: () => void; onRetry?: (newJobId: string) => void };
+type Props = {
+  jobId: string; steps: Step[]; onDone?: () => void; onRetry?: (newJobId: string) => void;
+  again?: { label: string; start: () => Promise<{ job_id: string }> };       // starts the same work afresh, for jobs that are not planning
+};
 
-export function JobProgress({ jobId, steps, onDone, onRetry }: Props) {
+export function JobProgress({ jobId, steps, onDone, onRetry, again }: Props) {
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const job = useQuery({
@@ -22,8 +26,12 @@ export function JobProgress({ jobId, steps, onDone, onRetry }: Props) {
     queryFn: () => getJob(jobId),
     refetchInterval: (q) => pollInterval(q.state.data, (Date.now() - started) / 1000),
   });
-  const retry = useMutation({ mutationFn: () => retryJob(jobId, llmHeaders(useSettings.getState())), onSuccess: (r) => onRetry?.(r.job_id) });
   const status = job.data?.status;
+  const action = job.data ? failedJobAction(job.data.kind, Boolean(again)) : "none";
+  const retry = useMutation({
+    mutationFn: async () => (action === "again" ? again!.start() : retryJob(jobId, llmHeaders(useSettings.getState()))),
+    onSuccess: (r) => onRetry?.(r.job_id),
+  });
 
   useEffect(() => { if (status === "done") onDone?.(); }, [status, onDone]);
   useEffect(() => {
@@ -63,7 +71,7 @@ export function JobProgress({ jobId, steps, onDone, onRetry }: Props) {
           {j.error && failureHelp(j) !== j.error && <p className="mt-2 text-xs text-muted">Details from the server: {j.error}</p>}
           <div className="mt-3 flex gap-3">
             {needsNewKey(j) && <Link href="/settings" className="btn-primary">Open Settings</Link>}
-            <button type="button" onClick={() => retry.mutate()} disabled={retry.isPending} className="btn-secondary disabled:opacity-50">Retry</button>
+            {action !== "none" && <button type="button" onClick={() => retry.mutate()} disabled={retry.isPending} className="btn-secondary disabled:opacity-50">{action === "again" ? again!.label : "Retry"}</button>}
           </div>
           {retry.isError && <p className="mt-2 text-sm text-bad">{retry.error.message}</p>}
         </div>

@@ -59,6 +59,36 @@ test("prepare a waiting module: estimate, start, progress, result", async ({ pag
   await page.screenshot({ path: `${SHOTS}/05-prepare-done-phone.png` });
 });
 
+test("a failed prepare offers Prepare again (also after a reload), never Retry", async ({ page }) => {
+  await page.addInitScript((v) => localStorage.setItem("studygraph.settings.v1", JSON.stringify(v)), FAKE);
+  const started: unknown[] = [];
+  let retried = 0;
+  await page.route(`**/roadmaps/${ID}`, (r) => r.fulfill({ json: roadmap }));
+  await page.route(`**/roadmaps/${ID}/path`, (r) => r.fulfill({ json: { ...fullPath, steps: fullPath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id)) } }));
+  await page.route(`**/roadmaps/${ID}/prepare_estimate*`, (r) => r.fulfill({ json: { steps: 4, already_prepared: false, max_credits: 8, roadmap_credits_left: 9, roadmap_credit_cap: 12, cycle_credits_left: 78 } }));
+  await page.route(`**/roadmaps/${ID}/prepare`, async (r) => { started.push(r.request().postDataJSON()); await r.fulfill({ status: 202, json: { roadmap_id: ID, job_id: `f${started.length}` } }); });
+  await page.route("**/jobs/*/retry", (r) => { retried++; return r.fulfill({ status: 409, json: { detail: "no" } }); });
+  await page.route("**/jobs/f1", (r) => r.fulfill({ json: { ...job("failed", "module 1/1: resolving"), id: "f1", error: "The model is overloaded.", error_kind: "unavailable" } }));
+  await page.route("**/jobs/f2", (r) => r.fulfill({ json: { ...job("running", "module 1/1: filling gaps"), id: "f2" } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/r/${ID}`);
+  const card = page.getByRole("group", { name: `Prepare module: ${thirdModule.title}` });
+  await card.getByRole("button", { name: "Prepare this module" }).click({ timeout: 20000 });
+  await card.getByRole("button", { name: "Start" }).click();
+  await expect(card.getByText("The job stopped.")).toBeVisible({ timeout: 15000 });
+  await expect(card.getByRole("button", { name: "Prepare again" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  await page.reload();                                        // the same tab remembers the failed job
+  await expect(card.getByText("The job stopped.")).toBeVisible({ timeout: 20000 });
+  await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await card.screenshot({ path: `${SHOTS}/05-prepare-failed-phone.png` });
+  await card.getByRole("button", { name: "Prepare again" }).click();
+  await expect(card.getByText("Filling gaps with articles or notes")).toBeVisible({ timeout: 15000 });
+  expect(started).toEqual([{ module_id: thirdModule.id }, { module_id: thirdModule.id }]);    // a normal prepare of the same module
+  expect(retried).toBe(0);
+});
+
 test("graph shows the banner for waiting modules and hollow 'not prepared' nodes", async ({ page }) => {
   await page.route(`**/roadmaps/${ID}`, (r) => r.fulfill({ json: roadmap }));
   await page.route(`**/roadmaps/${ID}/path`, (r) => r.fulfill({ json: { ...fullPath, steps: fullPath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id)) } }));

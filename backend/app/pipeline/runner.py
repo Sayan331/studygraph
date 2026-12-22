@@ -230,6 +230,9 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             order = architect.study_order(graph.value)
             await write(repo.save_graph, roadmap_id, graph.value, order)
             await write(repo.set_roadmap_status, roadmap_id, "ready")
+    except repo.RoadmapHasWork as err:
+        await fail("has_work", f"{err} Nothing was deleted.")
+        return
     except PartialGraphError as err:
         state.progress = err.progress          # the architect's own, final view of what is finished
         await fail(err.kind, f"{err}{await keep_finished_work(err.kind)}")
