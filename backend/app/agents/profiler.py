@@ -11,6 +11,7 @@ LLMs judge, code computes: hour totals are calculated here, not by the model.
 """
 import json
 
+from app.llm.gateway import Patience
 from app.llm.prompts import load_prompt
 from app.llm.structured import StructuredResult, generate_structured
 from app.schemas.profile import Intake, LearnerProfile, ProfilerQuestions
@@ -53,9 +54,9 @@ async def ask_questions(intake: Intake, *, provider: str, api_key: str) -> Struc
 
 
 async def build_profile(
-    intake: Intake, answers: dict[str, str], *, provider: str, api_key: str
+    intake: Intake, answers: dict[str, str], *, provider: str, api_key: str, patience: Patience = "interactive"
 ) -> StructuredResult[LearnerProfile]:
-    """Pass 2: the final learner profile from the intake plus any answers."""
+    """Pass 2: the final learner profile from the intake plus any answers. patience: "background" inside a job."""
     answers_text = (
         json.dumps(answers, indent=2, ensure_ascii=False) if answers else "(no follow-up questions were asked)"
     )
@@ -70,6 +71,7 @@ async def build_profile(
         ),
         tier="cheap",
         max_tokens=2048,
+        patience=patience,
     )
 
     # Code computes the numbers; the model only extracted the deadline and judged feasibility.

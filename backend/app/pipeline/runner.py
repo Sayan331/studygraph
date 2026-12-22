@@ -21,9 +21,11 @@ Things a beginner may find surprising:
 """
 import asyncio
 import logging
+from collections import Counter
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,11 +79,13 @@ async def _web_credits_left(factory, user_id: str) -> int:
     return max(0, get_limits().per_user.web_searches_per_day - used)
 
 
-def tally(records: list[CallRecord], provider: str) -> dict[str, int]:
-    """Numbers computed in code from every request made (failed ones and retries included)."""
+def tally(records: list[CallRecord], provider: str) -> dict[str, Any]:
+    """Numbers computed in code from every request made (failed ones and retries included). If any failed, `failed_by_reason` counts them
+    by error kind and HTTP status, e.g. {"unavailable:503": 4, "timeout": 1}, so the reasons outlive the server's logs."""
     strong_model = resolve_model(provider, "strong")
     strong = sum(1 for c in records if c.model == strong_model)
-    return {
+    reasons = Counter(f"{c.error_kind}:{c.status}" if c.status else str(c.error_kind) for c in records if not c.ok)
+    return ({"failed_by_reason": dict(reasons)} if reasons else {}) | {
         "llm_calls": len(records), "failed_calls": sum(1 for c in records if not c.ok),
         "strong_calls": strong, "cheap_calls": len(records) - strong,
         "fallback_calls": sum(1 for c in records if c.fallback),
@@ -189,7 +193,8 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                 log.info("job %s resume: reusing the saved learner profile", job_id)
             else:
                 answers = {a.question: a.answer for a in intake.answers if a.answer.strip()}
-                profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key)
+                # Nobody is waiting on this request, so both cheap steps ride out an overload as the later ones do.
+                profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key, patience="background")
                 profile_value = profile.value
                 await write(repo.save_learner_profile, roadmap_id, user_id, profile_value)
 
@@ -207,7 +212,8 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                     market_value = await repo.load_latest_market_snapshot(session, domain)
                 if market_value is None:
                     log.info("job %s: web-search allowance used up, market analysis from model knowledge only", job_id)
-                    market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key, search=None)
+                    market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key, search=None,
+                                                          patience="background")
                     market_value = market.value
                     await write(repo.save_market_snapshot, market_value)
                 else:
@@ -215,7 +221,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             else:
                 state.web = CountingLedger(DbLedger(factory), caps={"web_searches": web_left})      # can never spend more than the learner has left today
                 market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
-                                                      search=market_search(factory, state.web))
+                                                      search=market_search(factory, state.web), patience="background")
                 market_value = market.value
                 await write(repo.save_market_snapshot, market_value)
 

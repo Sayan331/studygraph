@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from app.ingestion.ledger import BudgetExceeded
 from app.ingestion.transcripts import ProviderFailed
 from app.ingestion.websearch import SearchResult, WebSearchProvider
+from app.llm.gateway import Patience
 from app.llm.prompts import load_prompt
 from app.llm.structured import StructuredResult, generate_structured
 from app.schemas.graph import MarketSnapshot
@@ -58,6 +59,7 @@ def cited_urls(cited: list[str], results: list[SearchResult]) -> list[str]:
 
 async def analyse(
     domain: str, target_role: str, *, provider: str, api_key: str, search: WebSearchProvider | None = None,
+    patience: Patience = "interactive",
 ) -> StructuredResult[MarketSnapshot]:
     """Skill-demand snapshot for one domain: from web sources when `search` works, otherwise from the model's own knowledge (unverified)."""
     results = await _find_sources(domain, target_role, search) if search is not None else []
@@ -70,6 +72,7 @@ async def analyse(
         user=user,
         tier="cheap",
         max_tokens=3072,
+        patience=patience,
     )
 
     # Code owns these fields: the model must not decide what counts as verified.

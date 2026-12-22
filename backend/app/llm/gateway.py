@@ -22,7 +22,9 @@ Lessons built in here:
   reported through LLMResult.finish_reason (structured.py raises kind="truncated").
 - Every provider request (each retry too, success or failure) is logged and, when a caller has
   set `call_recorder`, appended to its list as a `CallRecord`. A failed job can then still report model,
-  tokens, finish reason, seconds and error kind for every request it made.
+  tokens, finish reason, seconds, error kind and HTTP status for every request it made.
+- The HTTP status is read from the provider's real reply (`http_status`), not from LiteLLM's exception: LiteLLM
+  fills in a number of its own when nothing came back (408) and renames some replies (529 becomes 500).
 - A 429 can mean "wait a few seconds" or "daily quota used up, back in 11 hours". The
   provider says which in its retry hint; if the hint is longer than our longest back-off we stop
   at once with kind="quota_exhausted" instead of burning requests, and the cheap-model fallback
@@ -38,6 +40,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+import httpx
 import litellm
 import yaml
 
@@ -86,15 +89,32 @@ def describe_wait(seconds: float) -> str:
     return f"about {round(seconds)} s"
 
 
+def http_status(error: BaseException) -> int | None:
+    """The HTTP status the provider really sent, found on the underlying httpx error. None if it sent no reply
+    (our own timeout, no connection). Only the number is read, never the reply's text."""
+    seen: set[int] = set()
+    todo: list[BaseException | None] = [error]
+    while todo:
+        current = todo.pop()
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, httpx.HTTPStatusError):
+            return current.response.status_code
+        todo += [current.__cause__, current.__context__, getattr(current, "original_exception", None)]
+    return None
+
+
 class LLMError(Exception):
     """Any LLM failure, with a user-safe message and a `kind` code."""
 
-    def __init__(self, message: str, kind: str = "other", retry_after: float | None = None) -> None:
+    def __init__(self, message: str, kind: str = "other", retry_after: float | None = None, status: int | None = None) -> None:
         super().__init__(message)
         # auth, not_found, rate_limit, quota_exhausted, timeout, unavailable, connection,
         # bad_output, truncated (raised by structured.py), other
         self.kind = kind
         self.retry_after = retry_after  # seconds the provider asked us to wait, if it said
+        self.status = status            # HTTP status of the provider's reply, if there was one
 
 
 @dataclass
@@ -110,12 +130,14 @@ class CallRecord:
     reasoning_tokens: int = 0
     error_kind: str | None = None      # timeout, unavailable, rate_limit, quota_exhausted, auth...
     fallback: bool = False             # True = the cheap model answering after the strong one failed
+    status: int | None = None          # HTTP status of a failed request; None when the provider sent no reply
 
     def describe(self) -> str:
         if self.ok:
             return (f"{self.model} | ok | finish={self.finish_reason} | in={self.tokens_in} out={self.tokens_out} "
                     f"(thinking={self.reasoning_tokens}) | {self.seconds}s{' | fallback' if self.fallback else ''}")
-        return f"{self.model} | FAILED kind={self.error_kind} | {self.seconds}s{' | fallback' if self.fallback else ''}"
+        status = f" status={self.status}" if self.status else ""
+        return f"{self.model} | FAILED kind={self.error_kind}{status} | {self.seconds}s{' | fallback' if self.fallback else ''}"
 
 
 # A job sets this to a fresh list; every request made inside it (including in tasks it starts) adds a record.
@@ -210,7 +232,7 @@ async def _call_once(*, fallback: bool = False, **request) -> LLMResult:
         result = await _request(**request)
     except LLMError as err:
         _record(CallRecord(model=request["model"], ok=False, seconds=round(time.perf_counter() - start, 1),
-                           error_kind=err.kind, fallback=fallback))
+                           error_kind=err.kind, status=err.status, fallback=fallback))
         raise
     _record(CallRecord(model=result.model, ok=True, seconds=result.seconds, finish_reason=result.finish_reason,
                        tokens_in=result.tokens_in, tokens_out=result.tokens_out,
@@ -247,24 +269,24 @@ async def _request(
         response = await asyncio.wait_for(litellm.acompletion(**kwargs), timeout + HARD_LIMIT_MARGIN)
     except asyncio.TimeoutError:
         raise LLMError(f"The model did not answer within {timeout:.0f}s.", "timeout") from None
-    except litellm.AuthenticationError:
-        raise LLMError("The provider rejected this API key.", "auth") from None
-    except litellm.NotFoundError:
-        raise LLMError(f"Model '{model}' was not found for this provider.", "not_found") from None
+    except litellm.AuthenticationError as exc:
+        raise LLMError("The provider rejected this API key.", "auth", status=http_status(exc)) from None
+    except litellm.NotFoundError as exc:
+        raise LLMError(f"Model '{model}' was not found for this provider.", "not_found", status=http_status(exc)) from None
     except litellm.RateLimitError as exc:
         # Read the retry hint now: `from None` below drops the original error (and its text).
         raise LLMError(
             "The provider's rate limit was reached. Try again shortly.", "rate_limit",
-            retry_after=retry_hint_seconds(str(exc)),
+            retry_after=retry_hint_seconds(str(exc)), status=http_status(exc),
         ) from None
-    except litellm.Timeout:
-        raise LLMError(f"The model did not answer within {timeout:.0f}s.", "timeout") from None
-    except (litellm.ServiceUnavailableError, litellm.InternalServerError):
-        raise LLMError("The provider is overloaded right now. Try again shortly.", "unavailable") from None
-    except litellm.APIConnectionError:
-        raise LLMError("Could not reach the provider.", "connection") from None
+    except litellm.Timeout as exc:
+        raise LLMError(f"The model did not answer within {timeout:.0f}s.", "timeout", status=http_status(exc)) from None
+    except (litellm.ServiceUnavailableError, litellm.InternalServerError) as exc:
+        raise LLMError("The provider is overloaded right now. Try again shortly.", "unavailable", status=http_status(exc)) from None
+    except litellm.APIConnectionError as exc:
+        raise LLMError("Could not reach the provider.", "connection", status=http_status(exc)) from None
     except Exception as exc:
-        raise LLMError(f"LLM call failed ({type(exc).__name__}).") from None
+        raise LLMError(f"LLM call failed ({type(exc).__name__}).", status=http_status(exc)) from None
 
     usage = getattr(response, "usage", None)
     details = getattr(usage, "completion_tokens_details", None)

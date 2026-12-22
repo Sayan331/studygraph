@@ -71,13 +71,13 @@ def world(monkeypatch):
                  "set_roadmap_status", "save_outline"):
         monkeypatch.setattr(runner.repo, name, recorder(name))
 
-    async def fake_profile(intake, answers, *, provider, api_key):
+    async def fake_profile(intake, answers, *, provider, api_key, patience="interactive"):
         w.keys_seen.append(api_key)
         w.answers_seen = answers
         _call("cheap")
         return Result("PROFILE", [])
 
-    async def fake_market(domain, role, *, provider, api_key, search=None):
+    async def fake_market(domain, role, *, provider, api_key, search=None, patience="interactive"):
         w.keys_seen.append(api_key)
         _call("cheap")
         return Result("MARKET", [])
@@ -235,7 +235,7 @@ def resumable(world, monkeypatch):
     monkeypatch.setattr(runner.architect, "build_graph", fake_build_graph)
     world.profile_calls = []
 
-    async def counting_profile(intake, answers, *, provider, api_key):
+    async def counting_profile(intake, answers, *, provider, api_key, patience="interactive"):
         world.profile_calls.append(intake)
         _call("cheap")
         return Result("NEW-PROFILE", [])
@@ -324,7 +324,7 @@ def _spending_market(monkeypatch, world, per_search=1, searches=2, then_fail=Fal
     monkeypatch.setattr(runner, "DbLedger", lambda factory: shared)
     monkeypatch.setattr(runner, "market_search", lambda factory, ledger=None: Search(ledger))
 
-    async def analyse(domain, role, *, provider, api_key, search=None):
+    async def analyse(domain, role, *, provider, api_key, search=None, patience="interactive"):
         for _ in range(searches):
             await search.search("q", 3)
         if then_fail:
@@ -386,7 +386,7 @@ def test_at_the_daily_web_cap_the_roadmap_is_still_built_from_model_knowledge_an
     _tripwire_search(monkeypatch)
     seen = {}
 
-    async def analyse(domain, role, *, provider, api_key, search=None):
+    async def analyse(domain, role, *, provider, api_key, search=None, patience="interactive"):
         seen["search"] = search
         _call("cheap")
         return Result("MARKET-FROM-KNOWLEDGE", [])
@@ -430,7 +430,7 @@ def test_with_one_credit_left_the_job_can_spend_only_one(world, monkeypatch):
         await real_spend(service, amount)
     world.shared_ledger.spend = spy
 
-    async def analyse(domain, role, *, provider, api_key, search=None):
+    async def analyse(domain, role, *, provider, api_key, search=None, patience="interactive"):
         for _ in range(2):                                                # the real analyst asks for two and survives a refusal
             try:
                 await search.search("q", 3)
