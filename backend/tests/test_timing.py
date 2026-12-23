@@ -25,15 +25,22 @@ def test_a_note_is_timed_from_its_words():
     assert t.minutes == 8 and "2 min reading the note" in t.detail
 
 
-def test_an_article_of_unknown_length_makes_the_total_a_floor():
-    t = built(has_article=True, questions=3)
-    assert t.label == "at least 9 min"
-    assert t.detail == "9 min on interview questions, plus reading the linked article (its length is not measured)."
+def test_an_article_of_unknown_length_is_named_and_left_out_of_the_total():
+    t = built(has_article=True, questions=1)
+    assert (t.minutes, t.label) == (3, "Article (reading time not measured) + 3 min of questions")
+    assert t.detail == "3 min on interview questions. Not in the total: reading the linked article."
+    assert "at least" not in t.label
+
+
+def test_a_note_beside_an_article_is_counted_and_named():
+    assert built(has_article=True, note_words=300, questions=2).label == "Article (reading time not measured) + 8 min of note and questions"
+    assert built(has_article=True, note_words=300).label == "Article (reading time not measured) + 2 min of note"
 
 
 def test_a_concept_with_nothing_to_time_says_so():
     assert built().label == "time not measured"
-    assert built(has_article=True).label == "time not measured"
+    assert built(has_article=True).label == "Article (reading time not measured)"
+    assert built(has_article=True).detail == "Not in the total: reading the linked article."
 
 
 def test_an_unprepared_concept_is_marked_as_an_estimate_by_level():

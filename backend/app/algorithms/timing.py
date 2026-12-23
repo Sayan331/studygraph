@@ -6,8 +6,8 @@ time. What the learner sees is worked out here from real things:
 - Before a concept is prepared: a fixed planning allowance by level, always marked "(estimate)".
 - After it is prepared: the chosen video (longer than its running time, for pausing and notes), the words of a written note, and time to answer
   each interview question.
-Nothing is added for practice: the app has no practice material yet. An article's length is not known (only its link is stored), so the total says
-"at least" instead of guessing it. The numbers are assumptions kept in config/limits.yaml (`study_time`).
+Nothing is added for practice: the app has no practice material yet. An article's length is not known (only its link is stored), so it is not
+guessed: the label says it is not measured and the total leaves it out. The numbers are assumptions kept in config/limits.yaml (`study_time`).
 """
 from dataclasses import dataclass
 
@@ -55,9 +55,10 @@ def study_time(*, level: str, built: bool, watch_minutes: float, note_words: int
     unmeasured = has_article and watch_minutes <= 0             # articles are only shown on a concept with no video
     detail = ", ".join(parts)
     if unmeasured:
-        extra = "reading the linked article (its length is not measured)"
-        detail = f"{detail}, plus {extra}" if detail else extra[0].upper() + extra[1:]
+        left_out = "Not in the total: reading the linked article."
+        counted = " and ".join(name for name, present in (("note", note_words > 0), ("questions", questions > 0)) if present)
+        label = "Article (reading time not measured)" + (f" + {total} min of {counted}" if total else "")
+        return StudyTime(total, False, label, f"{detail}. {left_out}" if detail else left_out)
     if total == 0:
-        return StudyTime(0, False, "time not measured", f"{detail}." if detail else "Nothing to time yet.")
-    label = f"at least {total} min" if unmeasured else f"{total} min"
-    return StudyTime(total, False, label, f"{detail}.")
+        return StudyTime(0, False, "time not measured", "Nothing to time yet.")
+    return StudyTime(total, False, f"{total} min", f"{detail}.")

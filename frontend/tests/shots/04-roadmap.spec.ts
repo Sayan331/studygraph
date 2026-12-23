@@ -25,7 +25,7 @@ test("desktop graph", async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/04-graph-open-desktop.png` });
 
   const transformer = page.getByRole("button", { name: /^Transformer Architecture Fundamentals/ });
-  await expect(transformer).toHaveAttribute("title", /Transformer Architecture Fundamentals, core, (at least )?\d+ min, has video/);   // full title on hover + status in words
+  await expect(transformer).toHaveAttribute("title", /Transformer Architecture Fundamentals, core, \d+ min, has video/);   // full title on hover + status in words
   await transformer.focus();
   await page.keyboard.press("Enter");                                                                                    // keyboard selects
   await expect(page.getByRole("complementary", { name: /Details: Transformer Architecture Fundamentals/ })).toBeVisible();
