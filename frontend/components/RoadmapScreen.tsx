@@ -62,7 +62,7 @@ export function RoadmapScreen({ id }: { id: string }) {
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it and to build your own roadmap.</p>
       )}
       {shown === "graph" && waiting > 0 && !r.is_sample && (
-        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title, or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>
+        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title (zoom in to see it), or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>
       )}
       <div className="flex min-h-0 flex-1">
         {/* The Path list scrolls in its own box, which must be `relative`: otherwise absolutely positioned things in the list make the whole page tall. */}

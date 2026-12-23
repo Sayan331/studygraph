@@ -120,8 +120,7 @@ test("graph: Prepare buttons on lane titles and in an unprepared concept's panel
   const controls = await page.getByRole("button", { name: "Zoom in" }).boundingBox();
   expect(title!.x + title!.width).toBeLessThan(controls!.x);                       // title ends left of the controls (or they are on another row)
 
-  await page.getByRole("button", { name: "Fit whole graph on screen" }).click();
-  await page.waitForTimeout(600);
+  // on the opening view: zoomed out to the whole roadmap, the buttons are too small to click and are hidden
   await page.getByRole("button", { name: `Prepare this module: ${thirdModule.title}` }).click();
   const panel = page.getByRole("complementary", { name: `Module: ${thirdModule.title}` });
   await expect(panel.getByText("Not prepared yet.")).toBeVisible();

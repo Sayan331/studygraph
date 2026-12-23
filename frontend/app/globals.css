@@ -83,6 +83,39 @@ html { scroll-behavior: smooth; }
   .btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { transform: none; }
 }
 
+/*
+ * The knowledge graph's canvas (not the landing page's pictures): soft dark purple with a faint dot pattern. The dots are painted in screen
+ * pixels, so they look the same at every zoom; the module bands are half-transparent so the dots show through them.
+ * GraphView sets data-detail and the --zoom / --line-scale / --title-size values from the current zoom.
+ */
+.graph-canvas {
+  --canvas: #1b1631;
+  --halo: #221c3a;
+  --lane-base: rgba(44, 36, 74, 0.5);
+  --lane-tint: 9%;
+  --lane-line: rgba(179, 163, 255, 0.16);
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, rgba(179, 163, 255, 0.22) 1px, transparent 1.6px);
+  background-size: 22px 22px;
+}
+.react-flow { --halo: #121116; }
+.graph-canvas .react-flow { --halo: #221c3a; background: transparent; }
+.concept-label { transform: translateX(-50%); transform-origin: top center; transition: opacity 0.2s ease; }
+.lane-title { transition: opacity 0.2s ease, visibility 0.2s; }
+.lane-overview { transform: translateX(max(0px, min(var(--pan-left, 0px), calc(var(--room, 0px) - 100%)))); }
+.lane-overview { opacity: 0; visibility: hidden; font-size: var(--title-size, 16px); line-height: 1.25; transition: opacity 0.2s ease, visibility 0.2s; }
+[data-detail="overview"] { --line-boost: 0.18; }
+[data-detail="overview"] .concept-label { opacity: 0; }
+[data-detail="overview"] .concept:hover .concept-label,
+[data-detail="overview"] .concept:focus-within .concept-label,
+[data-detail="overview"] .concept-selected .concept-label { opacity: 1; transform: translateX(-50%) scale(calc(0.85 / var(--zoom, 1))); }
+/* the pointed concept's enlarged name must sit above its neighbours */
+[data-detail="overview"] .react-flow__node-concept:hover, [data-detail="overview"] .react-flow__node-concept:focus-within { z-index: 20 !important; }
+[data-detail="overview"] .lane-title { opacity: 0; visibility: hidden; }            /* hidden also takes the button out of reach: too small to click */
+[data-detail="overview"] .lane-title button { pointer-events: none; }
+[data-detail="overview"] .lane-overview { opacity: 1; visibility: visible; padding: 0 0.4em; border-radius: 0.4em; background: rgba(27, 22, 49, 0.88); }
+[data-detail="overview"] .graph-minimap { display: none; }                           /* the whole roadmap is already on screen */
+
 /* React Flow controls and minimap in the app palette. */
 .react-flow__controls { border-radius: 14px; overflow: hidden; border: 0.8px solid var(--line); box-shadow: none; }
 .react-flow__controls-button { background: var(--panel); color: #fff; border-bottom: 0.8px solid var(--line); width: 32px; height: 32px; }
