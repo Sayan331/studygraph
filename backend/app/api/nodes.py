@@ -50,7 +50,7 @@ async def regenerate_node(
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "regenerate_node")
-    job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="regenerate_node")
+    job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="regenerate_node", module_id=module_id, concept_id=concept_id)
     await session.commit()
     background.add_task(run_fill_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=module_id, provider=provider,
                         api_key=x_llm_key, refill=True, only_concept_ids={str(concept_id)})

@@ -16,6 +16,18 @@ JobKind = Literal["generate", "resolve_module", "regenerate_node", "build_path",
 JobState = Literal["queued", "running", "needs_key", "done", "failed"]
 
 
+class LatestJob(BaseModel):
+    """The newest job of one roadmap, sent with the roadmap so any page (new tab, other device) can find work in progress or one that stopped."""
+
+    id: UUID
+    kind: JobKind
+    status: JobState
+    stage: str | None = None
+    module_id: UUID | None = None       # set for module jobs
+    concept_id: UUID | None = None      # set for "find a video for this concept"
+    updated_at: datetime
+
+
 class JobStatus(BaseModel):
     id: UUID
     roadmap_id: UUID

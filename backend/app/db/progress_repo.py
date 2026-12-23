@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.jobs import LatestJob
 from app.schemas.progress import ProgressSaved, ProgressSummary, RoadmapListItem, percent_of, summarize
 
 
@@ -63,11 +64,23 @@ async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapList
                                            where c.module_id = m.id and p.built_at is null)) as prepared_modules,
                        (select count(*) from concepts c where c.roadmap_id = r.id) as concepts,
                        (select count(*) from progress g where g.roadmap_id = r.id and g.user_id = r.user_id
-                                                          and g.status = 'done' and g.segment_ref = '') as done
+                                                          and g.status = 'done' and g.segment_ref = '') as done,
+                       j.id as job_id, j.kind as job_kind, j.status as job_status, j.stage as job_stage, j.module_id as job_module_id,
+                       j.concept_id as job_concept_id, j.updated_at as job_updated_at
                 from roadmaps r
+                left join lateral (select id, kind, status, stage, counts->>'module_id' as module_id, counts->>'concept_id' as concept_id, updated_at
+                                   from jobs where jobs.roadmap_id = r.id and jobs.user_id = r.user_id
+                                   order by created_at desc, id desc limit 1) j on true
                 where r.user_id = cast(:u as uuid) and not r.is_sample
                 order by r.created_at desc"""),
         {"u": user_id})).mappings().all()
     return [RoadmapListItem(id=row["id"], title=row["title"], topics=list(row["topics"]), status=row["status"], created_at=row["created_at"],
                             modules=int(row["modules"]), prepared_modules=int(row["prepared_modules"]), concepts=int(row["concepts"]),
-                            done=int(row["done"]), percent=percent_of(int(row["done"]), int(row["concepts"]))) for row in rows]
+                            done=int(row["done"]), percent=percent_of(int(row["done"]), int(row["concepts"])), latest_job=_latest_job(row)) for row in rows]
+
+
+def _latest_job(row) -> LatestJob | None:
+    if row.get("job_id") is None:
+        return None
+    return LatestJob(id=row["job_id"], kind=row["job_kind"], status=row["job_status"], stage=row["job_stage"], module_id=row["job_module_id"],
+                     concept_id=row["job_concept_id"], updated_at=row["job_updated_at"])

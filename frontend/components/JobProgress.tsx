@@ -16,9 +16,10 @@ import { llmHeaders, useSettings } from "@/lib/settings";
 type Props = {
   jobId: string; steps: Step[]; onDone?: () => void; onRetry?: (newJobId: string) => void;
   again?: { label: string; start: () => Promise<{ job_id: string }> };       // starts the same work afresh, for jobs that are not planning
+  title?: string;                                                            // given: show one line with this name instead of the list of steps
 };
 
-export function JobProgress({ jobId, steps, onDone, onRetry, again }: Props) {
+export function JobProgress({ jobId, steps, onDone, onRetry, again, title }: Props) {
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const job = useQuery({
@@ -46,11 +47,17 @@ export function JobProgress({ jobId, steps, onDone, onRetry, again }: Props) {
   const j = job.data;
   const current = stepIndex(j, steps);
   const failed = j.status === "failed" || j.status === "needs_key";
-  const seconds = Math.max(0, Math.round((now - started) / 1000));
+  // count from when the job began, so a page opened later shows the real waiting time
+  const age = now - Date.parse(j.created_at);
+  const seconds = Math.max(0, Math.round((age >= 0 && age < 3_600_000 ? age : now - started) / 1000));
+  const clockText = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
     <div>
-      <ol className="space-y-3" aria-label="Progress">
+      {title !== undefined ? (!failed && j.status !== "done" && (
+        <p role="status" className="flex items-center gap-2 text-sm"><Loader2 size={16} className="shrink-0 animate-spin" aria-hidden />
+          <span><b>{title}</b>: {steps[Math.min(current, steps.length - 1)]!.label} · {clockText}. You can close this page and come back.</span></p>
+      )) : <ol className="space-y-3" aria-label="Progress">
         {steps.map((s, i) => {
           const done = i < current, active = i === current && !failed && j.status !== "done";
           return (
@@ -62,11 +69,11 @@ export function JobProgress({ jobId, steps, onDone, onRetry, again }: Props) {
             </li>
           );
         })}
-      </ol>
-      {!failed && j.status !== "done" && <p className="mt-4 text-sm text-muted" role="status">Working for {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}. This usually takes a few minutes; you can leave this page and come back.</p>}
+      </ol>}
+      {title === undefined && !failed && j.status !== "done" && <p className="mt-4 text-sm text-muted" role="status">Working for {clockText}. This usually takes a few minutes; you can leave this page and come back.</p>}
       {failed && (
-        <div role="alert" className="mt-5 rounded-xl border border-bad/50 bg-bad/10 p-4">
-          <p className="font-semibold">The job stopped.</p>
+        <div role="alert" className={`${title === undefined ? "mt-5 " : ""}rounded-xl border border-bad/50 bg-bad/10 p-4`}>
+          <p className="font-semibold">{title === undefined ? "The job stopped." : `${title} stopped.`}</p>
           <p className="mt-1 text-sm">{failureHelp(j)}</p>
           {j.error && failureHelp(j) !== j.error && <p className="mt-2 text-xs text-muted">Details from the server: {j.error}</p>}
           <div className="mt-3 flex gap-3">

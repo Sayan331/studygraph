@@ -13,6 +13,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.jobs import LatestJob
+
 
 def percent_of(done: int, total: int) -> int:
     """Whole percent done, rounded down; 0 when there is nothing to do yet (an empty or failed roadmap)."""
@@ -64,6 +66,7 @@ class RoadmapListItem(BaseModel):
     concepts: int
     done: int                   # concepts the learner marked done
     percent: int                # done / concepts, rounded down, computed by percent_of
+    latest_job: LatestJob | None = None
 
 
 class RoadmapList(BaseModel):

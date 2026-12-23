@@ -42,6 +42,13 @@ export type JobStatus = z.infer<typeof jobStatus>;
 
 // ---------------------------------------------------------------- roadmap and path views (GET /roadmaps/{id}, GET /roadmaps/{id}/path)
 
+/** The newest job of a roadmap, sent with it (and in the list) so a new tab or another device can find it. */
+export const latestJob = z.object({
+  id: z.string(), kind: z.string(), status: z.enum(["queued", "running", "needs_key", "done", "failed"]), stage: z.string().nullable().default(null),
+  module_id: z.string().nullable().default(null), concept_id: z.string().nullable().default(null), updated_at: z.string(),
+});
+export type LatestJob = z.infer<typeof latestJob>;
+
 export const interviewQuestion = z.object({ question: z.string(), follow_ups: z.array(z.string()), strong_answer_includes: z.array(z.string()) });
 
 export const concept = z.object({
@@ -64,6 +71,7 @@ export const roadmapView = z.object({
   edges: z.array(z.object({ source: z.string(), target: z.string(), kind: z.string() })),
   study_order: z.array(z.string()),
   progress: progressSummary.default(noProgress),
+  latest_job: latestJob.nullable().default(null),
   is_sample: z.boolean().default(false),         // the public read-only sample: nothing on it can be changed except your own ticks
 });
 export type RoadmapView = z.infer<typeof roadmapView>;
@@ -102,6 +110,7 @@ export type ProgressSaved = z.infer<typeof progressSaved>;
 export const roadmapListItem = z.object({
   id: z.string(), title: z.string(), topics: z.array(z.string()), status: z.string(), created_at: z.string(),
   modules: z.number(), prepared_modules: z.number(), concepts: z.number(), done: z.number(), percent: z.number(),
+  latest_job: latestJob.nullable().default(null),
 });
 export type RoadmapListItem = z.infer<typeof roadmapListItem>;
 export const roadmapList = z.object({ roadmaps: z.array(roadmapListItem) });

@@ -26,7 +26,7 @@ def api(monkeypatch):
     app = FastAPI()
     app.include_router(roadmaps.router)
     app.include_router(nodes.router)
-    state = type("S", (), {"committed": 0, "tasks": [], "module_ok": True, "active": False, "created": [], "where": None})()
+    state = type("S", (), {"committed": 0, "tasks": [], "module_ok": True, "active": False, "created": [], "targets": [], "where": None})()
 
     class FakeSession:
         async def commit(self):
@@ -35,8 +35,9 @@ def api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
-    async def create(session, rid, uid, kind="fill_gaps", job_id=None):
+    async def create(session, rid, uid, kind="fill_gaps", job_id=None, module_id=None, concept_id=None):
         state.created.append(kind)
+        state.targets.append((module_id, concept_id))
         return uuid4()
 
     async def task(**kwargs):
@@ -85,6 +86,7 @@ def test_regenerate_runs_the_fill_job_for_that_one_concept_with_refill(api):
     state.where = (rid, mid, False)
     r = client.post(f"/nodes/{cid}/regenerate", headers={"X-LLM-Key": KEY})
     assert r.status_code == 202 and KEY not in r.text and state.created == ["regenerate_node"]
+    assert state.targets == [(mid, cid)]                              # the job row says which module and concept
     assert state.tasks[0]["only_concept_ids"] == {str(cid)} and state.tasks[0]["refill"] is True and state.tasks[0]["module_id"] == mid
 
 

@@ -3,7 +3,7 @@
  * Why: the backend reports `stage` names like "market_analyst" and error kinds like "quota_exhausted"; this file is the one place that
  * translates them, so the screens stay simple and the wording is easy to review.
  */
-import type { JobStatus } from "./schemas";
+import type { JobStatus, LatestJob, RoadmapListItem } from "./schemas";
 
 export type Step = { id: string; label: string; match?: string };      // `match`: the step is current while the stage text contains it
 
@@ -58,4 +58,38 @@ export function failedJobAction(kind: string, canStartAgain: boolean): "retry" |
 
 export function needsNewKey(job: Pick<JobStatus, "status" | "error_kind">): boolean {
   return job.status === "needs_key" || job.error_kind === "auth";
+}
+
+/** "Find a video for this concept". */
+export const FIND_VIDEO_STEPS: Step[] = [{ id: "fill", match: "filling", label: "Looking for a video (this can use a Supadata credit)" }];
+
+export const stepsFor = (kind: string): Step[] => (kind === "generate" ? PLAN_STEPS : kind === "regenerate_node" ? FIND_VIDEO_STEPS : PREPARE_STEPS);
+
+export const isRunning = (job: Pick<JobStatus, "status">): boolean => job.status === "queued" || job.status === "running";
+
+/** What the job is doing, in a few words; `name` is the module's or concept's title when it is known. */
+export function jobName(kind: string, name?: string): string {
+  if (kind === "generate") return "Planning your roadmap";
+  if (kind === "regenerate_node") return name ? `Looking for a video: ${name}` : "Looking for a video";
+  return name ? `Preparing "${name}"` : "Preparing a module";
+}
+
+/** One line for a card or banner: "Planning, step 2 of 4", or "Stopped: Retry" with the button the learner will find. */
+export function jobLine(job: Pick<LatestJob, "kind" | "status" | "stage">): string {
+  if (!isRunning(job)) return `Stopped: ${job.kind === "generate" ? "Retry" : job.kind === "regenerate_node" ? "Try again" : "Prepare again"}`;
+  const steps = stepsFor(job.kind);
+  const word = job.kind === "generate" ? "Planning" : job.kind === "regenerate_node" ? "Looking for a video" : "Preparing a module";
+  return steps.length === 1 ? word : `${word}, step ${stepIndex(job, steps) + 1} of ${steps.length}`;
+}
+
+/** A stopped job older than this is no longer announced across the site (it is still on the roadmap itself). */
+export const ANNOUNCE_STOPPED_DAYS = 7;
+
+/** Roadmaps worth announcing: work in progress first, then recently stopped work the learner has not dismissed. */
+export function announcedJobs(roadmaps: RoadmapListItem[], now: number, dismissed: readonly string[]): (RoadmapListItem & { latest_job: LatestJob })[] {
+  const withJob = roadmaps.filter((r): r is RoadmapListItem & { latest_job: LatestJob } => r.latest_job !== null && r.latest_job.status !== "done");
+  const running = withJob.filter((r) => isRunning(r.latest_job));
+  const stopped = withJob.filter((r) => !isRunning(r.latest_job) && !dismissed.includes(r.latest_job.id)
+    && now - Date.parse(r.latest_job.updated_at) < ANNOUNCE_STOPPED_DAYS * 86_400_000);
+  return [...running, ...stopped];
 }

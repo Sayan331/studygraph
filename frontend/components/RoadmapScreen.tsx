@@ -10,6 +10,7 @@ import { ModulePanel } from "./ModulePanel";
 import { NodePanel } from "./NodePanel";
 import Link from "next/link";
 import { PathView } from "./PathView";
+import { RoadmapJob } from "./RoadmapJob";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
 import { moduleStates } from "@/lib/modules";
@@ -41,6 +42,10 @@ export function RoadmapScreen({ id }: { id: string }) {
   const waiting = states.filter((m) => !m.prepared).length;
   const preparing = states.find((m) => m.moduleId === prepareId && !m.prepared);
   const conceptModule = concept ? states.find((m) => m.moduleId === concept.module_id && !m.prepared) : undefined;
+  // Work in progress, or work that stopped, comes from the server, so it is found after closing the tab. A stopped module job is old news once the module is prepared.
+  const latest = r.latest_job;
+  const job = latest && latest.status !== "done" && !(latest.status === "failed" && latest.module_id && states.some((m) => m.moduleId === latest.module_id && m.prepared)) ? latest : null;
+  if (job && job.kind === "generate" && r.concepts.length === 0) return <div className="mx-auto max-w-xl px-4 py-8"><h1 className="mb-5 text-2xl font-normal tracking-[-0.03em]">{r.title}</h1><RoadmapJob roadmap={r} job={job} full /></div>;
   const tabClass = (t: Tab) => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-white font-medium text-ink" : "text-muted hover:bg-panel2"}`;
 
   return (
@@ -52,6 +57,7 @@ export function RoadmapScreen({ id }: { id: string }) {
         </div>
         <p className="ml-auto truncate text-xs text-muted sm:text-sm">{r.is_sample ? "Sample (read-only) · " : ""}{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
       </div>
+      {job && <div className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-line bg-panel2 px-4 py-2"><RoadmapJob key={job.id} roadmap={r} job={job} /></div>}
       {r.is_sample && signedOut && (
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it and to build your own roadmap.</p>
       )}

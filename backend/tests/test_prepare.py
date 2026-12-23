@@ -73,7 +73,7 @@ def api(monkeypatch):
 
     app.dependency_overrides[get_session] = fake_session
     act_as_owner(app, monkeypatch)
-    st = type("S", (), {"exists": True, "active": False, "jobs": [], "tasks": [], "numbers": dict(steps=4, resolved=0, built=0, roadmap_credits_used=3, cycle_credits_used=12)})()
+    st = type("S", (), {"exists": True, "active": False, "jobs": [], "tasks": [], "targets": [], "numbers": dict(steps=4, resolved=0, built=0, roadmap_credits_used=3, cycle_credits_used=12)})()
 
     async def module_exists(session, rid, uid, mid):
         return st.exists
@@ -81,8 +81,9 @@ def api(monkeypatch):
     async def has_active_job(session, rid):
         return st.active
 
-    async def create_fill_job(session, rid, uid, kind):
+    async def create_fill_job(session, rid, uid, kind, module_id=None):
         st.jobs.append(kind)
+        st.targets.append(module_id)
         return uuid4()
 
     async def numbers(session, roadmap_id, module_id, user_id):
@@ -120,7 +121,7 @@ def test_prepare_starts_a_single_module_run_job_with_the_key_never_echoed(api):
     mid = uuid4()
     r = client.post(f"/roadmaps/{uuid4()}/prepare", json={"module_id": str(mid)}, headers=HEADERS)
     assert r.status_code == 202 and KEY not in r.text
-    assert st.jobs == ["run_roadmap"]
+    assert st.jobs == ["run_roadmap"] and st.targets == [st.tasks[0]["module_id"]]       # the job row says which module
     assert st.tasks[0]["module_id"] == mid and st.tasks[0]["api_key"] == KEY and st.tasks[0]["provider"] == "gemini"
 
 

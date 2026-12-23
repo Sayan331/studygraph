@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useState } from "react";
 import { JobProgress } from "./JobProgress";
+import { FIND_VIDEO_STEPS } from "@/lib/jobs";
 import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
 import { regenerateNode } from "@/lib/api";
@@ -20,9 +21,11 @@ type Props = { concept: Concept; step: PathStep | undefined; waitingModule: Modu
 
 export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose }: Props) {
   const [expanded, setExpanded] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [startedJob, setJobId] = useState<string | null>(null);
+  const latest = roadmap.latest_job;                                // a search started before the tab was closed
+  const jobId = startedJob ?? (latest && latest.kind === "regenerate_node" && latest.concept_id === concept.id && latest.status !== "done" ? latest.id : null);
   const qc = useQueryClient();
-  const regenerate = useMutation({ mutationFn: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())), onSuccess: (r) => setJobId(r.job_id) });
+  const regenerate = useMutation({ mutationFn: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())), onSuccess: (r) => { setJobId(r.job_id); void qc.invalidateQueries({ queryKey: ["roadmap", roadmap.id] }); void qc.invalidateQueries({ queryKey: ["roadmaps"] }); } });
   const { needs, unlocks } = neighbours(roadmap, concept.slug);
   const title = (slug: string) => roadmap.concepts.find((c) => c.slug === slug)?.title ?? slug;
   const moduleTitle = roadmap.modules.find((m) => m.id === concept.module_id)?.title ?? "";
@@ -55,7 +58,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
-              {jobId && <JobProgress key={jobId} jobId={jobId} steps={[{ id: "fill", label: "Looking for a video (this can use a Supadata credit)" }]} onDone={() => { void qc.invalidateQueries({ queryKey: ["path", roadmap.id] }); }}
+              {jobId && <JobProgress key={jobId} jobId={jobId} steps={FIND_VIDEO_STEPS} onDone={() => { void qc.invalidateQueries({ queryKey: ["path", roadmap.id] }); }}
                 again={{ label: "Try again", start: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())) }} onRetry={setJobId} />}
             </div>
           )}

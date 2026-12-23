@@ -52,6 +52,18 @@ async def main() -> None:
         print(f"My roadmaps row: {mine.title!r} status={mine.status} modules={mine.modules} prepared={mine.prepared_modules} concepts={mine.concepts} done={mine.done} {mine.percent}%")
         print("another learner ticking my concept:", await progress_repo.set_done(session, ROADMAP, c2, STRANGER, True), "(None = refused)")
         print("another learner's list:", await progress_repo.list_roadmaps(session, STRANGER))
+
+        # the newest job of a roadmap, as GET /roadmaps and GET /roadmaps/{id} send it (the rows are rolled back with everything else)
+        module = (await session.execute(text("select module_id from concepts where id = cast(:c as uuid)"), {"c": str(c1)})).scalar()
+        job_id = await repo.create_fill_job(session, ROADMAP, user, kind="run_roadmap", module_id=module)
+        await session.execute(text("update jobs set created_at = clock_timestamp() where id = cast(:j as uuid)"), {"j": str(job_id)})
+        await repo.update_job(session, job_id, status="failed", counts={"gaps": 1})          # a finished job's counts keep the module id
+        latest = (await repo.load_roadmap(session, ROADMAP, user)).latest_job
+        listed = [r for r in await progress_repo.list_roadmaps(session, user) if r.id == ROADMAP][0].latest_job
+        ok = all(j is not None and j.id == job_id and j.status == "failed" and j.module_id == module for j in (latest, listed))
+        print(f"latest job on the roadmap and in the list, with its module: {'ok' if ok else 'WRONG'} | stranger: {await repo.latest_job(session, ROADMAP, STRANGER)}")
+        await session.execute(text("update roadmaps set is_sample = true where id = cast(:r as uuid)"), {"r": str(ROADMAP)})
+        print("the sample never carries a job:", (await repo.load_roadmap(session, ROADMAP, user)).latest_job)
         await session.rollback()
     async with SessionLocal() as session:
         after = await count_rows(session)

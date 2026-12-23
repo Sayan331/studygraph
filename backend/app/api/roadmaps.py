@@ -147,7 +147,7 @@ async def resolve_module(
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "resolve_module")
-    job_id = await repo.create_resolve_job(session, roadmap_id, user_id)
+    job_id = await repo.create_resolve_job(session, roadmap_id, user_id, module_id=body.module_id)
     await session.commit()
     background.add_task(
         run_resolve_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=body.module_id,
@@ -177,7 +177,7 @@ async def start_build_path(
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "build_path")
-    job_id = await repo.create_build_job(session, roadmap_id, user_id)
+    job_id = await repo.create_build_job(session, roadmap_id, user_id, module_id=body.module_id)
     await session.commit()
     background.add_task(
         run_build_path_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=body.module_id,
@@ -245,7 +245,7 @@ async def prepare_module(
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "run_roadmap")
-    job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap")
+    job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap", module_id=body.module_id)
     await session.commit()
     background.add_task(run_roadmap_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key,
                         module_id=body.module_id)
@@ -273,7 +273,7 @@ async def start_fill_gaps(
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "fill_gaps")
-    job_id = await repo.create_fill_job(session, roadmap_id, user_id)
+    job_id = await repo.create_fill_job(session, roadmap_id, user_id, module_id=body.module_id)
     await session.commit()
     background.add_task(run_fill_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, module_id=body.module_id,
                         provider=provider, api_key=x_llm_key)

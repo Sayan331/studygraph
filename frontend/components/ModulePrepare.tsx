@@ -3,36 +3,39 @@
  * ModulePrepare.tsx - "Prepare this module": a button; pressing it first shows the most Supadata credits the
  * preparation can spend and what is left of this roadmap's budget; only "Start" begins the job; then live progress.
  * Why: finding videos for a module can spend scarce transcript credits, so nothing starts without the learner seeing the cost.
- * The running job id is kept in sessionStorage so leaving the page and coming back shows the same progress.
+ * A job already running or stopped for this module comes from the server with the roadmap, so it is found again after closing the tab.
  * On the public sample (`readOnly`) nothing can be prepared: it says so instead of showing the button (the server refuses it anyway).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Wand2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { JobProgress } from "./JobProgress";
-import { getPrepareEstimate, prepareModule } from "@/lib/api";
+import { getPrepareEstimate, getRoadmap, prepareModule } from "@/lib/api";
 import { PREPARE_STEPS } from "@/lib/jobs";
 import { llmHeaders, MissingKeyError, useSettings } from "@/lib/settings";
 
 type Props = { roadmapId: string; moduleId: string; title: string; concepts: number; readOnly?: boolean };
 
-const jobKey = (roadmapId: string, moduleId: string) => `studygraph.prepare.${roadmapId}.${moduleId}`;
-const noop = () => () => {};
-
 export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly = false }: Props) {
   const qc = useQueryClient();
-  const saved = useSyncExternalStore(noop, () => sessionStorage.getItem(jobKey(roadmapId, moduleId)), () => null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const activeJob = jobId ?? saved;
+  const latest = useQuery({ queryKey: ["roadmap", roadmapId], queryFn: () => getRoadmap(roadmapId), enabled: !readOnly }).data?.latest_job;
+  const onServer = latest && latest.module_id === moduleId && latest.kind !== "regenerate_node" && latest.status !== "done" ? latest.id : null;
+  const activeJob = jobId ?? onServer;
+  const follow = (id: string) => {                                   // a job was just started: the rest of the site should know about it
+    setJobId(id);
+    void qc.invalidateQueries({ queryKey: ["roadmap", roadmapId] });
+    void qc.invalidateQueries({ queryKey: ["roadmaps"] });
+  };
   const estimate = useQuery({ queryKey: ["prepare-estimate", roadmapId, moduleId], queryFn: () => getPrepareEstimate(roadmapId, moduleId), enabled: choosing && !activeJob });
   const start = useMutation({
     mutationFn: () => prepareModule(roadmapId, moduleId, llmHeaders(useSettings.getState())),
-    onSuccess: (r) => { sessionStorage.setItem(jobKey(roadmapId, moduleId), r.job_id); setJobId(r.job_id); setChoosing(false); },
+    onSuccess: (r) => { follow(r.job_id); setChoosing(false); },
   });
   const finish = () => {
-    sessionStorage.removeItem(jobKey(roadmapId, moduleId));
+    void qc.invalidateQueries({ queryKey: ["roadmaps"] });
     void qc.invalidateQueries({ queryKey: ["path", roadmapId] });
     void qc.invalidateQueries({ queryKey: ["roadmap", roadmapId] });
   };
@@ -45,7 +48,7 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly =
       {activeJob ? (
         <div className="mt-4"><JobProgress key={activeJob} jobId={activeJob} steps={PREPARE_STEPS} onDone={finish}
           again={{ label: "Prepare again", start: () => prepareModule(roadmapId, moduleId, llmHeaders(useSettings.getState())) }}
-          onRetry={(id) => { sessionStorage.setItem(jobKey(roadmapId, moduleId), id); setJobId(id); }} /></div>
+          onRetry={follow} /></div>
       ) : !choosing ? (
         <button type="button" onClick={() => setChoosing(true)} className="mt-3 inline-flex items-center gap-2 btn-primary btn-sm"><Wand2 size={16} aria-hidden />Prepare this module</button>
       ) : (

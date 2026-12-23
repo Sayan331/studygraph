@@ -42,7 +42,8 @@ def api(monkeypatch):
     async def has_active_job(session, rid):
         return state.active
 
-    async def create_build_job(session, rid, uid):
+    async def create_build_job(session, rid, uid, module_id=None):
+        assert module_id is not None            # the job row says which module
         job_id = uuid4()
         state.created.append(job_id)
         return job_id

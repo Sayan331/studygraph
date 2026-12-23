@@ -5,7 +5,7 @@
  * Step 2 (only if there are questions): answer or skip. Then POST /roadmaps creates the roadmap and its job.
  * Step 3: progress (polled), then a link to the roadmap. The job id is kept in the address so a refresh keeps the progress screen.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -37,6 +37,7 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
 export function NewRoadmap() {
   const hydrated = useHydrated();
   const router = useRouter();
+  const qc = useQueryClient();
   const params = useSearchParams();
   const jobId = params.get("job"), roadmapId = params.get("roadmap");
   const [form, setForm] = useState<IntakeForm>(EMPTY_FORM);
@@ -53,7 +54,7 @@ export function NewRoadmap() {
       const intake = toIntake(form, withAnswers && questions ? questions.map((q, i) => ({ question: q, answer: answers[i] ?? "" })) : []);
       return createRoadmap(intake, headers);
     },
-    onSuccess: (r) => router.replace(`/new?job=${r.job_id}&roadmap=${r.roadmap_id}`),
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ["roadmaps"] }); router.replace(`/new?job=${r.job_id}&roadmap=${r.roadmap_id}`); },
   });
   const ask = useMutation({
     mutationFn: async () => getProfileQuestions(toIntake(form), llmHeaders(useSettings.getState())),

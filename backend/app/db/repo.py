@@ -34,7 +34,7 @@ from app.db import progress_repo, quota_repo
 from app.schemas.graph import (
     ConceptDetail, ConceptGraph, ConceptOutline, Edge, MarketSnapshot,
 )
-from app.schemas.jobs import JobStatus
+from app.schemas.jobs import JobStatus, LatestJob
 from app.schemas.profile import Intake, LearnerProfile
 from app.schemas.roadmaps import ConceptView, EdgeView, ModuleView, RoadmapView
 
@@ -103,7 +103,8 @@ async def update_job(
     """Change only the fields that are given (updated_at is kept current by a trigger).
 
     `counts` replaces the row's counts EXCEPT what was written on the row while the job ran: the credit figures (only another purchase or
-    refund may change them) and the video rating results. So a job that ends, fails or is retried cannot lose or double them."""
+    refund may change them), the video rating results, and which module or concept the job is for. So a job that ends, fails or is retried
+    cannot lose or double them."""
     sets, params = [], {"id": str(job_id)}
     if status is not _UNSET:
         sets.append("status = :status"); params["status"] = status
@@ -111,7 +112,7 @@ async def update_job(
         sets.append("stage = :stage"); params["stage"] = stage
     if counts is not _UNSET:
         sets.append("""counts = cast(:counts as jsonb) || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(jobs.counts) as e
-                       where e.key = 'credits_used' or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
+                       where e.key in ('credits_used', 'module_id', 'concept_id') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
     if error is not _UNSET:
         sets.append("error = :error"); params["error"] = error
     if sets:
@@ -135,6 +136,22 @@ def split_error(error: str | None) -> tuple[str | None, str | None]:
         return None, None
     kind, sep, message = error.partition(": ")
     return (kind, message) if sep and kind.replace("_", "").isalnum() else ("other", error)
+
+
+def job_target(module_id: UUID | None = None, concept_id: UUID | None = None) -> str:
+    """The first `counts` of a module job: what it is working on, so a page opened later can show it in the right place."""
+    ids = {"module_id": module_id, "concept_id": concept_id}
+    return json.dumps({k: str(v) for k, v in ids.items() if v is not None})
+
+
+async def latest_job(session: AsyncSession, roadmap_id: UUID, user_id: str) -> LatestJob | None:
+    """The newest job this user started for this roadmap (only one can be running at a time), or None."""
+    row = (await session.execute(
+        text("""select id, kind, status, stage, counts->>'module_id' as module_id, counts->>'concept_id' as concept_id, updated_at
+                from jobs where roadmap_id = cast(:rid as uuid) and user_id = cast(:uid as uuid)
+                order by created_at desc, id desc limit 1"""),
+        {"rid": str(roadmap_id), "uid": user_id})).mappings().first()
+    return None if row is None else LatestJob(**row)
 
 
 async def get_job(session: AsyncSession, job_id: UUID, user_id: str) -> JobStatus | None:
@@ -325,7 +342,9 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str |
     steps = (await session.execute(
         text("""select c.slug from path_steps p join concepts c on c.id = p.concept_id
                 where p.roadmap_id = cast(:rid as uuid) order by p.position"""), rid)).all()
+    latest = None if head["is_sample"] or viewer_id is None else await latest_job(session, roadmap_id, viewer_id)
     return RoadmapView(
+        latest_job=latest,
         id=head["id"], title=head["title"], topics=list(head["topics"]), status=head["status"],
         learner_profile=LearnerProfile.model_validate(profile_json) if profile_json else None,
         modules=[ModuleView(**m) for m in modules],
@@ -385,33 +404,36 @@ async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: st
 
 # ---------------------------------------------------------------- resolving
 
-async def create_resolve_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None) -> UUID:
+async def create_resolve_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None,
+                             module_id: UUID | None = None) -> UUID:
     """Insert a queued 'resolve_module' job."""
     job_id = job_id or uuid4()
     await session.execute(
-        text("""insert into jobs (id, roadmap_id, user_id, kind, status)
-                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'resolve_module', 'queued')"""),
-        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id})
+        text("""insert into jobs (id, roadmap_id, user_id, kind, status, counts)
+                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'resolve_module', 'queued', cast(:counts as jsonb))"""),
+        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id, "counts": job_target(module_id)})
     return job_id
 
 
-async def create_build_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None) -> UUID:
+async def create_build_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_id: UUID | None = None,
+                           module_id: UUID | None = None) -> UUID:
     """Insert a queued 'build_path' job (needs migration 008)."""
     job_id = job_id or uuid4()
     await session.execute(
-        text("""insert into jobs (id, roadmap_id, user_id, kind, status)
-                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'build_path', 'queued')"""),
-        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id})
+        text("""insert into jobs (id, roadmap_id, user_id, kind, status, counts)
+                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), 'build_path', 'queued', cast(:counts as jsonb))"""),
+        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id, "counts": job_target(module_id)})
     return job_id
 
 
-async def create_fill_job(session: AsyncSession, roadmap_id: UUID, user_id: str, kind: str = "fill_gaps", job_id: UUID | None = None) -> UUID:
+async def create_fill_job(session: AsyncSession, roadmap_id: UUID, user_id: str, kind: str = "fill_gaps", job_id: UUID | None = None,
+                          module_id: UUID | None = None, concept_id: UUID | None = None) -> UUID:
     """Insert a queued 'fill_gaps' (or 'regenerate_node') job (needs migration 009)."""
     job_id = job_id or uuid4()
     await session.execute(
-        text("""insert into jobs (id, roadmap_id, user_id, kind, status)
-                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), :kind, 'queued')"""),
-        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id, "kind": kind})
+        text("""insert into jobs (id, roadmap_id, user_id, kind, status, counts)
+                values (cast(:id as uuid), cast(:rid as uuid), cast(:uid as uuid), :kind, 'queued', cast(:counts as jsonb))"""),
+        {"id": str(job_id), "rid": str(roadmap_id), "uid": user_id, "kind": kind, "counts": job_target(module_id, concept_id)})
     return job_id
 
 

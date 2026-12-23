@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { SAMPLE_ROADMAP_ID } from "./Header";
 import { listRoadmaps } from "@/lib/api";
+import { isRunning, jobLine } from "@/lib/jobs";
 import { createdLabel, modulesLine, statusInfo, type Tone } from "@/lib/myRoadmaps";
 import type { RoadmapListItem } from "@/lib/schemas";
 
@@ -26,6 +27,7 @@ function RoadmapCard({ r }: { r: RoadmapListItem }) {
         <Link href={`/r/${r.id}`} className="outline-none after:absolute after:inset-0 after:rounded-3xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-white">{r.title}</Link>
       </h2>
       <p className="text-sm text-muted">{modulesLine(r.prepared_modules, r.modules)}</p>
+      {r.latest_job && r.latest_job.status !== "done" && <p className={`text-sm ${isRunning(r.latest_job) ? "text-accent-text" : "text-bad"}`}>{jobLine(r.latest_job)}</p>}
       <div className="mt-auto">
         <div role="progressbar" aria-label={`Progress in ${r.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.percent} className="h-1.5 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-accent" style={{ width: `${r.percent}%` }} />
@@ -37,7 +39,7 @@ function RoadmapCard({ r }: { r: RoadmapListItem }) {
 }
 
 export function MyRoadmaps() {
-  const q = useQuery({ queryKey: ["roadmaps"], queryFn: listRoadmaps });
+  const q = useQuery({ queryKey: ["roadmaps"], queryFn: listRoadmaps });             // JobBanner keeps this fresh while work is running
   if (q.isPending) return <p role="status" className="text-muted">Loading your roadmaps…</p>;
   if (q.isError) return (
     <div role="alert" className="card p-5">

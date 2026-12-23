@@ -79,7 +79,8 @@ test("a failed prepare offers Prepare again (also after a reload), never Retry",
   await expect(card.getByRole("button", { name: "Prepare again" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
-  await page.reload();                                        // the same tab remembers the failed job
+  await page.route(`**/roadmaps/${ID}`, (r) => r.fulfill({ json: { ...roadmap, latest_job: { id: "f1", kind: "run_roadmap", status: "failed", stage: null, module_id: thirdModule.id, concept_id: null, updated_at: "2026-12-20T10:00:05Z" } } }));
+  await page.reload();                                        // the server remembers the failed job
   await expect(card.getByText("The job stopped.")).toBeVisible({ timeout: 20000 });
   await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await card.screenshot({ path: `${SHOTS}/05-prepare-failed-phone.png` });
