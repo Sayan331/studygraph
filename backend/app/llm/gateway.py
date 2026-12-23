@@ -167,6 +167,43 @@ def _record(record: CallRecord) -> None:
         recorder.append(record)
 
 
+class RetrySlot:
+    """One place in a limit on calls running at once (`gate`) that is handed back while a retry is only waiting.
+
+    Without it, two modules waiting out an overload hold both places and nothing else starts. Inside `async with RetrySlot(gate):` the
+    retry loop below gives the place up before it sleeps and takes it again before the next request.
+    """
+
+    def __init__(self, gate: asyncio.Semaphore) -> None:
+        self.gate, self.held = gate, False
+
+    async def __aenter__(self) -> "RetrySlot":
+        await self._take()
+        self._token = retry_slot.set(self)
+        return self
+
+    async def __aexit__(self, *_exc) -> None:
+        retry_slot.reset(self._token)
+        self._give_back()
+
+    async def sleep(self, seconds: float) -> None:
+        self._give_back()
+        await asyncio.sleep(seconds)
+        await self._take()
+
+    async def _take(self) -> None:
+        await self.gate.acquire()
+        self.held = True
+
+    def _give_back(self) -> None:
+        if self.held:                 # a job cancelled while waiting holds nothing, so must not release twice
+            self.held = False
+            self.gate.release()
+
+
+retry_slot: ContextVar[RetrySlot | None] = ContextVar("retry_slot", default=None)
+
+
 @dataclass
 class LLMResult:
     text: str
@@ -317,7 +354,8 @@ async def _call_with_retries(*, patience: Patience, fallback: bool = False, **ca
                 raise LLMError(message, "quota_exhausted", retry_after=err.retry_after) from None
             if err.kind not in RETRY_KINDS or attempt == len(waits):
                 raise
-            await asyncio.sleep(waits[attempt])
+            slot = retry_slot.get()
+            await (slot.sleep(waits[attempt]) if slot else asyncio.sleep(waits[attempt]))
     raise LLMError("LLM call failed after retries.")  # not reached; keeps type checkers happy
 
 

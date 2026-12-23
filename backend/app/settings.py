@@ -14,6 +14,10 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+PLANNING_DEADLINE_SECONDS = 900               # 15 min for a whole planning job
+NEW_PLANNER_DEADLINE_SECONDS = 1800           # 30 min: the longer planning makes more calls
+
+
 class Settings(BaseSettings):
     # Where to read values from. Names match case-insensitively,
     # so DATABASE_URL in .env fills database_url here.
@@ -57,6 +61,10 @@ class Settings(BaseSettings):
     # Kill switch: MAINTENANCE=true makes every route that starts work answer 503 while reading keeps working. Restart the API after changing it.
     maintenance: bool = False
 
+    # The longer planner, built step by step. OFF = planning behaves as before. ON = a 30-minute job limit, each module's details are saved as soon as
+    # they are written, and a module that is waiting to retry lets another one use its place.
+    new_planner: bool = False
+
     @field_validator("database_url")
     @classmethod
     def use_async_driver(cls, value: str) -> str:
@@ -74,6 +82,10 @@ class Settings(BaseSettings):
         if self.allow_dev_bypass and not self.dev_user_id:
             raise ValueError("ALLOW_DEV_BYPASS=true needs DEV_USER_ID to be set (the user the bypass acts as).")
         return self
+
+    @property
+    def planning_deadline_seconds(self) -> int:
+        return NEW_PLANNER_DEADLINE_SECONDS if self.new_planner else PLANNING_DEADLINE_SECONDS
 
     @property
     def sweeps_at_startup(self) -> bool:

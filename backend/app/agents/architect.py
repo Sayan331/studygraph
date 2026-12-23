@@ -27,7 +27,7 @@ from pydantic import BaseModel
 
 from app import testing_hooks
 from app.algorithms.toposort import CycleError, topological_order
-from app.llm.gateway import LLMError, LLMResult, Thinking, Tier, details_tier_for
+from app.llm.gateway import LLMError, LLMResult, RetrySlot, Thinking, Tier, details_tier_for
 from app.llm.prompts import load_prompt, render
 from app.llm.structured import StructuredResult, generate_structured
 from app.schemas.graph import (
@@ -221,6 +221,7 @@ async def build_graph(
     resume: ArchitectProgress | None = None,
     allow_fallback: bool = True,
     checkpoint: Checkpoint | None = None,
+    free_slot_while_waiting: bool = False,
 ) -> StructuredResult[ConceptGraph]:
     """Outline -> details per module -> merged, validated ConceptGraph.
 
@@ -231,6 +232,7 @@ async def build_graph(
     checkpoint: async callback given an up-to-date ArchitectProgress after the outline and after
     every finished module, so a caller that stops this task from outside (a job deadline) can still
     keep the finished work.
+    free_slot_while_waiting: a module that is only waiting to retry lets another module start.
     Raises PartialGraphError (an LLMError) if some modules cannot be finished.
     """
     say = on_progress or (lambda _message: None)
@@ -262,7 +264,7 @@ async def build_graph(
     await save_point()
 
     async def one_module(module: Module):
-        async with gate:
+        async with RetrySlot(gate) if free_slot_while_waiting else gate:
             found = await _module_details(module, outline, context, detail_settings)
             details.update(found[0])
             say(f"  details done: {module.title}")

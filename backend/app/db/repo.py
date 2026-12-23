@@ -96,6 +96,16 @@ async def save_outline(session: AsyncSession, roadmap_id: UUID, outline: Concept
     )
 
 
+async def save_details(session: AsyncSession, roadmap_id: UUID, details: dict[str, ConceptDetail]) -> None:
+    """Keep finished module details as planning goes, beside the outline. They are merged in, so two modules finishing together cannot
+    overwrite each other, and the roadmap's concepts are not touched until planning ends."""
+    await session.execute(
+        text("""update roadmaps set outline = jsonb_set(outline, '{details}', coalesce(outline->'details', '{}'::jsonb) || cast(:d as jsonb))
+                where id = cast(:id as uuid)"""),
+        {"d": json.dumps({slug: d.model_dump(mode="json") for slug, d in details.items()}), "id": str(roadmap_id)},
+    )
+
+
 async def update_job(
     session: AsyncSession, job_id: UUID, *, status: str = _UNSET, stage: str | None = _UNSET,
     counts: dict[str, int] = _UNSET, error: str | None = _UNSET,
@@ -387,7 +397,8 @@ async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: st
         rows = (await session.execute(
             text("""select slug, description, why_it_matters, relates_to_summary, key_terms, interview_questions
                     from concepts where roadmap_id = cast(:rid as uuid) and description <> ''"""), rid)).mappings().all()
-        details = {
+        details = {slug: ConceptDetail.model_validate(d) for slug, d in outline_json.get("details", {}).items()}
+        details |= {
             c["slug"]: ConceptDetail(
                 slug=c["slug"], description=c["description"], why_it_matters=c["why_it_matters"] or "-",
                 relates_to_summary=c["relates_to_summary"] or "-", key_terms=list(c["key_terms"]),

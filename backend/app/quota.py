@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import quota_repo
 from app.db.quota_repo import Usage
 from app.ingestion.ledger import cycle_start
+from app.settings import get_settings
 from app.limits import Limits, get_limits
 
 # kind -> which shared quotas it can spend: (supadata credits, web searches, youtube searches)
@@ -98,7 +99,9 @@ async def admit(session: AsyncSession, user_id: str, kind: str) -> None:
     now = datetime.now(timezone.utc)
     await quota_repo.lock_user(session, user_id)
     start = datetime.combine(cycle_start(now.date(), limits.supadata.credit_reset_day), datetime.min.time(), tzinfo=timezone.utc)
-    usage = await quota_repo.usage_of(session, user_id, start, limits.per_user.stuck_after_minutes)
+    # a planning job may stay quiet for as long as its own time limit before it stops counting as running
+    stuck = max(limits.per_user.stuck_after_minutes, get_settings().planning_deadline_seconds // 60 + 5)
+    usage = await quota_repo.usage_of(session, user_id, start, stuck)
     refusal = decide(kind, usage, limits, now)
     if refusal is not None:
         raise refusal_error(refusal)

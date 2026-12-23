@@ -37,6 +37,7 @@ from app.ingestion.ledger import CountingLedger, DbLedger
 from app.limits import get_limits
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError, resolve_model
+from app.settings import get_settings
 
 def market_search(factory, ledger=None):
     """Web search for the market analyst, or None when no key is configured: then the snapshot stays model-knowledge only.
@@ -44,7 +45,6 @@ def market_search(factory, ledger=None):
     around the shared one, so it can save its own spend in the job's counts."""
     from app.ingestion.ledger import DbLedger
     from app.ingestion.websearch import LimitedSearch, SearchNotConfigured, make_web_search
-    from app.settings import get_settings
     settings = get_settings()
     try:
         return LimitedSearch(make_web_search(ledger or DbLedger(factory), settings.tavily_api_key, settings.serper_api_key), market_analyst.QUERIES)
@@ -53,8 +53,6 @@ def market_search(factory, ledger=None):
 
 
 log = logging.getLogger("studygraph.runner")
-
-JOB_DEADLINE_SECONDS = 900   # 15 min for the whole job; a normal Gemini run takes ~5-10 min
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -110,7 +108,7 @@ def _default_factory() -> SessionFactory:
 async def run_generate_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, intake=None, provider: str, api_key: str,
     resume: bool = False, session_factory: SessionFactory | None = None,
-    deadline_seconds: float = JOB_DEADLINE_SECONDS,
+    deadline_seconds: float | None = None,
 ) -> None:
     """Run the whole pipeline. Never raises: every outcome ends in the job row (done or failed).
 
@@ -118,18 +116,20 @@ async def run_generate_job(
     and build only what is missing.
     """
     factory = session_factory or _default_factory()
+    settings = get_settings()
+    deadline_seconds = deadline_seconds or settings.planning_deadline_seconds
     state = _JobState()
     records: list[CallRecord] = []     # the gateway appends one per provider request, win or lose
     recorder_token = gateway.call_recorder.set(records)
     label_token = gateway.call_label.set(str(job_id)[:8])
     try:
-        await _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records)
+        await _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records, settings.new_planner)
     finally:
         gateway.call_recorder.reset(recorder_token)
         gateway.call_label.reset(label_token)
 
 
-async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records) -> None:
+async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records, new_planner) -> None:
 
     async def write(fn, *args, **kwargs) -> None:
         """One short transaction per write."""
@@ -146,6 +146,8 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         if not state.outline_saved:       # step 1 is the slow, strong-tier part: never lose it
             await write(repo.save_outline, roadmap_id, progress.outline)
             state.outline_saved = True
+        if new_planner and progress.details:   # saved as they arrive, so a restart does not lose finished modules
+            await write(repo.save_details, roadmap_id, progress.details)
         state.counts = {
             "concepts": len(progress.outline.concepts), "modules": len(progress.outline.modules),
             "modules_done": _modules_done(progress),
@@ -229,7 +231,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             graph = await architect.build_graph(
                 intake, profile_value, market_value, provider=provider, api_key=api_key,
                 on_progress=lambda message: log.info("job %s architect: %s", job_id, message),
-                checkpoint=checkpoint, resume=saved.progress if saved else None,
+                checkpoint=checkpoint, resume=saved.progress if saved else None, free_slot_while_waiting=new_planner,
             )
 
             await stage("saving")
