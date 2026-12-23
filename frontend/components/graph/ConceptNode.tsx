@@ -1,6 +1,6 @@
 "use client";
 /**
- * ConceptNode.tsx - one concept in the graph: a circle (size = estimated minutes, colour = module) with a two-line label below.
+ * ConceptNode.tsx - one concept in the graph: a circle (size = level, colour = module) with a two-line label below.
  * Status never relies on colour alone: filled = has video, half-filled = articles only, dashed ring = only a StudyGraph note, thin hollow ring = not
  * prepared yet. A concept the learner marked done also gets a small purple badge with a check mark at the top-right of its circle (a shape,
  * not just a colour, and it is in the button's spoken label). The circle is a real <button> (keyboard-focusable, Enter/Space selects, full title on hover). Labels have a dark halo so
@@ -13,7 +13,7 @@ import { wrapTitle } from "@/lib/graphModel";
 import { CHAIN, DONE_BADGE, GRAPH_BG, moduleColor, NODE_EMPTY } from "@/lib/theme";
 
 export type ConceptNodeData = {
-  slug: string; title: string; level: string; minutes: number; radius: number; moduleIndex: number; status: ConceptStatus;
+  slug: string; title: string; level: string; time: string; radius: number; moduleIndex: number; status: ConceptStatus;
   selected: boolean; dimmed: boolean; inChain: boolean; done: boolean; readOnly?: boolean; onSelect: (slug: string) => void;
 };
 export type ConceptFlowNode = Node<ConceptNodeData, "concept">;
@@ -28,7 +28,7 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
   const color = moduleColor(d.moduleIndex, 62), ring = moduleColor(d.moduleIndex, 74);
   const fill = d.status === "video" ? color : d.status === "article" ? `url(#${gid})` : d.status === "note" ? NODE_EMPTY : "transparent";
   const lines = wrapTitle(d.title);
-  const label = `${d.title}, ${d.level}, about ${d.minutes} minutes, ${STATUS_WORD[d.status]}${d.done ? ", marked done" : ""}`;
+  const label = `${d.title}, ${d.level}${d.time ? `, ${d.time}` : ""}, ${STATUS_WORD[d.status]}${d.done ? ", marked done" : ""}`;
 
   return (
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className="relative">

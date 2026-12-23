@@ -15,7 +15,7 @@ export function Legend() {
       <li><span className={swatch} style={{ background: NODE_EMPTY, borderColor: ring, borderStyle: "dashed" }} />Note only (written by StudyGraph)</li>
       <li><span className={`${swatch} border`} style={{ borderColor: ring }} />Not prepared yet</li>
       <li><span aria-hidden className="mr-1.5 inline-grid size-4 place-items-center rounded-full align-[-3px] text-white" style={{ background: DONE_BADGE }}><Check size={11} strokeWidth={3} /></span>Done</li>
-      <li>Size = estimated minutes</li>
+      <li>Bigger circle = more advanced</li>
     </ul>
   );
 }

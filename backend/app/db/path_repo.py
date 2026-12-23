@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.algorithms.timing import time_note
+from app.algorithms.timing import study_time
 from app.db import progress_repo
 from app.schemas.fallback import FallbackItem
 from app.schemas.graph import Depth
@@ -112,6 +112,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None
     rows = (await session.execute(
         text("""select p.position, p.gap, p.why_next, p.chosen_segments, (p.built_at is not null) as built,
                        c.id as concept_id, c.slug, c.title, c.module_id, c.level, c.est_minutes,
+                       jsonb_array_length(c.interview_questions) as questions,
                        exists (select 1 from progress g where g.user_id = cast(:u as uuid) and g.concept_id = c.id
                                                              and g.status = 'done' and g.segment_ref = '') as done
                 from path_steps p join concepts c on c.id = p.concept_id
@@ -124,10 +125,14 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None
     steps = []
     for row, segs, (_, fallback) in zip(rows, parsed, split):
         shown, vetoed = [s for s in segs if not s.veto_reason], [s for s in segs if s.veto_reason]
+        watch = round(sum(s.end_s - s.start_s for s in shown) / 60, 1)
+        time = study_time(level=row["level"], built=row["built"], watch_minutes=watch, questions=row["questions"],
+                          note_words=sum(len(f.summary.split()) for f in fallback if f.kind == "note"),
+                          has_article=any(f.kind == "article" for f in fallback))
         steps.append(PathStepView(
             position=row["position"], concept_id=row["concept_id"], concept_slug=row["slug"], concept_title=row["title"], module_id=row["module_id"], level=row["level"],
             est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], done=row["done"], why_next=row["why_next"],
-            watch_minutes=(watch := round(sum(s.end_s - s.start_s for s in shown) / 60, 1)),
-            time_note=time_note(watch, row["est_minutes"], bool(row["gap"]) or not shown), segments=shown, vetoed_segments=vetoed, fallback=fallback,
+            watch_minutes=watch, study_minutes=time.minutes, time_is_estimate=time.estimate, time_label=time.label, time_note=time.detail,
+            segments=shown, vetoed_segments=vetoed, fallback=fallback,
             videos={s.youtube_id: videos[s.youtube_id] for s in segs if s.youtube_id in videos}))
     return PathView(roadmap_id=roadmap_id, steps=steps, progress=await progress_repo.load_summary(session, roadmap_id, user_id))

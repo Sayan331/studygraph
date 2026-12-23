@@ -78,7 +78,7 @@ export function HowItWorks() {
             <div className="rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
               <div className="flex items-center gap-3">
                 <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/70 text-sm font-medium">{second.position}</span>
-                <div className="min-w-0 flex-1"><p className="font-medium leading-tight">{second.concept_title}</p><p className="text-xs text-[#6b6e7d]">est. {second.est_minutes} min · {Math.round(second.watch_minutes)} min of video</p></div>
+                <div className="min-w-0 flex-1"><p className="font-medium leading-tight">{second.concept_title}</p><p className="text-xs text-[#6b6e7d]">{second.time_label} · {Math.round(second.watch_minutes)} min of video</p></div>
                 <button type="button" role="checkbox" aria-checked={done} onClick={() => setDone(!done)} aria-label={`Mark ${second.concept_title} as done (demo)`}
                   className={`grid size-7 place-items-center rounded-lg border-[1.5px] transition-colors ${done ? "border-accent bg-accent text-white" : "border-ink/30 bg-white"}`}>{done && <Check size={16} aria-hidden />}</button>
               </div>

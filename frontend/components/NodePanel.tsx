@@ -39,7 +39,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
       {phone && <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="mx-auto mb-2 flex items-center gap-1 text-xs text-muted">
         {expanded ? <ChevronDown size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />}{expanded ? "Show less" : "Show more"}</button>}
       <div className="flex items-start justify-between gap-3">
-        <div><p className="text-xs text-muted">{moduleTitle} · {concept.level} · est. {concept.est_minutes} min{roadmap.progress.done_concept_ids.includes(concept.id) && <span className="text-accent-text"> · Done</span>}</p><h2 className="mt-1 text-2xl font-normal leading-tight tracking-[-0.03em]">{concept.title}</h2></div>
+        <div><p className="text-xs text-muted">{moduleTitle} · {concept.level}{step?.time_label && ` · ${step.time_label}`}{roadmap.progress.done_concept_ids.includes(concept.id) && <span className="text-accent-text"> · Done</span>}</p><h2 className="mt-1 text-2xl font-normal leading-tight tracking-[-0.03em]">{concept.title}</h2></div>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
 

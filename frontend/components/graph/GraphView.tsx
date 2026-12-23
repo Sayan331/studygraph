@@ -58,7 +58,7 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
       const c = concepts.get(n.slug)!;
       return {
         id: n.slug, type: "concept", position: { x: n.x - n.radius, y: n.y - n.radius }, draggable: false, selectable: false, focusable: false, zIndex: chain?.has(n.slug) ? 3 : 1,
-        data: { slug: n.slug, title: c.title, level: c.level, minutes: c.est_minutes, radius: radiusFor(c.est_minutes), moduleIndex: n.moduleIndex, status: conceptStatus(stepBySlug.get(n.slug)),
+        data: { slug: n.slug, title: c.title, level: c.level, time: stepBySlug.get(n.slug)?.time_label ?? "", radius: radiusFor(c.level), moduleIndex: n.moduleIndex, status: conceptStatus(stepBySlug.get(n.slug)),
           selected: selected === n.slug, dimmed: chain !== null && !chain.has(n.slug), inChain: chain?.has(n.slug) ?? false, done: doneIds.has(c.id), readOnly: !!readOnly, onSelect },
       };
     });

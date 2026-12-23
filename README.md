@@ -2,7 +2,7 @@
 
 **Give it a topic ("RAG", "B-tree indexing", "machine learning and AI") and a team of LLM agents builds an interview-ready map of the concepts you must know, then finds the exact timestamped minutes of YouTube videos (or article sections) that teach each one, in prerequisite order.**
 
-![The public sample roadmap (RAG, 26 concepts, 6 modules) in graph view: one lane per module, circles sized by estimated minutes, shape shows whether a concept has video or articles only](docs/images/sample-roadmap-graph.png)
+![The public sample roadmap (RAG, 26 concepts, 6 modules) in graph view: one lane per module, circle shape shows whether a concept has video or articles only](docs/images/sample-roadmap-graph.png)
 
 *The public sample roadmap, taken from the local app. Filled circle = video segments, half = articles only.*
 

@@ -48,7 +48,10 @@ class PathStepView(BaseModel):
     done: bool = False                              # this learner marked the concept done
     why_next: str
     watch_minutes: float = 0.0                      # total length of the segments shown (primary + follow-ups), computed in code
-    time_note: str = ""                             # e.g. "12.8 min of video in an estimated 30 min; the rest is practice and interview questions."
+    study_minutes: int = 0                          # worked out by algorithms/timing.py, never the planner's guess (`est_minutes`)
+    time_is_estimate: bool = False                  # True = not prepared yet: a planning allowance
+    time_label: str = ""                            # e.g. "16 min" or "about 42 min (estimate)"
+    time_note: str = ""                             # what the number is made of, one sentence
     segments: list[PathSegment]                     # shown to the learner, primary first
     fallback: list[FallbackItem] = Field(default_factory=list)   # article links / a labelled note, only for steps with no video
     vetoed_segments: list[PathSegment] = Field(default_factory=list)   # removed by the educator, with the reason

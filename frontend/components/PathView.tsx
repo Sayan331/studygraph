@@ -67,7 +67,8 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
                     <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: moduleColor(mi) }}>{s.position}</span>
                     <div className="min-w-0 flex-1 leading-tight">
                       <h3 className="font-medium">{s.concept_title}</h3>
-                      <p className="text-xs text-muted">{s.level} · est. {s.est_minutes} min{s.watch_minutes > 0 ? ` · ${Number(s.watch_minutes.toFixed(1))} min video` : ""}</p>
+                      <p className="text-xs text-muted">{s.level}{s.time_label && ` · ${s.time_label}`}</p>
+                      {!s.time_is_estimate && s.time_note && <p className="mt-0.5 text-[11px] text-muted">{s.time_note}</p>}
                     </div>
                     <button type="button" onClick={() => onShowInGraph(s.concept_slug)} aria-label={`Show ${s.concept_title} in the graph`} title="Show in graph" className="rounded-full p-2 text-muted hover:bg-panel2"><Network size={18} aria-hidden /></button>
                     <label className={`relative grid size-11 shrink-0 place-items-center sm:size-9 ${signedIn ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`} title={signedIn ? "Mark as done" : "Sign in to save your progress"}>

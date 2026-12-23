@@ -80,6 +80,7 @@ export type FallbackItem = z.infer<typeof fallbackItem>;
 export const pathStep = z.object({
   position: z.number(), concept_id: z.string(), concept_slug: z.string(), concept_title: z.string(), module_id: z.string(), level: z.string(),
   est_minutes: z.number(), gap: z.boolean(), built: z.boolean(), done: z.boolean().default(false), why_next: z.string(), watch_minutes: z.number(), time_note: z.string(),
+  study_minutes: z.number().default(0), time_is_estimate: z.boolean().default(false), time_label: z.string().default(""),
   segments: z.array(segment), fallback: z.array(fallbackItem),
   videos: z.record(z.string(), z.object({ youtube_id: z.string(), title: z.string(), channel_title: z.string(), duration_s: z.number().nullable().optional() })),
 });

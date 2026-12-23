@@ -17,7 +17,7 @@ export type LayoutNode = { slug: string; id: string; column: number; row: number
 export type Lane = { moduleId: string; title: string; index: number; x: number; y: number; width: number; height: number };
 export type GraphLayout = { nodes: LayoutNode[]; lanes: Lane[]; width: number; height: number; minColumnGap: number; minRowGap: number };
 
-export const radiusFor = (minutes: number): number => 10 + Math.sqrt(Math.max(minutes, 1)) * 1.6;
+export const radiusFor = (level: string): number => (level === "advanced" ? 24 : level === "foundation" ? 18 : 21);
 
 /** An "alternative_to" link says two concepts can stand in for each other, not that one comes first: layout and chain leave it out. */
 export const saysOrder = (e: RoadmapView["edges"][number]): boolean => e.kind !== "alternative_to";
@@ -71,7 +71,7 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
     const mi = moduleIndex.get(c.module_id) ?? 0;
     const lane = lanes[mi]!;
     const col = column.get(c.slug)!, row = rowOf.get(c.slug) ?? 0;
-    return { slug: c.slug, id: c.id, column: col, row, moduleIndex: mi, x: LEFT + col * COLUMN_W + COLUMN_W / 2, y: lane.y + LANE_TITLE_H + row * ROW_H + 30, radius: radiusFor(c.est_minutes) };
+    return { slug: c.slug, id: c.id, column: col, row, moduleIndex: mi, x: LEFT + col * COLUMN_W + COLUMN_W / 2, y: lane.y + LANE_TITLE_H + row * ROW_H + 30, radius: radiusFor(c.level) };
   });
   return { nodes, lanes, width, height: y, minColumnGap: COLUMN_W - 8, minRowGap: ROW_H - 8 };
 }

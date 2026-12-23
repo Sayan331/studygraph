@@ -139,6 +139,15 @@ class PathLimits(BaseModel):
     why_next_max_chars: int = Field(ge=40, le=1000)
 
 
+class StudyTimeLimits(BaseModel):
+    """How the study time of a concept is worked out. See app/algorithms/timing.py."""
+    video_factor: float = Field(ge=1, le=5)
+    reading_words_per_minute: int = Field(gt=0, le=1_000)
+    technical_reading_factor: float = Field(ge=1, le=5)
+    minutes_per_question: float = Field(ge=0, le=60)
+    planned_minutes: dict[Literal["foundation", "core", "advanced"], int]
+
+
 class RateLimits(BaseModel):
     """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
@@ -172,6 +181,7 @@ class Limits(BaseModel):
     mapper: MapperLimits
     scoring: ScoringLimits
     path: PathLimits
+    study_time: StudyTimeLimits
     rate_limits: RateLimits
     per_user: PerUserLimits
 
