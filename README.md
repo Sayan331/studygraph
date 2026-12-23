@@ -48,7 +48,7 @@ The pipeline, in plain steps:
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async) with asyncpg, Pydantic v2, LiteLLM (one gateway for every provider), LangGraph (the run graph), fastembed (`bge-small` embeddings on ONNX), PyJWT.
 - **Data:** Supabase (Postgres with pgvector, and sign-in with GitHub).
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Flow (`@xyflow/react`), TanStack Query, Zustand, Zod.
-- **Tests:** pytest (967 backend tests), Vitest (92), Playwright browser flows with a mocked sign-in (46, run locally).
+- **Tests:** pytest (973 backend tests), Vitest (100), Playwright browser flows with a mocked sign-in (51, run locally).
 - **Pinned versions:** every backend dependency is pinned with `==` in `backend/requirements.txt`; frontend versions are exact in `package.json`.
 
 ## Run it locally
