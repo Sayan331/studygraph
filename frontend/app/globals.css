@@ -121,3 +121,5 @@ html { scroll-behavior: smooth; }
 .react-flow__controls-button { background: var(--panel); color: #fff; border-bottom: 0.8px solid var(--line); width: 32px; height: 32px; }
 .react-flow__controls-button:hover { background: var(--panel-2); }
 .react-flow__controls-button svg { fill: none; }
+.react-flow__controls-button[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+.react-flow__controls-button[aria-disabled="true"]:hover { background: var(--panel); }

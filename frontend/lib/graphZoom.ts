@@ -12,6 +12,24 @@ export type Detail = "overview" | "detail";
 export const READABLE_ZOOM = 0.6;
 export const detailFor = (zoom: number): Detail => (zoom < READABLE_ZOOM ? "overview" : "detail");
 
+/** The graph opens at this zoom (13px labels drawn at about 12px), and cannot be zoomed in further than MAX_ZOOM (circles about 75px). */
+export const OPEN_ZOOM = 0.9;
+export const MAX_ZOOM = 1.75;
+
+/**
+ * The nearest view that respects the limits: zoom between `minZoom` and MAX_ZOOM (keeping the middle of the screen where it is), then pushed
+ * back inside `extent`; where the screen is larger than the extent, centred on it. Used after a resize, which changes the limits.
+ */
+export function clampViewport(v: { x: number; y: number; zoom: number }, box: Box, [[x0, y0], [x1, y1]]: [[number, number], [number, number]], minZoom: number): { x: number; y: number; zoom: number } {
+  const zoom = Math.min(MAX_ZOOM, Math.max(minZoom, v.zoom));
+  const axis = (pos: number, size: number, from: number, to: number) => {
+    const middle = (size / 2 - pos) / v.zoom, half = size / 2 / zoom;          // in graph coordinates
+    const kept = 2 * half >= to - from ? (from + to) / 2 : Math.min(to - half, Math.max(from + half, middle));
+    return size / 2 - kept * zoom;
+  };
+  return { zoom, x: axis(v.x, box.width, x0, x1), y: axis(v.y, box.height, y0, y1) };
+}
+
 /** Space kept free around the fitted graph, in screen pixels: room for the zoom buttons (right) and, on a desktop, the legend (bottom). */
 export const marginsFor = (phone: boolean): Margins => (phone ? { top: 16, right: 46, bottom: 16, left: 12 } : { top: 16, right: 52, bottom: 76, left: 24 });
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import { layoutGraph } from "@/lib/graphModel";
-import { detailFor, fitViewport, lineScale, marginsFor, overviewTitleSize, panExtent, READABLE_ZOOM } from "@/lib/graphZoom";
+import { clampViewport, detailFor, fitViewport, MAX_ZOOM, OPEN_ZOOM, lineScale, marginsFor, overviewTitleSize, panExtent, READABLE_ZOOM } from "@/lib/graphZoom";
 import { roadmapView } from "@/lib/schemas";
 import { MODULE_HUES } from "@/lib/theme";
 
@@ -31,6 +31,27 @@ describe("panExtent", () => {
   it("leaves room below for a phone's bottom sheet", () => {
     expect(panExtent(bounds, 0.2, marginsFor(true), 240)[1][1] - panExtent(bounds, 0.2, marginsFor(true))[1][1]).toBeCloseTo(300);
   });
+});
+
+describe("clampViewport (after a resize)", () => {
+  const m = marginsFor(false), box = { width: 1440, height: 760 }, fit = fitViewport(bounds, box, m), extent = panExtent(bounds, fit.zoom, m);
+  it("leaves a view inside the limits alone", () => {
+    const inside = { zoom: 1, x: -200, y: -100 }, got = clampViewport(inside, box, extent, fit.zoom);
+    expect(got.x).toBeCloseTo(inside.x);
+    expect(got.y).toBeCloseTo(inside.y);
+    expect(got.zoom).toBe(1);
+  });
+  it("raises a zoom that is now too far out, and lowers one too far in", () => {
+    expect(clampViewport({ x: 0, y: 0, zoom: fit.zoom / 3 }, box, extent, fit.zoom).zoom).toBe(fit.zoom);
+    expect(clampViewport({ x: 0, y: 0, zoom: 4 }, box, extent, fit.zoom).zoom).toBe(MAX_ZOOM);
+  });
+  it("brings a graph that is off the screen back into view", () => {
+    const got = clampViewport({ x: -99999, y: 99999, zoom: 1 }, box, extent, fit.zoom);
+    expect((bounds.x + bounds.width) * got.zoom + got.x).toBeGreaterThan(box.width - m.right * 4);
+    expect(bounds.y * got.zoom + got.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.y * got.zoom + got.y).toBeLessThan(box.height);
+  });
+  it("opens readable", () => expect(detailFor(OPEN_ZOOM)).toBe("detail"));
 });
 
 describe("what is drawn at a zoom", () => {

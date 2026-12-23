@@ -2,10 +2,10 @@
 /**
  * GraphView.tsx - the knowledge graph (React Flow): module lanes, concept circles, curved prerequisite edges, minimap, zoom/fit buttons.
  * Behaviour (the chosen layout, 20 Dec 2026):
- * - Desktop opens zoomed on the first module; phone centres on the selected node.
+ * - Opens at a zoom where names are readable, at the start of the first module (or on the selected concept). "Fit" is one button away.
  * - Selecting a concept lights its whole prerequisite chain (everything it needs and unlocks) and dims the rest to 40%.
  * - Cross-module edges are faint unless they belong to the selected chain.
- * - Zooming out stops where the whole roadmap fits, and the roadmap cannot be dragged out of view.
+ * - Zooming out stops where the whole roadmap fits, zooming in at MAX_ZOOM, and the roadmap cannot be dragged out of view. A resize keeps this true.
  * - Zoomed far out ("overview"), concept labels give way to large module titles with counts; the switch is CSS only, so nothing moves.
  * - Pointing at or focusing a concept lights its chain, the same as selecting it.
  * Layout and status come from lib/graphModel.ts (pure, unit-tested); this file only turns them into React Flow nodes and edges.
@@ -15,8 +15,8 @@ import "@xyflow/react/dist/style.css";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleStates } from "@/lib/modules";
-import { drawnEdges, chainOf, conceptStatus, layoutGraph, radiusFor, saysOrder } from "@/lib/graphModel";
-import { detailFor, fitViewport, lineScale, marginsFor, overviewTitleSize, panExtent } from "@/lib/graphZoom";
+import { COLUMN_W, drawnEdges, chainOf, conceptStatus, layoutGraph, radiusFor, saysOrder } from "@/lib/graphModel";
+import { clampViewport, MAX_ZOOM, OPEN_ZOOM, detailFor, fitViewport, lineScale, marginsFor, overviewTitleSize, panExtent } from "@/lib/graphZoom";
 import { doneIdSet } from "@/lib/progress";
 import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { CHAIN, moduleColor } from "@/lib/theme";
@@ -48,6 +48,20 @@ function ZoomStyle({ shortestLane }: { shortestLane: number }) {
 }
 
 const calm = (ms: number) => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms);
+
+/** Zoom in, zoom out, fit. At a limit the button looks disabled; `aria-disabled` rather than `disabled`, so keyboard focus is not thrown away. */
+function ZoomButtons({ minZoom, onFit }: { minZoom: number; onFit: () => void }) {
+  const rf = useReactFlow();
+  const { zoom } = useViewport();
+  const atMax = zoom >= MAX_ZOOM - 0.001, atMin = zoom <= minZoom + 0.001;
+  return (
+    <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-right" aria-label="Graph zoom controls">
+      <ControlButton onClick={() => { if (!atMax) void rf.zoomIn({ duration: calm(200) }); }} aria-disabled={atMax} aria-label="Zoom in" title="Zoom in"><Plus size={16} aria-hidden /></ControlButton>
+      <ControlButton onClick={() => { if (!atMin) void rf.zoomOut({ duration: calm(200) }); }} aria-disabled={atMin} aria-label="Zoom out" title="Zoom out"><Minus size={16} aria-hidden /></ControlButton>
+      <ControlButton onClick={onFit} aria-label="Fit whole graph on screen" title="Fit whole graph"><Maximize2 size={15} aria-hidden /></ControlButton>
+    </Controls>
+  );
+}
 
 function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModule, phone, readOnly }: Props) {
   const rf = useReactFlow();
@@ -121,17 +135,36 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
   const shortestLane = Math.min(...layout.lanes.map((l) => l.height), 1000);
   const fitAll = () => { if (fit) void rf.setViewport(fit, { duration: calm(300) }); };
 
-  // Opening view: desktop = zoomed on the first module; phone = centred on the selected node (or the first concept).
+  // Opening view: names readable, at the start of the first module; with a concept already selected, centred on it.
   const opened = useRef(false);
   useEffect(() => {
-    if (opened.current || boxWidth === 0) return;               // wait until the box has a size, or the zoom limit is not known yet
+    if (opened.current || !fit) return;                       // wait until the box has a size, or the zoom limit is not known yet
     if (readOnly) return;                                     // read-only views are fitted by React Flow itself (fitView props below)
     opened.current = true;
+    const zoom = Math.max(OPEN_ZOOM, fit.zoom);
+    const target = selected ? layout.nodes.find((n) => n.slug === selected) : undefined;
     const first = layout.lanes[0];
-    const target = layout.nodes.find((n) => n.slug === (selected ?? roadmap.study_order[0]));
-    if (phone && target) void rf.setCenter(target.x, target.y, { zoom: 0.8 });
-    else if (first) void rf.fitView({ nodes: [{ id: `lane-${first.moduleId}` }], padding: 0.04, maxZoom: 1.1 });
-  }, [rf, layout, phone, selected, roadmap.study_order, readOnly, boxWidth]);
+    if (target) void rf.setCenter(target.x, target.y + (phone ? (window.innerHeight * 0.15) / zoom : 0), { zoom });
+    else if (first) {
+      const column = Math.min(...layout.nodes.filter((n) => n.moduleIndex === 0).map((n) => n.x), Infinity) - COLUMN_W / 2;
+      const left = column > first.x + COLUMN_W ? column : first.x;       // a first module that starts far to the right is not opened on empty space
+      void rf.setViewport({ x: margins.left - left * zoom, y: margins.top - first.y * zoom, zoom });
+    }
+  }, [rf, layout, phone, selected, readOnly, fit, margins]);
+
+  // A resized window or a turned phone changes the limits; bring the view back inside them. The pause lets a gliding move finish first.
+  const limitsNow = useRef({ extent: limits.translateExtent, minZoom: fit?.zoom });
+  useEffect(() => { limitsNow.current = { extent: limits.translateExtent, minZoom: fit?.zoom }; });
+  useEffect(() => {
+    if (readOnly || boxWidth === 0 || boxHeight === 0) return;
+    const timer = setTimeout(() => {
+      const { extent, minZoom } = limitsNow.current;
+      if (!extent || minZoom === undefined || !opened.current) return;
+      const now = rf.getViewport(), next = clampViewport(now, { width: boxWidth, height: boxHeight }, extent, minZoom);
+      if (Math.abs(next.x - now.x) + Math.abs(next.y - now.y) > 0.5 || Math.abs(next.zoom - now.zoom) > 0.001) void rf.setViewport(next);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [rf, readOnly, boxWidth, boxHeight]);
 
   // Read-only pictures (landing page): fit the lit concepts once the nodes have sizes, and again whenever the frame changes size.
   const fitSlugs = readOnly ? (readOnly.fitSlugs ?? [...(chain ?? [])]).join("|") : "";
@@ -163,17 +196,13 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
 
   return (
     <div ref={boxRef} className={readOnly ? "size-full" : "graph-canvas size-full"}>
-    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={readOnly ? 0.15 : fit?.zoom ?? 0.05} maxZoom={1.6} {...limits} proOptions={{ hideAttribution: true }}
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={readOnly ? 0.15 : fit?.zoom ?? 0.05} maxZoom={readOnly ? 1.6 : MAX_ZOOM} {...limits} proOptions={{ hideAttribution: true }}
       nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} onPaneClick={() => onSelect(null)}
       {...(readOnly ? { panOnDrag: false, zoomOnScroll: false, zoomOnPinch: false, zoomOnDoubleClick: false, panOnScroll: false, preventScrolling: false, role: "img" } : {})}
       aria-label={readOnly ? "Picture of a knowledge graph: concepts connected by prerequisites, with one chain highlighted." : "Knowledge graph of concepts. Use Tab to move between concepts and Enter to open one."}>
       {readOnly ? <Background variant={BackgroundVariant.Dots} gap={28} size={1} color="#2e2a3a" /> : <ZoomStyle shortestLane={shortestLane} />}
       {!phone && !readOnly && <MiniMap className="graph-minimap" pannable zoomable ariaLabel="Minimap" nodeColor={(n) => (n.type === "concept" ? moduleColor((n.data as { moduleIndex: number }).moduleIndex, 60) : "transparent")} bgColor="#1c1730" maskColor="rgba(18,17,22,0.55)" maskStrokeColor="rgba(255,255,255,0.35)" maskStrokeWidth={1.5} style={{ background: "#1c1730", border: "0.8px solid rgba(255,255,255,.12)", borderRadius: 16, overflow: "hidden" }} />}
-      {!readOnly && <Controls showInteractive={false} showZoom={false} showFitView={false} position="top-right" aria-label="Graph zoom controls">
-        <ControlButton onClick={() => void rf.zoomIn({ duration: calm(200) })} aria-label="Zoom in" title="Zoom in"><Plus size={16} aria-hidden /></ControlButton>
-        <ControlButton onClick={() => void rf.zoomOut({ duration: calm(200) })} aria-label="Zoom out" title="Zoom out"><Minus size={16} aria-hidden /></ControlButton>
-        <ControlButton onClick={fitAll} aria-label="Fit whole graph on screen" title="Fit whole graph"><Maximize2 size={15} aria-hidden /></ControlButton>
-      </Controls>}
+      {!readOnly && <ZoomButtons minZoom={fit?.zoom ?? 0.05} onFit={fitAll} />}
       {!phone && !readOnly && <Legend />}
     </ReactFlow>
     </div>
