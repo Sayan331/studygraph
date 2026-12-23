@@ -1,9 +1,9 @@
 # Gold concept lists
 
-One file per topic: `rag.json`, `ml.json`. Each is a list of 25 to 40 concepts a strong candidate should know, each big enough for one or two
+One file per topic: `rag.json`, `ml.json`, `os.json`, `sql.json`. Each is a list of 25 to 40 concepts a strong candidate should know, each big enough for one or two
 interview questions. The concepts were **extracted from the named sources below, without looking at a generated roadmap** (otherwise the list
-copies what is being measured), and then **reviewed by the author**. The lists are frozen: they were committed before any recall number was
-computed.
+copies what is being measured), and then **reviewed by the author**. `rag.json` and `ml.json` are frozen: they were committed before any recall
+number was computed. `os.json` and `sql.json` follow the same rule and were built later, without looking at a roadmap or a result.
 
 ## Sources (read on 22 December 2026)
 
@@ -22,10 +22,53 @@ computed.
 - James, Witten, Hastie, Tibshirani and Taylor, *An Introduction to Statistical Learning, with Applications in Python* (2023): the table of
   contents in the publisher's [front matter](https://link.springer.com/book/10.1007/978-3-031-38747-0). Only the contents pages were used.
 
+## Sources (read on 23 December 2026)
+
+**Operating systems** (`os.json`: 29 core, 11 extended)
+
+- GATE 2027, *CS Computer Science and Information Technology* syllabus, Section 8 (Operating System).
+- Silberschatz, Galvin and Gagne, *Operating System Concepts*, 10th edition: table of contents.
+- Arpaci-Dusseau, *Operating Systems: Three Easy Pieces*, version 1.10: table of contents.
+
+**SQL and database indexing** (`sql.json`: 13 core, 27 extended)
+
+- GATE 2027 CS syllabus, Section 9 (Databases): only SQL, integrity constraints and indexing.
+- Silberschatz, Korth and Sudarshan, *Database System Concepts*, 7th edition: table of contents, chapters 3, 4, 5, 14, 15, 16 and 24.
+- PostgreSQL 19 documentation: contents of chapters 7 (Queries), 11 (Indexes) and 14 (Performance Tips).
+
+For these two lists a source counts for a concept only if the syllabus line or the contents heading names it, so a broad line such as
+"Memory management" or "SQL" is not credited for every technique under it. Some well-known items are therefore `extended`, because only one
+contents page names them (for example the TLB, join algorithms and window functions).
+
+Left out of the operating systems list: security and protection, virtual machines and distributed systems (no GATE line), and narrower
+single-source items such as real-time and proportional-share scheduling, frame allocation and log-structured file systems. Left out of the SQL
+list: relational algebra, database design, transactions and file organization (not SQL or indexing), and narrower items such as Bloom filters,
+spatial indexes, authorization and bulk loading.
+
+### Exact pages read for these two lists
+
+A system under test must not be able to open them.
+
+- `https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf`
+- `https://www.os-book.com/OS10/index.html`
+- `https://www.os-book.com/OS10/toc-dir/toc.pdf`
+- `https://pages.cs.wisc.edu/~remzi/OSTEP/`
+- `https://pages.cs.wisc.edu/~remzi/OSTEP/toc.pdf`
+- `https://www.db-book.com/`
+- `https://www.db-book.com/toc-dir/toc.pdf`
+- `https://www.postgresql.org/docs/current/index.html` (the contents page; it showed version 19)
+- `https://www.postgresql.org/docs/19/queries.html`
+- `https://www.postgresql.org/docs/19/queries-table-expressions.html`
+- `https://www.postgresql.org/docs/19/indexes.html`
+- `https://www.postgresql.org/docs/19/performance-tips.html`
+
+The same contents appear at other addresses (the `current` and other version paths of chapters 7, 11 and 14, their section pages, and the
+chapter files on the two textbook sites), so a block should cover those too.
+
 ## Extraction method
 
 1. A concept is listed only if a source has it as a heading, a syllabus item or a named technique. Each entry's `sources` field says where.
-2. Concepts found in both sources come first in each file, then those from one source. Nothing was added to reach a count.
+2. Concepts found in two or more sources come first in each file, then those from one source. Nothing was added to reach a count.
 3. Aliases and descriptions are written for this list, not copied from the sources. Aliases are only there to help matching.
 4. Closely related items are merged into one concept, for example k-means with k-medoids, leave-one-out with k-fold cross-validation, and the
    linkage methods with hierarchical clustering.
@@ -72,7 +115,7 @@ a number to publish.
 
 ## Scoring rules
 
-1. Every concept has a `tier`: **core** if it was found in both of its topic's sources, **extended** if it was found in one.
+1. Every concept has a `tier`: **core** if it was found in at least two of its topic's sources, **extended** if it was found in one.
 2. The headline number is **core recall**. **Full recall** (core and extended together) is reported beside it, with the number of concepts in the
    roadmap.
 3. Every row gets a verdict as described above. One generated concept may be given to several gold concepts, only if it really teaches each
