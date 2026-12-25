@@ -8,7 +8,8 @@ Why this file exists:
   so every check can be tested with made-up data.
 
 Results come in two lists, "must" (the file cannot be imported) and "check" (a person decides), plus notes that need no action.
-All problems are collected: one mistake never hides another.
+All problems are collected: one mistake never hides another. Links on sites that refuse scripts are kept in their own short list, "blocked".
+A link or video stretch the person has confirmed by hand is not listed again; that never silences a "must" problem.
 """
 import json
 import re
@@ -26,6 +27,7 @@ FILE = "(file)"
 LONG_SECONDS = 3600                # one video or stretch longer than this is listed for a person to look at
 CHAPTER_TOLERANCE = 2              # seconds: a time this close to a chapter mark counts as on it
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "m.youtube.com", "youtube-nocookie.com")
+SCRIPT_BLOCKERS = ("leetcode.com", "medium.com", "geeksforgeeks.org")      # open in a browser, but usually refuse a script
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,7 @@ class Finding:
     title: str
     problem: str
     fix: str
+    key: str = ""                  # what to confirm by hand ("link URL", "video ID START END"); empty when it cannot be confirmed
 
 
 @dataclass
@@ -41,12 +44,26 @@ class Report:
     must: list[Finding] = field(default_factory=list)
     check: list[Finding] = field(default_factory=list)
     notes: list[Finding] = field(default_factory=list)
+    blocked: list[Finding] = field(default_factory=list)          # links on SCRIPT_BLOCKERS that did not open
+    confirmed: frozenset[str] = frozenset()                       # keys the person has already confirmed
+    skipped: set[str] = field(default_factory=set)                # those of them that would otherwise be listed
+
+    def _known(self, key: str) -> bool:
+        if key and key in self.confirmed:
+            self.skipped.add(key)
+            return True
+        return False
 
     def fail(self, where: str, title: str, problem: str, fix: str) -> None:
         self.must.append(Finding(where, title, problem, fix))
 
-    def ask(self, where: str, title: str, problem: str, fix: str) -> None:
-        self.check.append(Finding(where, title, problem, fix))
+    def ask(self, where: str, title: str, problem: str, fix: str, key: str = "") -> None:
+        if not self._known(key):
+            self.check.append(Finding(where, title, problem, fix, key))
+
+    def block(self, where: str, title: str, url: str) -> None:
+        if not self._known(f"link {url}"):
+            self.blocked.append(Finding(where, title, url, "open it in your browser", f"link {url}"))
 
     def note(self, where: str, title: str, problem: str, fix: str = "nothing to do") -> None:
         self.notes.append(Finding(where, title, problem, fix))
@@ -429,6 +446,7 @@ def check_videos(roadmap: Roadmap, facts: dict[str, VideoFacts] | None, report: 
 def _check_video(concept: Concept, video: VideoResource, facts: VideoFacts | None, report: Report) -> None:
     cid, title, vid = concept.id, concept.title, video.youtube_id
     replace = "replace it with a video you have opened, or remove it"
+    key = f"video {vid} whole" if video.start_s is None else f"video {vid} {video.start_s} {video.end_s}"
     if facts is None:
         report.fail(cid, title, f"YouTube has no video with id {vid} (mistyped, deleted or private)", replace)
         return
@@ -442,7 +460,7 @@ def _check_video(concept: Concept, video: VideoResource, facts: VideoFacts | Non
     if facts.blocked_in_india:
         report.fail(cid, title, f"video {vid} is blocked in India", replace)
     if facts.age_restricted:
-        report.ask(cid, title, f"video {vid} is age-restricted (viewers must sign in)", "open it, or choose another")
+        report.ask(cid, title, f"video {vid} is age-restricted (viewers must sign in)", "open it, or choose another", key)
 
     if not _same(video.title, facts.title):
         if _near(video.title, facts.title):
@@ -474,12 +492,12 @@ def _check_video(concept: Concept, video: VideoResource, facts: VideoFacts | Non
                         "use chapter marks (seconds): " + _marks(facts))
     elif timed and not video.timestamps_checked:
         report.ask(cid, title, f"video {vid} has no chapter marks, so {_clock(start)}-{_clock(end)} cannot be confirmed by code",
-                   f"watch https://youtu.be/{vid}?t={start} to {_clock(end)}, then set timestamps_checked to true")
+                   f"watch https://youtu.be/{vid}?t={start} to {_clock(end)}, then confirm it or set timestamps_checked to true", key)
 
     watched = end - start if timed else facts.duration_s
     if watched > LONG_SECONDS:
         what = f"the stretch {_clock(start)}-{_clock(end)}" if timed else "the whole video"
-        report.ask(cid, title, f"video {vid}: {what} is {_clock(watched)}, over 60 minutes", "choose a shorter stretch or video, or accept it")
+        report.ask(cid, title, f"video {vid}: {what} is {_clock(watched)}, over 60 minutes", "choose a shorter stretch or video, or accept it", key)
 
 
 # ---------- links ----------
@@ -534,23 +552,26 @@ def check_links(roadmap: Roadmap, results: dict[str, LinkResult], course_sites: 
         if is_article and _matches(_host(url), YOUTUBE_HOSTS):
             report.fail(where, title, f"a YouTube link is listed as {'a source' if where == FILE else 'an article'}: {url}", "add it as a resource of type 'video'" if where != FILE else "link a web page, not a video")
             continue
+        key = f"link {url}"
         if _matches(_host(url), course_sites):
-            report.ask(where, title, f"course site: {url}", "keep it only if the lesson opens without paying")
+            report.ask(where, title, f"course site: {url}", "keep it only if the lesson opens without paying", key)
         result = results.get(url)
         if result is None:
-            report.ask(where, title, f"link {url} was not opened", "run the check again")
+            report.ask(where, title, f"link {url} was not opened", "run the check again", key)
         elif offline:
-            report.ask(where, title, f"link {url}: no site could be reached", "check the internet connection and run again")
+            report.ask(where, title, f"link {url}: no site could be reached", "check the internet connection and run again", key)
         elif result.error == "no_site":
             report.fail(where, title, f"there is no such site: {url}", "find the right address or remove the link")
         elif result.status in (404, 410):
             report.fail(where, title, f"page not found ({result.status}): {url}", "find the right address or remove the link")
+        elif (result.error or not 200 <= result.status < 300) and _matches(_host(url), SCRIPT_BLOCKERS):
+            report.block(where, title, url)
         elif result.error:
-            report.ask(where, title, f"link {url} did not answer ({result.error})", "open it in a browser")
+            report.ask(where, title, f"link {url} did not answer ({result.error})", "open it in a browser", key)
         elif not 200 <= result.status < 300:
-            report.ask(where, title, f"link {url} answered {result.status}", "open it in a browser")
+            report.ask(where, title, f"link {url} answered {result.status}", "open it in a browser", key)
         elif result.final_url and urlparse(url).path.strip("/") and not urlparse(result.final_url).path.strip("/"):
-            report.ask(where, title, f"link {url} leads to a home page ({result.final_url})", "open it and use the page's real address")
+            report.ask(where, title, f"link {url} leads to a home page ({result.final_url})", "open it and use the page's real address", key)
 
 
 # ---------- private details ----------

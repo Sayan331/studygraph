@@ -25,7 +25,9 @@ from app.schemas.resources import Chapter, ChannelInfo, VideoMeta
 
 BASE = "https://www.googleapis.com/youtube/v3"
 _DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
-_CHAPTER_LINE = re.compile(r"^\s*[-•*]?\s*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]?\s*(.+?)\s*$")
+# Before the time there may be bullets or symbols ("⌨️ 3:15 ..."), but no letters or digits. It is ONE character class on purpose: a nested repeat
+# would take exponential time on the "======" divider lines that descriptions are full of.
+_CHAPTER_LINE = re.compile(r"^[^\w()\[\]]*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]?\s*(.+?)\s*$")
 
 
 class YouTubeError(Exception):
@@ -49,17 +51,29 @@ def _to_seconds(stamp: str) -> int:
     return h * 3600 + m * 60 + s
 
 
+def _in_order(found: list[Chapter]) -> list[Chapter]:
+    """The longest run of increasing times that starts at 0:00. A line out of order is left out (one mistyped time must not lose the rest)."""
+    first = next((i for i, c in enumerate(found) if c.start_s == 0), None)
+    if first is None:
+        return []
+    chains = [[found[first]]]
+    for chapter in found[first + 1:]:
+        before = [chain for chain in chains if chain[-1].start_s < chapter.start_s]
+        if before:
+            chains.append(max(before, key=len) + [chapter])
+    return max(chains, key=len)
+
+
 def parse_chapters(description: str, duration_s: int | None = None) -> list[Chapter]:
     """Chapters from description lines like '03:15 Chunking'. Follows YouTube's rule: the first chapter must
-    start at 0:00, there must be at least 3, and times must increase. Otherwise returns []."""
+    start at 0:00 and there must be at least 3. A line whose time is out of order is skipped. Otherwise returns []."""
     found: list[Chapter] = []
     for line in (description or "").splitlines():
         m = _CHAPTER_LINE.match(line)
         if m:
             found.append(Chapter(title=m.group(2), start_s=_to_seconds(m.group(1))))
-    if len(found) < 3 or found[0].start_s != 0:
-        return []
-    if any(b.start_s <= a.start_s for a, b in zip(found, found[1:])):
+    found = _in_order(found)
+    if len(found) < 3:
         return []
     if duration_s and found[-1].start_s >= duration_s:
         return []

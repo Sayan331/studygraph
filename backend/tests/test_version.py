@@ -81,3 +81,14 @@ def test_guard_refuses_when_git_is_unavailable(monkeypatch):
     serve(monkeypatch, {"status": "ok", "fingerprint": "unknown"})
     with pytest.raises(SystemExit, match="STALE SERVER"):
         server_check.require_fresh_server("http://x")
+
+
+def test_git_output_is_read_as_utf8(monkeypatch):
+    seen = {}
+
+    def run(command, **options):
+        seen.update(options)
+        return version.subprocess.CompletedProcess(command, 0, "+⌨️", "")
+
+    monkeypatch.setattr(version.subprocess, "run", run)
+    assert version._git("diff") == "+⌨️" and seen["encoding"] == "utf-8"

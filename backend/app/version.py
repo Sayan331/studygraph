@@ -19,7 +19,8 @@ WATCHED = ["backend/app", "backend/config"]            # code and config that ch
 
 
 def _git(*args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, timeout=20)
+    # git writes UTF-8. Without saying so, Windows reads it as cp1252, and one emoji in an uncommitted edit crashes the server at startup.
+    result = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip())
     return result.stdout

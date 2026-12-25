@@ -151,3 +151,24 @@ def test_errors_never_contain_the_key_or_url():
     with pytest.raises(YouTubeError) as info2:
         asyncio.run(Fake(boom).client(MemoryLedger()).channel_by_handle("@t"))
     assert KEY not in str(info2.value) and "ConnectError" in str(info2.value)
+
+
+@pytest.mark.parametrize("prefix", ["⌨️ ", "⌨️ (", "🎥 - ", "► ", "⭐️⭐️ ", "  • "])
+def test_parse_chapters_accepts_a_symbol_before_the_time(prefix):
+    close = ")" if prefix.endswith("(") else ""
+    description = "\n".join(f"{prefix}{stamp}{close} {name}" for stamp, name in (("0:00", "Intro"), ("1:00", "Keys"), ("2:00", "Joins")))
+    assert [(c.start_s, c.title) for c in parse_chapters(description)] == [(0, "Intro"), (60, "Keys"), (120, "Joins")]
+
+
+@pytest.mark.parametrize("desc,starts", [
+    ("0:00 A\n1:00 B\n0:30 late\n2:00 C", [0, 60, 120]),                 # one line goes backwards
+    ("0:00 A\n1:00 B\n59:00 typo\n2:00 C\n3:00 D", [0, 60, 120, 180]),     # one time far too high: only that line is lost
+    ("9:00 see also\n0:00 A\n1:00 B\n2:00 C", [0, 60, 120]),               # a timed line before the list
+    ("0:00 A\n1:00 B\n1:00 again\n2:00 C", [0, 60, 120]),
+])
+def test_parse_chapters_skips_a_line_out_of_order(desc, starts):
+    assert [c.start_s for c in parse_chapters(desc)] == starts
+
+
+def test_parse_chapters_is_quick_on_divider_lines():
+    assert parse_chapters(("=" * 5000 + " x\n" + "➖" * 5000 + "\n") * 5) == []

@@ -6,6 +6,10 @@ is searched for private details, because the roadmap will be public.
 
 Run from backend/:
     python -m scripts.import_roadmap FILE
+    python -m scripts.import_roadmap --confirm "https://..."            a link you opened yourself
+    python -m scripts.import_roadmap --confirm VIDEO_ID START END       a video stretch you watched (seconds or 1:02:03); or VIDEO_ID whole
+    python -m scripts.import_roadmap --confirm-report NAME.report.txt   everything that report asks you to check
+Confirmed items are kept in hand-checked.txt in the same folder and are not listed again. A "must fix" problem cannot be confirmed away.
 FILE is a name inside the private roadmap folder next to the repo (../studygraph-private/roadmap/). A file anywhere else is refused, so a roadmap
 can never end up in the public repo by accident. The same folder must hold private-terms.txt (one word or phrase per line that must not appear in
 the file: names, email, project names). It is kept there and not in this code, which is public.
@@ -15,6 +19,7 @@ Cost: 1 YouTube unit per 50 different videos. The only thing written to the data
 Exit code: 0 nothing must be fixed, 1 something must be fixed, 2 the check did not run.
 """
 import asyncio
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +35,10 @@ from app.limits import get_limits
 REPO = Path(__file__).resolve().parents[2]
 ROADMAP_DIR = REPO.parent / "studygraph-private" / "roadmap"
 TERMS_NAME = "private-terms.txt"
+CHECKED_NAME = "hand-checked.txt"
+CHECKED_HEADER = "# Links and video stretches you have confirmed by hand. One per line: 'link URL', 'video ID START END' or 'video ID whole'.\n"
+_KEY = re.compile(r"link https://\S+|video [A-Za-z0-9_-]{11} (\d+ \d+|whole)")
+BLOCKED_TITLE = "SITES THAT BLOCK SCRIPTS"
 
 
 class Refused(Exception):
@@ -57,6 +66,69 @@ def private_terms(folder: Path) -> list[str]:
     return terms
 
 
+# ---------- confirmed by hand ----------
+
+def read_confirmed(folder: Path) -> tuple[set[str], list[str]]:
+    """The confirmed keys, and any line that is not one (so a typing mistake does not pass unnoticed)."""
+    path = folder / CHECKED_NAME
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+    entries = [" ".join(line.split()) for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    return {e for e in entries if _KEY.fullmatch(e)}, [e for e in entries if not _KEY.fullmatch(e)]
+
+
+def add_confirmed(folder: Path, keys: list[str]) -> int:
+    """Appends the keys that are not there yet and says how many were new. Existing lines are never rewritten."""
+    path = folder / CHECKED_NAME
+    known, _ = read_confirmed(folder)
+    new = [key for key in dict.fromkeys(keys) if key not in known]
+    if new:
+        old = path.read_text(encoding="utf-8-sig") if path.is_file() else CHECKED_HEADER
+        path.write_text(old + ("" if old.endswith("\n") else "\n") + "".join(f"{key}\n" for key in new), encoding="utf-8")
+    return len(new)
+
+
+def _seconds(text: str) -> str:
+    if not re.fullmatch(r"\d+(:\d{1,2}){0,2}", text):
+        raise Refused(f"'{text}' is not a time. Write seconds (1390) or a clock time (23:10).")
+    total = 0
+    for part in text.split(":"):
+        total = total * 60 + int(part)
+    return str(total)
+
+
+def confirm_key(args: list[str]) -> str:
+    """One line of hand-checked.txt from what was typed after --confirm."""
+    if len(args) == 2 and args[1] == "whole":
+        key = f"video {args[0]} whole"
+    elif len(args) == 3:
+        key = f"video {args[0]} {_seconds(args[1])} {_seconds(args[2])}"
+    else:
+        key = f"link {args[0]}" if len(args) == 1 else ""
+    if not _KEY.fullmatch(key):
+        raise Refused('Give an https link in quotes, or VIDEO_ID START END, or VIDEO_ID whole.')
+    return key
+
+
+def keys_in_report(text: str) -> tuple[list[str], int]:
+    """(keys of everything the report asks to check, how many of its lines cannot be confirmed). Only the two "look at this" parts are read."""
+    keys, others, part = [], 0, ""
+    for line in text.splitlines():
+        if not line.startswith("- "):
+            part = "check" if line.startswith("CHECK BY HAND") else "blocked" if line.startswith(BLOCKED_TITLE) else ""
+            continue
+        if part == "blocked":
+            key = "link " + line[2:].split(" | ")[0]
+        elif part == "check":
+            key = line.rsplit(" | confirm: ", 1)[1] if " | confirm: " in line else ""
+        else:
+            continue
+        if _KEY.fullmatch(key):
+            keys.append(key)
+        else:
+            others += 1
+    return list(dict.fromkeys(keys)), others
+
+
 def facts_from(item: dict) -> checks.VideoFacts:
     video = parse_video(item)
     status, details = item.get("status", {}), item.get("contentDetails", {})
@@ -79,8 +151,11 @@ class Result:
     links: int = 0
 
 
-async def run_check(text: str, terms: list[str], *, youtube: YouTubeClient | None, links: httpx.AsyncClient) -> Result:
-    report = checks.Report()
+async def run_check(text: str, terms: list[str], *, youtube: YouTubeClient | None, links: httpx.AsyncClient,
+                    confirmed: frozenset[str] = frozenset(), ignored: tuple[str, ...] = ()) -> Result:
+    report = checks.Report(confirmed=confirmed)
+    for line in ignored:
+        report.ask(checks.FILE, "", f"{CHECKED_NAME} has a line that was not understood: '{line}'", "write it as the file's first line shows")
     data = checks.load_json(text, report)
     if data is None:
         return Result(report, None, [])
@@ -116,7 +191,7 @@ def _line(finding: checks.Finding) -> str:
 
 
 def fine_concepts(result: Result) -> list[tuple[str, str]]:
-    listed = {f.where for f in result.report.must + result.report.check}
+    listed = {f.where for f in result.report.must + result.report.check + result.report.blocked}
     return [(c.id, c.title) for c in result.roadmap.concepts if c.id not in listed] if result.roadmap else []
 
 
@@ -127,15 +202,29 @@ def _grouped(findings: list[checks.Finding], result: Result) -> list[checks.Find
     return sorted(findings, key=lambda f: (rank.get(f.where.split(" ")[0], 3), order.get(f.where, 0)))
 
 
+def _blocked_lines(result: Result) -> list[str]:
+    """One line per address, with everywhere it is used."""
+    used: dict[str, list[str]] = {}
+    for f in _grouped(result.report.blocked, result):
+        used.setdefault(f.problem, []).append(f.where)
+    return [f"- {url} | {', '.join(dict.fromkeys(places))}" for url, places in used.items()]
+
+
 def render_report(result: Result, name: str, *, list_fine: bool) -> str:
-    report, fine = result.report, fine_concepts(result)
-    out = [f"Check of {name}: {len(report.must)} must fix, {len(report.check)} to check by hand, {len(fine)} concepts fine."]
+    report, fine, blocked = result.report, fine_concepts(result), _blocked_lines(result)
+    out = [f"Check of {name}: {len(report.must)} must fix, {len(report.check)} to check by hand, "
+           f"{f'{len(blocked)} links on sites that block scripts, ' if blocked else ''}{len(fine)} concepts fine."]
+    if report.skipped:
+        out.append(f"Confirmed by hand earlier and not listed again: {len(report.skipped)}.")
     if result.roadmap:
         r = result.roadmap
         out.append(f"{'Partial file' if r.partial else 'Whole roadmap'}: {len(r.stages)} stages, {len(r.modules)} modules, "
                    f"{len(r.concepts)} concepts, {result.videos} videos, {result.links} links.")
     out += ["", f"MUST FIX ({len(report.must)})"] + [_line(f) for f in _grouped(report.must, result)]
-    out += ["", f"CHECK BY HAND ({len(report.check)})"] + [_line(f) for f in _grouped(report.check, result)]
+    out += ["", f"CHECK BY HAND ({len(report.check)})"]
+    out += [_line(f) + (f" | confirm: {f.key}" if f.key else "") for f in _grouped(report.check, result)]
+    if blocked:
+        out += ["", f"{BLOCKED_TITLE} ({len(blocked)}): open each once in your browser"] + blocked
     out += ["", f"FINE ({len(fine)} concepts)"] + [_line(f) for f in _grouped(report.notes, result)]
     if list_fine:
         out += [f"- {cid} | {title} | no problem found" for cid, title in fine]
@@ -171,6 +260,7 @@ def write_outputs(path: Path, result: Result) -> tuple[Path, Path]:
 
 
 async def _main(path: Path, text: str, terms: list[str]) -> Result:
+    confirmed, ignored = read_confirmed(path.parent)
     from app.db.session import SessionLocal, engine          # imported here so the tests need no database
     from app.ingestion.ledger import DbLedger
     from app.settings import get_settings
@@ -180,18 +270,41 @@ async def _main(path: Path, text: str, terms: list[str]) -> Result:
     youtube = YouTubeClient(key, ledger) if key else None
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True, max_redirects=5) as links:
-            return await run_check(text, terms, youtube=youtube, links=links)
+            return await run_check(text, terms, youtube=youtube, links=links, confirmed=frozenset(confirmed), ignored=tuple(ignored))
     finally:
         if youtube:
             await youtube.aclose()
         await engine.dispose()
 
 
+def _confirm(option: str, args: list[str], folder: Path | None = None) -> int:
+    folder = folder or ROADMAP_DIR
+    if option == "--confirm":
+        keys, others = [confirm_key(args)], 0
+    else:
+        if len(args) != 1:
+            raise Refused("Give one report file.")
+        keys, others = keys_in_report(locate(args[0], folder).read_text(encoding="utf-8-sig"))
+    new = add_confirmed(folder, keys)
+    print(f"Confirmed {new} new, {len(keys) - new} already there. Saved in {folder / CHECKED_NAME}")
+    if others:
+        print(f"Not confirmable (fix them in the roadmap file, or accept them): {others}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")          # a title in any language must not crash the console
+    if argv[:1] in (["--confirm"], ["--confirm-report"]) and len(argv) > 1:
+        try:
+            return _confirm(argv[0], argv[1:])
+        except Refused as exc:
+            print(f"REFUSED: {exc}")
+            return 2
     if len(argv) != 1 or argv[0].startswith("-"):
         print("Usage: python -m scripts.import_roadmap FILE   (FILE is in the private roadmap folder; checking only)")
+        print('       python -m scripts.import_roadmap --confirm "URL" | --confirm VIDEO_ID START END | --confirm VIDEO_ID whole')
+        print("       python -m scripts.import_roadmap --confirm-report NAME.report.txt")
         return 2
     try:
         path = locate(argv[0])

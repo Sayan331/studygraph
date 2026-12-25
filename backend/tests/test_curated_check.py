@@ -491,3 +491,99 @@ def test_a_whole_run_spends_only_youtube_units_and_writes_both_files(tmp_path):
     assert "no video with id" in must_path.read_text(encoding="utf-8")
     report = report_path.read_text(encoding="utf-8")
     assert "1 must fix, 0 to check by hand, 2 concepts fine" in report and "dicts.hash | Hash tables | no problem found" in report
+
+
+# ---------- links on sites that block scripts, and things confirmed by hand ----------
+
+BLOCKED = "https://leetcode.com/problems/two-sum/"
+
+
+def _run(text_data: dict, *, confirmed=frozenset(), answer=403, ignored=()):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200 if request.url.host == "docs.example.org" else answer)))
+    youtube = _FakeVideos()
+    return asyncio.run(script.run_check(json.dumps(text_data), TERMS, youtube=youtube, links=client, confirmed=confirmed, ignored=ignored))
+
+
+class _FakeVideos:
+    async def video_items(self, ids, parts):
+        return [{"id": i, "snippet": {"title": "Hash tables explained", "channelTitle": "Some Channel", "description": ""},
+                 "contentDetails": {"duration": "PT20M"}, "status": {"privacyStatus": "public"}} for i in ids]
+
+
+def _with_blocked_link() -> dict:
+    data = good()
+    data["concepts"][0]["practice"] = [{"type": "exercise", "title": "Two sum", "instructions": "Solve it.", "minutes": 20, "url": BLOCKED}]
+    return data
+
+
+@pytest.mark.parametrize("url", ["https://leetcode.com/problems/a/", "https://someone.medium.com/a-story", "https://www.geeksforgeeks.org/a/"])
+@pytest.mark.parametrize("answer", [checks.LinkResult(status=403), checks.LinkResult(error="timeout")])
+def test_a_site_that_blocks_scripts_goes_to_its_own_list(url, answer):
+    data = broken(lambda d: d["concepts"][0].update(practice=[{"type": "exercise", "title": "Try", "instructions": "Do.", "minutes": 5, "url": url}]))
+    report = check(data, links={url: answer})
+    assert [f.problem for f in report.blocked] == [url] and not has(report.check, url) and not report.must
+
+
+def test_a_missing_page_on_such_a_site_must_still_be_fixed():
+    report = check(_with_blocked_link(), links={BLOCKED: checks.LinkResult(status=404)})
+    assert has(report.must, "page not found") and not report.blocked
+
+
+def test_the_report_lists_each_blocked_link_once_and_its_keys_can_be_read_back():
+    data = _with_blocked_link()
+    data["concepts"][1]["practice"] = list(data["concepts"][0]["practice"])
+    result = _run(data)
+    text = script.render_report(result, "x.json", list_fine=False)
+    assert "1 links on sites that block scripts" in text and text.count(BLOCKED) == 1
+    assert f"- {BLOCKED} | " in text
+    keys, others = script.keys_in_report(text)
+    assert f"link {BLOCKED}" in keys and others == 0
+
+
+def test_what_is_confirmed_is_not_listed_again():
+    data = _with_blocked_link()
+    data["concepts"][0]["resources"][0].update(timestamps_checked=False)
+    before = _run(data)
+    keys, _ = script.keys_in_report(script.render_report(before, "x.json", list_fine=False))
+    assert any(k.startswith(f"video {VID} ") for k in keys) and f"link {BLOCKED}" in keys
+    after = _run(data, confirmed=frozenset(keys))
+    assert not after.report.check and not after.report.blocked and after.report.skipped == set(keys)
+    assert f"not listed again: {len(keys)}" in script.render_report(after, "x.json", list_fine=False)
+
+
+def test_confirming_never_hides_a_problem_that_must_be_fixed():
+    result = _run(_with_blocked_link(), answer=404, confirmed=frozenset({f"link {BLOCKED}"}))
+    assert has(result.report.must, "page not found")
+
+
+def test_a_bad_line_in_the_confirmed_file_is_listed(tmp_path):
+    (tmp_path / "hand-checked.txt").write_text("# note\nlink https://a.example.org/x\nvideo abc 1 2\n", encoding="utf-8")
+    keys, ignored = script.read_confirmed(tmp_path)
+    assert keys == {"link https://a.example.org/x"} and ignored == ["video abc 1 2"]
+    assert has(_run(good(), ignored=tuple(ignored)).report.check, "not understood")
+
+
+@pytest.mark.parametrize("args,key", [
+    ([BLOCKED], f"link {BLOCKED}"), ([VID, "60", "600"], f"video {VID} 60 600"), ([VID, "1:00", "1:02:03"], f"video {VID} 60 3723"),
+    ([VID, "whole"], f"video {VID} whole"),
+])
+def test_the_confirm_command_reads_one_item(args, key):
+    assert script.confirm_key(args) == key
+
+
+@pytest.mark.parametrize("args", [[], ["not-a-link"], ["short", "1", "2"], [VID, "soon", "2"], [VID, "1"]])
+def test_the_confirm_command_refuses_what_it_cannot_read(args):
+    with pytest.raises(script.Refused):
+        script.confirm_key(args)
+
+
+def test_confirming_adds_to_the_file_once(tmp_path):
+    report = tmp_path / "x.report.txt"
+    report.write_text(f"Check\n\nMUST FIX (1)\n- a | b | c | fix: d\n\nCHECK BY HAND (2)\n- a | t | p | fix: f | confirm: video {VID} whole\n"
+                      f"- a | t | same title | fix: rename\n\nSITES THAT BLOCK SCRIPTS (1): open each once in your browser\n- {BLOCKED} | a\n\n"
+                      "FINE (0 concepts)\n- a | b | link https://not.example.org/ | fix: nothing to do\n", encoding="utf-8")
+    assert script._confirm("--confirm-report", ["x.report.txt"], tmp_path) == 0
+    assert script._confirm("--confirm", [BLOCKED], tmp_path) == 0
+    saved = (tmp_path / "hand-checked.txt").read_text(encoding="utf-8").splitlines()
+    assert saved[1:] == [f"video {VID} whole", f"link {BLOCKED}"] and saved[0].startswith("#")
