@@ -367,6 +367,34 @@ def test_opening_links():
     assert [(r.status, r.error) for r in results] == [(None, "no_site"), (None, "timeout"), (404, None), (200, None)]
 
 
+# ---------- sources ----------
+
+def test_sources_and_their_note_are_accepted():
+    data = broken(lambda d: d.update(sources=[{"title": "Syllabus", "url": URL}], sources_note="Built from the syllabus."))
+    report = check(data)
+    assert (report.must, report.check) == ([], [])
+    assert [s.title for s in checks.read_roadmap(data, checks.Report()).sources] == ["Syllabus"]
+
+
+@pytest.mark.parametrize("change, words", [
+    (lambda d: d.update(sources=[{"title": "Syllabus"}]), "source 1: the field 'url' is missing"),
+    (lambda d: d.update(sources=[{"title": "S", "url": URL, "year": 2026}]), "'year' is not a field"),
+    (lambda d: d.update(sources="a link"), "'sources'"),
+    (lambda d: d.update(sources_note="x" * 501), "longer than 500"),
+    (lambda d: d.update(sources=[{"title": "S", "url": "http://example.org/s"}]), "is not https"),
+    (lambda d: d.update(sources=[{"title": "S", "url": "https://youtu.be/aaaaaaaaaaa"}]), "listed as a source"),
+    (lambda d: d.update(sources_note="Notes by Jane."), 'contains "Jane"'),
+])
+def test_source_mistakes(change, words):
+    assert has(check(broken(change)).must, words, "(file)")
+
+
+def test_source_links_are_opened_like_articles():
+    add = lambda d: d.update(sources=[{"title": "Old", "url": "https://example.org/old"}, {"title": "Course", "url": "https://udemy.com/c"}])
+    report = check(broken(add), links={"https://example.org/old": checks.LinkResult(status=404)})
+    assert has(report.must, "page not found (404)", "(file)") and has(report.check, "course site", "(file)")
+
+
 # ---------- private details ----------
 
 @pytest.mark.parametrize("text, words", [

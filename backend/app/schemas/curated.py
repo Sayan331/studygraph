@@ -98,6 +98,12 @@ class ConceptItem(_Item):
     practice: list[Any] = Field(default_factory=list)
 
 
+class Source(_Item):
+    """A page the author built the roadmap from (a syllabus, a guide)."""
+    title: _text(200)
+    url: _text(500)
+
+
 class StageItem(_Item):
     id: Slug
     title: _text(120)
@@ -119,6 +125,8 @@ class RoadmapHeader(_Item):
     topics: list[_text(100)] = Field(min_length=1, max_length=5)
     label: _text(100) | None = None
     author_hours: float | None = Field(default=None, gt=0)
+    sources: list[Any] = Field(default_factory=list)
+    sources_note: _text(500) | None = None
     stages: list[Any] = Field(min_length=1)
     modules: list[Any] = Field(min_length=1)
     concepts: list[Any] = Field(min_length=1)

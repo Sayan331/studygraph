@@ -19,8 +19,8 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ValidationError
 
 from app.algorithms.toposort import find_cycle
-from app.schemas.curated import (MAX_CONCEPTS, MAX_MODULES, ArticleResource, ConceptItem, ModuleItem, PracticeItem, RoadmapHeader, StageItem,
-                                 VideoResource)
+from app.schemas.curated import (MAX_CONCEPTS, MAX_MODULES, ArticleResource, ConceptItem, ModuleItem, PracticeItem, RoadmapHeader, Source,
+                                 StageItem, VideoResource)
 
 FILE = "(file)"
 LONG_SECONDS = 3600                # one video or stretch longer than this is listed for a person to look at
@@ -92,6 +92,7 @@ class Roadmap:
     stages: list[Stage]
     modules: list[Module]
     concepts: list[Concept]
+    sources: list[Source] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -190,6 +191,12 @@ def read_roadmap(data: dict, report: Report) -> Roadmap:
     """Validates item by item and returns everything that could be read."""
     header = _validate(RoadmapHeader, data, report, FILE, _str(data, "title", ""))
 
+    sources: list[Source] = []
+    for number, raw in enumerate(_list(data, "sources"), 1):
+        source = _validate(Source, raw, report, FILE, _str(data, "title", ""), f"source {number}: ")
+        if source:
+            sources.append(source)
+
     stages: list[Stage] = []
     for index, raw in enumerate(_list(data, "stages")):
         sid = _str(raw, "id", f"stages[{index}]")
@@ -242,7 +249,8 @@ def read_roadmap(data: dict, report: Report) -> Roadmap:
         concepts.append(concept)
 
     return Roadmap(title=_str(data, "title", ""), partial=bool(header.partial if header else data.get("partial") is True),
-                   author_hours=header.author_hours if header else None, stages=stages, modules=modules, concepts=concepts)
+                   author_hours=header.author_hours if header else None, stages=stages, modules=modules, concepts=concepts,
+                   sources=sources)
 
 
 # ---------- structure and order ----------
@@ -495,7 +503,9 @@ def openable(url: str) -> bool:
 
 
 def _links(roadmap: Roadmap):
-    """(where, title, url, is_article) for every address the file asks a learner to open."""
+    """(where, title, url, is_article) for every address the file asks a learner to open. A source is checked like an article."""
+    for source in roadmap.sources:
+        yield FILE, source.title, source.url, True
     for stage in roadmap.stages:
         if stage.project_url:
             yield f"stage {stage.id}", stage.title, stage.project_url, False
@@ -522,7 +532,7 @@ def check_links(roadmap: Roadmap, results: dict[str, LinkResult], course_sites: 
             report.fail(where, title, f"link {url} is not a public web address", "use a public website")
             continue
         if is_article and _matches(_host(url), YOUTUBE_HOSTS):
-            report.fail(where, title, f"a YouTube link is listed as an article: {url}", "add it as a resource of type 'video'")
+            report.fail(where, title, f"a YouTube link is listed as {'a source' if where == FILE else 'an article'}: {url}", "add it as a resource of type 'video'" if where != FILE else "link a web page, not a video")
             continue
         if _matches(_host(url), course_sites):
             report.ask(where, title, f"course site: {url}", "keep it only if the lesson opens without paying")
