@@ -131,10 +131,14 @@ class YouTubeClient:
 
     async def video_details(self, video_ids: list[str]) -> list[VideoMeta]:
         """Details for videos, 50 per request (1 unit each). Unknown/private ids are simply missing."""
-        out: list[VideoMeta] = []
+        return [parse_video(item) for item in await self.video_items(video_ids)]
+
+    async def video_items(self, video_ids: list[str], parts: str = "snippet,contentDetails") -> list[dict]:
+        """The raw videos.list answers, 50 per request. Asking for more `parts` costs no extra units."""
+        out: list[dict] = []
         for batch in _batches(list(dict.fromkeys(video_ids)), 50):
-            data = await self._get("videos", 1, {"part": "snippet,contentDetails", "id": ",".join(batch), "maxResults": 50})
-            out += [parse_video(item) for item in data.get("items", [])]
+            data = await self._get("videos", 1, {"part": parts, "id": ",".join(batch), "maxResults": 50})
+            out += data.get("items", [])
         return out
 
     async def search_video_ids(self, query: str, max_results: int = 10) -> list[str]:
