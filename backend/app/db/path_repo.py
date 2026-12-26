@@ -3,7 +3,7 @@ path_repo.py - database reads and writes for the ordered study path. Raw SQL, sa
 
 Why this file exists: keeps the path builder's SQL in one place. Needs migration 008 (`path_steps.chosen_segments`, `built_at`).
 - `segments` (written by the resolver) are a concept's own best candidates: never touched here.
-- `chosen_segments` (written here) are what the learner sees: primary + follow-ups, plus vetoed ones carrying `veto_reason`.
+- `chosen_segments` (written here, also after a search for single concepts) are what the learner sees: primary + follow-ups, plus vetoed ones carrying `veto_reason`.
 No transcript text is read or stored anywhere in this file.
 """
 import json
@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.algorithms.set_cover import shown_after_search
 from app.algorithms.timing import study_time
 from app.db import progress_repo
 from app.schemas.fallback import FallbackItem
@@ -100,6 +101,26 @@ async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedSt
             text("""update path_steps set chosen_segments = cast(:s as jsonb), gap = :gap, why_next = :why, built_at = now()
                     where roadmap_id = cast(:r as uuid) and concept_id = cast(:c as uuid)"""),
             {"s": json.dumps([s.model_dump() for s in step.chosen] + [f.model_dump() for f in step.fallback]), "gap": step.gap, "why": step.why_next, "r": roadmap_id, "c": step.concept_id})
+
+
+async def show_found(session: AsyncSession, roadmap_id: str, concept_ids: set[str]) -> None:
+    """After a search for some concepts (`fill_gaps`, "Find a video"): put what it saved into `chosen_segments`, the column the screens read.
+    Without this the job succeeds and the learner sees nothing. `built_at` is left alone: a module that was never prepared stays so."""
+    if not concept_ids:
+        return
+    rows = (await session.execute(
+        text("""select p.concept_id, c.slug, p.segments, p.chosen_segments from path_steps p join concepts c on c.id = p.concept_id
+                where p.roadmap_id = cast(:r as uuid) and p.concept_id = any(cast(:ids as uuid[]))"""),
+        {"r": roadmap_id, "ids": sorted(concept_ids)})).mappings().all()
+    for row in rows:
+        shown = shown_after_search(row["slug"], _json(row["segments"]), _json(row["chosen_segments"]))
+        if shown is None:
+            continue
+        gap = not any(i.get("kind", "video") == "video" and not i.get("veto_reason") for i in shown)
+        await session.execute(
+            text("""update path_steps set chosen_segments = cast(:s as jsonb), gap = :gap
+                    where roadmap_id = cast(:r as uuid) and concept_id = :c"""),
+            {"s": json.dumps(shown), "gap": gap, "r": roadmap_id, "c": row["concept_id"]})
 
 
 async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None, module_id: UUID | None = None) -> PathView | None:

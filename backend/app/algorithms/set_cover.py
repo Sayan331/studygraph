@@ -153,6 +153,22 @@ def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None
     return refresh_sharing(result)
 
 
+def shown_after_search(slug: str, stored: list[dict], chosen: list[dict], limits: PathLimits | None = None) -> list[dict] | None:
+    """What a concept should show after a search for it alone ("Find a video"), or None to leave what it shows now.
+
+    `stored` is what the search saved (`path_steps.segments`: video candidates, or articles and a note); `chosen` is what the screen shows now.
+    A segment the educator vetoed stays vetoed, so a search cannot bring it back. No LLM call: the choice is the same code as the path builder's."""
+    limits = limits or get_limits().path
+    vetoed = [PathSegment.model_validate(i) for i in chosen if i.get("kind", "video") == "video" and i.get("veto_reason")]
+    found = [Segment.model_validate({k: v for k, v in i.items() if k in Segment.model_fields}) for i in stored if i.get("kind", "video") == "video"]
+    candidates = [c for c in found if not any(_overlaps(c, v, limits.min_overlap_seconds) for v in vetoed)]
+    shown = choose_segments([ConceptCandidates(slug, candidates)], limits)[slug]
+    fallback = [] if shown else [i for i in stored if i.get("kind") in ("article", "note")]
+    if not shown and not fallback:
+        return None
+    return [s.model_dump() for s in [*shown, *vetoed]] + fallback
+
+
 def refresh_sharing(chosen: dict[str, list[PathSegment]]) -> dict[str, list[PathSegment]]:
     """Fill `shared_with`: for each shown stretch, the OTHER concepts that show the same stretch."""
     users: dict[str, set[str]] = {}

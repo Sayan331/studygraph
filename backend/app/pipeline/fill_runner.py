@@ -5,12 +5,13 @@ Why this file exists: `fill_gaps` can take minutes (searches, a transcript, seve
 as a job: stage updates on the job row, an overall deadline, every outcome written to the job row, and it never raises.
 - Web search is optional: with no key in backend/.env the article stage is skipped (and counted), the rest still runs.
 - The learner's LLM key is a plain argument, never stored or logged.
+- When it stops, finished or not, what it found is copied into what the screens show (`path_repo.show_found`), before the job says "done".
 """
 import asyncio
 import logging
 from uuid import UUID
 
-from app.db import repo
+from app.db import path_repo, repo
 from app.ingestion.ledger import BudgetExceeded, DbLedger
 from app.ingestion.websearch import LimitedSearch, SearchNotConfigured, make_web_search
 from app.limits import get_limits
@@ -74,9 +75,16 @@ async def run_fill_job(
         await write(repo.update_job, job_id, status="running", stage="starting", counts={"credits_used": 0})
         try:
             deps = deps or build_gap_deps(factory, provider, api_key, str(roadmap_id), job_id, user_id)
-            async with asyncio.timeout(deadline_seconds):
-                counts = await fill_gaps(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), refill=refill,
-                                         only_concept_ids=only_concept_ids, video_only=video_only, on_stage=on_stage)
+            searched = only_concept_ids                  # the concepts whose screens may change: the same ones fill_gaps will pick
+            if searched is None:
+                async with factory() as session:
+                    searched = await repo.gap_concept_ids(session, str(roadmap_id), str(module_id), refill or video_only)
+            try:
+                async with asyncio.timeout(deadline_seconds):
+                    counts = await fill_gaps(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), refill=refill,
+                                             only_concept_ids=only_concept_ids, video_only=video_only, on_stage=on_stage)
+            finally:                                     # also when it stopped half way: what was found is saved, so it is shown
+                await write(path_repo.show_found, str(roadmap_id), searched)
             await write(repo.update_job, job_id, status="done", stage="done", counts=counts | tally(records, provider), error=None)
         except ResolveError as err:
             await fail(err.kind, str(err), counts)

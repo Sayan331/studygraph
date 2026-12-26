@@ -2,7 +2,7 @@
 test_set_cover.py - choosing segments across one module: greedy weighted set cover, shared stretches,
 follow-ups, gaps, and what happens after an educator veto. Pure functions, hand-built segments, no network.
 """
-from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, merged_candidates, stretch_ref
+from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, merged_candidates, shown_after_search, stretch_ref
 from app.limits import PathLimits
 from app.schemas.mapping import Segment
 
@@ -216,3 +216,33 @@ def test_the_margins_come_from_the_limits_file():
     from app.limits import get_limits
     lim = get_limits().path
     assert lim.score_tie_margin == 0.02 and lim.coverage_tie_margin == 0.25 and lim.title_tie_margin == 0.05
+
+
+# ---------- after a search for one concept ----------
+
+def _stored(youtube_id: str = "v1", start: int = 0, end: int = 200, **extra) -> dict:
+    return {"youtube_id": youtube_id, "start_s": start, "end_s": end, "score": 0.9, "coverage": 3, "depth": "intro", "clarity": 3,
+            "summary": "s", **extra}
+
+
+ARTICLE = {"kind": "article", "title": "Page", "url": "https://example.org/a", "summary": "Ours."}
+
+
+def test_a_found_video_replaces_the_article_that_was_shown():
+    shown = shown_after_search("c", [_stored()], [ARTICLE])
+    assert [(i["youtube_id"], i["role"], i["ref"]) for i in shown] == [("v1", "primary", "v1:0-200")]
+
+
+def test_found_articles_are_shown_as_they_are():
+    assert shown_after_search("c", [ARTICLE], []) == [ARTICLE]
+
+
+def test_a_search_that_saved_nothing_changes_nothing():
+    assert shown_after_search("c", [], [ARTICLE]) is None
+
+
+def test_a_vetoed_segment_is_not_brought_back_by_a_search():
+    vetoed = _stored(veto_reason="wrong topic", ref="v1:0-200")
+    assert shown_after_search("c", [_stored()], [vetoed]) is None
+    shown = shown_after_search("c", [_stored(), _stored("v2")], [vetoed])
+    assert [(i["youtube_id"], i["veto_reason"]) for i in shown] == [("v2", ""), ("v1", "wrong topic")]

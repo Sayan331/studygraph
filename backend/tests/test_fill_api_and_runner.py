@@ -108,7 +108,7 @@ def test_regenerate_refuses_unknown_concepts_concepts_with_a_video_and_busy_road
 @pytest.fixture
 def world(monkeypatch):
     w = type("W", (), {})()
-    w.log, w.outcome = [], None
+    w.log, w.outcome, w.order, w.shown = [], None, [], []
 
     @asynccontextmanager
     async def factory():
@@ -120,7 +120,17 @@ def world(monkeypatch):
 
     async def update_job(_s, *args, **kwargs):
         w.log.append(kwargs)
+        w.order.append(kwargs.get("status"))
     monkeypatch.setattr(fill_runner.repo, "update_job", update_job)
+
+    async def gap_concept_ids(_s, rid, mid, include_filled=False):
+        return {"gap-1", "gap-2"}
+    monkeypatch.setattr(fill_runner.repo, "gap_concept_ids", gap_concept_ids)
+
+    async def show_found(_s, rid, concept_ids):
+        w.shown.append(set(concept_ids))
+        w.order.append("shown")
+    monkeypatch.setattr(fill_runner.path_repo, "show_found", show_found)
 
     async def fake_fill(deps, *, roadmap_id, user_id, module_id, refill, only_concept_ids, video_only, on_stage):
         w.args = (refill, only_concept_ids)
@@ -167,6 +177,21 @@ def test_auth_failure_asks_for_a_new_key_and_the_deadline_stops_the_job(world):
     world.outcome = slow
     world.run(deadline_seconds=0.05)
     assert world.log[-1]["error"].startswith("deadline:")
+
+
+def test_what_was_found_is_shown_before_the_job_says_done(world):
+    """The screens read another column than the one the search writes, so the job must copy the result across."""
+    world.outcome = {"gaps": 1, "outcomes": {"a": "article"}}
+    world.run(refill=True, only_concept_ids={"x"})
+    assert world.shown == [{"x"}] and world.order.index("shown") < world.order.index("done")
+    world.run()                                                       # the module job: its gap concepts
+    assert world.shown[-1] == {"gap-1", "gap-2"}
+
+
+def test_a_job_that_stops_half_way_still_shows_what_it_saved(world):
+    world.outcome = LLMError("daily cap", "quota_exhausted")
+    world.run()
+    assert world.shown == [{"gap-1", "gap-2"}] and world.log[-1]["status"] == "failed" and world.log[-1]["error"].startswith("quota_exhausted:")
 
 
 def test_job_status_accepts_the_new_kinds_and_outcome_counts():
