@@ -150,6 +150,7 @@ def test_maintenance_switch_pauses_job_routes_but_not_reads(monkeypatch):
 CLASS_OF = {
     ("GET", "/health"): "public", ("GET", "/health/db"): "public", ("GET", "/models"): "public",
     ("GET", "/me"): "read", ("GET", "/roadmaps"): "read", ("GET", "/roadmaps/{roadmap_id}"): "read", ("GET", "/roadmaps/{roadmap_id}/path"): "read",
+    ("GET", "/roadmaps/{roadmap_id}/stages"): "read", ("GET", "/roadmaps/{roadmap_id}/stages/{stage_id}"): "read",
     ("GET", "/roadmaps/{roadmap_id}/prepare_estimate"): "read", ("PUT", "/roadmaps/{roadmap_id}/progress/{concept_id}"): "read", ("GET", "/jobs/{job_id}"): "read",
     ("POST", "/keys/test"): "job", ("POST", "/roadmaps/profile"): "job", ("POST", "/roadmaps"): "job",
     ("POST", "/roadmaps/{roadmap_id}/resolve"): "job", ("POST", "/roadmaps/{roadmap_id}/path"): "job", ("POST", "/roadmaps/{roadmap_id}/run"): "job",

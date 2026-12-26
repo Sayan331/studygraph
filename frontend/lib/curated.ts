@@ -1,0 +1,145 @@
+/**
+ * curated.ts - the shapes and pure rules of a curated roadmap's screens: stages -> modules -> concepts (no React, unit-tested).
+ * Why: a curated roadmap holds hundreds of concepts, too many for one graph or one list. The server sends an overview (stages and modules) and
+ * then one stage at a time; these functions turn that into the cards of each level and into the small roadmap the graph and the path already
+ * know how to draw. Ticks live in one place, the overview's `progress`, so every level counts the same ones.
+ */
+import { z } from "zod";
+import { percentOf } from "./progress";
+import { pathStep, progressSummary, roadmapView, type ProgressSummary, type RoadmapView } from "./schemas";
+
+export const curatedOverview = z.object({
+  id: z.string(), title: z.string(), topics: z.array(z.string()), is_sample: z.boolean().default(false),
+  stages: z.array(z.object({
+    id: z.string(), title: z.string(),
+    modules: z.array(z.object({ id: z.string(), title: z.string(), position: z.number(), concept_ids: z.array(z.string()) })),
+  })),
+  links: z.array(z.object({ source: z.string(), target: z.string() })),      // module -> module that needs it
+  progress: progressSummary,
+});
+export type CuratedOverview = z.infer<typeof curatedOverview>;
+export type CuratedStage = CuratedOverview["stages"][number];
+
+export const outsideLink = z.object({
+  concept_slug: z.string(), direction: z.enum(["needs", "unlocks"]), slug: z.string(), title: z.string(),
+  module_id: z.string(), module_title: z.string(), stage_id: z.string(), stage_title: z.string(),
+});
+export type OutsideLink = z.infer<typeof outsideLink>;
+
+export const stageView = z.object({ stage_id: z.string(), title: z.string(), roadmap: roadmapView, steps: z.array(pathStep), outside: z.array(outsideLink) });
+export type StageView = z.infer<typeof stageView>;
+
+// ---------------------------------------------------------------- where you are (kept in the address, so Back goes up a level)
+
+export type Place = { view: "graph" | "path" | null; stage: string | null; module: string | null; concept: string | null };
+
+export const readPlace = (query: { get(name: string): string | null }): Place => {
+  const view = query.get("view");
+  return { view: view === "graph" || view === "path" ? view : null, stage: query.get("stage"), module: query.get("module"), concept: query.get("concept") };
+};
+
+/** "?stage=..&module=.." for a place; "" for the front (all stages, the default view). */
+export function placeQuery(place: Place): string {
+  const q = new URLSearchParams();
+  if (place.view) q.set("view", place.view);
+  if (place.stage) q.set("stage", place.stage);
+  if (place.stage && place.module) q.set("module", place.module);
+  if (place.stage && place.module && place.concept) q.set("concept", place.concept);
+  const text = q.toString();
+  return text ? `?${text}` : "";
+}
+
+// ---------------------------------------------------------------- the cards of the stage and module levels
+
+export type Card = { id: string; number: number; title: string; detail: string; done: number; total: number };
+export type CardLink = { source: string; target: string };
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const count = (ids: readonly string[], done: ReadonlySet<string>) => ids.filter((id) => done.has(id)).length;
+
+export function stageCards(overview: CuratedOverview): Card[] {
+  const done = new Set(overview.progress.done_concept_ids);
+  return overview.stages.map((s, i) => {
+    const ids = s.modules.flatMap((m) => m.concept_ids);
+    return { id: s.id, number: i + 1, title: s.title, detail: `${plural(s.modules.length, "module")} · ${plural(ids.length, "concept")}`, done: count(ids, done), total: ids.length };
+  });
+}
+
+export function moduleCards(overview: CuratedOverview, stage: CuratedStage): Card[] {
+  const done = new Set(overview.progress.done_concept_ids);
+  return stage.modules.map((m, i) => ({ id: m.id, number: i + 1, title: m.title, detail: plural(m.concept_ids.length, "concept"), done: count(m.concept_ids, done), total: m.concept_ids.length }));
+}
+
+/** Which stage needs which: every module link that crosses from one stage to another, once per pair. */
+export function stageLinks(overview: CuratedOverview): CardLink[] {
+  const stageOf = new Map(overview.stages.flatMap((s) => s.modules.map((m) => [m.id, s.id] as const)));
+  const pairs = new Map<string, CardLink>();
+  for (const link of overview.links) {
+    const source = stageOf.get(link.source), target = stageOf.get(link.target);
+    if (source && target && source !== target) pairs.set(`${source}>${target}`, { source, target });
+  }
+  return [...pairs.values()];
+}
+
+export function moduleLinks(overview: CuratedOverview, stage: CuratedStage): CardLink[] {
+  const inside = new Set(stage.modules.map((m) => m.id));
+  return overview.links.filter((l) => inside.has(l.source) && inside.has(l.target));
+}
+
+/** Where each card sits: rows of `columns`, read left to right. `columns` 1 on a phone. */
+export const CARD = { width: 250, height: 128, gapX: 70, gapY: 44 } as const;
+export const columnsFor = (cards: number, phone: boolean): number => (phone ? 1 : Math.max(1, Math.min(4, Math.ceil(Math.sqrt(cards)))));
+
+export function cardLayout(cards: number, columns: number): { positions: { x: number; y: number; column: number; row: number }[]; width: number; height: number } {
+  const positions = Array.from({ length: cards }, (_, i) => {
+    const column = i % columns, row = Math.floor(i / columns);
+    return { x: column * (CARD.width + CARD.gapX), y: row * (CARD.height + CARD.gapY), column, row };
+  });
+  const rows = Math.max(1, Math.ceil(cards / columns));
+  return { positions, width: Math.min(cards, columns) * (CARD.width + CARD.gapX) - CARD.gapX, height: rows * (CARD.height + CARD.gapY) - CARD.gapY };
+}
+
+// ---------------------------------------------------------------- the concept level: one module of a loaded stage
+
+/** The stage with its ticks taken from the overview, so a tick made anywhere shows everywhere. */
+export const withProgress = (roadmap: RoadmapView, progress: ProgressSummary): RoadmapView => ({ ...roadmap, progress });
+
+/** One module as a small roadmap, for the graph and the path: its concepts and the links between them. */
+export function moduleRoadmap(roadmap: RoadmapView, moduleId: string): RoadmapView {
+  const concepts = roadmap.concepts.filter((c) => c.module_id === moduleId);
+  const slugs = new Set(concepts.map((c) => c.slug));
+  return {
+    ...roadmap, modules: roadmap.modules.filter((m) => m.id === moduleId), concepts,
+    edges: roadmap.edges.filter((e) => slugs.has(e.source) && slugs.has(e.target)), study_order: roadmap.study_order.filter((s) => slugs.has(s)),
+  };
+}
+
+/** A prerequisite link that leads out of the module being shown: to another module of this stage, or to another stage. */
+export type AwayLink = { slug: string; title: string; where: string; stageId: string; moduleId: string };
+export type Away = { needs: AwayLink[]; unlocks: AwayLink[] };
+
+export function awayLinks(view: StageView, slug: string): Away {
+  const bySlug = new Map(view.roadmap.concepts.map((c) => [c.slug, c]));
+  const here = bySlug.get(slug);
+  const away: Away = { needs: [], unlocks: [] };
+  if (!here) return away;
+  const moduleTitle = new Map(view.roadmap.modules.map((m) => [m.id, m.title]));
+  for (const e of view.roadmap.edges) {
+    if (e.kind !== "prerequisite" || (e.source !== slug && e.target !== slug)) continue;
+    const other = bySlug.get(e.source === slug ? e.target : e.source);
+    if (!other || other.module_id === here.module_id) continue;
+    away[e.target === slug ? "needs" : "unlocks"].push({ slug: other.slug, title: other.title, where: moduleTitle.get(other.module_id) ?? "", stageId: view.stage_id, moduleId: other.module_id });
+  }
+  for (const o of view.outside) {
+    if (o.concept_slug === slug) away[o.direction].push({ slug: o.slug, title: o.title, where: o.stage_title, stageId: o.stage_id, moduleId: o.module_id });
+  }
+  return away;
+}
+
+/** The instant tick, before the server answers. The total is the whole roadmap's and does not change. */
+export function tickOverview(overview: CuratedOverview, conceptId: string, done: boolean): CuratedOverview {
+  const ids = new Set(overview.progress.done_concept_ids);
+  if (done) ids.add(conceptId); else ids.delete(conceptId);
+  const total = overview.progress.total;
+  return { ...overview, progress: { done: ids.size, total, percent: percentOf(ids.size, total), done_concept_ids: [...ids] } };
+}

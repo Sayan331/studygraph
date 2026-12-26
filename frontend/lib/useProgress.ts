@@ -8,19 +8,23 @@
  * - Honest: if a save fails, that ONE tick is reversed in the cache (not a whole snapshot, so other pending ticks survive), the server's truth is
  *   re-fetched, and `error` holds a sentence for the screen. A success replaces the guess with the server's own totals once no other save is pending.
  * The server is the source of truth: `roadmap.progress` always comes from GET /roadmaps/{id} or from a PUT answer.
+ * A curated roadmap keeps its ticks in another cached answer (its overview): it passes that answer's key and its own instant update.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { ApiError, setProgress } from "./api";
 import { withDone } from "./progress";
-import type { RoadmapView } from "./schemas";
+import type { ProgressSummary, RoadmapView } from "./schemas";
 
 type Tick = { conceptId: string; done: boolean };
+/** Where the ticks are cached and how to change them at once. */
+export type ProgressCache<T> = { key: readonly unknown[]; apply: (data: T, conceptId: string, done: boolean) => T };
 
-export function useProgress(roadmapId: string) {
+export function useProgress<T extends { progress: ProgressSummary } = RoadmapView>(roadmapId: string, cache?: ProgressCache<T>) {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const roadmapKey = ["roadmap", roadmapId];
+  const roadmapKey = cache?.key ?? ["roadmap", roadmapId];
+  const apply = cache?.apply ?? (withDone as unknown as ProgressCache<T>["apply"]);
   const mutationKey = ["progress", roadmapId];
 
   const mutation = useMutation({
@@ -30,17 +34,17 @@ export function useProgress(roadmapId: string) {
     onMutate: async ({ conceptId, done }) => {
       setError(null);
       await qc.cancelQueries({ queryKey: roadmapKey });                 // a slow refetch must not overwrite the tick we are about to show
-      qc.setQueryData<RoadmapView>(roadmapKey, (old) => (old ? withDone(old, conceptId, done) : old));
+      qc.setQueryData<T>(roadmapKey, (old) => (old ? apply(old, conceptId, done) : old));
     },
     onError: (err, { conceptId, done }) => {
-      qc.setQueryData<RoadmapView>(roadmapKey, (old) => (old ? withDone(old, conceptId, !done) : old));      // put just this tick back
+      qc.setQueryData<T>(roadmapKey, (old) => (old ? apply(old, conceptId, !done) : old));      // put just this tick back
       setError(err instanceof ApiError && err.status !== 0
         ? `Could not save your progress (${err.message}) The box is back as it was.`
         : "Could not save your progress. Check that the server is running and try again. The box is back as it was.");
       void qc.invalidateQueries({ queryKey: roadmapKey });
     },
     onSuccess: (saved) => {
-      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<RoadmapView>(roadmapKey, (old) => (old ? { ...old, progress: saved.progress } : old));
+      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<T>(roadmapKey, (old) => (old ? { ...old, progress: saved.progress } : old));
       void qc.invalidateQueries({ queryKey: ["roadmaps"] });            // the "My roadmaps" percentages are now out of date
     },
   });

@@ -24,9 +24,9 @@ function RoadmapCard({ r }: { r: RoadmapListItem }) {
         {date && <time dateTime={r.created_at} className="text-muted">Created {date}</time>}
       </div>
       <h2 className="text-xl font-medium first-letter:uppercase leading-snug tracking-[-0.02em]">
-        <Link href={`/r/${r.id}`} className="outline-none after:absolute after:inset-0 after:rounded-3xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-white">{r.title}</Link>
+        <Link href={r.curated ? `/c/${r.id}` : `/r/${r.id}`} className="outline-none after:absolute after:inset-0 after:rounded-3xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-white">{r.title}</Link>
       </h2>
-      <p className="text-sm text-muted">{modulesLine(r.prepared_modules, r.modules)}</p>
+      <p className="text-sm text-muted">{r.curated ? `Curated · ${r.modules} modules` : modulesLine(r.prepared_modules, r.modules)}</p>
       {r.latest_job && r.latest_job.status !== "done" && <p className={`text-sm ${isRunning(r.latest_job) ? "text-accent-text" : "text-bad"}`}>{jobLine(r.latest_job)}</p>}
       <div className="mt-auto">
         <div role="progressbar" aria-label={`Progress in ${r.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.percent} className="h-1.5 overflow-hidden rounded-full bg-white/10">

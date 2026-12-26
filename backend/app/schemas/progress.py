@@ -67,6 +67,7 @@ class RoadmapListItem(BaseModel):
     done: int                   # concepts the learner marked done
     percent: int                # done / concepts, rounded down, computed by percent_of
     latest_job: LatestJob | None = None
+    curated: bool = False       # imported from a hand-written file: opened on its own screens
 
 
 class RoadmapList(BaseModel):

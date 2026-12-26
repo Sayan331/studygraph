@@ -24,10 +24,11 @@ from fastapi.testclient import TestClient
 
 from app.api import deps, jobs, keys, nodes, roadmaps
 from app.auth import AuthUser, JwksCache
-from app.db import path_repo, progress_repo, repo
+from app.db import curated_view_repo, path_repo, progress_repo, repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.main import app
+from app.schemas.curated_view import CuratedOverview, StageView
 from app.schemas.jobs import JobStatus
 from app.schemas.path import PathView
 from app.schemas.progress import ProgressSaved, RoadmapListItem, summarize
@@ -83,6 +84,8 @@ ROUTES = {
     ("GET", "/roadmaps"): ("signed_in", None, {}),
     ("GET", "/roadmaps/{roadmap_id}"): ("read", None, {}),
     ("GET", "/roadmaps/{roadmap_id}/path"): ("read", None, {}),
+    ("GET", "/roadmaps/{roadmap_id}/stages"): ("read", None, {}),
+    ("GET", "/roadmaps/{roadmap_id}/stages/{stage_id}"): ("read", None, {}),
     ("PUT", "/roadmaps/{roadmap_id}/progress/{concept_id}"): ("progress", lambda r: {"done": True}, {}),
     ("POST", "/roadmaps/{roadmap_id}/resolve"): ("write", lambda r: {"module_id": str(r.module)}, KEY_HEADER),
     ("POST", "/roadmaps/{roadmap_id}/path"): ("write", lambda r: {"module_id": str(r.module)}, KEY_HEADER),
@@ -178,6 +181,16 @@ def world(monkeypatch):
     async def load_path(s, rid, viewer, module_id=None):
         return PathView(roadmap_id=rid, steps=[]) if w.access(rid, viewer) else None
 
+    async def load_overview(s, rid, viewer):
+        if not w.access(rid, viewer):
+            return None
+        return CuratedOverview(id=rid, title="t", topics=["t"], stages=[], links=[])
+
+    async def load_stage(s, rid, stage_id, viewer):
+        if not w.access(rid, viewer):
+            return None
+        return StageView(stage_id=stage_id, title="t", roadmap=view(w.of(rid)), steps=[], outside=[])
+
     async def module_exists(s, rid, uid, mid):
         r = w.of(rid)
         a = w.access(rid, uid)
@@ -248,6 +261,7 @@ def world(monkeypatch):
 
     for mod, name, fn in [
         (repo, "roadmap_access", roadmap_access), (repo, "load_roadmap", load_roadmap), (path_repo, "load_path", load_path),
+        (curated_view_repo, "load_overview", load_overview), (curated_view_repo, "load_stage", load_stage),
         (repo, "module_exists", module_exists), (repo, "module_ids", module_ids), (repo, "concept_location", concept_location),
         (repo, "roadmap_of_concept", roadmap_of_concept), (repo, "get_job", get_job),
         (repo, "load_resume_state", load_resume_state), (repo, "has_active_job", no), (repo, "has_saved_work", no), (repo, "create_resolve_job", new_job),
@@ -270,7 +284,7 @@ WHO = {"anon": None, "uninvited": NEWBIE, "stranger": STRANGER, "owner": OWNER}
 
 
 def call(client: TestClient, method: str, template: str, target: Roadmap, extra_headers: dict, body):
-    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job)
+    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one")
     if template == "/roadmaps/{roadmap_id}/prepare_estimate":
         path += f"?module_id={target.module}"
     return client.request(method, path, json=body(target) if body else None, headers=extra_headers)
@@ -299,7 +313,8 @@ def test_access_matrix(world, route, who, target):
 def test_a_stranger_cannot_tell_a_private_roadmap_from_one_that_does_not_exist(world):
     world.identity = STRANGER
     c = TestClient(app)
-    for template, method, body in [("/roadmaps/{}", "GET", None), ("/roadmaps/{}/path", "GET", None)]:
+    for template, method, body in [("/roadmaps/{}", "GET", None), ("/roadmaps/{}/path", "GET", None), ("/roadmaps/{}/stages", "GET", None),
+                                   ("/roadmaps/{}/stages/one", "GET", None)]:
         real = c.request(method, template.format(PRIVATE.id))
         missing = c.request(method, template.format(uuid4()))
         assert (real.status_code, real.json()) == (missing.status_code, missing.json()) == (404, {"detail": real.json()["detail"]})

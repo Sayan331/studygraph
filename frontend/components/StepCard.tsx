@@ -1,0 +1,38 @@
+"use client";
+/**
+ * StepCard.tsx - one step of a study path: its number, title and time, "show in graph", the done box, why it comes next, and its resources.
+ * Why: the path of a generated roadmap and the path of one module of a curated roadmap show a step the same way.
+ */
+import { Check, Network } from "lucide-react";
+import { Resources } from "./Resources";
+import type { PathStep } from "@/lib/schemas";
+
+type Props = {
+  step: PathStep; color: string; selected: boolean; signedIn: boolean; done: boolean; curated?: boolean;
+  onToggle: () => void; onShowInGraph: (slug: string) => void; children?: React.ReactNode;
+};
+
+export function StepCard({ step: s, color, selected, signedIn, done, curated = false, onToggle, onShowInGraph, children }: Props) {
+  return (
+    <li className={`rounded-3xl border-[0.8px] bg-panel p-4 ${selected ? "border-white" : "border-line"}`}>
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: color }}>{s.position}</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <h3 className="font-medium">{s.concept_title}</h3>
+          <p className="text-xs text-muted">{s.level}{s.time_label && ` · ${s.time_label}`}</p>
+          {!s.time_is_estimate && s.time_note && <p className="mt-0.5 text-[11px] text-muted">{s.time_note}</p>}
+        </div>
+        <button type="button" onClick={() => onShowInGraph(s.concept_slug)} aria-label={`Show ${s.concept_title} in the graph`} title="Show in graph" className="rounded-full p-2 text-muted hover:bg-panel2"><Network size={18} aria-hidden /></button>
+        <label className={`relative grid size-11 shrink-0 place-items-center sm:size-9 ${signedIn ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`} title={signedIn ? "Mark as done" : "Sign in to save your progress"}>
+          {/* A real checkbox (keyboard and screen readers) drawn as a custom box: 44px tap target on phones, purple when checked.
+              It is hidden with position:absolute, so the label is `relative`: the hidden box stays beside the drawn one. */}
+          <input type="checkbox" className="peer sr-only" disabled={!signedIn} checked={done} onChange={onToggle} aria-label={`Mark ${s.concept_title} as done`} />
+          <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
+        </label>
+      </div>
+      {s.why_next && <p className="mt-2.5 text-[13px] text-muted">{s.why_next}</p>}
+      {children}
+      <div className="mt-3"><Resources step={s} compact curated={curated} /></div>
+    </li>
+  );
+}

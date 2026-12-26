@@ -3,6 +3,7 @@
  * NodePanel.tsx - details of the selected concept: why it matters, resources, prerequisites and what it unlocks, interview questions.
  * Desktop: a right-hand drawer. Phone: a bottom sheet that shows a short peek (title and first resource) and expands on request.
  * "Find a video" appears only when the concept has none; it calls POST /nodes/{id}/regenerate and shows live progress.
+ * On a curated roadmap (`curated` given) there is no search: the links that leave the module are listed with where they lead.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
@@ -13,13 +14,14 @@ import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
 import { regenerateNode } from "@/lib/api";
 import { neighbours, conceptStatus } from "@/lib/graphModel";
+import type { Away, AwayLink } from "@/lib/curated";
 import type { ModuleState } from "@/lib/modules";
 import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void };
+type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; curated?: { away: Away; onOpen: (link: AwayLink) => void } };
 
-export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose }: Props) {
+export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [startedJob, setJobId] = useState<string | null>(null);
   const latest = roadmap.latest_job;                                // a search started before the tab was closed
@@ -32,8 +34,10 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const status = conceptStatus(step);
   const peek = phone && !expanded;
 
-  const links = (slugs: string[]) => slugs.length === 0 ? <p className="text-sm text-muted">None</p> : (
-    <ul className="flex flex-wrap gap-2">{slugs.map((s) => <li key={s}><button type="button" onClick={() => onSelect(s)} className="rounded-full border border-line px-3 py-1 text-left text-sm hover:bg-panel2">{title(s)}</button></li>)}</ul>);
+  const inModule = (slug: string) => !curated || roadmap.concepts.find((c) => c.slug === slug)?.module_id === concept.module_id;
+  const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inModule).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
+    <ul className="flex flex-wrap gap-2">{slugs.filter(inModule).map((s) => <li key={s}><button type="button" onClick={() => onSelect(s)} className="rounded-full border border-line px-3 py-1 text-left text-sm hover:bg-panel2">{title(s)}</button></li>)}
+      {away.map((a) => <li key={a.slug}><button type="button" onClick={() => curated?.onOpen(a)} className="rounded-full border border-dashed border-line-strong px-3 py-1 text-left text-sm hover:bg-panel2">{a.title} <span className="text-muted">({a.where})</span></button></li>)}</ul>);
 
   return (
     <aside aria-label={`Details: ${concept.title}`} className={phone
@@ -46,7 +50,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
 
-      {step && <div className="mt-3"><Resources step={step} compact={peek} /></div>}
+      {step && <div className="mt-3"><Resources step={step} compact={peek} curated={!!curated} /></div>}
       {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} readOnly={roadmap.is_sample} /></div>}
       {!step && !waitingModule && <p className="mt-3 rounded-xl border border-line p-3 text-sm text-muted">Resources for this concept are not prepared yet.</p>}
 
@@ -54,7 +58,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
         <>
           {step && <p className="mt-3 text-xs text-muted">{step.time_note}</p>}
           <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>
-          {status !== "video" && step && !roadmap.is_sample && (
+          {status !== "video" && step && !roadmap.is_sample && !curated && (
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
@@ -62,9 +66,9 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
                 again={{ label: "Try again", start: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())) }} onRetry={setJobId} />}
             </div>
           )}
-          <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs)}
-          <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks)}
-          <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>
+          <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs, curated?.away.needs)}
+          <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks, curated?.away.unlocks)}
+          {(!curated || concept.interview_questions.length > 0) && <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>}
           <ul className="mt-2 space-y-3">
             {concept.interview_questions.map((q) => (
               <li key={q.question} className="text-sm">

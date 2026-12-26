@@ -6,6 +6,7 @@
  * valid") is reported to the auth store, which signs this device out and opens the sign-in page.
  */
 import type { ZodType } from "zod";
+import { curatedOverview, stageView, type CuratedOverview, type StageView } from "./curated";
 import { API_URL } from "./config";
 import { accessToken } from "./supabase";
 import { jobStatus, keyTestResult, me, modelsView, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
@@ -74,6 +75,10 @@ export const retryJob = (jobId: string, headers: Record<string, string>): Promis
 export const getRoadmap = (id: string): Promise<RoadmapView> => request(`/roadmaps/${id}`, roadmapView);
 
 export const getPath = (id: string): Promise<PathView> => request(`/roadmaps/${id}/path`, pathView);
+
+/** A curated roadmap's stages and modules; then one stage at a time. */
+export const getStages = (id: string): Promise<CuratedOverview> => request(`/roadmaps/${id}/stages`, curatedOverview);
+export const getStage = (id: string, stageId: string): Promise<StageView> => request(`/roadmaps/${id}/stages/${encodeURIComponent(stageId)}`, stageView);
 
 /** Look for a video again for one concept (409 from the server if it already has one). */
 export const regenerateNode = (conceptId: string, headers: Record<string, string>): Promise<RoadmapCreated> =>

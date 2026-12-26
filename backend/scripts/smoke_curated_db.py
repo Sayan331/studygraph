@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 
 from app.api import access
-from app.db import curated_repo, path_repo, progress_repo, repo
+from app.db import curated_repo, curated_view_repo, path_repo, progress_repo, repo
 from app.db.session import engine
 from scripts import import_roadmap as script
 from scripts.rollback_only import rollback_only
@@ -210,7 +210,23 @@ async def the_lock(factory, user: str, rid: str) -> None:
         check("planning it again is refused", await repo.has_saved_work(session, UUID(rid)))
         check("the current screens do not serve it",
               (await repo.load_roadmap(session, UUID(rid), user), await path_repo.load_path(session, UUID(rid), user)) == (None, None))
-        check("and do not list it", await progress_repo.list_roadmaps(session, user) == [])
+        listed = await progress_repo.list_roadmaps(session, user)
+        check("My roadmaps lists it as curated, counting only what is shown",
+              [(r.curated, r.modules, r.prepared_modules, r.concepts, r.done) for r in listed] == [(True, 2, 2, 4, 3)], listed)
+        overview = await curated_view_repo.load_overview(session, UUID(rid), user)
+        check("its own screens read the overview: 1 stage, 2 modules, 4 concepts, 3 ticked",
+              ([s.id for s in overview.stages], [len(m.concept_ids) for m in overview.stages[0].modules], overview.progress.done)
+              == (["one"], [2, 2], 3), overview)
+        stage = await curated_view_repo.load_stage(session, UUID(rid), "one", user)
+        first_step = stage.steps[0]
+        check("and one stage: 4 concepts, 4 steps in order, the file's video and its tick",
+              (len(stage.roadmap.concepts), [s.position for s in stage.steps], first_step.segments[0].ref, first_step.done)
+              == (4, [1, 2, 3, 4], "vid00000001:60-600", True), first_step)
+        stranger = str(uuid4())
+        check("a stranger and an anonymous visitor see neither",
+              [await curated_view_repo.load_overview(session, UUID(rid), who) for who in (stranger, None)] == [None, None]
+              and await curated_view_repo.load_stage(session, UUID(rid), "one", stranger) is None)
+        check("an unknown stage is not found", await curated_view_repo.load_stage(session, UUID(rid), "nope", user) is None)
     async with factory() as session, session.begin():                              # a generated roadmap must behave as before
         other = str(uuid4())
         await session.execute(text("""insert into roadmaps (id, user_id, title, topics, status) values
@@ -226,13 +242,41 @@ async def the_lock(factory, user: str, rid: str) -> None:
         listed = await progress_repo.list_roadmaps(session, user)
         theirs = await repo.roadmap_access(session, UUID(other), user)
     check("a generated roadmap still loads, lists and can be changed", view is not None and len(view.concepts) == 1 and len(path.steps) == 1
-          and [r.id for r in listed] == [UUID(other)] and not theirs.is_curated, (view, listed, theirs))
+          and [r.id for r in listed if not r.curated] == [UUID(other)] and not theirs.is_curated, (view, listed, theirs))
     try:
         async with factory() as session, session.begin():
             await curated_repo.write_roadmap(session, other, curated_repo.desired_of(fakes.file_of(fakes.roadmap())), 1)
         check("the importer refuses to write a generated roadmap", False, "written")
     except curated_repo.ImportRefused:
         check("the importer refuses to write a generated roadmap", True)
+
+
+async def across_stages(factory, user: str) -> None:
+    print("\n-- two stages: links that cross, and a public sample")
+    data = fakes.roadmap(1, 2, stage="one", title="Two stages")
+    second = fakes.roadmap(1, 2, stage="two", first=3)
+    second["concepts"][0]["prerequisites"] = ["c2"]
+    for key in ("stages", "modules", "concepts"):
+        data[key] += second[key]
+    rid, _ = await import_file(factory, None, user, fakes.file_of(data))
+    async with factory() as session:
+        overview = await curated_view_repo.load_overview(session, UUID(rid), user)
+        one = await curated_view_repo.load_stage(session, UUID(rid), "one", user)
+        two = await curated_view_repo.load_stage(session, UUID(rid), "two", user)
+    modules = [s.modules[0].id for s in overview.stages]
+    check("the overview links module one to module two", [(x.source, x.target) for x in overview.links] == [tuple(modules)], overview.links)
+    check("stage two holds only its own concepts and edges",
+          ([c.slug for c in two.roadmap.concepts], [(e.source, e.target) for e in two.roadmap.edges]) == (["c3", "c4"], [("c3", "c4")]), two.roadmap)
+    check("and says what it needs from stage one, and the other way round",
+          [(o.concept_slug, o.direction, o.slug, o.stage_id) for o in two.outside + one.outside]
+          == [("c3", "needs", "c2", "one"), ("c2", "unlocks", "c3", "two")], (one.outside, two.outside))
+    async with factory() as session, session.begin():
+        await session.execute(text("update roadmaps set is_sample = true where id = cast(:r as uuid)"), {"r": rid})
+    async with factory() as session:
+        public = await curated_view_repo.load_stage(session, UUID(rid), "two", None)
+        check("flagged as a sample, anybody may read it, with nothing ticked", public is not None and public.roadmap.progress.done == 0, public)
+    async with factory() as session, session.begin():
+        await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})       # later checks count the others
 
 
 async def the_command(factory, user: str, folder: Path) -> None:
@@ -329,6 +373,7 @@ async def main() -> int:
             shared = await shared_counts(session)
         rid = await the_import(factory, user)
         await the_lock(factory, user, rid)
+        await across_stages(factory, user)
         await the_command(factory, user, folder)
         await many_versions_and_a_big_one(factory, user, rid)
         async with factory() as session:

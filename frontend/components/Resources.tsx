@@ -1,13 +1,14 @@
 /**
  * Resources.tsx - what a concept offers to learn from: video segments (link to the exact second), articles, or a StudyGraph note.
  * Why: the node panel and the Path view show the same thing the same way. Articles and notes are clearly labelled so nobody mistakes a
- * generated note for a source; only http(s) links are rendered as links.
+ * generated note for a source; only http(s) links are rendered as links. On a curated roadmap the note was written for that roadmap and sits
+ * beside the videos, so it is always shown and never called StudyGraph's.
  */
 import { ExternalLink, FileText, Play, Sparkles } from "lucide-react";
 import { clock, safeHref, youtubeUrl } from "@/lib/format";
 import type { PathStep } from "@/lib/schemas";
 
-export function Resources({ step, compact = false }: { step: PathStep; compact?: boolean }) {
+export function Resources({ step, compact = false, curated = false }: { step: PathStep; compact?: boolean; curated?: boolean }) {
   const chip = "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold";
   return (
     <ul className="space-y-2" aria-label="Resources">
@@ -20,7 +21,7 @@ export function Resources({ step, compact = false }: { step: PathStep; compact?:
               <a className="font-semibold underline decoration-line underline-offset-2 hover:decoration-accent-text" href={youtubeUrl(g.youtube_id, g.start_s)} target="_blank" rel="noreferrer">
                 {v?.title ?? g.youtube_id}<ExternalLink size={12} className="ml-1 inline" aria-label="opens YouTube in a new tab" />
               </a>
-              <br /><span className="text-muted">{v?.channel_title ?? "YouTube"} · {clock(g.start_s)}–{clock(g.end_s)}{g.role === "follow_up" ? " · follow-up" : ""}</span>
+              <br /><span className="text-muted">{v?.channel_title ?? "YouTube"} · {g.whole ? `whole video, ${clock(g.end_s)}` : `${clock(g.start_s)}–${clock(g.end_s)}`}{g.role === "follow_up" ? " · follow-up" : ""}</span>
               {!compact && <><br /><span className="text-muted">{g.summary}</span></>}
             </span>
           </li>
@@ -41,12 +42,13 @@ export function Resources({ step, compact = false }: { step: PathStep; compact?:
         ) : (
           <li key={`note-${f.title}`} className="flex items-start gap-3 rounded-xl border border-dashed border-line-strong p-3">
             <span className={`${chip} border border-dashed border-line-strong text-muted`}><Sparkles size={12} aria-hidden />Note</span>
+            {curated ? <span className="min-w-0 text-sm leading-snug"><b>{f.title}</b><span className="mt-0.5 block whitespace-pre-wrap break-words text-muted">{f.summary}</span></span> : (
             <span className="min-w-0 text-sm leading-snug"><b>Written by StudyGraph</b> (not from a source)
-              {!compact ? <><br /><span className="text-muted">{f.summary}</span></> : <><br /><span className="text-muted">No video found yet.</span></>}</span>
+              {!compact ? <><br /><span className="text-muted">{f.summary}</span></> : <><br /><span className="text-muted">No video found yet.</span></>}</span>)}
           </li>
         );
       })}
-      {step.segments.length === 0 && step.fallback.length === 0 && <li className="rounded-xl border border-line p-3 text-sm text-muted">Nothing prepared for this concept yet.</li>}
+      {step.segments.length === 0 && step.fallback.length === 0 && <li className="rounded-xl border border-line p-3 text-sm text-muted">{curated ? "No video or article chosen for this one." : "Nothing prepared for this concept yet."}</li>}
     </ul>
   );
 }

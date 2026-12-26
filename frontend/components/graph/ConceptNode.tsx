@@ -15,11 +15,13 @@ import { CHAIN, DONE_BADGE, moduleColor, NODE_EMPTY } from "@/lib/theme";
 
 export type ConceptNodeData = {
   slug: string; title: string; level: string; time: string; radius: number; moduleIndex: number; status: ConceptStatus;
-  selected: boolean; dimmed: boolean; inChain: boolean; done: boolean; readOnly?: boolean; onSelect: (slug: string) => void; onPoint: (slug: string | null) => void;
+  selected: boolean; dimmed: boolean; inChain: boolean; done: boolean; readOnly?: boolean; curated?: boolean; onSelect: (slug: string) => void; onPoint: (slug: string | null) => void;
 };
 export type ConceptFlowNode = Node<ConceptNodeData, "concept">;
 
 const STATUS_WORD: Record<ConceptStatus, string> = { video: "has video", article: "articles only", note: "written note only", pending: "not prepared yet" };
+/** A curated roadmap is never "prepared": a concept without resources simply has none chosen. */
+const statusWord = (status: ConceptStatus, curated?: boolean) => (curated && status === "pending" ? "nothing chosen" : STATUS_WORD[status]);
 
 function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodeProps<ConceptFlowNode>) {
   const d = data;
@@ -29,7 +31,7 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
   const color = moduleColor(d.moduleIndex, 62), ring = moduleColor(d.moduleIndex, 74);
   const fill = d.status === "video" ? color : d.status === "article" ? `url(#${gid})` : d.status === "note" ? NODE_EMPTY : "transparent";
   const lines = wrapTitle(d.title);
-  const label = `${d.title}, ${d.level}${d.time ? `, ${d.time}` : ""}, ${STATUS_WORD[d.status]}${d.done ? ", marked done" : ""}`;
+  const label = `${d.title}, ${d.level}${d.time ? `, ${d.time}` : ""}, ${statusWord(d.status, d.curated)}${d.done ? ", marked done" : ""}`;
 
   return (
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className={`concept relative transition-opacity ${d.selected ? "concept-selected" : ""}`}

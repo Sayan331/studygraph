@@ -54,7 +54,7 @@ export const interviewQuestion = z.object({ question: z.string(), follow_ups: z.
 export const concept = z.object({
   id: z.string(), slug: z.string(), title: z.string(), module_id: z.string(), level: z.enum(["foundation", "core", "advanced"]),
   description: z.string(), why_it_matters: z.string(), relates_to_summary: z.string(), key_terms: z.array(z.string()),
-  interview_questions: z.array(interviewQuestion), est_minutes: z.number(), market_weight: z.number().nullable().optional(),
+  interview_questions: z.array(interviewQuestion), est_minutes: z.number().nullable(), market_weight: z.number().nullable().optional(),
 });
 export type Concept = z.infer<typeof concept>;
 
@@ -77,7 +77,8 @@ export const roadmapView = z.object({
 export type RoadmapView = z.infer<typeof roadmapView>;
 
 export const segment = z.object({
-  youtube_id: z.string(), start_s: z.number(), end_s: z.number(), score: z.number(), coverage: z.number(), summary: z.string(),
+  youtube_id: z.string(), start_s: z.number(), end_s: z.number(), score: z.number().optional(), coverage: z.number().optional(), summary: z.string(),
+  whole: z.boolean().optional(),          // a curated video to watch from start to end (curated videos carry no score or coverage)
   role: z.string(), low_confidence: z.boolean().optional(), ref: z.string(), shared_with: z.array(z.string()).optional(),
 });
 export type Segment = z.infer<typeof segment>;
@@ -87,7 +88,7 @@ export type FallbackItem = z.infer<typeof fallbackItem>;
 
 export const pathStep = z.object({
   position: z.number(), concept_id: z.string(), concept_slug: z.string(), concept_title: z.string(), module_id: z.string(), level: z.string(),
-  est_minutes: z.number(), gap: z.boolean(), built: z.boolean(), done: z.boolean().default(false), why_next: z.string(), watch_minutes: z.number(), time_note: z.string(),
+  est_minutes: z.number().nullable(), gap: z.boolean(), built: z.boolean(), done: z.boolean().default(false), why_next: z.string(), watch_minutes: z.number(), time_note: z.string(),
   study_minutes: z.number().default(0), time_is_estimate: z.boolean().default(false), time_label: z.string().default(""),
   segments: z.array(segment), fallback: z.array(fallbackItem),
   videos: z.record(z.string(), z.object({ youtube_id: z.string(), title: z.string(), channel_title: z.string(), duration_s: z.number().nullable().optional() })),
@@ -111,6 +112,7 @@ export const roadmapListItem = z.object({
   id: z.string(), title: z.string(), topics: z.array(z.string()), status: z.string(), created_at: z.string(),
   modules: z.number(), prepared_modules: z.number(), concepts: z.number(), done: z.number(), percent: z.number(),
   latest_job: latestJob.nullable().default(null),
+  curated: z.boolean().default(false),            // imported from a hand-written file: opened on its own screens
 });
 export type RoadmapListItem = z.infer<typeof roadmapListItem>;
 export const roadmapList = z.object({ roadmaps: z.array(roadmapListItem) });

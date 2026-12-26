@@ -9,6 +9,7 @@ Why this file exists:
 - POST /roadmaps/{id}/path starts the `build_path` job for one resolved module (choose segments, educator); GET /roadmaps/{id}/path
   returns the ordered path with timestamped segments and gap slots (never transcript text).
 - GET /roadmaps lists the learner's roadmaps ("My roadmaps"); PUT /roadmaps/{id}/progress/{concept_id} ticks or unticks one concept for them.
+- GET /roadmaps/{id}/stages and .../stages/{stage_id} serve a curated (imported) roadmap: its stages and modules, then one stage at a time.
 - GET /roadmaps/{id} returns the whole graph and the study order once the job has finished (or what
   was kept, with status 'failed', if it stopped early).
 """
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.access import require_writable
 from app.api.deps import current_user_id, invited_user_id, optional_user_id
-from app.db import path_repo, progress_repo, repo
+from app.db import curated_view_repo, path_repo, progress_repo, repo
 from app.db.session import get_session
 from app.agents import profiler
 from app.llm.gateway import LLMError, load_models
@@ -31,6 +32,7 @@ from app.pipeline.path_runner import run_build_path_job
 from app.pipeline.resolve_runner import run_resolve_job
 from app.pipeline.run_runner import run_roadmap_job
 from app.pipeline.runner import run_generate_job
+from app.schemas.curated_view import CuratedOverview, StageView
 from app.schemas.profile import Intake, ProfilerQuestions
 from app.schemas.path import PathView
 from app.schemas.progress import ProgressSaved, ProgressUpdate, RoadmapList
@@ -124,6 +126,33 @@ async def get_roadmap(
     if roadmap is None:
         raise _not_visible(viewer_id)
     return roadmap
+
+
+@router.get("/{roadmap_id}/stages", response_model=CuratedOverview, dependencies=[Depends(rate_limit("read"))])
+async def get_stages(
+    roadmap_id: UUID,
+    viewer_id: str | None = Depends(optional_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> CuratedOverview:
+    """A curated roadmap's stages and modules (no concept text), for its owner or, when it is a public sample, for anybody."""
+    overview = await curated_view_repo.load_overview(session, roadmap_id, viewer_id)
+    if overview is None:
+        raise _not_visible(viewer_id)
+    return overview
+
+
+@router.get("/{roadmap_id}/stages/{stage_id}", response_model=StageView, dependencies=[Depends(rate_limit("read"))])
+async def get_stage(
+    roadmap_id: UUID,
+    stage_id: str,
+    viewer_id: str | None = Depends(optional_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> StageView:
+    """One stage of a curated roadmap: modules, concepts, study steps, and the prerequisites that cross into other stages."""
+    stage = await curated_view_repo.load_stage(session, roadmap_id, stage_id, viewer_id)
+    if stage is None:
+        raise _not_visible(viewer_id)
+    return stage
 
 
 @router.post("/{roadmap_id}/resolve", status_code=202, response_model=RoadmapCreated, dependencies=[Depends(rate_limit("job"))])
