@@ -59,7 +59,7 @@ export function madeUp(total = 520, stageCount = 16): Data {
         const interview = n % 3 === 1 && m !== 1;                      // the second module of a stage has none
         if (interview) marked.push(id);
         view.extras[slug] = { priority: PRIORITY[n % 3 === 1 ? 0 : n % 3 === 2 ? 1 : 2]!, interview_first: interview, practice: n % 4 === 0 ? [] : [PRACTICE] };
-        view.roadmap.concepts.push({ id, slug, title, module_id: moduleId, level: (["foundation", "core", "advanced"] as const)[n % 3]!, description: "A made-up concept.", why_it_matters: "It stands for a real one, so that the screens can be checked at full size.",
+        view.roadmap.concepts.push({ id, slug, title, module_id: moduleId, level: (["foundation", "core", "advanced"] as const)[n % 3]!, description: `What concept ${n} is, in two made-up sentences. It comes before the video.`, why_it_matters: "It stands for a real one, so that the screens can be checked at full size.",
           relates_to_summary: "It builds on the concept before it.", key_terms: ["baseline", "made-up term"], est_minutes: null, market_weight: 0.5, interview_questions: [{ question: `What is concept ${n}?`, follow_ups: ["Why?"], strong_answer_includes: ["a made-up answer"] }] });
         view.roadmap.study_order.push(slug);
         if (previous) {

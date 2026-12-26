@@ -52,6 +52,8 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
 
+      {curated && concept.description && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{concept.description}</p>}
+
       {step && <div className="mt-3"><Resources step={step} compact={peek} curated={!!curated} /></div>}
       {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} readOnly={roadmap.is_sample} /></div>}
       {!step && !waitingModule && <p className="mt-3 rounded-xl border border-line p-3 text-sm text-muted">Resources for this concept are not prepared yet.</p>}

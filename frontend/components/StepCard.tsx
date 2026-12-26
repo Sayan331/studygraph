@@ -11,11 +11,12 @@ type Props = {
   step: PathStep; color: string; selected: boolean; signedIn: boolean; done: boolean; curated?: boolean;
   place?: { number: number; of: number };          // counted within the module shown, instead of across the whole roadmap
   priority?: string | null;                         // curated only: must, good or optional
+  description?: string;                             // curated only: what the concept is, directly under the title
   onToggle: () => void; onShowInGraph: (slug: string) => void; children?: React.ReactNode;     // children: above the resources
   after?: React.ReactNode;                          // below the resources
 };
 
-export function StepCard({ step: s, color, selected, signedIn, done, curated = false, place, priority, onToggle, onShowInGraph, children, after }: Props) {
+export function StepCard({ step: s, color, selected, signedIn, done, curated = false, place, priority, description, onToggle, onShowInGraph, children, after }: Props) {
   return (
     <li className={`rounded-3xl border-[0.8px] bg-panel p-4 ${selected ? "border-white" : "border-line"}`}>
       <div className="flex items-center gap-3">
@@ -33,6 +34,7 @@ export function StepCard({ step: s, color, selected, signedIn, done, curated = f
           <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
         </label>
       </div>
+      {description && <p className="mt-2.5 whitespace-pre-line break-words text-sm leading-relaxed">{description}</p>}
       {s.why_next && <p className="mt-2.5 text-[13px] text-muted">{s.why_next}</p>}
       {children}
       <div className="mt-3"><Resources step={s} compact curated={curated} /></div>

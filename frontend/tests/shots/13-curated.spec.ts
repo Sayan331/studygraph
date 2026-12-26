@@ -4,7 +4,7 @@
  * the zoom limits on the cards, ticks counted on every level, links into another stage, and nothing wider than a phone. Also the texts above the
  * roadmap and a stage, a concept's texts with answers folded, "Needs first" inside the module's card, and the "Interview first" switch.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { load, madeUp, openCurated, type Data } from "./curatedMocks";
 import { cardLayout, columnsFor, conceptCount, interviewIds, moduleCards, moduleLinks, moduleNeeds, nearby, stageCards } from "../../lib/curated";
 
@@ -37,6 +37,12 @@ function farCard(data: Data, stageId: string, phone: boolean): number {
   return [...cards].sort((a, b) => hidden(b.id) - hidden(a.id))[0]!.number;
 }
 
+/** `middle` is drawn below `above` and before `below`. */
+async function expectBetween(above: Locator, middle: Locator, below: Locator) {
+  const [a, m, b] = [(await above.boundingBox())!, (await middle.boundingBox())!, (await below.boundingBox())!];
+  expect(m.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+  expect(b.y).toBeGreaterThanOrEqual(m.y + m.height - 1);
+}
 const zoomOf = (page: Page) => page.locator(".react-flow__viewport").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
 const fit = (page: Page) => page.getByRole("button", { name: "Fit whole graph on screen" });
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -343,6 +349,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await openCurated(page, DATA, viewport, `?view=path&stage=${stage.id}&module=${theModule.id}`);
     const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: concept.title, exact: true }) }).first();
     await expect(card).toContainText(`priority: ${extra.priority}`);
+    // the description stands under the title and above the video, without anything having to be opened
+    const inCard = card.getByText(concept.description, { exact: true });
+    await expect(inCard).toBeVisible();
+    await expectBetween(card.getByRole("heading", { level: 3, name: concept.title, exact: true }), inCard, card.getByRole("list", { name: "Resources" }));
     await expect(card.getByRole("heading", { name: "Why it matters" })).toBeHidden();
     await card.getByText("Why it matters, practice and interview questions").click();
     for (const name of ["Why it matters", "How it relates", "Key terms", "Practice", "Interview questions"]) await expect(card.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -358,6 +368,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const panel = page.getByRole("complementary", { name: `Details: ${concept.title}` });
     if (size === "phone") await panel.getByRole("button", { name: "Show more" }).click();
     await expect(panel).toContainText(`priority: ${extra.priority}`);
+    await expectBetween(panel.getByRole("heading", { level: 2 }), panel.getByText(concept.description, { exact: true }), panel.getByRole("list", { name: "Resources" }));
     for (const name of ["Why it matters", "How it relates", "Needs first", "Unlocks", "Practice", "Interview questions"]) await expect(panel.getByRole("heading", { name, exact: true })).toHaveCount(1);
     await expect(panel.getByText(answer, { exact: true })).toBeHidden();
     await shot(page, `${size}-5-concept-panel`);

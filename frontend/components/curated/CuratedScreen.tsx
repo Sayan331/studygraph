@@ -186,7 +186,7 @@ export function CuratedScreen({ id }: { id: string }) {
                     const full = small.concepts.find((c) => c.slug === s.concept_slug);
                     const extra = view!.extras[s.concept_slug];
                     return (
-                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} priority={extra?.priority} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
+                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} priority={extra?.priority} description={full?.description} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
                         done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={(slug) => go({ view: "graph", concept: slug }, "replace")}
                         after={full && (
                           <details className="mt-2 text-sm">
