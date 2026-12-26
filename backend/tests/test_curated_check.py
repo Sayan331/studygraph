@@ -361,10 +361,29 @@ def test_opening_links():
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
             return await open_links(["https://gone.example.org/a", "https://slow.example.org/a", "https://ok.example.org/missing",
-                                     "https://ok.example.org/page"], client)
+                                     "https://ok.example.org/page"], client, pause_s=0)
 
     results = list(asyncio.run(run()).values())
     assert [(r.status, r.error) for r in results] == [(None, "no_site"), (None, "timeout"), (404, None), (200, None)]
+
+
+def test_only_a_link_that_did_not_answer_is_asked_a_second_time():
+    asked: list[tuple[str, float]] = []
+
+    def answer(request):
+        asked.append((request.url.path, request.extensions["timeout"]["read"]))
+        first = sum(path == request.url.path for path, _ in asked) == 1
+        if request.url.path == "/flaky" and first:
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(503 if request.url.path == "/busy" else 200)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer), timeout=15) as client:
+            return await open_links([f"https://ok.example.org/{p}" for p in ("flaky", "busy", "fine")], client, pause_s=0)
+
+    results = list(asyncio.run(run()).values())
+    assert [(r.status, r.error) for r in results] == [(200, None), (503, None), (200, None)]
+    assert sorted(asked) == [("/busy", 15), ("/fine", 15), ("/flaky", 15), ("/flaky", 45)]
 
 
 # ---------- sources ----------
