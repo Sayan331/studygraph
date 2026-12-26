@@ -11,6 +11,7 @@ Things a beginner may find surprising:
   change") and means ticking and unticking the same box twice is just two upserts of one row.
 - "Done" always means `status = 'done' AND segment_ref = ''`. Segment-level progress (a finer grain the table allows) is not used yet.
 - Percentages come from `percent_of` in Python, never from SQL or the browser.
+- A concept hidden by a later import of a curated roadmap (`removed_at`) keeps its tick but is not counted.
 - A module counts as "prepared" when it has at least one path step and every step has `built_at` set (the same rule the Path view uses).
 """
 from uuid import UUID
@@ -25,12 +26,13 @@ from app.schemas.progress import ProgressSaved, ProgressSummary, RoadmapListItem
 async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> ProgressSummary:
     """This learner's progress in one roadmap (`user_id` None = anonymous: nothing done). The caller has already checked access to the roadmap."""
     args = {"r": str(roadmap_id), "u": user_id}
-    total = (await session.execute(text("select count(*) from concepts where roadmap_id = cast(:r as uuid)"), {"r": args["r"]})).scalar()
+    total = (await session.execute(text("select count(*) from concepts where roadmap_id = cast(:r as uuid) and removed_at is null"),
+                                   {"r": args["r"]})).scalar()
     if user_id is None:
         return summarize(int(total or 0), [])
     rows = (await session.execute(
-        text("""select concept_id from progress
-                where user_id = cast(:u as uuid) and roadmap_id = cast(:r as uuid) and status = 'done' and segment_ref = ''"""), args)).all()
+        text("""select g.concept_id from progress g join concepts c on c.id = g.concept_id and c.removed_at is null
+                where g.user_id = cast(:u as uuid) and g.roadmap_id = cast(:r as uuid) and g.status = 'done' and g.segment_ref = ''"""), args)).all()
     return summarize(int(total or 0), [row[0] for row in rows])
 
 
@@ -39,7 +41,8 @@ async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, us
     row is stored under THEIR id, never the sample owner's). The API answers 404."""
     owned = (await session.execute(
         text("""select 1 from concepts c join roadmaps r on r.id = c.roadmap_id
-                where c.id = cast(:c as uuid) and c.roadmap_id = cast(:r as uuid) and (r.user_id = cast(:u as uuid) or r.is_sample)"""),
+                where c.id = cast(:c as uuid) and c.roadmap_id = cast(:r as uuid) and c.removed_at is null
+                      and (r.user_id = cast(:u as uuid) or r.is_sample)"""),
         {"c": str(concept_id), "r": str(roadmap_id), "u": user_id})).first()
     if owned is None:
         return None
@@ -71,7 +74,7 @@ async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapList
                 left join lateral (select id, kind, status, stage, counts->>'module_id' as module_id, counts->>'concept_id' as concept_id, updated_at
                                    from jobs where jobs.roadmap_id = r.id and jobs.user_id = r.user_id
                                    order by created_at desc, id desc limit 1) j on true
-                where r.user_id = cast(:u as uuid) and not r.is_sample
+                where r.user_id = cast(:u as uuid) and not r.is_sample and r.origin <> 'curated'
                 order by r.created_at desc"""),
         {"u": user_id})).mappings().all()
     return [RoadmapListItem(id=row["id"], title=row["title"], topics=list(row["topics"]), status=row["status"], created_at=row["created_at"],

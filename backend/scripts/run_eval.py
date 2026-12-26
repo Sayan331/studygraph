@@ -54,6 +54,9 @@ async def fetch_tables(roadmap_id: str) -> dict:
                                             from roadmaps where id = cast(:r as uuid)""")}
         if not tables["roadmaps"]:
             raise SystemExit("No roadmap with that id.")
+        # to_jsonb, so that this also works before the column exists
+        if (await rows("select to_jsonb(r)->>'origin' as origin from roadmaps r where id = cast(:r as uuid)"))[0]["origin"] == "curated":
+            raise SystemExit("This roadmap was written by hand, so measuring it would say nothing about the planner: refused.")
         tables["learner_profiles"] = await rows("select profile, created_at from learner_profiles where roadmap_id = cast(:r as uuid)")
         tables["modules"] = await rows("select id, title, position from modules where roadmap_id = cast(:r as uuid) order by position")
         tables["concepts"] = await rows("""select id, module_id, slug, title, level, description, why_it_matters, relates_to_summary, key_terms,

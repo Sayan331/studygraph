@@ -104,8 +104,8 @@ async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedSt
 
 async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None, module_id: UUID | None = None) -> PathView | None:
     """The whole path (or one module's) in study order, for the roadmap's owner or, for the public sample, for anybody (`user_id` None = anonymous).
-    None if the roadmap does not exist or is someone else's. The `done` flags are always the VIEWER's own."""
-    owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and (user_id = cast(:u as uuid) or is_sample)"),
+    None if the roadmap does not exist, is someone else's, or is curated (served by its own screens). The `done` flags are always the VIEWER's own."""
+    owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and (user_id = cast(:u as uuid) or is_sample) and origin <> 'curated'"),
                                    {"r": str(roadmap_id), "u": user_id})).first()
     if owner is None:
         return None

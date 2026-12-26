@@ -304,21 +304,23 @@ async def save_partial(session: AsyncSession, roadmap_id: UUID, progress: Archit
 
 @dataclass(frozen=True)
 class RoadmapAccess:
-    """How a caller relates to one roadmap: its owner, and/or it is the public sample. (Nobody else gets one: see `roadmap_access`.)"""
+    """How a caller relates to one roadmap: its owner, and/or it is the public sample. (Nobody else gets one: see `roadmap_access`.)
+    A curated roadmap was written by hand and imported: only the importer changes it."""
 
     is_owner: bool
     is_sample: bool
+    is_curated: bool = False
 
 
 async def roadmap_access(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> RoadmapAccess | None:
     """The caller's access to a roadmap, or None when it does not exist OR is someone else's private roadmap (the API answers 404 for both, so a stranger
     cannot tell them apart). The public sample gives access to everybody. `user_id` None = anonymous."""
     row = (await session.execute(
-        text("""select (user_id = cast(:u as uuid)) as owner, is_sample from roadmaps where id = cast(:r as uuid)"""),
+        text("""select (user_id = cast(:u as uuid)) as owner, is_sample, origin = 'curated' as curated from roadmaps where id = cast(:r as uuid)"""),
         {"r": str(roadmap_id), "u": user_id})).first()
     if row is None or not (row[0] or row[1]):
         return None
-    return RoadmapAccess(is_owner=bool(row[0]), is_sample=bool(row[1]))
+    return RoadmapAccess(is_owner=bool(row[0]), is_sample=bool(row[1]), is_curated=bool(row[2]))
 
 
 async def roadmap_of_concept(session: AsyncSession, concept_id: UUID) -> UUID | None:
@@ -329,11 +331,12 @@ async def roadmap_of_concept(session: AsyncSession, concept_id: UUID) -> UUID | 
 
 async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str | None) -> RoadmapView | None:
     """The whole roadmap for its owner or, for the public sample, for anybody (`viewer_id` None = anonymous). None if it does not exist or is
-    someone else's. The sample's learner profile (the test intake) is never included, and progress is always the VIEWER's own."""
+    someone else's. The sample's learner profile (the test intake) is never included, and progress is always the VIEWER's own.
+    A curated roadmap is not served here: it needs its own screens (it is large, and its videos carry no scores)."""
     rid = {"rid": str(roadmap_id), "uid": viewer_id}
     head = (await session.execute(
         text("""select id, title, topics, status, is_sample from roadmaps
-                where id = cast(:rid as uuid) and (user_id = cast(:uid as uuid) or is_sample)"""), rid)).mappings().first()
+                where id = cast(:rid as uuid) and (user_id = cast(:uid as uuid) or is_sample) and origin <> 'curated'"""), rid)).mappings().first()
     if head is None:
         return None
     profile_row = None if head["is_sample"] else (await session.execute(

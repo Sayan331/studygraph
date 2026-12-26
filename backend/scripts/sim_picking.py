@@ -47,6 +47,9 @@ SAMPLE = "b03300fa-df93-4e8b-ae31-86a673012a23"
 async def load(roadmap_id: str) -> dict:
     async with SessionLocal() as s:
         await s.execute(text("set transaction read only"))
+        origin = (await s.execute(text("select to_jsonb(r)->>'origin' from roadmaps r where id = cast(:r as uuid)"), {"r": roadmap_id})).scalar()
+        if origin == "curated":                             # hand-written: no agent's choices to replay
+            raise SystemExit("This roadmap was written by hand: there is no video choosing to replay.")
         user_id = str((await s.execute(text("select user_id from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).scalar())
         topics, intake = (await s.execute(text("select topics, intake from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).one()
         catalog = await rr.load_catalog(s, [c.channel_id for c in load_seed_channels()], 100_000)
