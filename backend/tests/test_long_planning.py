@@ -1,6 +1,7 @@
 """
-test_long_planning.py - what the `new_planner` switch changes: a 30-minute limit, module details saved as they arrive, and a waiting retry
-that hands back its place. With the switch off, planning behaves as before. No network, no database.
+test_long_planning.py - what the `new_planner` switch changes for the single-reply planner, when it retries a roadmap it had started: a
+30-minute limit, module details saved as they arrive, and a waiting retry that hands back its place. With the switch off, planning behaves
+as before. (New jobs with the switch on use the area-by-area planner: test_planner_pipeline.py.) No network, no database.
 """
 import asyncio
 from types import SimpleNamespace
@@ -12,9 +13,11 @@ from app import quota
 from app.agents import architect
 from app.agents.architect import ArchitectProgress
 from app.db import quota_repo, repo
+from app.db.repo import ResumeState
 from app.llm import gateway
 from app.pipeline import runner
 from app.schemas.graph import ConceptOutline, Module, OutlineConcept
+from app.schemas.profile import Intake
 from app.settings import Settings
 from tests.test_repo import QueueSession, Rows
 from tests.test_runner import _detail, _graph, _job_updates, world  # noqa: F401  (`world` is a fixture)
@@ -55,7 +58,15 @@ def test_the_job_saves_module_details_and_frees_slots_only_with_the_switch_on(wo
     monkeypatch.setattr(runner.repo, "save_details", fake_save)
     monkeypatch.setattr(runner.architect, "build_graph", fake_build_graph)
     monkeypatch.setattr(runner.asyncio, "timeout", spy_timeout)
-    world.run()
+
+    async def saved_by_the_single_reply_planner(_session, _roadmap_id, _user_id):
+        return ResumeState(intake=Intake(topics=["RAG"]), profile="SAVED", progress=None)
+
+    async def saved_snapshot(_session, _domain):
+        return "MARKET"
+    monkeypatch.setattr(runner.repo, "load_resume_state", saved_by_the_single_reply_planner)
+    monkeypatch.setattr(runner.repo, "load_latest_market_snapshot", saved_snapshot)
+    world.run(resume=True)
     assert _job_updates(world)[-1]["status"] == "done"
     assert seen["free"] is on
     assert seen["deadline"] == (1800 if on else 900)
@@ -125,7 +136,7 @@ def test_a_retry_reuses_details_saved_beside_the_outline_and_finished_rows_win()
         concepts=[OutlineConcept(slug=s, title=s, module="m1", level="core", summary="x", est_minutes=30) for s in ("a", "b", "c")])
     stored = outline.model_dump(mode="json") | {"details": {s: _detail(s).model_dump(mode="json") for s in ("a", "b")}}
     session = QueueSession(
-        Rows([("{}", stored)]), Rows([]),
+        Rows([("{}", stored, {})]), Rows([]),
         Rows([{"slug": "b", "description": "from the table", "why_it_matters": "w", "relates_to_summary": "r",
                "key_terms": [], "interview_questions": "[]"}]))
     progress = asyncio.run(repo.load_resume_state(session, uuid4(), "u")).progress

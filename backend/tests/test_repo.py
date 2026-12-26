@@ -187,7 +187,7 @@ def test_partial_save_leaves_every_column_with_its_normal_meaning():
 def test_resume_state_reads_the_saved_outline_and_finished_details():
     outline = _outline()
     session = QueueSession(
-        Rows([('{"topics": ["RAG"], "target_role": "ML engineer"}', outline.model_dump_json())]),   # asyncpg gives jsonb as text
+        Rows([('{"topics": ["RAG"], "target_role": "ML engineer"}', outline.model_dump_json(), "{}")]),   # asyncpg gives jsonb as text
         Rows([]),                                                                                    # no learner profile saved
         Rows([{"slug": "a", "description": "desc", "why_it_matters": "w", "relates_to_summary": "r",
                "key_terms": ["t"], "interview_questions": "[]"}]),                                   # only finished concepts are selected
@@ -199,7 +199,7 @@ def test_resume_state_reads_the_saved_outline_and_finished_details():
 
 
 def test_resume_state_without_intake_or_outline():
-    session = QueueSession(Rows([("{}", "{}")]), Rows([]))
+    session = QueueSession(Rows([("{}", "{}", "{}")]), Rows([]))
     state = asyncio.run(repo.load_resume_state(session, uuid4(), "u"))
-    assert state.intake is None and state.profile is None and state.progress is None
+    assert state.intake is None and state.profile is None and state.progress is None and state.plan == {}
     assert asyncio.run(repo.load_resume_state(QueueSession(Rows([])), uuid4(), "u")) is None   # not this user's

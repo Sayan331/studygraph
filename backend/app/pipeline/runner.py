@@ -16,6 +16,8 @@ Things a beginner may find surprising:
 - The learner's key is a plain function argument: it is never written to the database or the logs.
 - A retry (`resume=True`) reads the saved intake, profile, market snapshot and architect progress back
   from the database and only does what is missing; the learner passes just their key again.
+- With NEW_PLANNER on, a new job plans area by area (agents/area_planner.py) instead of asking the architect for
+  everything at once. A retry uses whichever planner STARTED the roadmap, whatever the switch says now.
 - Every database write here is its own short transaction, so a job's status is visible to pollers
   immediately and a crash cannot leave a half-saved roadmap.
 """
@@ -23,21 +25,21 @@ import asyncio
 import logging
 from collections import Counter
 from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents import architect, market_analyst, profiler
+from app.agents import architect, area_planner, market_analyst, profiler
 from app.agents.architect import ArchitectProgress, PartialGraphError
 from app.db import quota_repo, repo
 from app.ingestion.ledger import CountingLedger, DbLedger
 from app.limits import get_limits
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError, resolve_model
-from app.settings import get_settings
+from app.settings import NEW_PLANNER_DEADLINE_SECONDS, Settings, get_settings
 
 def market_search(factory, ledger=None):
     """Web search for the market analyst, or None when no key is configured: then the snapshot stays model-knowledge only.
@@ -50,6 +52,12 @@ def market_search(factory, ledger=None):
         return LimitedSearch(make_web_search(ledger or DbLedger(factory), settings.tavily_api_key, settings.serper_api_key), market_analyst.QUERIES)
     except SearchNotConfigured:
         return None
+
+
+def get_embedder():
+    """The process's one embedder (the area planner compares topics with it). Imported late: that module imports this one."""
+    from app.pipeline.resolve_runner import get_embedder as shared
+    return shared()
 
 
 log = logging.getLogger("studygraph.runner")
@@ -65,6 +73,8 @@ class _JobState:
     outline_saved: bool = False                       # roadmaps.outline already holds step 1's result
     counts: dict[str, int] = field(default_factory=dict)   # last progress numbers, kept for failure reports
     web: CountingLedger | None = None                 # this job's own web-search credits (market analyst), saved as `web_credits_used`
+    order: list[str] | None = None                    # area planner only: its study order and priorities, for a partial save
+    priorities: dict[str, tuple[str, int]] = field(default_factory=dict)
 
     def web_credits(self) -> dict[str, int]:
         return {"web_credits_used": self.web.net("web_searches") if self.web else 0}
@@ -117,19 +127,20 @@ async def run_generate_job(
     """
     factory = session_factory or _default_factory()
     settings = get_settings()
-    deadline_seconds = deadline_seconds or settings.planning_deadline_seconds
     state = _JobState()
     records: list[CallRecord] = []     # the gateway appends one per provider request, win or lose
     recorder_token = gateway.call_recorder.set(records)
     label_token = gateway.call_label.set(str(job_id)[:8])
     try:
-        await _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records, settings.new_planner)
+        await _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records, settings)
     finally:
         gateway.call_recorder.reset(recorder_token)
         gateway.call_label.reset(label_token)
 
 
-async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records, new_planner) -> None:
+async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, factory, deadline_seconds, state, records,
+               settings: Settings) -> None:
+    new_planner = settings.new_planner
 
     async def write(fn, *args, **kwargs) -> None:
         """One short transaction per write."""
@@ -154,6 +165,16 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         }
         await write(repo.update_job, job_id, counts=state.counts)
 
+    async def save_step(patch: dict[str, Any], numbers: dict[str, int]) -> None:
+        """Area planner: keep a finished step, then show how far the job is (which also shows it is alive)."""
+        await write(repo.merge_plan, roadmap_id, patch)
+        state.counts = numbers
+        await write(repo.update_job, job_id, counts=numbers)
+
+    async def planned(progress: ArchitectProgress, order: list[str], priorities: dict[str, tuple[str, int]]) -> None:
+        """Area planner: what a failure or the deadline would save, once the list of concepts is fixed."""
+        state.progress, state.order, state.priorities = progress, order, priorities
+
     async def fail(kind: str, message: str) -> None:
         log.warning("job %s failed (%s): %s", job_id, kind, message)
         try:
@@ -169,7 +190,12 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         if state.progress is None:
             return ""
         try:
-            await write(repo.save_partial, roadmap_id, state.progress)
+            if state.order is None:
+                await write(repo.save_partial, roadmap_id, state.progress)
+            else:
+                async with factory() as session, session.begin():
+                    await repo.save_partial(session, roadmap_id, state.progress, order=state.order)
+                    await repo.set_concept_priority(session, roadmap_id, state.priorities)
         except Exception:
             log.exception("job %s: could not save partial work", job_id)
             return ""
@@ -179,6 +205,9 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
     started = asyncio.get_running_loop().time()
     await write(repo.update_job, job_id, status="running", stage="profiler")
     saved = None
+    use_areas = new_planner and not resume
+    if use_areas:                       # written first, so that even a job that fails at once is retried with the same planner
+        await write(repo.merge_plan, roadmap_id, {"planner": area_planner.NAME})
     if resume:
         async with factory() as session:
             saved = await repo.load_resume_state(session, roadmap_id, user_id)
@@ -188,6 +217,12 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         intake = saved.intake
         state.progress = saved.progress
         state.outline_saved = saved.progress is not None
+        use_areas = saved.plan.get("planner") == area_planner.NAME
+    deadline_seconds = deadline_seconds or (NEW_PLANNER_DEADLINE_SECONDS if use_areas else settings.planning_deadline_seconds)
+    # The area planner names the step in a failure and asks again after a wrong or cut-off answer. The other planner is called as before.
+    named = area_planner.step if use_areas else lambda _label: nullcontext()
+    again = {"attempts": get_limits().planner.step_attempts} if use_areas else {}
+    of_profile = {"planner": True} | again if use_areas else {}
     try:
         async with asyncio.timeout(deadline_seconds) as limit:
             if saved and saved.profile:
@@ -196,7 +231,9 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             else:
                 answers = {a.question: a.answer for a in intake.answers if a.answer.strip()}
                 # Nobody is waiting on this request, so both cheap steps ride out an overload as the later ones do.
-                profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key, patience="background")
+                with named("your learner profile"):
+                    profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key, patience="background",
+                                                           **of_profile)
                 profile_value = profile.value
                 await write(repo.save_learner_profile, roadmap_id, user_id, profile_value)
 
@@ -214,30 +251,45 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                     market_value = await repo.load_latest_market_snapshot(session, domain)
                 if market_value is None:
                     log.info("job %s: web-search allowance used up, market analysis from model knowledge only", job_id)
-                    market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key, search=None,
-                                                          patience="background")
+                    with named("what interviewers ask"):
+                        market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key, search=None,
+                                                              patience="background", **again)
                     market_value = market.value
                     await write(repo.save_market_snapshot, market_value)
                 else:
                     log.info("job %s: web-search allowance used up, reusing the saved market snapshot", job_id)
             else:
                 state.web = CountingLedger(DbLedger(factory), caps={"web_searches": web_left})      # can never spend more than the learner has left today
-                market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
-                                                      search=market_search(factory, state.web), patience="background")
+                with named("what interviewers ask"):
+                    market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
+                                                          search=market_search(factory, state.web), patience="background", **again)
                 market_value = market.value
                 await write(repo.save_market_snapshot, market_value)
 
             await stage("architect")
-            graph = await architect.build_graph(
-                intake, profile_value, market_value, provider=provider, api_key=api_key,
-                on_progress=lambda message: log.info("job %s architect: %s", job_id, message),
-                checkpoint=checkpoint, resume=saved.progress if saved else None, free_slot_while_waiting=new_planner,
-            )
+            if use_areas:
+                plan = await area_planner.build_plan(
+                    intake, profile_value, market_value, provider=provider, api_key=api_key, saved=saved.plan if saved else {},
+                    save=save_step, embedder=get_embedder(), checkpoint=planned)
+                await stage("saving")
+                async with factory() as session, session.begin():    # all of it or none: a half-written plan must never look finished
+                    await repo.save_graph(session, roadmap_id, plan.graph, plan.order)
+                    await repo.set_concept_priority(session, roadmap_id, plan.priorities)
+                    await repo.merge_plan(session, roadmap_id, {"result": plan.record})
+                    await repo.set_roadmap_status(session, roadmap_id, "ready")
+                finished = plan.graph
+            else:
+                graph = await architect.build_graph(
+                    intake, profile_value, market_value, provider=provider, api_key=api_key,
+                    on_progress=lambda message: log.info("job %s architect: %s", job_id, message),
+                    checkpoint=checkpoint, resume=saved.progress if saved else None, free_slot_while_waiting=new_planner,
+                )
 
-            await stage("saving")
-            order = architect.study_order(graph.value)
-            await write(repo.save_graph, roadmap_id, graph.value, order)
-            await write(repo.set_roadmap_status, roadmap_id, "ready")
+                await stage("saving")
+                order = architect.study_order(graph.value)
+                await write(repo.save_graph, roadmap_id, graph.value, order)
+                await write(repo.set_roadmap_status, roadmap_id, "ready")
+                finished = graph.value
     except repo.RoadmapHasWork as err:
         await fail("has_work", f"{err} Nothing was deleted.")
         return
@@ -254,6 +306,8 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             await fail("internal", "Unexpected error (TimeoutError).")
             return
         kept = await keep_finished_work("deadline")
+        if use_areas and not kept:
+            kept = " Finished steps are saved, and Retry continues from there."
         await fail("deadline", f"The job took longer than {deadline_seconds / 60:.0f} minutes and was stopped.{kept}")
         return
     except Exception as err:
@@ -263,7 +317,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         return
 
     counts = tally(records, provider) | state.web_credits() | {
-        "concepts": len(graph.value.concepts), "modules": len(graph.value.modules),
-        "modules_done": len(graph.value.modules), "seconds": round(asyncio.get_running_loop().time() - started),
+        "concepts": len(finished.concepts), "modules": len(finished.modules),
+        "modules_done": len(finished.modules), "seconds": round(asyncio.get_running_loop().time() - started),
     }
     await write(repo.update_job, job_id, status="done", stage="done", counts=counts, error=None)

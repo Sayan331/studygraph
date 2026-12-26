@@ -46,7 +46,7 @@ import yaml
 
 Tier = Literal["cheap", "strong"]
 Thinking = Literal["low", "medium", "high"]
-Patience = Literal["interactive", "background"]
+Patience = Literal["interactive", "background", "once"]
 
 # backend/app/llm/gateway.py -> parents[2] is backend/
 MODELS_FILE = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
@@ -57,6 +57,7 @@ FALLBACK_KINDS = {"unavailable", "timeout", "quota_exhausted"}  # strong -> chea
 BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before each retry
     "interactive": [2, 5],           # a person is waiting: give up after ~7 s of waiting
     "background": [5, 15, 30, 60],   # a job can ride out spikes of up to ~2 minutes
+    "once": [],                      # a single quick try: the caller has another model to fall back to
 }
 
 HARD_LIMIT_MARGIN = 5.0  # seconds added to `timeout` for the wall-clock cap in _call_once
@@ -345,7 +346,7 @@ async def _call_with_retries(*, patience: Patience, fallback: bool = False, **ca
         try:
             return await _call_once(fallback=fallback, **call)
         except LLMError as err:
-            if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > max(waits):
+            if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > max(waits, default=0):
                 # Retrying inside our back-off window cannot help: stop now.
                 if err.retry_after >= 3600:
                     message = f"The provider's daily quota is used up; it resets in {describe_wait(err.retry_after)}."

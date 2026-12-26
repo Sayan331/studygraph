@@ -26,6 +26,7 @@ from app.db.session import get_session
 from app.agents import profiler
 from app.llm.gateway import LLMError, load_models
 from app.limits import get_limits
+from app.settings import get_settings
 from app.pipeline.fill_runner import run_fill_job
 from app.pipeline.prepare import estimate_prepare, prepare_numbers
 from app.pipeline.path_runner import run_build_path_job
@@ -62,7 +63,8 @@ async def profile_questions(
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
     try:
-        result = await profiler.ask_questions(intake, provider=provider, api_key=x_llm_key)
+        extra = {"planner": True} if get_settings().new_planner else {}       # the longer planner has its own version of this prompt
+        result = await profiler.ask_questions(intake, provider=provider, api_key=x_llm_key, **extra)
     except LLMError as err:
         status = 429 if err.kind == "quota_exhausted" else 400
         raise HTTPException(status_code=status, detail=str(err).replace(x_llm_key, "[key]")) from None

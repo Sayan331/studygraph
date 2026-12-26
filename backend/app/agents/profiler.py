@@ -6,11 +6,13 @@ Why this file exists:
   important is unclear. Cheap model, ~1 s, so it can run while the user waits.
 - Pass 2, build_profile(): turns intake + answers into a LearnerProfile (start level per
   domain, achievable depth, time budget and feasibility, assumptions made).
-Instructions live in config/prompts/; the learner's data is sent separately in tags.
+Instructions live in config/prompts/; the learner's data is sent separately in tags. With `planner=True` the area-by-area planner's own
+versions of the two prompts are used.
 LLMs judge, code computes: hour totals are calculated here, not by the model.
 """
 import json
 
+from app.agents.planner_prompts import system_prompt
 from app.llm.gateway import Patience
 from app.llm.prompts import load_prompt
 from app.llm.structured import StructuredResult, generate_structured
@@ -40,13 +42,13 @@ def questions_user_message(intake: Intake) -> str:
             f"<already_answered>\n{answered}\n</already_answered>")
 
 
-async def ask_questions(intake: Intake, *, provider: str, api_key: str) -> StructuredResult[ProfilerQuestions]:
+async def ask_questions(intake: Intake, *, provider: str, api_key: str, planner: bool = False) -> StructuredResult[ProfilerQuestions]:
     """Pass 1: follow-up questions for a vague intake (may be an empty list)."""
     return await generate_structured(
         ProfilerQuestions,
         provider=provider,
         api_key=api_key,
-        system=load_prompt("profiler_questions"),
+        system=system_prompt("questions") if planner else load_prompt("profiler_questions"),
         user=questions_user_message(intake),
         tier="cheap",
         max_tokens=1024,
@@ -54,24 +56,26 @@ async def ask_questions(intake: Intake, *, provider: str, api_key: str) -> Struc
 
 
 async def build_profile(
-    intake: Intake, answers: dict[str, str], *, provider: str, api_key: str, patience: Patience = "interactive"
+    intake: Intake, answers: dict[str, str], *, provider: str, api_key: str, patience: Patience = "interactive",
+    planner: bool = False, attempts: int = 1,
 ) -> StructuredResult[LearnerProfile]:
     """Pass 2: the final learner profile from the intake plus any answers. patience: "background" inside a job."""
     answers_text = (
         json.dumps(answers, indent=2, ensure_ascii=False) if answers else "(no follow-up questions were asked)"
     )
+    user = f"<intake>\n{intake.model_dump_json(indent=2, exclude={'answers'})}\n</intake>\n\n<answers>\n{answers_text}\n</answers>"
+    if planner and intake.deadline_days:                       # hours until the date, so the model does not calculate them
+        user += f"\n\n<time_budget>{round(intake.weekly_hours * intake.deadline_days / 7)} hours</time_budget>"
     result = await generate_structured(
         LearnerProfile,
         provider=provider,
         api_key=api_key,
-        system=load_prompt("profiler"),
-        user=(
-            f"<intake>\n{intake.model_dump_json(indent=2, exclude={'answers'})}\n</intake>\n\n"
-            f"<answers>\n{answers_text}\n</answers>"
-        ),
+        system=system_prompt("profile") if planner else load_prompt("profiler"),
+        user=user,
         tier="cheap",
         max_tokens=2048,
         patience=patience,
+        attempts=attempts,
     )
 
     # Code computes the numbers; the model only extracted the deadline and judged feasibility.

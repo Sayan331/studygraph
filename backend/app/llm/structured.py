@@ -10,9 +10,12 @@ Why this file exists:
 - A reply cut off at max_tokens (finish_reason "length") raises kind="truncated" at once, with
   NO repair call: the repair prompt would contain the cut-off text, grow the input, and hit the
   same limit again, burning a slow strong request.
+- A caller can ask for more than one try (`attempts`). A new try starts from the original question, after
+  a wrong answer (also the repair failed), a cut-off one (with more room) or a timeout. Default: one try.
 - Every LLM call made is returned too, so callers can count tokens and time.
 """
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Generic, TypeVar
@@ -22,6 +25,9 @@ from pydantic import BaseModel, ValidationError
 from app.llm.gateway import LLMError, LLMResult, Patience, Thinking, Tier, complete
 
 T = TypeVar("T", bound=BaseModel)
+
+log = logging.getLogger("studygraph.llm")
+AGAIN_KINDS = {"bad_output", "truncated", "timeout"}      # a fresh try can fix these; overloads are retried by the gateway itself
 
 # Some models wrap JSON in ```json ... ``` despite being told not to; strip that.
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
@@ -64,7 +70,21 @@ def _describe(exc: Exception) -> str:
     return f"- Not valid JSON: {exc}"
 
 
-async def generate_structured(
+async def generate_structured(schema: type[T], *, attempts: int = 1, max_tokens: int = 4096, **kwargs) -> StructuredResult[T]:
+    """Ask for JSON matching `schema`, at most `attempts` times; each try validates and repairs once. See `_ask` for the other arguments."""
+    for attempt in range(1, attempts):
+        try:
+            return await _ask(schema, max_tokens=max_tokens, **kwargs)
+        except LLMError as err:
+            if err.kind not in AGAIN_KINDS:
+                raise
+            log.warning("try %d of %d for %s failed (%s), asking again", attempt, attempts, schema.__name__, err.kind)
+            if err.kind == "truncated":
+                max_tokens = max_tokens * 3 // 2
+    return await _ask(schema, max_tokens=max_tokens, **kwargs)
+
+
+async def _ask(
     schema: type[T],
     *,
     provider: str,

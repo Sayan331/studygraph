@@ -15,7 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.graph import Concept, ConceptGraph, ConceptOutline, Depth, Module, OutlineConcept
+from app.schemas.graph import Concept, ConceptGraph, ConceptOutline, Depth, Module, ModuleDetails, OutlineConcept
 
 Kind = Literal["concept", "practical", "numerical"]
 
@@ -141,6 +141,18 @@ def picks_for(groups: dict[str, list[str]]) -> type[PriorityPicks]:
                 raise ValueError(f"these groups name ids that are not in the group: {wrong}")
             return self
     return ExactPicks
+
+
+def details_for(slugs: list[str]) -> type[ModuleDetails]:
+    """ModuleDetails that must cover every concept asked about, so a skipped one is asked for again."""
+    class ExactDetails(ModuleDetails):
+        @model_validator(mode="after")
+        def every_slug(self):
+            missing = [s for s in slugs if s not in {d.slug for d in self.concepts}]
+            if missing:
+                raise ValueError(f"no entry for {missing}; return one for each listed concept, with its slug copied exactly")
+            return self
+    return ExactDetails
 
 
 # ---------- The plan the code builds (saved as JSON between steps) ----------

@@ -156,6 +156,11 @@ class PlannerLimits(BaseModel):
     merge_pairs_inside: int = Field(ge=0, le=200)
     priority_rounds: int = Field(ge=1, le=10)             # how many times each topic is put in a group
     priority_group_size: int = Field(ge=4, le=20)
+    priority_groups_per_call: int = Field(ge=1, le=200)
+    step_attempts: int = Field(ge=1, le=5)
+    details_batch: int = Field(ge=1, le=20)
+    call_timeout_seconds: float = Field(gt=0, le=600)
+    strong_try_seconds: float = Field(ge=0, le=600)
 
 
 class RateLimits(BaseModel):

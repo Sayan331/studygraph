@@ -143,6 +143,11 @@ planner:                          # the area-by-area planner; only used when NEW
   merge_pairs_inside: 15          # the same inside one area
   priority_rounds: 3              # each topic is judged in this many different groups
   priority_group_size: 6
+  priority_groups_per_call: 40    # a large subject is ranked in several requests, so one bad reply does not lose them all
+  step_attempts: 2                # fresh tries for one step after a wrong or cut-off answer (each try also gets one repair); then the job fails
+  details_batch: 8                # module text is written for at most this many concepts in one request
+  call_timeout_seconds: 120
+  strong_try_seconds: 90          # the areas are asked of the strong model ONCE with this limit, then of the light one; 0 = light only
 
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address

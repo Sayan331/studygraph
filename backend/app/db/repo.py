@@ -17,12 +17,14 @@ Things a beginner may find surprising:
   concepts' one-line summaries. So the whole outline is saved as one jsonb document in `roadmaps.outline`
   (migration 005) the moment step 1 finishes, and `load_resume_state` reads it from there. A concept row
   with `description = ''` is "details missing"; every other column keeps its normal meaning.
+- The area-by-area planner keeps every step's answer in `roadmaps.plan` (one top-level key per step), so a retry
+  asks only for what is not there.
 - The learner's LLM key never reaches this file.
 - The market snapshot goes to the shared `market_snapshots` table (one row per analysis, not tied to a
   roadmap); a roadmap does not point at it.
 """
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -103,6 +105,22 @@ async def save_details(session: AsyncSession, roadmap_id: UUID, details: dict[st
         text("""update roadmaps set outline = jsonb_set(outline, '{details}', coalesce(outline->'details', '{}'::jsonb) || cast(:d as jsonb))
                 where id = cast(:id as uuid)"""),
         {"d": json.dumps({slug: d.model_dump(mode="json") for slug, d in details.items()}), "id": str(roadmap_id)},
+    )
+
+
+async def merge_plan(session: AsyncSession, roadmap_id: UUID, patch: dict[str, Any]) -> None:
+    """Save finished planner steps in `roadmaps.plan`. Only the keys given are replaced, so steps finishing together cannot overwrite each other."""
+    await session.execute(
+        text("update roadmaps set plan = plan || cast(:p as jsonb) where id = cast(:id as uuid)"),
+        {"p": json.dumps(patch, ensure_ascii=False), "id": str(roadmap_id)},
+    )
+
+
+async def set_concept_priority(session: AsyncSession, roadmap_id: UUID, priorities: dict[str, tuple[str, int]]) -> None:
+    """{concept slug: (priority, rank)}, written after the graph itself."""
+    await session.execute(
+        text("update concepts set priority = :p, rank = :r where roadmap_id = cast(:rid as uuid) and slug = :slug"),
+        [{"rid": str(roadmap_id), "slug": slug, "p": priority, "r": rank} for slug, (priority, rank) in priorities.items()],
     )
 
 
@@ -285,10 +303,11 @@ async def save_graph(session: AsyncSession, roadmap_id: UUID, graph: ConceptGrap
     )
 
 
-async def save_partial(session: AsyncSession, roadmap_id: UUID, progress: ArchitectProgress) -> None:
+async def save_partial(session: AsyncSession, roadmap_id: UUID, progress: ArchitectProgress, order: list[str] | None = None) -> None:
     """Keep finished work after a failure or deadline: the outline plus the details that exist.
 
     Concepts without details get description '' (the API shows that as "details missing").
+    order: the study order, when the planner has its own; otherwise it is worked out here.
     """
     outline = progress.outline
     concepts = []
@@ -298,7 +317,7 @@ async def save_partial(session: AsyncSession, roadmap_id: UUID, progress: Archit
         row.update(detail.model_dump(mode="json", exclude={"slug"}) if detail else {"description": ""})
         concepts.append(row)
     await _write_graph(
-        session, roadmap_id, [(m.slug, m.title) for m in outline.modules], concepts, outline.edges, study_order(outline)
+        session, roadmap_id, [(m.slug, m.title) for m in outline.modules], concepts, outline.edges, order or study_order(outline)
     )
 
 
@@ -380,13 +399,14 @@ class ResumeState:
     intake: Intake | None
     profile: LearnerProfile | None
     progress: ArchitectProgress | None
+    plan: dict[str, Any] = field(default_factory=dict)    # the area-by-area planner's saved steps; empty = that planner did not start this job
 
 
 async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: str) -> ResumeState | None:
     """Everything saved for this roadmap that a retry can reuse; None if it is not the user's."""
     rid = {"rid": str(roadmap_id), "uid": user_id}
     head = (await session.execute(
-        text("""select intake, outline from roadmaps
+        text("""select intake, outline, plan from roadmaps
                 where id = cast(:rid as uuid) and user_id = cast(:uid as uuid)"""), rid)).first()
     if head is None:
         return None
@@ -413,6 +433,7 @@ async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: st
         intake=Intake.model_validate(intake_json) if intake_json else None,
         profile=LearnerProfile.model_validate(profile_json) if profile_json else None,
         progress=progress,
+        plan=_json(head[2]) or {},
     )
 
 
