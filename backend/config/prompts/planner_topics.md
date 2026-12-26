@@ -32,7 +32,8 @@ Rules:
 Each topic has:
 - name: 2 to 8 words.
 - line: one sentence saying what the learner can explain, do or calculate afterwards. Be exact: another teacher should know what to teach from it.
-- level: "foundation" (needed before the rest), "core" (the main material) or "advanced" (goes deeper).
+- level: "foundation" (needed before the rest), "core" (a first-job interview on this subject would normally test it) or "advanced" (goes deeper, and
+  a learner could pass without it).
 - type: "concept" (explain it), "practical" (do it) or "numerical" (mostly solved by calculating).
 - needs: the names of topics written EARLIER in your answer without which this one cannot be understood, copied exactly. Usually none or one.
 

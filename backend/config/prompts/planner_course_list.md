@@ -11,10 +11,13 @@ about <area>? Write one list that satisfies both, in teaching order.
 Rules:
 - Include the plain standard topics that everybody expects. Do not leave one out because it seems obvious.
 - Leave out what belongs to <other_areas>, and what <intake> says the learner already knows.
+- If a standard topic of the subject fits none of the areas, include it in <area> only if this is the closest area.
 - One idea per topic. Two things side by side are two topics.
 - No rare special cases, no products, no work of senior staff. Never add a topic to make the list longer: a small area has a short list.
 
 Each topic has name (2 to 8 words), line (one sentence: what the learner can explain, do or calculate afterwards), level and type, as in the example.
+level is "foundation" (needed before the rest), "core" (a first-job interview on this subject would normally test it) or "advanced" (goes deeper, and
+a learner could pass without it).
 
 Example from another field, bicycle repair, to show the form. Never use its content:
 {"topics":[
