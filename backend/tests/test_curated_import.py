@@ -308,6 +308,40 @@ def test_the_roadmap_to_update_is_never_guessed(monkeypatch):
         asyncio.run(script.choose_target(None, "Third", None, False))
 
 
+class _NoDatabase:
+    """Stands in for a session and its transaction; the repository calls are replaced."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    def begin(self):
+        return self
+
+
+@pytest.mark.parametrize("stored_version, offered", [(0, False), (1, True)])
+def test_undo_is_offered_only_when_there_is_an_earlier_version(monkeypatch, capsys, tmp_path, stored_version, offered):
+    wanted = desired(fakes.roadmap())
+    state = curated_repo.State(roadmap_id="r" if stored_version else None, version=stored_version)
+
+    async def answer(value):
+        return value
+
+    monkeypatch.setattr(curated_repo, "is_ready", lambda *_: answer(True))
+    monkeypatch.setattr(script, "choose_target", lambda *_: answer(state.roadmap_id))
+    monkeypatch.setattr(curated_repo, "preview", lambda *_: answer((state, compare(None, wanted, (), (), ()))))
+    monkeypatch.setattr(curated_repo, "user_id_for_email", lambda *_: answer("u"))
+    monkeypatch.setattr(curated_repo, "apply_import", lambda *_, **kw: answer(("r", kw["seen_version"] + 1)))
+    monkeypatch.setattr(script, "_agreed", lambda _: True)
+    asyncio.run(script.import_step(_NoDatabase, wanted, {}, write=True, roadmap_id=None, new=False, owner="owner@example.com",
+                                   preview_path=tmp_path / "p.txt"))
+    said = capsys.readouterr().out
+    assert f"version {stored_version + 1}." in said
+    assert ("--back" in said) is offered and ("no earlier version" in said) is not offered
+
+
 def test_no_terminal_means_no(monkeypatch):
     def closed(_):
         raise EOFError

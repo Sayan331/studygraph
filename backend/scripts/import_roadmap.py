@@ -410,7 +410,9 @@ async def import_step(sessions, desired: Desired, file: dict, *, write: bool, ro
         return 0
     async with sessions() as session, session.begin():
         written, version = await curated_repo.apply_import(session, state.roadmap_id, owner_id, file, seen_version=state.version)
-    print(f"Imported: roadmap {written}, version {version}. To undo this import: python -m scripts.import_roadmap --back")
+    undo = ("To undo this import: python -m scripts.import_roadmap --back" if version > 1          # --back needs a version before this one
+            else "There is no earlier version to go back to.")
+    print(f"Imported: roadmap {written}, version {version}. {undo}")
     return 0
 
 
