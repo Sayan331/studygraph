@@ -495,8 +495,13 @@ def parse(argv: list[str]) -> tuple[dict | None, list[str]]:
     return options, names
 
 
+def by_number(path: Path) -> list:
+    """Sort key: the numbers in a file name count as numbers, so stage-9 comes before stage-10 with or without leading zeros."""
+    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", path.name)]
+
+
 def locate_all(names: list[str], folder: Path | None = None) -> list[Path]:
-    """Every file named, `*` expanded in the private folder (cmd does not do it), sorted by name so stage-01 comes before stage-02."""
+    """Every file named, `*` expanded in the private folder (cmd does not do it), in the order of the number in their names."""
     folder = folder or ROADMAP_DIR
     found: list[Path] = []
     for name in names:
@@ -504,7 +509,7 @@ def locate_all(names: list[str], folder: Path | None = None) -> list[Path]:
         if not matches:
             raise Refused(f"No file matches {name} in {folder}")
         found += [locate(match, folder) for match in matches]
-    return sorted(dict.fromkeys(found), key=lambda p: p.name)
+    return sorted(dict.fromkeys(found), key=by_number)
 
 
 def _confirm(option: str, args: list[str], folder: Path | None = None) -> int:

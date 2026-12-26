@@ -255,6 +255,31 @@ def test_files_are_expanded_and_sorted_by_name(tmp_path):
         script.locate_all(["nothing-*.json"], tmp_path)
 
 
+def test_the_number_in_a_file_name_counts_as_a_number(tmp_path):
+    for name in ("stage-10-ten.json", "stage-9-nine.json", "stage-08-eight.json", "stage-1-one.json"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+    assert [p.name for p in script.locate_all(["stage-*.json"], tmp_path)] == ["stage-1-one.json", "stage-08-eight.json", "stage-9-nine.json",
+                                                                              "stage-10-ten.json"]
+
+
+def test_a_stage_added_later_goes_between_its_neighbours(tmp_path):
+    for number in (7, 8, 9):
+        data = fakes.roadmap(1, 2, stage=f"s{number}", first=number * 10, partial=True)
+        (tmp_path / f"stage-{number:02d}.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def plan_of(*names):
+        data, _, report = merged([(p.name, json.loads(p.read_text(encoding="utf-8"))) for p in script.locate_all(list(names), tmp_path)])
+        assert not report.must
+        return desired(data)
+
+    before = plan_of("stage-09.json", "stage-07.json")                                  # the order they are typed in does not matter
+    after = plan_of("stage-09.json", "stage-07.json", "stage-08.json")
+    assert [s["id"] for s in before.plan["stages"]] == ["s7", "s9"] and [s["id"] for s in after.plan["stages"]] == ["s7", "s8", "s9"]
+    assert [(m["stage"], m["position"]) for m in after.modules] == [("s7", 1), ("s8", 2), ("s9", 3)]
+    changes = compare(before, after, *stored(before))
+    assert (changes.added, changes.hidden, changes.changed) == (["c80", "c81"], [], {})      # concepts keep their ids, so ticks stay
+
+
 def test_nothing_is_written_when_youtube_did_not_answer():
     result, _ = run(json.dumps(fakes.roadmap()))
     assert script.version_file(result, ["a.json"])["videos"][fakes.video_id(1)] == {"title": "Video 1", "channel": "Made-up channel", "duration_s": 900}

@@ -293,6 +293,34 @@ async def across_stages(factory, user: str) -> None:
         await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})       # later checks count the others
 
 
+async def a_stage_added_later(factory, user: str) -> None:
+    print("\n-- a stage added later, between two others")
+    def stages(*numbers: int) -> dict:
+        data = fakes.roadmap(1, 2, stage="s7", first=70, title="Added later")
+        data["stages"], data["modules"], data["concepts"] = [], [], []
+        for number in numbers:
+            part = fakes.roadmap(1, 2, stage=f"s{number}", first=number * 10)
+            for key in ("stages", "modules", "concepts"):
+                data[key] += part[key]
+        return data
+
+    rid, _ = await import_file(factory, None, user, fakes.file_of(stages(7, 9)))
+    async with factory() as session:
+        ids = {slug: (await concept_row(session, rid, slug))["id"] for slug in ("c71", "c90")}
+    async with factory() as session, session.begin():
+        for concept_id in ids.values():
+            await progress_repo.set_done(session, UUID(rid), concept_id, user, True)
+    await import_file(factory, rid, user, fakes.file_of(stages(7, 8, 9)))
+    async with factory() as session:
+        overview = await curated_view_repo.load_overview(session, UUID(rid), user)
+        summary = await progress_repo.load_summary(session, UUID(rid), user)
+    check("stage 8 shows between 7 and 9", [s.id for s in overview.stages] == ["s7", "s8", "s9"], [s.id for s in overview.stages])
+    check("both ticks are still there, on the same rows: 2 of 6 done",
+          (set(summary.done_concept_ids), summary.done, summary.total) == (set(ids.values()), 2, 6), summary)
+    async with factory() as session, session.begin():
+        await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})       # later checks count the others
+
+
 async def the_command(factory, user: str, folder: Path) -> None:
     print("\n-- the command's own steps")
     plan = curated_repo.desired_of(fakes.file_of(fakes.roadmap(title="Second roadmap")))
@@ -388,6 +416,7 @@ async def main() -> int:
         rid = await the_import(factory, user)
         await the_lock(factory, user, rid)
         await across_stages(factory, user)
+        await a_stage_added_later(factory, user)
         await the_command(factory, user, folder)
         await many_versions_and_a_big_one(factory, user, rid)
         async with factory() as session:
