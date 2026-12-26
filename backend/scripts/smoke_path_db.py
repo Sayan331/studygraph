@@ -7,6 +7,7 @@ It also checks that what a search saves reaches the path view.
 No quota is used. Run from backend/:  python -m scripts.smoke_path_db
 """
 import asyncio
+import sys
 from uuid import UUID
 
 from sqlalchemy import text
@@ -20,6 +21,7 @@ ROADMAP = "b03300fa-df93-4e8b-ae31-86a673012a23"
 
 
 async def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")       # a video title may hold any character
     user = get_settings().dev_user_id
     async with SessionLocal() as session:
         module_id = (await session.execute(text("select id::text from modules where roadmap_id = cast(:r as uuid) order by position limit 1"),
