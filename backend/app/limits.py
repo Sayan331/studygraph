@@ -148,6 +148,16 @@ class StudyTimeLimits(BaseModel):
     planned_minutes: dict[Literal["foundation", "core", "advanced"], int]
 
 
+class PlannerLimits(BaseModel):
+    """The area-by-area planner (the longer one). See app/algorithms/planner.py."""
+    interview_ready_hours: float = Field(gt=0, le=500)    # most planned study hours of an interview-ready plan; an upper limit, not a target
+    must_know_share: float = Field(gt=0, le=1)
+    merge_pairs_across: int = Field(ge=0, le=200)         # most alike pairs from different areas the model is asked to compare
+    merge_pairs_inside: int = Field(ge=0, le=200)
+    priority_rounds: int = Field(ge=1, le=10)             # how many times each topic is put in a group
+    priority_group_size: int = Field(ge=4, le=20)
+
+
 class RateLimits(BaseModel):
     """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
@@ -182,6 +192,7 @@ class Limits(BaseModel):
     scoring: ScoringLimits
     path: PathLimits
     study_time: StudyTimeLimits
+    planner: PlannerLimits
     rate_limits: RateLimits
     per_user: PerUserLimits
 

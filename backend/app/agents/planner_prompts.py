@@ -1,0 +1,25 @@
+"""
+planner_prompts.py - the system prompt of each step of the area-by-area planner.
+
+Why this file exists: several planner prompts have a {{goal}} or {{scope}} hole that code fills, so the model never reads the rules of a goal it
+is not planning for. Today every plan is for ONE subject and a job interview. The prompts for an exam goal and for a job role are in
+config/prompts too, but nothing chooses them yet.
+"""
+from typing import Literal
+
+from app.llm.prompts import load_prompt, render
+
+Step = Literal["areas", "topics", "gap", "merge", "priority", "links", "details", "profile", "questions"]
+
+
+def system_prompt(step: Step) -> str:
+    goal = load_prompt("planner_goal_placement").strip()
+    if step == "areas":
+        return render("planner_areas", goal=goal, scope=load_prompt("planner_scope_placement").strip())
+    if step in ("topics", "gap", "priority"):
+        return render(f"planner_{step}", goal=goal)
+    if step == "merge":
+        return load_prompt("planner_merge")
+    if step == "links":
+        return load_prompt("planner_links").strip() + "\n" + load_prompt("planner_links_common").strip()
+    return load_prompt({"details": "planner_architect_details", "profile": "planner_profiler", "questions": "planner_profiler_questions"}[step])

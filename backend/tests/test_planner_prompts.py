@@ -1,0 +1,49 @@
+"""
+test_planner_prompts.py - the new planner's prompts load complete, and nothing the OLD planner sends to a model has changed.
+
+Why the second part: the old planner is what the new one is compared against, so its prompts and answer shapes must stay exactly as they are
+until that comparison is done. If a change here is wanted, update the fingerprint in the same commit and say why.
+"""
+import hashlib
+import json
+
+import pytest
+
+from app.agents.planner_prompts import system_prompt
+from app.llm.prompts import load_prompt
+from app.schemas.graph import ConceptOutline, MarketSnapshot, ModuleDetails
+from app.schemas.profile import LearnerProfile, ProfilerQuestions
+
+STEPS = ["areas", "topics", "gap", "merge", "priority", "links", "details", "profile", "questions"]
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_every_step_has_a_complete_prompt(step):
+    text = system_prompt(step)
+    assert len(text) > 100 and "{{" not in text
+
+
+def test_a_plan_gets_the_interview_goal_and_the_one_subject_scope():
+    assert "The goal is a job interview." in system_prompt("areas")
+    assert load_prompt("planner_scope_placement").strip() in system_prompt("areas")
+    assert all("The goal is a job interview." in system_prompt(s) and "GATE" not in system_prompt(s) for s in ("topics", "gap", "priority"))
+
+
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+@pytest.mark.parametrize("name,fingerprint", [
+    ("architect_outline", "99ee4156e7496dbb"), ("architect_details", "a9c10bcb8bcea2c9"), ("profiler", "74d34d8cfbb8f0fd"),
+    ("profiler_questions", "227626ff48239673"), ("market_analyst", "fcfabfaeecee1dc0"), ("market_analyst_web", "dbdd56204e4ff518"),
+])
+def test_the_old_prompts_are_unchanged(name, fingerprint):
+    assert _short_hash(load_prompt(name)) == fingerprint
+
+
+@pytest.mark.parametrize("schema,fingerprint", [
+    (ConceptOutline, "062355ab2a0b0241"), (ModuleDetails, "7815b4ae75a5e95a"), (MarketSnapshot, "1a00b58fbd0a68df"),
+    (LearnerProfile, "c30731a21b502ad5"), (ProfilerQuestions, "bef2e3dc880b38c0"),
+])
+def test_the_old_answer_shapes_are_unchanged(schema, fingerprint):
+    assert _short_hash(json.dumps(schema.model_json_schema(), separators=(",", ":"))) == fingerprint

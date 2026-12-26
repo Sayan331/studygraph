@@ -136,6 +136,14 @@ study_time:                       # starting assumptions for the time shown besi
     core: 42
     advanced: 54
 
+planner:                          # the area-by-area planner; only used when NEW_PLANNER is on
+  interview_ready_hours: 80       # an upper limit on planned hours (planned_minutes above, no practice time), not a target; core topics are never dropped to fit
+  must_know_share: 0.4            # at most this share of the whole subject is marked must-know
+  merge_pairs_across: 30          # pairs of topics from different areas the model compares for repeats (the most alike first)
+  merge_pairs_inside: 15          # the same inside one area
+  priority_rounds: 3              # each topic is judged in this many different groups
+  priority_group_size: 6
+
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address
   read_per_user: 120              # reads and small writes of a signed-in learner (the page polls a few times a minute); an anonymous reader of the sample counts by address
