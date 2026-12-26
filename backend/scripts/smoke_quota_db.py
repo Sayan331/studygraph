@@ -8,6 +8,7 @@ Why this file exists: tests/test_quota.py proves the RULES with plain numbers; t
   - credits are summed from the start of the billing cycle, the other numbers from the start of the UTC day.
   - a FAILED roadmap with no modules is not one of the day's roadmaps (one that kept modules still is); generate jobs started today are counted
     (retries included, yesterday's not); a generate job's `web_credits_used` is part of the day's web searches.
+  - an imported (curated) roadmap is not one of the day's roadmaps.
 A throw-away learner (a row in auth.users) and their rows are created inside one transaction and rolled back; we re-check the row counts afterwards.
 Run from backend/:  python -m scripts.smoke_quota_db     (exit code 1 if any check fails)
 """
@@ -88,6 +89,9 @@ async def main() -> None:
         await add_job(session, roadmap_id, alice, "generate", status="failed", counts={"web_credits_used": 5}, days_ago=2)                   # yesterday's: not today
         await add_job(session, roadmap_id, bob, "generate", status="done", counts={"web_credits_used": 6})                                   # someone else's
 
+        await session.execute(text("""insert into roadmaps (user_id, title, topics, status, origin)
+                                      values (cast(:u as uuid), 'imported', cast(:t as text[]), 'ready', 'curated')"""), {"u": alice, "t": ["x"]})
+
         print("--- the daily transcript cap")
         old = (await session.execute(text("""select coalesce(sum((counts->>'transcripts_fetched')::int), 0) from jobs
                 where user_id = cast(:u as uuid) and kind = 'resolve_module' and created_at >= date_trunc('day', now())"""), {"u": alice})).scalar()
@@ -98,7 +102,7 @@ async def main() -> None:
 
         print("--- the usage numbers")
         u = await quota_repo.usage_of(session, alice, cycle_start, 20)
-        check(f"alice: 2 roadmaps today = the live one + the failed one that kept a module; the failed EMPTY one is free (got {u.roadmaps_today})", u.roadmaps_today == 2)
+        check(f"alice: 2 roadmaps today = the live one + the failed one that kept a module; the failed EMPTY one and the imported one are free (got {u.roadmaps_today})", u.roadmaps_today == 2)
         check(f"alice: 4 generate jobs today = 3 first attempts + 1 retry; yesterday's and bob's do not count (got {u.generates_today})", u.generates_today == 4)
         check(f"alice: 6 jobs today, not counting her roadmap's generate job and yesterday's (got {u.jobs_today})", u.jobs_today == 6)
         check(f"alice: 2 running jobs = her new roadmap's queued generate job + the live run; the one silent for an hour is stuck, not running (got {u.running_jobs})", u.running_jobs == 2)

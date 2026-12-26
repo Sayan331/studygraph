@@ -8,6 +8,7 @@ Why this file exists:
   "count, then insert the job" one after the other, so both cannot pass the check on the same free place. (Other learners are not slowed down.)
 - A roadmap that FAILED and has no modules (the provider was overloaded before anything was built) is not counted as one of the day's roadmaps;
   the separate "generate jobs a day" count still bounds how often that can happen.
+- A curated roadmap (imported from a file by hand) is not counted either: nothing was generated for it.
 - "Today" is the UTC day (00:00 UTC = 05:30 IST). Every date and time is computed by Postgres from now(), never by the caller.
 """
 from dataclasses import dataclass
@@ -54,6 +55,7 @@ async def usage_of(session: AsyncSession, user_id: str, cycle_start: datetime, s
                        from jobs where user_id = cast(:u as uuid) and created_at >= least((select day_start from d), :cycle_start))
             select
               (select count(*) from roadmaps r, d where r.user_id = cast(:u as uuid) and r.created_at >= d.day_start
+                                and r.origin <> 'curated'
                                 and not (r.status = 'failed' and not exists (select 1 from modules m where m.roadmap_id = r.id))),
               (select count(*) from j, d where j.created_at >= d.day_start and j.kind <> 'generate'),
               (select count(*) from jobs where user_id = cast(:u as uuid) and status in ('queued', 'running')
