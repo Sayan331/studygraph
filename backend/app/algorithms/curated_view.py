@@ -3,23 +3,56 @@ curated_view.py - turns stored rows of a curated roadmap into what its screens s
 
 Why this file exists: the grouping into stages and the reading of what a step holds are decisions worth testing without a database.
 - A stage or module with no shown concept is left out: that happens when a later import hid all of its concepts.
-- Times are only what is certain: the running time of the chosen videos. How long an article takes is not known, and the label says so.
+- Times are only what is certain: the running time of the chosen videos and the file's practice minutes, counted the same way as in the checker's
+  report (curated_check.hours). How long an article takes is not known, and the screens say so.
 """
-from app.schemas.curated_view import CuratedExtra, CuratedSegment, CuratedStep, OverviewModule, OverviewStage
+from app.schemas.curated_view import CuratedExtra, CuratedSegment, CuratedStep, OverviewModule, OverviewStage, StudyTime
 from app.schemas.path import VideoInfo
 
 
+def study_time(concepts: list[dict], project_minutes: int = 0) -> StudyTime:
+    """`concepts` rows: `items` (the stored videos, articles and note) and `practice`. A stretch of video used twice counts once."""
+    spans: dict[str, list[tuple[int, int]]] = {}
+    articles, practice = 0, project_minutes
+    for concept in concepts:
+        practice += sum(p["minutes"] for p in concept["practice"])
+        for item in concept["items"]:
+            if item["kind"] == "curated_video":
+                spans.setdefault(item["youtube_id"], []).append((item["start_s"], item["end_s"]))
+            articles += item["kind"] == "article"
+    seconds = 0
+    for parts in spans.values():
+        reached = 0
+        for first, last in sorted(parts):
+            seconds += max(0, last - max(first, reached))
+            reached = max(reached, last)
+    return StudyTime(video_minutes=int(seconds / 60 + 0.5), practice_minutes=practice, articles=articles)
+
+
 def overview_stages(plan: dict, modules: list[dict], concepts: list[dict]) -> list[OverviewStage]:
-    """`modules` rows: id, title, position, stage_slug. `concepts` rows (shown ones only): id, module_id."""
+    """`modules` rows: id, title, position, stage_slug. `concepts` rows (shown ones only): id, module_id, interview_first, practice, items."""
     held: dict = {}
     for concept in concepts:
-        held.setdefault(concept["module_id"], []).append(concept["id"])
-    by_stage: dict[str, list[OverviewModule]] = {}
+        held.setdefault(concept["module_id"], []).append(concept)
+    by_stage: dict[str, list[dict]] = {}
     for module in sorted(modules, key=lambda m: m["position"]):
         if module["id"] in held:
-            by_stage.setdefault(module["stage_slug"], []).append(
-                OverviewModule(id=module["id"], title=module["title"], position=module["position"], concept_ids=held[module["id"]]))
-    return [OverviewStage(id=s["id"], title=s["title"], modules=by_stage[s["id"]]) for s in plan.get("stages", []) if s["id"] in by_stage]
+            by_stage.setdefault(module["stage_slug"], []).append(module)
+
+    stages = []
+    for stage in plan.get("stages", []):
+        in_stage = by_stage.get(stage["id"])
+        if not in_stage:
+            continue
+        inside = [c for m in in_stage for c in held[m["id"]]]
+        project = stage.get("project")
+        stages.append(OverviewStage(
+            id=stage["id"], title=stage["title"], outcome=stage.get("outcome", ""), author_hours=stage.get("author_hours"), project=project,
+            time=study_time(inside, project["minutes"] if project else 0),
+            interview_time=study_time([c for c in inside if c["interview_first"]]),
+            modules=[OverviewModule(id=m["id"], title=m["title"], position=m["position"], concept_ids=[c["id"] for c in held[m["id"]]],
+                                    interview_ids=[c["id"] for c in held[m["id"]] if c["interview_first"]]) for m in in_stage]))
+    return stages
 
 
 def curated_step(row: dict, items: list[dict], done: bool) -> CuratedStep:

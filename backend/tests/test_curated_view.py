@@ -6,9 +6,15 @@ The SQL itself (who may read, one stage at a time, links across stages) is prove
 """
 from uuid import uuid4
 
-from app.algorithms.curated_view import curated_step, overview_stages
+from app.algorithms.curated_view import curated_step, overview_stages, study_time
 
-PLAN = {"stages": [{"id": "one", "title": "Stage one"}, {"id": "two", "title": "Stage two"}, {"id": "three", "title": "Stage three"}]}
+PROJECT = {"type": "project", "title": "P", "instructions": "Build it.", "minutes": 100}
+PLAN = {"stages": [{"id": "one", "title": "Stage one", "outcome": "Explain one.", "project": PROJECT, "author_hours": 12},
+                   {"id": "two", "title": "Stage two"}, {"id": "three", "title": "Stage three"}]}
+
+
+def concept(module_id, interview=False, practice=(), items=()) -> dict:
+    return {"id": uuid4(), "module_id": module_id, "interview_first": interview, "practice": [{"minutes": m} for m in practice], "items": list(items)}
 
 
 def module(stage: str, position: int) -> dict:
@@ -17,7 +23,7 @@ def module(stage: str, position: int) -> dict:
 
 def test_stages_follow_the_file_and_hidden_modules_and_stages_are_left_out():
     first, hidden, later, third = module("two", 1), module("two", 2), module("one", 3), module("three", 4)
-    concepts = [{"id": uuid4(), "module_id": m["id"]} for m in (first, first, later)]
+    concepts = [concept(m["id"]) for m in (first, first, later)]
     stages = overview_stages(PLAN, [third, later, hidden, first], concepts)
     assert [(s.id, [(m.title, len(m.concept_ids)) for m in s.modules]) for s in stages] == [("one", [("Module 3", 1)]), ("two", [("Module 1", 2)])]
 
@@ -48,3 +54,20 @@ def test_a_step_with_nothing_chosen_or_only_reading_has_no_invented_time():
     assert (nothing.time_label, nothing.time_note, nothing.gap, nothing.segments, nothing.fallback) == ("", "", True, [], [])
     reading = curated_step(row(), [ARTICLE, {"kind": "note", "title": "Written for this roadmap", "summary": "N.", "source": "curated"}], done=False)
     assert (reading.time_label, reading.time_note, [f.kind for f in reading.fallback]) == ("", "Article reading is not counted.", ["article", "note"])
+
+
+def test_hours_count_a_shared_stretch_once_and_only_count_the_articles():
+    rows = [concept("m", practice=(10, 5), items=[video("vid00000001", 0, 600), ARTICLE]),
+            concept("m", items=[video("vid00000001", 300, 900), video("vid00000002", 0, 60), ARTICLE, {"kind": "note"}])]
+    time = study_time(rows, project_minutes=100)
+    assert (time.video_minutes, time.practice_minutes, time.articles) == (16, 115, 2)
+
+
+def test_a_stage_carries_its_texts_and_the_interview_list_has_no_project():
+    one = module("one", 1)
+    concepts = [concept(one["id"], True, (10,), [video("vid00000001", 0, 120)]), concept(one["id"], False, (20,), [video("vid00000002", 0, 300)])]
+    stage = overview_stages(PLAN, [one], concepts)[0]
+    assert (stage.outcome, stage.author_hours, stage.project.title) == ("Explain one.", 12, "P")
+    assert (stage.time.video_minutes, stage.time.practice_minutes) == (7, 130)
+    assert (stage.interview_time.video_minutes, stage.interview_time.practice_minutes) == (2, 10)
+    assert stage.modules[0].interview_ids == [concepts[0]["id"]] and len(stage.modules[0].concept_ids) == 2

@@ -3,13 +3,18 @@
  * roadmap, the links that leave it, the address, and the instant tick.
  */
 import { describe, expect, it } from "vitest";
-import { awayLinks, CARD, cardLayout, columnsFor, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, nearby, placeQuery, readPlace, routeBetween, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
+import { awayLinks, CARD, cardLayout, columnsFor, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, nearby, placeQuery, readPlace, routeBetween, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
+import { durationText } from "@/lib/format";
+import { practiceBlocks } from "@/lib/notes";
+import type { PathStep } from "@/lib/schemas";
 
+const time = { video_minutes: 0, practice_minutes: 0, articles: 0 };
+const stageTexts = { outcome: "", author_hours: null, project: null, time, interview_time: time };
 const overview: CuratedOverview = {
-  id: "r", title: "T", topics: ["t"], is_sample: false,
+  id: "r", title: "T", topics: ["t"], is_sample: false, sources: [], sources_note: "", author_hours: null, time, interview_time: time,
   stages: [
-    { id: "s1", title: "One", modules: [{ id: "m1", title: "A", position: 1, concept_ids: ["c1", "c2"] }, { id: "m2", title: "B", position: 2, concept_ids: ["c3"] }] },
-    { id: "s2", title: "Two", modules: [{ id: "m3", title: "C", position: 3, concept_ids: ["c4"] }] },
+    { id: "s1", title: "One", ...stageTexts, modules: [{ id: "m1", title: "A", position: 1, concept_ids: ["c1", "c2"], interview_ids: ["c2"] }, { id: "m2", title: "B", position: 2, concept_ids: ["c3"], interview_ids: [] }] },
+    { id: "s2", title: "Two", ...stageTexts, modules: [{ id: "m3", title: "C", position: 3, concept_ids: ["c4"], interview_ids: ["c4"] }] },
   ],
   links: [{ source: "m1", target: "m2" }, { source: "m1", target: "m3" }, { source: "m2", target: "m3" }],
   progress: { done: 2, total: 4, percent: 50, done_concept_ids: ["c1", "c4"] },
@@ -35,7 +40,7 @@ describe("cards and links", () => {
 
 const concept = (slug: string, module_id: string) => ({ id: slug, slug, title: slug.toUpperCase(), module_id, level: "core" as const, description: "d", why_it_matters: "w", relates_to_summary: "r", key_terms: [], interview_questions: [], est_minutes: null, market_weight: 0.5 });
 const stage: StageView = {
-  stage_id: "s1", title: "One", steps: [],
+  stage_id: "s1", title: "One", steps: [], extras: {},
   roadmap: {
     id: "r", title: "T", topics: ["t"], status: "ready", learner_profile: null, latest_job: null, is_sample: false,
     modules: [{ id: "m1", title: "A", position: 1 }, { id: "m2", title: "B", position: 2 }],
@@ -43,7 +48,7 @@ const stage: StageView = {
     edges: [{ source: "c1", target: "c2", kind: "prerequisite" }, { source: "c2", target: "c3", kind: "prerequisite" }, { source: "c1", target: "c3", kind: "uses" }],
     study_order: ["c1", "c2", "c3"], progress: { done: 0, total: 4, percent: 0, done_concept_ids: [] },
   },
-  outside: [{ concept_slug: "c3", direction: "unlocks", slug: "c4", title: "C4", module_id: "m3", module_title: "C", stage_id: "s2", stage_title: "Two" }],
+  outside: [{ concept_slug: "c3", direction: "unlocks", slug: "c4", title: "C4", module_id: "m3", module_title: "C", stage_id: "s2", stage_title: "Two", interview_first: false }],
 };
 
 describe("one module", () => {
@@ -54,8 +59,8 @@ describe("one module", () => {
 
   it("lists prerequisites that lead to another module or another stage, with where they are", () => {
     expect(awayLinks(stage, "c3")).toEqual({
-      needs: [{ slug: "c2", title: "C2", where: "A", stageId: "s1", moduleId: "m1" }],
-      unlocks: [{ slug: "c4", title: "C4", where: "Two", stageId: "s2", moduleId: "m3" }],
+      needs: [{ slug: "c2", title: "C2", where: "A", stageId: "s1", moduleId: "m1", listed: true }],
+      unlocks: [{ slug: "c4", title: "C4", where: "Two", stageId: "s2", moduleId: "m3", listed: true }],
     });
     expect(awayLinks(stage, "c1")).toEqual({ needs: [], unlocks: [] });            // its only links stay in the module or are not prerequisites
   });
@@ -63,9 +68,9 @@ describe("one module", () => {
 
 describe("the address and the tick", () => {
   it("writes and reads where you are, never a module without its stage", () => {
-    const place = { view: "path" as const, stage: "s1", module: "m1", concept: "a.b" };
+    const place = { view: "path" as const, stage: "s1", module: "m1", concept: "a.b", list: null };
     expect(readPlace(new URLSearchParams(placeQuery(place)))).toEqual(place);
-    expect(placeQuery({ view: null, stage: null, module: "m1", concept: "c" })).toBe("");
+    expect(placeQuery({ view: null, list: null, stage: null, module: "m1", concept: "c" })).toBe("");
     expect(readPlace(new URLSearchParams("view=nonsense")).view).toBeNull();
   });
 
@@ -118,8 +123,61 @@ describe("lines between cards", () => {
 describe("what a module needs first", () => {
   it("lists the modules in study order, naming the stage only when it is another one", () => {
     const needs = moduleNeeds(overview, overview.stages[1]!);
-    expect(needs.get("m3")).toEqual([{ moduleId: "m1", stageId: "s1", title: "A", where: "One" }, { moduleId: "m2", stageId: "s1", title: "B", where: "One" }]);
-    expect(moduleNeeds(overview, overview.stages[0]!).get("m2")).toEqual([{ moduleId: "m1", stageId: "s1", title: "A", where: "" }]);
+    expect(needs.get("m3")).toEqual([{ moduleId: "m1", stageId: "s1", title: "A", where: "One", listed: true }, { moduleId: "m2", stageId: "s1", title: "B", where: "One", listed: true }]);
+    expect(moduleNeeds(overview, overview.stages[0]!).get("m2")).toEqual([{ moduleId: "m1", stageId: "s1", title: "A", where: "", listed: true }]);
     expect(moduleNeeds(overview, overview.stages[0]!).get("m1")).toEqual([]);
+  });
+});
+
+describe("Interview first", () => {
+  const only = interviewIds(overview);
+
+  it("leaves out cards with nothing marked and keeps the others' numbers", () => {
+    expect([...only]).toEqual(["c2", "c4"]);
+    expect(stageCards(overview, only).map((c) => [c.number, c.detail, c.done, c.total])).toEqual([[1, "1 module · 1 concept", 0, 1], [2, "1 module · 1 concept", 1, 1]]);
+    expect(moduleCards(overview, overview.stages[0]!, only).map((c) => [c.number, c.id, c.total])).toEqual([[1, "m1", 1]]);
+  });
+
+  it("counts the same ticks within the list", () => {
+    expect([conceptCount(overview), conceptCount(overview, only)]).toEqual([4, 2]);
+    expect(listProgress(overview, only)).toEqual({ done: 1, total: 2, percent: 50, done_concept_ids: ["c4"] });
+    expect(listProgress(overview, null)).toBe(overview.progress);
+  });
+
+  it("still names a needed module that has nothing marked", () => {
+    expect(moduleNeeds(overview, overview.stages[1]!, only).get("m3")!.map((n) => [n.title, n.listed])).toEqual([["A", true], ["B", false]]);
+  });
+
+  it("names a prerequisite outside the list, in the same module or elsewhere", () => {
+    expect(moduleRoadmap(stage.roadmap, "m1", only).concepts.map((c) => c.slug)).toEqual(["c2"]);
+    expect(awayLinks(stage, "c2", only).needs).toEqual([{ slug: "c1", title: "C1", where: "not in Interview first", stageId: "s1", moduleId: "m1", listed: false }]);
+    expect(awayLinks(stage, "c3", only).needs).toEqual([{ slug: "c2", title: "C2", where: "A", stageId: "s1", moduleId: "m1", listed: true }]);
+    expect(awayLinks(stage, "c3", only).unlocks.map((a) => [a.where, a.listed])).toEqual([["Two, not in Interview first", false]]);
+  });
+
+  it("keeps the file's order and drops a why-next line whose previous step is hidden", () => {
+    const step = (id: string, position: number) => ({ concept_id: id, module_id: "m1", position, why_next: `after ${position - 1}` }) as PathStep;
+    const steps = [step("c3", 3), step("c1", 1), step("c2", 2), step("c4", 4)];
+    expect(moduleSteps(steps, "m1").map((s) => s.concept_id)).toEqual(["c1", "c2", "c3", "c4"]);
+    expect(moduleSteps(steps, "m1", new Set(["c4", "c1", "c3"])).map((s) => [s.concept_id, s.why_next])).toEqual([["c1", "after 0"], ["c3", ""], ["c4", "after 3"]]);
+  });
+
+  it("keeps the full-roadmap visit in the address", () => {
+    const place = { view: null, stage: "s1", module: "m1", concept: null, list: "all" as const };
+    expect(readPlace(new URLSearchParams(placeQuery(place)))).toEqual(place);
+  });
+});
+
+describe("texts", () => {
+  it("says minutes under an hour and hours after", () => {
+    expect([durationText(25), durationText(60), durationText(90), durationText(48_730)]).toEqual(["25 min", "1 h", "1.5 h", "812.2 h"]);
+  });
+
+  it("keeps code together with its empty and unindented lines", () => {
+    const blocks = practiceBlocks("Repair it. With the data below:\n\nimport time\n\nclass A:\n    pass\n\nprint(A)\n    # end\n\nThen say why.\n1. One.\n2. Two.");
+    expect(blocks.map((b) => b.kind)).toEqual(["text", "code", "text", "list"]);
+    expect(blocks[1]).toEqual({ kind: "code", text: "import time\n\nclass A:\n    pass\n\nprint(A)\n    # end" });
+    expect(practiceBlocks("Make the table.\n\ncreate table t (a int);\ninsert into t values (1);").map((b) => b.kind)).toEqual(["text", "code"]);
+    expect(practiceBlocks("With a pencil: draw the table first.").map((b) => b.kind)).toEqual(["text"]);
   });
 });

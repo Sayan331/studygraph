@@ -31,3 +31,23 @@ export function noteBlocks(note: string): NoteBlock[] {
   }
   return blocks;
 }
+
+/** How a line of code starts in the roadmap's practice texts (lower case, so a sentence starting "With ..." is not taken for SQL). */
+const CODE_START = /^(def |class |import |from \S+ import |for .+:$|create |insert |select |with \S+ as |@\w|[A-Za-z_]\w* ?= ?\S|[a-z_]+(,[a-z_]+)+$)/;
+
+/** Practice instructions are prose, then sometimes code after an empty line, with its own empty lines and unindented lines. A paragraph (the
+ * text between empty lines) that starts like code or has an indented line is code; neighbouring ones stay together, exactly as written. */
+export function practiceBlocks(text: string): NoteBlock[] {
+  const blocks: NoteBlock[] = [];
+  let code: string[] = [];
+  const flush = () => { if (code.length) { blocks.push({ kind: "code", text: code.join("\n\n") }); code = []; } };
+  for (const part of text.replace(/\r\n/g, "\n").split(/\n\s*\n/)) {
+    const paragraph = part.replace(/^\n+|\s+$/g, "");
+    if (!paragraph) continue;
+    const lines = paragraph.split("\n");
+    if (CODE_START.test(lines[0]!) || lines.some((l) => /^\s/.test(l))) code.push(paragraph);
+    else { flush(); blocks.push(...noteBlocks(paragraph)); }
+  }
+  flush();
+  return blocks;
+}

@@ -7,17 +7,28 @@ Why this file exists:
 - Its videos were chosen by a person, so they carry no score, coverage or clarity. Reusing `PathSegment` would mean inventing those numbers,
   which is why these shapes are separate.
 
-The overview lists concept ids, not counts: the screen counts the ticked ones itself, so a tick shows at once on every level.
+The overview lists concept ids, not counts: the screen counts the ticked ones itself, so a tick shows at once on every level. It also says which
+ids are marked "Interview first", so the screen can switch between that list and the full roadmap without asking the server again.
+
+Hours are computed in code (algorithms/curated_view.py) from what is stored: the running time of the chosen videos and the file's practice
+minutes. How long an article takes to read is not known, so the articles are only counted. The author's own estimate is kept apart.
 """
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.curated import PracticeItem, Source
 from app.schemas.graph import Depth
 from app.schemas.path import VideoInfo
 from app.schemas.progress import ProgressSummary
 from app.schemas.roadmaps import RoadmapView
+
+
+class StudyTime(BaseModel):
+    video_minutes: int = 0             # running time of the chosen videos; a stretch used by several concepts counts once
+    practice_minutes: int = 0          # the file's practice minutes (and, for the full roadmap, the stage projects)
+    articles: int = 0                  # how many articles there are to read; their time is not counted
 
 
 class OverviewModule(BaseModel):
@@ -25,12 +36,18 @@ class OverviewModule(BaseModel):
     title: str
     position: int
     concept_ids: list[UUID]
+    interview_ids: list[UUID] = Field(default_factory=list)     # those of concept_ids marked "Interview first"
 
 
 class OverviewStage(BaseModel):
     id: str                        # the stage's id in the file
     title: str
     modules: list[OverviewModule]
+    outcome: str = ""
+    author_hours: float | None = None           # the author's estimate for this stage, including reading and revision
+    project: PracticeItem | None = None
+    time: StudyTime = Field(default_factory=StudyTime)                  # project included
+    interview_time: StudyTime = Field(default_factory=StudyTime)        # the marked concepts only, no project
 
 
 class ModuleLink(BaseModel):
@@ -47,6 +64,11 @@ class CuratedOverview(BaseModel):
     is_sample: bool = False
     stages: list[OverviewStage]
     links: list[ModuleLink]
+    sources: list[Source] = Field(default_factory=list)                 # what the author built the roadmap from
+    sources_note: str = ""
+    author_hours: float | None = None
+    time: StudyTime = Field(default_factory=StudyTime)
+    interview_time: StudyTime = Field(default_factory=StudyTime)
     progress: ProgressSummary = Field(default_factory=ProgressSummary)
 
 
@@ -104,6 +126,15 @@ class OutsideLink(BaseModel):
     module_title: str
     stage_id: str
     stage_title: str
+    interview_first: bool = False                  # whether the concept in the other stage is in the "Interview first" list
+
+
+class ConceptExtra(BaseModel):
+    """What a curated concept has beyond a generated one (kept out of ConceptView so generated roadmaps are untouched)."""
+
+    priority: Literal["must", "good", "optional"] | None = None
+    interview_first: bool = False
+    practice: list[PracticeItem] = Field(default_factory=list)
 
 
 class StageView(BaseModel):
@@ -112,3 +143,4 @@ class StageView(BaseModel):
     roadmap: RoadmapView                           # this stage's modules, concepts and edges; `progress` is the whole roadmap's
     steps: list[CuratedStep]
     outside: list[OutsideLink]
+    extras: dict[str, ConceptExtra] = Field(default_factory=dict)       # by concept slug

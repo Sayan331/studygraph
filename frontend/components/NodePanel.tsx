@@ -3,23 +3,25 @@
  * NodePanel.tsx - details of the selected concept: why it matters, resources, prerequisites and what it unlocks, interview questions.
  * Desktop: a right-hand drawer. Phone: a bottom sheet that shows a short peek (title and first resource) and expands on request.
  * "Find a video" appears only when the concept has none; it calls POST /nodes/{id}/regenerate and shows live progress.
- * On a curated roadmap (`curated` given) there is no search: the links that leave the module are listed with where they lead.
+ * On a curated roadmap (`curated` given) there is no search: the links the view does not hold are listed with where they lead, and the file's
+ * texts, practice and questions are shown.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useState } from "react";
+import { ConceptText, ConceptWork } from "./curated/ConceptAbout";
 import { JobProgress } from "./JobProgress";
 import { FIND_VIDEO_STEPS } from "@/lib/jobs";
 import { ModulePrepare } from "./ModulePrepare";
 import { Resources } from "./Resources";
 import { regenerateNode } from "@/lib/api";
 import { neighbours, conceptStatus } from "@/lib/graphModel";
-import type { Away, AwayLink } from "@/lib/curated";
+import type { Away, AwayLink, ConceptExtra } from "@/lib/curated";
 import type { ModuleState } from "@/lib/modules";
 import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; curated?: { away: Away; onOpen: (link: AwayLink) => void } };
+type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined } };
 
 export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated }: Props) {
   const [expanded, setExpanded] = useState(false);
@@ -34,9 +36,9 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const status = conceptStatus(step);
   const peek = phone && !expanded;
 
-  const inModule = (slug: string) => !curated || roadmap.concepts.find((c) => c.slug === slug)?.module_id === concept.module_id;
-  const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inModule).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
-    <ul className="flex flex-wrap gap-2">{slugs.filter(inModule).map((s) => <li key={s}><button type="button" onClick={() => onSelect(s)} className="rounded-full border border-line px-3 py-1 text-left text-sm hover:bg-panel2">{title(s)}</button></li>)}
+  const inView = (slug: string) => !curated || curated.shown.has(slug);       // a link the view does not hold is one of `away`
+  const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inView).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
+    <ul className="flex flex-wrap gap-2">{slugs.filter(inView).map((s) => <li key={s}><button type="button" onClick={() => onSelect(s)} className="rounded-full border border-line px-3 py-1 text-left text-sm hover:bg-panel2">{title(s)}</button></li>)}
       {away.map((a) => <li key={a.slug}><button type="button" onClick={() => curated?.onOpen(a)} className="rounded-full border border-dashed border-line-strong px-3 py-1 text-left text-sm hover:bg-panel2">{a.title} <span className="text-muted">({a.where})</span></button></li>)}</ul>);
 
   return (
@@ -46,7 +48,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
       {phone && <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="mx-auto mb-2 flex items-center gap-1 text-xs text-muted">
         {expanded ? <ChevronDown size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />}{expanded ? "Show less" : "Show more"}</button>}
       <div className="flex items-start justify-between gap-3">
-        <div><p className="text-xs text-muted">{moduleTitle} · {concept.level}{step?.time_label && ` · ${step.time_label}`}{roadmap.progress.done_concept_ids.includes(concept.id) && <span className="text-accent-text"> · Done</span>}</p><h2 className="mt-1 text-2xl font-normal leading-tight tracking-[-0.03em]">{concept.title}</h2></div>
+        <div><p className="text-xs text-muted">{moduleTitle} · {concept.level}{curated?.extra?.priority && ` · priority: ${curated.extra.priority}`}{step?.time_label && ` · ${step.time_label}`}{roadmap.progress.done_concept_ids.includes(concept.id) && <span className="text-accent-text"> · Done</span>}</p><h2 className="mt-1 text-2xl font-normal leading-tight tracking-[-0.03em]">{concept.title}</h2></div>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
 
@@ -57,7 +59,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
       {!peek && (
         <>
           {step && <p className="mt-3 text-xs text-muted">{step.time_note}</p>}
-          <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>
+          {curated ? <ConceptText concept={concept} tag="h3" /> : <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>}
           {status !== "video" && step && !roadmap.is_sample && !curated && (
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
@@ -68,7 +70,8 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
           )}
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs, curated?.away.needs)}
           <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks, curated?.away.unlocks)}
-          {(!curated || concept.interview_questions.length > 0) && <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>}
+          {curated ? <ConceptWork concept={concept} practice={curated.extra?.practice ?? []} tag="h3" /> : (<>
+          <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>
           <ul className="mt-2 space-y-3">
             {concept.interview_questions.map((q) => (
               <li key={q.question} className="text-sm">
@@ -80,6 +83,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
               </li>
             ))}
           </ul>
+          </>)}
         </>
       )}
     </aside>

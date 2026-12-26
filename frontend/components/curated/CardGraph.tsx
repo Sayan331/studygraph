@@ -70,7 +70,7 @@ function Inner({ cards, links, kind, hue, phone, onOpen }: Props) {
   const nodes = useMemo<Node[]>(() => cards.map((c, i): CardFlowNode => ({
     id: c.id, type: "card", position: { x: layout.positions[i]!.x, y: layout.positions[i]!.y }, width: CARD.width, height: CARD.height,
     draggable: false, selectable: false, focusable: false, zIndex: 3, style: { pointerEvents: "all" },
-    data: { ...c, kind, color: hue(i), lit: pointed !== null && (near?.has(c.id) ?? false), dimmed: near !== null && !near.has(c.id), onOpen, onPoint: setPointed },
+    data: { ...c, kind, color: hue(c.number - 1), lit: pointed !== null && (near?.has(c.id) ?? false), dimmed: near !== null && !near.has(c.id), onOpen, onPoint: setPointed },
   })), [cards, layout, kind, hue, pointed, near, onOpen]);
 
   const edges = useMemo<Edge[]>(() => {

@@ -3,17 +3,31 @@
  * Why: a curated roadmap holds hundreds of concepts, too many for one graph or one list. The server sends an overview (stages and modules) and
  * then one stage at a time; these functions turn that into the cards of each level and into the small roadmap the graph and the path already
  * know how to draw. Ticks live in one place, the overview's `progress`, so every level counts the same ones.
+ * "Interview first" is a filter over the same data: the functions take `only`, the ids in that list (null = the full roadmap). Numbers of stages
+ * and modules stay those of the full roadmap, and nothing is reordered.
  */
 import { z } from "zod";
 import { percentOf } from "./progress";
-import { pathStep, progressSummary, roadmapView, type ProgressSummary, type RoadmapView } from "./schemas";
+import { pathStep, progressSummary, roadmapView, type PathStep, type ProgressSummary, type RoadmapView } from "./schemas";
+
+export const studyTime = z.object({ video_minutes: z.number(), practice_minutes: z.number(), articles: z.number() });
+export type StudyTime = z.infer<typeof studyTime>;
+
+export const practiceItem = z.object({
+  type: z.enum(["quick_check", "exercise", "task", "project"]), title: z.string(), instructions: z.string(), minutes: z.number(),
+  url: z.string().nullable().optional(), expected_result: z.string().nullable().optional(), hint: z.string().nullable().optional(),
+});
+export type PracticeItem = z.infer<typeof practiceItem>;
 
 export const curatedOverview = z.object({
   id: z.string(), title: z.string(), topics: z.array(z.string()), is_sample: z.boolean().default(false),
   stages: z.array(z.object({
-    id: z.string(), title: z.string(),
-    modules: z.array(z.object({ id: z.string(), title: z.string(), position: z.number(), concept_ids: z.array(z.string()) })),
+    id: z.string(), title: z.string(), outcome: z.string(), author_hours: z.number().nullable(), project: practiceItem.nullable(),
+    time: studyTime, interview_time: studyTime,
+    modules: z.array(z.object({ id: z.string(), title: z.string(), position: z.number(), concept_ids: z.array(z.string()), interview_ids: z.array(z.string()) })),
   })),
+  sources: z.array(z.object({ title: z.string(), url: z.string() })), sources_note: z.string(), author_hours: z.number().nullable(),
+  time: studyTime, interview_time: studyTime,
   links: z.array(z.object({ source: z.string(), target: z.string() })),      // module -> module that needs it
   progress: progressSummary,
 });
@@ -22,26 +36,37 @@ export type CuratedStage = CuratedOverview["stages"][number];
 
 export const outsideLink = z.object({
   concept_slug: z.string(), direction: z.enum(["needs", "unlocks"]), slug: z.string(), title: z.string(),
-  module_id: z.string(), module_title: z.string(), stage_id: z.string(), stage_title: z.string(),
+  module_id: z.string(), module_title: z.string(), stage_id: z.string(), stage_title: z.string(), interview_first: z.boolean(),
 });
 export type OutsideLink = z.infer<typeof outsideLink>;
 
-export const stageView = z.object({ stage_id: z.string(), title: z.string(), roadmap: roadmapView, steps: z.array(pathStep), outside: z.array(outsideLink) });
+export const conceptExtra = z.object({ priority: z.enum(["must", "good", "optional"]).nullable(), interview_first: z.boolean(), practice: z.array(practiceItem) });
+export type ConceptExtra = z.infer<typeof conceptExtra>;
+
+export const stageView = z.object({
+  stage_id: z.string(), title: z.string(), roadmap: roadmapView, steps: z.array(pathStep), outside: z.array(outsideLink),
+  extras: z.record(z.string(), conceptExtra),
+});
 export type StageView = z.infer<typeof stageView>;
 
 // ---------------------------------------------------------------- where you are (kept in the address, so Back goes up a level)
 
-export type Place = { view: "graph" | "path" | null; stage: string | null; module: string | null; concept: string | null };
+// `list: "all"` shows the full roadmap for this address only: set when a link leads outside "Interview first", so Back returns to the chosen list.
+export type Place = { view: "graph" | "path" | null; stage: string | null; module: string | null; concept: string | null; list: "all" | null };
 
 export const readPlace = (query: { get(name: string): string | null }): Place => {
   const view = query.get("view");
-  return { view: view === "graph" || view === "path" ? view : null, stage: query.get("stage"), module: query.get("module"), concept: query.get("concept") };
+  return {
+    view: view === "graph" || view === "path" ? view : null, stage: query.get("stage"), module: query.get("module"), concept: query.get("concept"),
+    list: query.get("list") === "all" ? "all" : null,
+  };
 };
 
 /** "?stage=..&module=.." for a place; "" for the front (all stages, the default view). */
 export function placeQuery(place: Place): string {
   const q = new URLSearchParams();
   if (place.view) q.set("view", place.view);
+  if (place.list) q.set("list", place.list);
   if (place.stage) q.set("stage", place.stage);
   if (place.stage && place.module) q.set("module", place.module);
   if (place.stage && place.module && place.concept) q.set("concept", place.concept);
@@ -57,17 +82,44 @@ export type CardLink = { source: string; target: string };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const count = (ids: readonly string[], done: ReadonlySet<string>) => ids.filter((id) => done.has(id)).length;
 
-export function stageCards(overview: CuratedOverview): Card[] {
+// ---------------------------------------------------------------- the "Interview first" list
+
+export type Only = ReadonlySet<string> | null;
+
+/** The ids marked "Interview first". Empty when the file marks nothing, and then the switch is not shown. */
+export const interviewIds = (overview: CuratedOverview): Set<string> => new Set(overview.stages.flatMap((s) => s.modules.flatMap((m) => m.interview_ids)));
+
+const listed = (ids: readonly string[], only: Only): string[] => (only ? ids.filter((id) => only.has(id)) : [...ids]);
+
+export const conceptCount = (overview: CuratedOverview, only: Only = null): number =>
+  overview.stages.reduce((n, s) => n + s.modules.reduce((m, x) => m + listed(x.concept_ids, only).length, 0), 0);
+
+/** Ticks counted within the list shown. The ticks themselves are the same for both lists. */
+export function listProgress(overview: CuratedOverview, only: Only): ProgressSummary {
+  if (!only) return overview.progress;
+  const ids = overview.progress.done_concept_ids.filter((id) => only.has(id));
+  const total = conceptCount(overview, only);
+  return { done: ids.length, total, percent: percentOf(ids.length, total), done_concept_ids: ids };
+}
+
+/** A card with nothing in the list shown is left out; the others keep their numbers. */
+export function stageCards(overview: CuratedOverview, only: Only = null): Card[] {
   const done = new Set(overview.progress.done_concept_ids);
-  return overview.stages.map((s, i) => {
-    const ids = s.modules.flatMap((m) => m.concept_ids);
-    return { id: s.id, number: i + 1, title: s.title, detail: `${plural(s.modules.length, "module")} · ${plural(ids.length, "concept")}`, done: count(ids, done), total: ids.length };
+  return overview.stages.flatMap((s, i) => {
+    const modules = s.modules.filter((m) => listed(m.concept_ids, only).length > 0);
+    const ids = modules.flatMap((m) => listed(m.concept_ids, only));
+    if (!ids.length) return [];
+    return [{ id: s.id, number: i + 1, title: s.title, detail: `${plural(modules.length, "module")} · ${plural(ids.length, "concept")}`, done: count(ids, done), total: ids.length }];
   });
 }
 
-export function moduleCards(overview: CuratedOverview, stage: CuratedStage): Card[] {
+export function moduleCards(overview: CuratedOverview, stage: CuratedStage, only: Only = null): Card[] {
   const done = new Set(overview.progress.done_concept_ids);
-  return stage.modules.map((m, i) => ({ id: m.id, number: i + 1, title: m.title, detail: plural(m.concept_ids.length, "concept"), done: count(m.concept_ids, done), total: m.concept_ids.length }));
+  return stage.modules.flatMap((m, i) => {
+    const ids = listed(m.concept_ids, only);
+    if (!ids.length) return [];
+    return [{ id: m.id, number: i + 1, title: m.title, detail: plural(ids.length, "concept"), done: count(ids, done), total: ids.length }];
+  });
 }
 
 /** Which stage needs which: every module link that crosses from one stage to another, once per pair. */
@@ -130,11 +182,14 @@ export function routeBetween(a: Spot, b: Spot, columns: number): Point[] {
   return [{ x: centre(a), y: leave }, { x: centre(a), y: lane }, { x: aisle, y: lane }, { x: aisle, y: middle(b) }, { x: side, y: middle(b) }];
 }
 
-/** What each module needs first, for the path view: in study order, with the stage's name when it is another stage. */
-export type ModuleNeed = { moduleId: string; stageId: string; title: string; where: string };
+/** What each module needs first, for the path view: in study order, with the stage's name when it is another stage. A needed module that has
+ * nothing in the list shown is still named, with `listed` false. */
+export type ModuleNeed = { moduleId: string; stageId: string; title: string; where: string; listed: boolean };
 
-export function moduleNeeds(overview: CuratedOverview, stage: CuratedStage): Map<string, ModuleNeed[]> {
-  const all = overview.stages.flatMap((s) => s.modules.map((m) => ({ moduleId: m.id, stageId: s.id, title: m.title, where: s.id === stage.id ? "" : s.title })));
+export function moduleNeeds(overview: CuratedOverview, stage: CuratedStage, only: Only = null): Map<string, ModuleNeed[]> {
+  const all = overview.stages.flatMap((s) => s.modules.map((m) => ({
+    moduleId: m.id, stageId: s.id, title: m.title, where: s.id === stage.id ? "" : s.title, listed: listed(m.concept_ids, only).length > 0,
+  })));
   return new Map(stage.modules.map((m) => {
     const sources = new Set(overview.links.filter((l) => l.target === m.id).map((l) => l.source));
     return [m.id, all.filter((x) => sources.has(x.moduleId))];
@@ -146,9 +201,9 @@ export function moduleNeeds(overview: CuratedOverview, stage: CuratedStage): Map
 /** The stage with its ticks taken from the overview, so a tick made anywhere shows everywhere. */
 export const withProgress = (roadmap: RoadmapView, progress: ProgressSummary): RoadmapView => ({ ...roadmap, progress });
 
-/** One module as a small roadmap, for the graph and the path: its concepts and the links between them. */
-export function moduleRoadmap(roadmap: RoadmapView, moduleId: string): RoadmapView {
-  const concepts = roadmap.concepts.filter((c) => c.module_id === moduleId);
+/** One module as a small roadmap, for the graph and the path: its concepts in the list shown and the links between them. */
+export function moduleRoadmap(roadmap: RoadmapView, moduleId: string, only: Only = null): RoadmapView {
+  const concepts = roadmap.concepts.filter((c) => c.module_id === moduleId && (!only || only.has(c.id)));
   const slugs = new Set(concepts.map((c) => c.slug));
   return {
     ...roadmap, modules: roadmap.modules.filter((m) => m.id === moduleId), concepts,
@@ -156,24 +211,44 @@ export function moduleRoadmap(roadmap: RoadmapView, moduleId: string): RoadmapVi
   };
 }
 
-/** A prerequisite link that leads out of the module being shown: to another module of this stage, or to another stage. */
-export type AwayLink = { slug: string; title: string; where: string; stageId: string; moduleId: string };
+/** One module's steps in the file's order, those of the list shown. A "why next" line is written about the step before it in the full module,
+ * so it is dropped when that step is not shown. */
+export function moduleSteps(steps: readonly PathStep[], moduleId: string, only: Only = null): PathStep[] {
+  const full = steps.filter((s) => s.module_id === moduleId).sort((a, b) => a.position - b.position);
+  if (!only) return full;
+  return full.flatMap((s, i) => {
+    if (!only.has(s.concept_id)) return [];
+    const before = full[i - 1];
+    return [before && !only.has(before.concept_id) ? { ...s, why_next: "" } : s];
+  });
+}
+
+/** A prerequisite link that the view being shown does not hold: to another module or stage, or to a concept outside "Interview first"
+ * (`listed` false). `where` says which. */
+export type AwayLink = { slug: string; title: string; where: string; stageId: string; moduleId: string; listed: boolean };
 export type Away = { needs: AwayLink[]; unlocks: AwayLink[] };
 
-export function awayLinks(view: StageView, slug: string): Away {
+export function awayLinks(view: StageView, slug: string, only: Only = null): Away {
   const bySlug = new Map(view.roadmap.concepts.map((c) => [c.slug, c]));
   const here = bySlug.get(slug);
   const away: Away = { needs: [], unlocks: [] };
   if (!here) return away;
   const moduleTitle = new Map(view.roadmap.modules.map((m) => [m.id, m.title]));
+  const note = (where: string, listedHere: boolean) => [where, listedHere ? "" : "not in Interview first"].filter(Boolean).join(", ");
   for (const e of view.roadmap.edges) {
     if (e.kind !== "prerequisite" || (e.source !== slug && e.target !== slug)) continue;
     const other = bySlug.get(e.source === slug ? e.target : e.source);
-    if (!other || other.module_id === here.module_id) continue;
-    away[e.target === slug ? "needs" : "unlocks"].push({ slug: other.slug, title: other.title, where: moduleTitle.get(other.module_id) ?? "", stageId: view.stage_id, moduleId: other.module_id });
+    if (!other) continue;
+    const inList = !only || only.has(other.id);
+    const sameModule = other.module_id === here.module_id;
+    if (sameModule && inList) continue;                                        // the view shows it
+    const where = sameModule ? "" : moduleTitle.get(other.module_id) ?? "";
+    away[e.target === slug ? "needs" : "unlocks"].push({ slug: other.slug, title: other.title, where: note(where, inList), stageId: view.stage_id, moduleId: other.module_id, listed: inList });
   }
   for (const o of view.outside) {
-    if (o.concept_slug === slug) away[o.direction].push({ slug: o.slug, title: o.title, where: o.stage_title, stageId: o.stage_id, moduleId: o.module_id });
+    if (o.concept_slug !== slug) continue;
+    const inList = !only || o.interview_first;
+    away[o.direction].push({ slug: o.slug, title: o.title, where: note(o.stage_title, inList), stageId: o.stage_id, moduleId: o.module_id, listed: inList });
   }
   return away;
 }

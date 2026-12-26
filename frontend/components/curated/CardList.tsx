@@ -15,20 +15,24 @@ type Props = {
 export function CardList({ cards, kind, hue, onOpen, needs, onOpenNeed }: Props) {
   return (
     <ol className="space-y-3" aria-label={`${kind === "stage" ? "Stages" : "Modules"} in study order`}>
-      {cards.map((c, i) => (
-        <li key={c.id}>
+      {cards.map((c) => (
+        // The whole card opens: the button's ::after covers it. The "Needs first" buttons sit above that layer.
+        <li key={c.id} className="relative rounded-3xl border-[0.8px] border-line bg-panel transition-colors hover:border-white/30 hover:bg-panel2">
           <button type="button" onClick={() => onOpen(c.id)} aria-label={`Open ${kind} ${c.number}: ${c.title}, ${c.detail}, ${c.done} of ${c.total} done`}
-            className="flex w-full items-center gap-3 rounded-3xl border-[0.8px] border-line bg-panel p-4 text-left transition-colors hover:border-white/30 hover:bg-panel2">
-            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: moduleColor(hue(i), 70) }}>{c.number}</span>
+            className="flex w-full items-center gap-3 p-4 text-left after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-white">
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: moduleColor(hue(c.number - 1), 70) }}>{c.number}</span>
             <span className="min-w-0 flex-1">
               <span className="block font-medium leading-tight">{c.title}</span>
               <span className="mt-0.5 block text-xs text-muted">{c.detail} · {c.done} of {c.total} done</span>
-              <span aria-hidden className="mt-2 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${c.total ? (c.done / c.total) * 100 : 0}%`, background: moduleColor(hue(i), 62) }} /></span>
+              <span aria-hidden className="mt-2 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${c.total ? (c.done / c.total) * 100 : 0}%`, background: moduleColor(hue(c.number - 1), 62) }} /></span>
             </span>
           </button>
           {!!needs?.get(c.id)?.length && (
-            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 px-4 text-xs text-muted">Needs first:
-              {needs.get(c.id)!.map((n) => <button key={n.moduleId} type="button" onClick={() => onOpenNeed?.(n)} className="rounded-full border border-dashed border-line-strong px-2.5 py-1 text-left text-white hover:bg-panel2">{n.title}{n.where && <span className="text-muted"> ({n.where})</span>}</button>)}
+            <p className="-mt-1 flex flex-wrap items-center gap-1.5 pb-3 pl-15 pr-4 text-xs text-muted">Needs first:
+              {needs.get(c.id)!.map((n) => {
+                const where = [n.where, n.listed ? "" : "not in Interview first"].filter(Boolean).join(", ");
+                return <button key={n.moduleId} type="button" onClick={() => onOpenNeed?.(n)} className="relative z-10 rounded-full border border-dashed border-line-strong px-2.5 py-1 text-left text-white hover:bg-white/10">{n.title}{where && <span className="text-muted"> ({where})</span>}</button>;
+              })}
             </p>
           )}
         </li>

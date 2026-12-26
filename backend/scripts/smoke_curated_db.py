@@ -227,6 +227,9 @@ async def the_lock(factory, user: str, rid: str) -> None:
               [await curated_view_repo.load_overview(session, UUID(rid), who) for who in (stranger, None)] == [None, None]
               and await curated_view_repo.load_stage(session, UUID(rid), "one", stranger) is None)
         check("an unknown stage is not found", await curated_view_repo.load_stage(session, UUID(rid), "nope", user) is None)
+        check("the overview computes the hours: four 9-minute stretches, nothing marked Interview first",
+              (overview.time.video_minutes, overview.time.practice_minutes, overview.interview_time.video_minutes,
+               overview.stages[0].outcome, [m.interview_ids for m in overview.stages[0].modules]) == (36, 0, 0, "Explain it.", [[], []]), overview)
     async with factory() as session, session.begin():                              # a generated roadmap must behave as before
         other = str(uuid4())
         await session.execute(text("""insert into roadmaps (id, user_id, title, topics, status) values
@@ -256,6 +259,10 @@ async def across_stages(factory, user: str) -> None:
     data = fakes.roadmap(1, 2, stage="one", title="Two stages")
     second = fakes.roadmap(1, 2, stage="two", first=3)
     second["concepts"][0]["prerequisites"] = ["c2"]
+    data["concepts"][1].update(interview_first=True, priority="must",
+                               practice=[{"type": "exercise", "title": "Try it", "instructions": "Do it.\nThen check.", "minutes": 15, "hint": "Start small."}])
+    data["stages"][0]["project"] = {"type": "project", "title": "Build", "instructions": "Build it.", "minutes": 60}
+    data.update(sources=[{"title": "A syllabus", "url": "https://example.org/s"}], sources_note="Read in June.", author_hours=5)
     for key in ("stages", "modules", "concepts"):
         data[key] += second[key]
     rid, _ = await import_file(factory, None, user, fakes.file_of(data))
@@ -270,6 +277,13 @@ async def across_stages(factory, user: str) -> None:
     check("and says what it needs from stage one, and the other way round",
           [(o.concept_slug, o.direction, o.slug, o.stage_id) for o in two.outside + one.outside]
           == [("c3", "needs", "c2", "one"), ("c2", "unlocks", "c3", "two")], (one.outside, two.outside))
+    check("sources, the author's estimate and the stage project are read back",
+          ([s.title for s in overview.sources], overview.sources_note, overview.author_hours, overview.stages[0].project.title,
+           overview.time.practice_minutes, overview.interview_time.practice_minutes) == (["A syllabus"], "Read in June.", 5, "Build", 75, 15), overview)
+    check("priority, the Interview first mark and practice come with the stage",
+          (one.extras["c2"].priority, one.extras["c2"].interview_first, one.extras["c2"].practice[0].instructions, one.extras["c1"].interview_first)
+          == ("must", True, "Do it.\nThen check.", False), one.extras)
+    check("a prerequisite from another stage says whether it is in that list", [o.interview_first for o in two.outside] == [True], two.outside)
     async with factory() as session, session.begin():
         await session.execute(text("update roadmaps set is_sample = true where id = cast(:r as uuid)"), {"r": rid})
     async with factory() as session:

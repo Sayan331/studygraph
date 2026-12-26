@@ -3,6 +3,7 @@
  * CuratedScreen.tsx - a curated roadmap: stages, then the modules of one stage, then the concepts of one module, each as a graph or a path.
  * Why: hundreds of concepts do not fit one screen. The overview is loaded once; a stage's concepts are loaded when that stage is opened.
  * Where you are is kept in the address (?stage=..&module=..), so the browser's Back button goes up a level and a link can point anywhere.
+ * The "Interview first" switch hides the other concepts on every level; the choice is remembered, and ticks are the same in both lists.
  */
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
@@ -12,14 +13,18 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { GraphView } from "../graph/GraphView";
 import { NodePanel } from "../NodePanel";
 import { StepCard } from "../StepCard";
+import { RoadmapAbout, StageAbout } from "./About";
 import { CardGraph } from "./CardGraph";
 import { CardList } from "./CardList";
+import { ConceptText, ConceptWork } from "./ConceptAbout";
+import { summaryClass } from "./Practice";
 import { ApiError, getStage, getStages } from "@/lib/api";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
-import { awayLinks, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, placeQuery, readPlace, stageCards, stageLinks, tickOverview, withProgress, type AwayLink, type CuratedOverview, type ModuleNeed, type Place } from "@/lib/curated";
+import { awayLinks, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, placeQuery, readPlace, stageCards, stageLinks, tickOverview, withProgress, type AwayLink, type CuratedOverview, type ModuleNeed, type Place } from "@/lib/curated";
 import { doneIdSet, progressLine } from "@/lib/progress";
 import { moduleColor } from "@/lib/theme";
+import { useListChoice, type ListChoice } from "@/lib/useListChoice";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { useProgress } from "@/lib/useProgress";
 
@@ -37,17 +42,22 @@ export function CuratedScreen({ id }: { id: string }) {
   const shown = place.view ?? (phone ? "path" : "graph");
   const theModule = stage?.modules.find((m) => m.id === place.module);
   const level = theModule ? "concepts" : stage ? "modules" : "stages";
+  const [choice, choose] = useListChoice();
+  const marked = useMemo(() => (overview.data ? interviewIds(overview.data) : new Set<string>()), [overview.data]);
+  const interview = choice === "interview" && place.list !== "all" && marked.size > 0;
+  const only = interview ? marked : null;
 
   // Where you go is written into the address; Next.js re-renders from it. A new level is a new history entry, a tab or a concept is not.
   const go = useCallback((next: Partial<Place>, mode: "push" | "replace" = "push") => {
     const url = `${window.location.pathname}${placeQuery({ ...readPlace(new URLSearchParams(window.location.search)), ...next })}`;
     if (mode === "push") window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
   }, []);
+  const pick = useCallback((next: ListChoice) => { choose(next); go({ list: null }, "replace"); }, [choose, go]);
   const openStage = useCallback((stageId: string) => go({ stage: stageId, module: null, concept: null }), [go]);
   const openModule = useCallback((moduleId: string) => go({ module: moduleId, concept: null }), [go]);
   const select = useCallback((slug: string | null) => go({ concept: slug }, "replace"), [go]);
-  const openAway = useCallback((link: AwayLink) => go({ stage: link.stageId, module: link.moduleId, concept: link.slug }), [go]);
-  const openNeed = useCallback((need: ModuleNeed) => go({ stage: need.stageId, module: need.moduleId, concept: null }), [go]);
+  const openAway = useCallback((link: AwayLink) => go({ stage: link.stageId, module: link.moduleId, concept: link.slug, ...(link.listed ? {} : { list: "all" as const }) }), [go]);
+  const openNeed = useCallback((need: ModuleNeed) => go({ stage: need.stageId, module: need.moduleId, concept: null, ...(need.listed ? {} : { list: "all" as const }) }), [go]);
 
   // After moving between levels the focus would be lost with the thing that was pressed: put it on the new heading.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -62,8 +72,10 @@ export function CuratedScreen({ id }: { id: string }) {
   const view = loaded.data;
   const roadmap = useMemo(() => (view && overview.data ? withProgress(view.roadmap, overview.data.progress) : null), [view, overview.data]);
   const moduleId = theModule ? place.module : null;
-  const small = useMemo(() => (roadmap && moduleId ? moduleRoadmap(roadmap, moduleId) : null), [roadmap, moduleId]);
-  const steps = useMemo(() => view?.steps.filter((s) => s.module_id === moduleId) ?? [], [view, moduleId]);
+  const onlyIds = interview ? marked : null;                  // the same set as `only`; stable, so the memos below are
+  const small = useMemo(() => (roadmap && moduleId ? moduleRoadmap(roadmap, moduleId, onlyIds) : null), [roadmap, moduleId, onlyIds]);
+  const steps = useMemo(() => (view && moduleId ? moduleSteps(view.steps, moduleId, onlyIds) : []), [view, moduleId, onlyIds]);
+  const shownSlugs = useMemo(() => new Set(small?.concepts.map((c) => c.slug)), [small]);
 
   if (overview.isError) return <p role="alert" className="m-6 rounded-lg border border-line bg-panel p-4">{overview.error instanceof ApiError && overview.error.status === 404 ? "This roadmap does not exist (or is not yours)." : overview.error.message}</p>;
   if (!overview.data || phone === null) return <p role="status" className="m-6 text-muted">Loading roadmap…</p>;
@@ -74,26 +86,39 @@ export function CuratedScreen({ id }: { id: string }) {
   const done = doneIdSet(o.progress);
   const concept = small?.concepts.find((c) => c.slug === place.concept);
   const step = steps.find((s) => s.concept_slug === place.concept);
-  const cards = level === "stages" ? stageCards(o) : stage ? moduleCards(o, stage) : [];
+  const cards = level === "stages" ? stageCards(o, only) : stage ? moduleCards(o, stage, only) : [];
   const links = level === "stages" ? stageLinks(o) : stage ? moduleLinks(o, stage) : [];
   const hue = level === "stages" ? (i: number) => i : (i: number) => stageIndex + i;
-  const conceptCount = o.stages.reduce((n, s) => n + s.modules.reduce((m, x) => m + x.concept_ids.length, 0), 0);
+  const shownCount = conceptCount(o, only);
+  const stageCount = only ? stageCards(o, only).length : o.stages.length;
+  const progress = listProgress(o, only);
+  const empty = level === "concepts" ? small !== null && small.concepts.length === 0 : cards.length === 0 && !!only;
+  const folded = phone && shown === "graph";
+  const aboutBlock = level === "stages" ? <RoadmapAbout overview={o} interview={interview} folded={folded} /> : stage ? <StageAbout stage={stage} interview={interview} folded={folded} /> : null;
+  const listClass = (t: ListChoice) => `rounded-full px-3 py-1.5 text-sm ${(interview ? "interview" : "full") === t ? "bg-accent font-medium text-white" : "text-muted hover:bg-panel2"}`;
   const tabClass = (t: "graph" | "path") => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-white font-medium text-ink" : "text-muted hover:bg-panel2"}`;
   const crumb = "rounded-full px-2 py-1 text-muted underline decoration-line underline-offset-2 hover:text-white";
 
   const levelTitle = theModule?.title ?? stage?.title ?? o.title;
   // the roadmap's title is shown once: as the heading on the front level, in the top bar below it
-  const about = [o.is_sample ? "Sample (read-only)" : "", level === "stages" ? "" : o.title, `${conceptCount} concepts`, `${o.stages.length} stages`].filter(Boolean).join(" · ");
+  const about = [o.is_sample ? "Sample (read-only)" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${stageCount} stages`].filter(Boolean).join(" · ");
   const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
 
   return (
     <div className="flex h-[calc(100dvh-56px)] flex-col">
-      <div className="flex items-center gap-3 border-b border-line bg-panel px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2">
         <div role="tablist" aria-label="View" className="flex gap-1">
           <button role="tab" type="button" aria-selected={shown === "graph"} className={tabClass("graph")} onClick={() => go({ view: "graph" }, "replace")}>Graph</button>
           <button role="tab" type="button" aria-selected={shown === "path"} className={tabClass("path")} onClick={() => go({ view: "path" }, "replace")}>Path</button>
         </div>
-        <p className="ml-auto truncate text-xs text-muted sm:text-sm">{about}</p>
+        {marked.size > 0 && (
+          <div role="group" aria-label="Which concepts" className="flex gap-1 rounded-full border border-line">
+            <button type="button" aria-pressed={interview} className={listClass("interview")} onClick={() => pick("interview")}>Interview first · {marked.size}</button>
+            <button type="button" aria-pressed={!interview} className={listClass("full")} onClick={() => pick("full")}>Full roadmap · {conceptCount(o)}</button>
+          </div>
+        )}
+        {/* on a phone the counts at the front are already on the switch */}
+        <p className={`ml-auto min-w-0 truncate text-xs text-muted sm:text-sm ${level === "stages" && marked.size > 0 && !o.is_sample ? "max-sm:hidden" : ""}`}>{about}</p>
       </div>
       <nav aria-label="Where you are" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1 text-sm">
         {level === "stages" ? title : (
@@ -121,38 +146,58 @@ export function CuratedScreen({ id }: { id: string }) {
       )}
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1" role="tabpanel">
-          {level !== "concepts" ? (
-            shown === "graph"
-              ? <CardGraph key={spot} cards={cards} links={links} kind={level === "stages" ? "stage" : "module"} hue={hue} phone={phone} onOpen={level === "stages" ? openStage : openModule} />
-              : (
-                <div className="relative h-full overflow-y-auto">
-                  <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
-                    <p className="mb-3 text-sm text-muted" data-testid="progress-line">{progressLine(o.progress)}</p>
-                    <CardList cards={cards} kind={level === "stages" ? "stage" : "module"} hue={hue} onOpen={level === "stages" ? openStage : openModule}
-                      needs={level === "modules" ? moduleNeeds(o, stage!) : undefined} onOpenNeed={openNeed} />
-                  </div>
+          {empty ? (
+            <div className="m-6 rounded-lg border border-line bg-panel p-4">
+              <p>Nothing here is marked Interview first.</p>
+              <button type="button" onClick={() => pick("full")} className="btn-secondary btn-sm mt-3">Show the full roadmap</button>
+            </div>
+          ) : level !== "concepts" ? (
+            shown === "graph" ? (
+              <div className="flex h-full flex-col">
+                <div className="max-h-[55%] shrink-0 overflow-y-auto border-b border-line px-4 py-2.5">{aboutBlock}</div>
+                <div className="min-h-0 flex-1">
+                  <CardGraph key={`${spot}/${interview}`} cards={cards} links={links} kind={level === "stages" ? "stage" : "module"} hue={hue} phone={phone} onOpen={level === "stages" ? openStage : openModule} />
                 </div>
-              )
+              </div>
+            ) : (
+              <div className="relative h-full overflow-y-auto">
+                <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
+                  <div className="mb-4">{aboutBlock}</div>
+                  <p className="mb-3 text-sm text-muted" data-testid="progress-line">{progressLine(progress)}</p>
+                  <CardList cards={cards} kind={level === "stages" ? "stage" : "module"} hue={hue} onOpen={level === "stages" ? openStage : openModule}
+                    needs={level === "modules" ? moduleNeeds(o, stage!, only) : undefined} onOpenNeed={openNeed} />
+                </div>
+              </div>
+            )
           ) : loaded.isError ? (
             <div role="alert" className="m-6 rounded-lg border border-line bg-panel p-4"><p>{loaded.error.message}</p><button type="button" onClick={() => void loaded.refetch()} className="btn-secondary btn-sm mt-3">Try again</button></div>
           ) : !roadmap || !small ? (
             <p role="status" className="m-6 text-muted">Loading this stage…</p>
           ) : shown === "graph" ? (
-            <GraphView key={theModule!.id} roadmap={small} steps={steps} selected={concept?.slug ?? null} onSelect={select} onPrepareModule={noPrepare} phone={phone} curated={{ hue: stageIndex + moduleIndex }} />
+            <GraphView key={`${theModule!.id}/${interview}`} roadmap={small} steps={steps} selected={concept?.slug ?? null} onSelect={select} onPrepareModule={noPrepare} phone={phone} curated={{ hue: stageIndex + moduleIndex }} />
           ) : (
             <div className="relative h-full overflow-y-auto">
               <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
-                <p className="mb-3 text-sm text-muted" data-testid="progress-line">{small.concepts.filter((c) => done.has(c.id)).length} of {small.concepts.length} done here · {progressLine(o.progress)} in all</p>
+                <p className="mb-3 text-sm text-muted" data-testid="progress-line">{small.concepts.filter((c) => done.has(c.id)).length} of {small.concepts.length} done here · {progressLine(progress)} in all</p>
                 {signedOut && <p className="mb-3 text-sm text-muted">The boxes below are switched off while you are signed out.</p>}
                 <ol className="space-y-3">
-                  {[...steps].sort((a, b) => a.position - b.position).map((s, i) => {
-                    const needs = awayLinks(view!, s.concept_slug).needs;
+                  {steps.map((s, i) => {
+                    const needs = awayLinks(view!, s.concept_slug, only).needs;
+                    const full = small.concepts.find((c) => c.slug === s.concept_slug);
+                    const extra = view!.extras[s.concept_slug];
                     return (
-                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
-                        done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={(slug) => go({ view: "graph", concept: slug }, "replace")}>
+                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} priority={extra?.priority} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
+                        done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={(slug) => go({ view: "graph", concept: slug }, "replace")}
+                        after={full && (
+                          <details className="mt-2 text-sm">
+                            <summary className={summaryClass}>Why it matters, practice and interview questions</summary>
+                            <ConceptText concept={full} />
+                            <ConceptWork concept={full} practice={extra?.practice ?? []} />
+                          </details>
+                        )}>
                         {needs.length > 0 && (
                           <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">Needs first:
-                            {needs.map((a) => <button key={a.slug} type="button" onClick={() => openAway(a)} className="rounded-full border border-dashed border-line-strong px-2.5 py-1 text-left text-white hover:bg-panel2">{a.title} <span className="text-muted">({a.where})</span></button>)}
+                            {needs.map((a) => <button key={a.slug} type="button" onClick={() => openAway(a)} className="rounded-full border border-dashed border-line-strong px-2.5 py-1 text-left text-white hover:bg-panel2">{a.title}{a.where && <span className="text-muted"> ({a.where})</span>}</button>)}
                           </p>
                         )}
                       </StepCard>
@@ -165,7 +210,7 @@ export function CuratedScreen({ id }: { id: string }) {
         </div>
         {level === "concepts" && shown === "graph" && concept && roadmap && view && (
           <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={undefined} roadmap={roadmap} phone={phone} onSelect={select} onClose={() => select(null)}
-            curated={{ away: awayLinks(view, concept.slug), onOpen: openAway }} />
+            curated={{ away: awayLinks(view, concept.slug, only), onOpen: openAway, shown: shownSlugs, extra: view.extras[concept.slug] }} />
         )}
       </div>
     </div>
