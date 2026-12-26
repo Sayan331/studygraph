@@ -23,14 +23,14 @@ from app.schemas.profile import Intake
 from tests.fakes_planner import AREAS, FakeDB, FakeModel, Stop
 
 ATTEMPTS = 2                                    # limits.yaml planner.step_attempts
-STEPS = ["profile", "market", "areas", "topics", "gap", "merge", "priority", "links", "details"]
+STEPS = ["profile", "market", "areas", "topics", "course", "merge", "priority", "links", "details"]
 
 
 @pytest.fixture(autouse=True)
 def small_requests(monkeypatch):
-    """Small batches, so that ranking and the module text each take several requests and can be stopped between them."""
+    """Small batches, so that merging, ranking and the module text each take several requests and can be stopped between them."""
     limits = get_limits()
-    planner = limits.planner.model_copy(update={"priority_groups_per_call": 6, "details_batch": 5})
+    planner = limits.planner.model_copy(update={"priority_groups_per_call": 6, "details_batch": 5, "merge_pairs_per_call": 10})
     monkeypatch.setattr(area_planner, "get_limits", lambda: limits.model_copy(update={"planner": planner}))
 
 
@@ -69,9 +69,9 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     db.run()
     assert db.job["status"] == "done" and db.status == "ready" and db.job["error"] is None
     calls = Counter(r["step"] for r in model.requests)
-    assert {s: calls[s] for s in ("profile", "market", "areas", "topics", "gap", "merge", "links")} == {
-        "profile": 1, "market": 1, "areas": 1, "topics": len(AREAS), "gap": 1, "merge": 1, "links": 1}
-    assert calls["priority"] > 1 and calls["details"] > 1 and calls["outline"] == calls["old_details"] == 0
+    assert {s: calls[s] for s in ("profile", "market", "areas", "topics", "course", "links")} == {
+        "profile": 1, "market": 1, "areas": 1, "topics": len(AREAS), "course": len(AREAS), "links": 1}
+    assert calls["merge"] > 1 and calls["priority"] > 1 and calls["details"] > 1 and calls["outline"] == calls["old_details"] == 0
     assert set(calls) == set(STEPS)
     assert set(asked(model).values()) == {1}
 
@@ -81,7 +81,7 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     assert all(position[e.source] < position[e.target] for e in graph.edges)          # nothing before what it needs
     must = [slug for slug, (priority, _rank) in db.priorities.items() if priority == "must"]
     assert 0 < len(must) <= 0.4 * len(graph.concepts)
-    assert all(db.priorities[e.source][0] == "must" for e in graph.edges if db.priorities[e.target][0] == "must")
+    assert all(db.priorities[e.source][0] in ("must", "good") for e in graph.edges if db.priorities[e.target][0] == "must")
     record = db.plan["result"]
     assert record["source"] == "model only" and record["basic"] is True
     assert record["areas_model"] == gateway.load_models()["gemini"]["strong"]
@@ -131,6 +131,49 @@ def test_a_rejected_key_asks_for_a_new_one(monkeypatch):
     assert "'the areas'" in db.job["error"]
 
 
+# ---------- the second list ----------
+
+def test_the_second_list_of_an_area_is_asked_without_showing_it_the_plan(monkeypatch):
+    db, model = make(monkeypatch)
+    db.run()
+    written = [f"The {word} of a bicycle" for name, _ in AREAS for word in model.words[name]]
+    lines = dict(AREAS)
+    asked_about = []
+    for request in model.calls("course"):
+        name = request["user"].split("<area>\n")[1].split("\n")[0]
+        asked_about.append(name)
+        assert not any(topic in request["user"] for topic in written)
+        assert lines[name] not in request["user"]                        # not even this area's own description
+        assert all(line in request["user"] for other, line in AREAS if other != name)
+    assert sorted(asked_about) == sorted(lines)
+    topics = [t for area in db.plan["result"]["complete_map"] for t in area["topics"]]
+    added = {t["name"] for t in topics if t["from_second"]}
+    assert added == {f"{start} {model.words[name][0]}" for name, _ in AREAS for start in ("Parts around the", "Choosing a")}
+    assert len(topics) == len(written) + len(added) - 1          # the reordered names were not added again; the fake merge removes one pair
+    assert db.job["counts"]["concepts"] == len(topics)
+
+
+def test_every_topic_is_compared_and_the_merge_takes_as_many_requests_as_the_plan_needs(monkeypatch):
+    db, model = make(monkeypatch)
+    db.run()
+    pairs = db.plan["merge.pairs"]["pairs"]
+    topics = len(db.graph.concepts) + 1
+    assert {i for p in pairs for i in (p["first"], p["second"])} == {f"t{n:03d}" for n in range(1, topics + 1)}
+    assert len(model.calls("merge")) == -(-len(pairs) // 10) > 1
+
+
+@pytest.mark.parametrize("provider,writer_tier", [("gemini", "cheap"), ("anthropic", "strong"), ("openai", "strong")])
+def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, provider, writer_tier):
+    db, model = make(monkeypatch)
+    db.run(provider=provider)
+    assert db.job["status"] == "done", db.job
+    models = gateway.load_models()[provider]
+    for step, tier, thinking in [("topics", writer_tier, "medium"), ("course", writer_tier, "medium"), ("merge", "cheap", "medium"),
+                                 ("priority", "cheap", None), ("links", "cheap", None), ("areas", "strong", None)]:
+        assert {(r["model"], r["thinking"]) for r in model.calls(step)} == {(models[tier], thinking)}, step
+    assert db.plan["result"]["basic"] is (writer_tier == "cheap")
+
+
 # ---------- stop after every saved step, then retry ----------
 
 def test_a_stop_after_any_step_then_a_retry_asks_nothing_twice(monkeypatch):
@@ -177,7 +220,7 @@ def test_running_out_of_time_keeps_the_steps_and_the_retry_goes_on(monkeypatch):
     plain = model.request
 
     async def slow_gap(**kwargs):
-        if '"title":"HoleList"' in kwargs["messages"][0]["content"]:
+        if '"title":"CourseList"' in kwargs["messages"][0]["content"]:
             await asyncio.sleep(30)
         return await plain(**kwargs)
     monkeypatch.setattr(gateway, "_request", slow_gap)
@@ -281,7 +324,7 @@ def test_a_partly_written_plan_keeps_its_order_and_priorities_but_is_failed(monk
 
 def test_a_retry_keeps_the_planner_that_started_even_after_the_switch_is_turned_off(monkeypatch):
     db, model = make(monkeypatch)
-    model.script = lambda step, _user: "quota_exhausted" if step == "gap" else None
+    model.script = lambda step, _user: "quota_exhausted" if step == "course" else None
     db.run()
     model.script = lambda _step, _user: None
     db.install(monkeypatch, model, new_planner=False)

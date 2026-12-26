@@ -7,6 +7,7 @@ For each pair write:
 - pair: its number, copied exactly.
 - left_over: imagine that a learner has fully studied one of the two topics. What would they still have to learn from the other? Name it in a few words.
   Write "nothing" if there is nothing left.
+  Name the thing itself. Do not copy the name of either topic: "what is in the other topic" is not an answer.
 - verdict: one of these four:
   - "same": one lesson would teach both. Only the names differ.
   - "second_inside_first": studying the first also teaches all of the second.
@@ -18,6 +19,8 @@ These are "different", even if they look close:
 - a method, and a fault or a special case of this method;
 - a wide topic that only mentions the other one without teaching it;
 - two methods for the same job.
+
+Names often differ while the lesson is the same. Compare what the learner can do afterwards, not the words.
 
 If you are not sure, answer "different". A repeat costs the learner a few minutes. A wrongly removed topic is a hole in the plan.
 

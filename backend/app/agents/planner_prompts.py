@@ -9,14 +9,14 @@ from typing import Literal
 
 from app.llm.prompts import load_prompt, render
 
-Step = Literal["areas", "topics", "gap", "merge", "priority", "links", "details", "profile", "questions"]
+Step = Literal["areas", "topics", "course_list", "merge", "priority", "links", "details", "profile", "questions"]
 
 
 def system_prompt(step: Step) -> str:
     goal = load_prompt("planner_goal_placement").strip()
     if step == "areas":
         return render("planner_areas", goal=goal, scope=load_prompt("planner_scope_placement").strip())
-    if step in ("topics", "gap", "priority"):
+    if step in ("topics", "course_list", "priority"):
         return render(f"planner_{step}", goal=goal)
     if step == "merge":
         return load_prompt("planner_merge")

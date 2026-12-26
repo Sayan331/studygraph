@@ -253,6 +253,11 @@ def details_tier_for(provider: str) -> Tier:
     return _configured_tier(provider, "details_tier")
 
 
+def planner_tier_for(provider: str) -> Tier:
+    """Tier that writes the topic lists of the area-by-area planner for this provider (models.yaml `planner_tier`)."""
+    return _configured_tier(provider, "planner_tier")
+
+
 def educator_tier_for(provider: str) -> Tier:
     """Tier the educator (one call per module: `why_next` lines and vetoes) uses for this provider (models.yaml `educator_tier`)."""
     return _configured_tier(provider, "educator_tier")

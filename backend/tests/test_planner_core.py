@@ -1,6 +1,10 @@
 """
-test_planner_core.py - the code-only part of the area-by-area planner, with hand-written "model answers" (bicycle repair). No model, no network.
+test_planner_core.py - the code-only part of the area-by-area planner, with hand-written "model answers" (bicycle repair) and, for the
+ranking, saved answers of a real model (fixtures/planner_git_answers.json). No model, no network.
 """
+import json
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -9,8 +13,8 @@ from app.algorithms import planner
 from app.limits import get_limits
 from app.schemas.graph import Concept, ConceptOutline
 from app.schemas.planner import (
-    Area, AreaList, GroupPick, Hole, Need, Pair, PairVerdict, PlanArea, PlanTopic, PlannedGraph, PlannedOutline, Topic,
-    is_only_filler, pair_list_for, picks_for,
+    Area, AreaList, CourseTopic, GroupPick, Need, Pair, PairVerdict, PlanArea, PlanTopic, PlannedGraph, PlannedOutline, Topic,
+    TopicList, is_only_filler, pair_list_for, picks_for,
 )
 
 MINUTES = {"foundation": 33, "core": 42, "advanced": 54}
@@ -78,6 +82,28 @@ def test_numbers_and_plus_signs_keep_names_apart():
     assert planner.name_key("B frame") != planner.name_key("B+ frame")
 
 
+@pytest.mark.parametrize("first,second", [
+    ("Worn and stretched chains", "Stretched and worn chains"), ("Disc brakes vs rim brakes", "Rim brakes versus disc brakes"),
+    ("Tyre pressure in racing", "Racing tyre pressure"), ("Hub bearing adjustment", "Adjustment of the hub bearings"),
+])
+def test_the_same_words_in_another_order_are_one_topic(first, second):
+    assert planner.name_key(first) == planner.name_key(second)
+
+
+@pytest.mark.parametrize("first,second", [
+    ("Spokes to rim", "Rim to spokes"), ("Removal of paint before welding", "Removal of welding before paint"),
+    ("Riding with gears", "Riding without gears"), ("Grade A frames", "Grade frames"), ("Moving from seven to nine gears", "Moving from nine to seven gears"),
+])
+def test_a_word_that_gives_a_name_a_direction_keeps_the_order(first, second):
+    assert planner.name_key(first) != planner.name_key(second)
+
+
+def test_a_topic_written_twice_with_its_words_swapped_is_added_once():
+    areas = planner.build_areas([Area(name="Training", line=LINE), Area(name="Networks", line=LINE)])
+    removed = planner.add_topics(areas, [[topic("Vanishing and exploding gradients")], [topic("Exploding and vanishing gradients")]])
+    assert len(removed) == 1 and [t.name for t in planner.topics_of(areas)] == ["Vanishing and exploding gradients"]
+
+
 # ---------- areas and topics ----------
 
 def test_areas_get_ids_and_a_repeated_name_is_one_area():
@@ -109,31 +135,66 @@ def test_an_equal_name_is_added_once_and_a_need_that_named_it_points_to_the_one_
     assert areas[1].topics[0].needs == ["t001"]
 
 
-# ---------- gap check ----------
+# ---------- the second list ----------
 
-def test_holes_are_added_only_when_they_name_a_real_area_and_something_new():
-    areas = plan([("t001", "core", [])])
+def course(name: str, level: str = "core") -> CourseTopic:
+    return CourseTopic(name=name, line=LINE, level=level, type="concept")
 
-    def hole(name, area="a1", closest="t001"):
-        return Hole(angle="fault", closest=closest, still_missing="something more", area=area, name=name, line=LINE, level="core", type="practical")
 
-    added, dropped = planner.add_holes(areas, [hole("Why a wheel wobbles"), hole("Part b"), hole("Chain wear", area="a9"),
-                                               hole("Hub play", closest="t999"), hole("Overview"), hole("Why a wheel wobbles")])
-    assert len(added) == 1 and len(dropped) == 5
-    new = areas[0].topics[-1]
-    assert (new.id, new.name, new.from_gap) == ("t002", "Why a wheel wobbles", True)
+def test_the_second_list_adds_only_what_the_plan_does_not_name_and_marks_it():
+    areas = planner.build_areas([Area(name="Brakes", line=LINE), Area(name="Wheels", line=LINE)])
+    planner.add_topics(areas, [[topic("Brake pads")], [topic("Wheel truing")]])
+    removed = planner.add_topics(areas, [[course("Pads of a brake"), course("Brake fade")],
+                                         [course("Brake pads"), course("Spoke tension")]], second=True)
+    assert len(removed) == 1                                  # "Brake pads" is there already, whichever area names it
+    assert [(t.name, t.from_second) for t in areas[0].topics] == [("Brake pads", False), ("Pads of a brake", True), ("Brake fade", True)]
+    assert [(t.name, t.from_second) for t in areas[1].topics] == [("Wheel truing", False), ("Spoke tension", True)]
+    assert [t.id for t in planner.topics_of(areas)] == ["t001", "t003", "t004", "t002", "t005"]
+
+
+def test_an_added_topic_goes_beside_the_nearest_one_and_a_foundation_topic_after_the_foundations():
+    areas = planner.build_areas([Area(name="Brakes", line=LINE)])
+    planner.add_topics(areas, [[topic("Levers", "foundation"), topic("Pads", "foundation"), topic("Fluid"), topic("Rotors")]])
+    planner.add_topics(areas, [[course("Near fluid one"), course("Basic part", "foundation"), course("Near fluid two"),
+                                course("Near levers", "advanced")]], second=True)
+    towards = {"Levers": [1, 0, 0], "Pads": [0, 1, 0], "Fluid": [0, 0, 1], "Rotors": [1, 1, 0], "Near fluid one": [0, 0.1, 1],
+               "Basic part": [0, 0, 1], "Near fluid two": [0.1, 0, 1], "Near levers": [1, 0, 0.1]}
+    planner.place_added(areas, [towards[t.name] for t in areas[0].topics])
+    assert [t.name for t in areas[0].topics] == [
+        "Levers", "Near levers", "Pads", "Basic part", "Fluid", "Near fluid one", "Near fluid two", "Rotors"]
+    with pytest.raises(ValueError):
+        planner.place_added(areas, [[1.0]])
+
+
+def test_an_area_without_foundations_or_without_topics_of_its_own_still_takes_the_added_ones():
+    areas = planner.build_areas([Area(name="Brakes", line=LINE), Area(name="Wheels", line=LINE)])
+    planner.add_topics(areas, [[topic("Pads")], []])
+    planner.add_topics(areas, [[course("Basic part", "foundation")], [course("Rims", "foundation"), course("Spokes")]], second=True)
+    planner.place_added(areas, [[1.0, 0.0]] * len(planner.topics_of(areas)))
+    assert [t.name for t in areas[0].topics] == ["Basic part", "Pads"]
+    assert [t.name for t in areas[1].topics] == ["Rims", "Spokes"]
 
 
 # ---------- merge ----------
 
-def test_the_shortlist_takes_the_most_alike_pairs_across_and_inside_areas():
+def test_each_topic_is_compared_with_the_ones_most_like_it():
     areas = plan([("t001", "core", []), ("t002", "core", [])], [("t003", "core", []), ("t004", "core", [])])
     vectors = [[1.0, 0.0], [0.0, 1.0], [1.0, 0.1], [0.5, 0.5]]
-    pairs = planner.nearest_pairs(areas, vectors, across=1, inside=1)
-    assert [(p.pair, p.first, p.second, p.across) for p in pairs] == [(1, "t001", "t003", True), (2, "t003", "t004", False)]
+    pairs = planner.nearest_pairs(areas, vectors, neighbours=1)
+    assert [(p.pair, p.first, p.second, p.across) for p in pairs] == [
+        (1, "t001", "t003", True), (2, "t003", "t004", False), (3, "t002", "t004", True)]
     assert "first: Part b" in planner.pairs_block(areas, pairs)
+    more = planner.nearest_pairs(areas, vectors, neighbours=2)
+    assert len(more) > len(pairs) and len({(p.first, p.second) for p in more}) == len(more)
     with pytest.raises(ValueError):
-        planner.nearest_pairs(areas, vectors[:3], across=1, inside=1)
+        planner.nearest_pairs(areas, vectors[:3], neighbours=1)
+
+
+def test_the_number_of_pairs_grows_with_the_plan():
+    for n in (20, 100):
+        areas = plan([(f"t{i:03d}", "core", []) for i in range(1, n + 1)])
+        pairs = planner.nearest_pairs(areas, [[1.0, i / n, (i * 7 % n) / n] for i in range(n)], neighbours=2)
+        assert {i for p in pairs for i in (p.first, p.second)} == set(ids(areas)) and n <= len(pairs) <= 2 * n
 
 
 def pair(number, first, second):
@@ -164,6 +225,15 @@ def test_a_verdict_that_contradicts_itself_or_joins_different_numbers_removes_no
     for verdicts in ([verdict(1, "same", left_over="how to fit it")], [verdict(1, "same")], [verdict(1, "different")], [verdict(9, "same")]):
         removed, _ = planner.apply_merge(areas, [pair(1, "t001", "t002")], verdicts)
         assert removed == [] and ids(areas) == ["t001", "t002"]
+
+
+@pytest.mark.parametrize("kind,kept", [("same", "t002"), ("second_inside_first", "t001"), ("first_inside_second", "t002")])
+def test_of_one_lesson_written_twice_the_topic_of_the_first_list_stays(kind, kept):
+    """The pair's first topic is the added one here. A topic that CONTAINS the other stays, from whichever list it is."""
+    areas = plan([("t001", "core", []), ("t002", "core", [])])
+    areas[0].topics[0].from_second = True
+    planner.apply_merge(areas, [pair(1, "t001", "t002")], [verdict(1, kind)])
+    assert ids(areas) == [kept]
 
 
 def test_an_area_emptied_by_the_merge_is_removed():
@@ -220,15 +290,34 @@ def test_the_picks_must_answer_every_group_with_its_own_ids():
     assert schema(groups=[{"group": "g1", "most": ["t001", "t002"], "least": ["t003", "t004"]}])
 
 
-def test_priority_ranks_the_subject_and_keeps_what_a_must_know_topic_needs():
+def test_must_know_is_the_top_of_the_ranking_and_what_it_needs_is_needed_first():
     areas = plan([("t001", "foundation", []), ("t002", "core", []), ("t003", "advanced", ["t001"]), ("t004", "core", []), ("t005", "core", [])])
     picks = [GroupPick(group=g, most=["t003", "t004"], least=["t001", "t002"]) for g in ("g1", "g2")]
     picks.append(GroupPick(group="g3", most=["t003", "t005"], least=["t001", "t002"]))
     planner.set_priority(areas, picks, must_share=0.4)
     topics = {t.id: t for t in planner.topics_of(areas)}
     assert topics["t003"].rank == 1 and topics["t003"].score == 3
-    assert {i for i, t in topics.items() if t.must_know} == {"t001", "t003"}        # 40% of 5 = 2: the topic and its need
+    assert {i for i, t in topics.items() if t.must_know} == {"t003", "t004"}       # 40% of 5 = 2, by rank alone
+    assert {i for i, t in topics.items() if t.needed_first} == {"t001"}            # t003 needs it; it takes no must-know place
     assert sorted(t.rank for t in topics.values()) == [1, 2, 3, 4, 5]
+    planner.set_priority(areas, picks, must_share=0.8)                             # ranked into the top: must-know, not "needed first"
+    assert not any(t.needed_first and t.must_know for t in planner.topics_of(areas))
+
+
+def test_a_chain_of_prerequisites_does_not_push_the_main_commands_out_of_must_know():
+    """Saved answers for a plan of Git. Filling the 40% with each topic AND all it needs once left commit, push and pull out."""
+    saved = json.loads((Path(__file__).parent / "fixtures" / "planner_git_answers.json").read_text(encoding="utf-8"))
+    areas = planner.build_areas([Area(**a) for a in saved["areas"]])
+    planner.add_topics(areas, [[Topic(**t) for t in rows] for rows in saved["topics"]])
+    planner.apply_links(areas, [Need(**n) for n in saved["links"]])
+    planner.set_priority(areas, [GroupPick(**g) for g in saved["picks"]], must_share=0.4)
+    topics = planner.topics_of(areas)
+    must = {t.name for t in topics if t.must_know}
+    assert {"Creating a commit with a message", "Pushing commits to remote", "Pulling and fetching updates"} <= must
+    assert len(must) == int(len(topics) * 0.4)
+    by_id = {t.id: t for t in topics}
+    assert all(by_id[n].must_know or by_id[n].needed_first for t in topics if t.must_know for n in t.needs)
+    assert "Initializing a local repository" in {t.name for t in topics if t.needed_first}
 
 
 def test_a_tie_is_won_by_core_before_foundation_before_advanced():
@@ -258,6 +347,13 @@ def test_the_least_important_go_first_and_what_is_needed_or_core_stays():
     fitted, dropped = planner.fit_to_hours(areas, max_hours=0.1, minutes_by_level=MINUTES)
     assert ids(fitted) == ["t001", "t002"] and [a.id for a in fitted] == ["a1"]          # the core topic and its need survive any limit
     assert ids(areas) == ["t001", "t002", "t003", "t004"]                                 # the complete map is untouched
+
+
+def test_what_is_needed_first_is_never_dropped():
+    areas = plan([("t001", "advanced", []), ("t002", "advanced", ["t001"]), ("t003", "advanced", [])])
+    areas[0].topics[1].must_know = True
+    fitted, _ = planner.fit_to_hours(areas, max_hours=0.1, minutes_by_level=MINUTES)
+    assert ids(fitted) == ["t001", "t002"]
 
 
 def test_must_know_topics_are_never_dropped():
@@ -320,7 +416,24 @@ def test_the_intake_block_is_about_one_subject_and_cannot_be_closed_early():
     assert "already knows: nothing in this subject" in planner.intake_block("Bicycles", goal="placement")
 
 
+def test_a_topic_list_without_the_course_headings_is_sent_back():
+    rows = [topic(n).model_dump() for n in ("Brake pads", "Brake cable", "Brake fade")]
+    for missing in ("course", "asked"):
+        answer = {"course": ["Brakes"], "asked": [], "topics": rows}
+        del answer[missing]
+        with pytest.raises(ValidationError, match=missing):
+            TopicList.model_validate(answer)
+
+
+def test_two_full_lists_in_every_area_still_fit_the_planned_graph():
+    areas = [PlanArea(id=f"a{a}", name=f"Area {a}", line=LINE,
+                      topics=[PlanTopic(id=f"t{a * 100 + i:04d}", name=f"Part {a} {i}", line=LINE, level="core", type="concept") for i in range(80)])
+             for a in range(1, 15)]
+    outline, _ = planner.to_outline(areas, minutes_by_level=MINUTES)
+    assert len(outline.concepts) == 1120
+
+
 def test_the_shipped_planner_settings():
     settings = get_limits().planner
     assert (settings.interview_ready_hours, settings.must_know_share) == (80, 0.4)
-    assert (settings.merge_pairs_across, settings.merge_pairs_inside, settings.priority_rounds, settings.priority_group_size) == (30, 15, 3, 6)
+    assert (settings.merge_neighbours, settings.merge_pairs_per_call, settings.priority_rounds, settings.priority_group_size) == (2, 30, 6, 6)

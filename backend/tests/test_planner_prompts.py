@@ -6,6 +6,7 @@ until that comparison is done. If a change here is wanted, update the fingerprin
 """
 import hashlib
 import json
+import re
 
 import pytest
 
@@ -14,7 +15,7 @@ from app.llm.prompts import load_prompt
 from app.schemas.graph import ConceptOutline, MarketSnapshot, ModuleDetails
 from app.schemas.profile import LearnerProfile, ProfilerQuestions
 
-STEPS = ["areas", "topics", "gap", "merge", "priority", "links", "details", "profile", "questions"]
+STEPS = ["areas", "topics", "course_list", "merge", "priority", "links", "details", "profile", "questions"]
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -26,7 +27,19 @@ def test_every_step_has_a_complete_prompt(step):
 def test_a_plan_gets_the_interview_goal_and_the_one_subject_scope():
     assert "The goal is a job interview." in system_prompt("areas")
     assert load_prompt("planner_scope_placement").strip() in system_prompt("areas")
-    assert all("The goal is a job interview." in system_prompt(s) and "GATE" not in system_prompt(s) for s in ("topics", "gap", "priority"))
+    assert all("The goal is a job interview." in system_prompt(s) and "GATE" not in system_prompt(s) for s in ("topics", "course_list", "priority"))
+
+
+@pytest.mark.parametrize("step", ["areas", "topics", "course_list", "merge", "priority"])
+def test_no_planning_prompt_names_a_size_for_the_whole_plan(step):
+    """The hours and the number of topics are counted by code. A model that hears a target pads or cuts to reach it."""
+    text = system_prompt(step).lower()
+    assert "hour" not in text and not re.search(r"\d{2,} (topics|concepts)\b", text)
+
+
+def test_the_topic_lists_ask_for_the_whole_of_a_course_and_not_only_what_the_area_line_names():
+    assert "It is not the full list." in system_prompt("topics")
+    assert "full course" in system_prompt("topics") and "full course" in system_prompt("course_list")
 
 
 def _short_hash(text: str) -> str:

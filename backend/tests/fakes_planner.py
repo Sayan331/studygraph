@@ -43,7 +43,7 @@ PROFILE = {"levels": [{"domain": "Bicycle repair", "level": "beginner", "reason"
            "target_depth": "core", "deadline_days": None, "feasibility": "comfortable", "feasibility_note": "There is time."}
 
 STEP_OF = {"LearnerProfile": "profile", "MarketSnapshot": "market", "ProfilerQuestions": "questions", "AreaList": "areas", "TopicList": "topics",
-           "HoleList": "gap", "ExactPairList": "merge", "ExactPicks": "priority", "Needs": "links", "ExactDetails": "details",
+           "CourseList": "course", "ExactPairList": "merge", "ExactPicks": "priority", "Needs": "links", "ExactDetails": "details",
            "ConceptOutline": "outline", "ModuleDetails": "old_details"}
 
 
@@ -91,12 +91,14 @@ class FakeModel:
         if step == "topics":
             area = user.split("<area>\n")[1].split(":")[0]
             names = [f"The {word} of a bicycle" for word in self.words[area]]
-            return {"topics": [{"name": name, "line": f"Explain: {name}.", "level": "foundation" if i < 2 else "core" if i < 5 else "advanced",
+            return {"course": list(self.words[area]), "asked": [],
+                    "topics": [{"name": name, "line": f"Explain: {name}.", "level": "foundation" if i < 2 else "core" if i < 5 else "advanced",
                                 "type": "concept", "needs": [names[0]] if i == 2 else []} for i, name in enumerate(names)]}
-        if step == "gap":
-            return {"holes": [{"angle": "fault", "closest": "t001", "still_missing": "how to find a noise", "area": "a1",
-                               "name": "Finding where a noise comes from", "line": "Locate a noise by checking one part at a time.",
-                               "level": "core", "type": "practical"}]}
+        if step == "course":       # one name the plan already has (words in another order), one basic topic and one main topic it lacks
+            area = user.split("<area>\n")[1].split("\n")[0]
+            word = self.words[area][0]
+            rows = [(f"A bicycle {word}", "core"), (f"Parts around the {word}", "foundation"), (f"Choosing a {word}", "core")]
+            return {"topics": [{"name": name, "line": f"Explain: {name}.", "level": level, "type": "concept"} for name, level in rows]}
         if step == "merge":
             numbers = [int(n) for n in re.findall(r"^(\d+)\nfirst:", user, re.MULTILINE)]
             return {"pairs": [{"pair": n, "left_over": "nothing" if n == 1 else "the rest", "verdict": "same" if n == 1 else "different"}
@@ -228,9 +230,9 @@ class FakeDB:
         monkeypatch.setattr(gateway, "_request", model.request)
         monkeypatch.setattr(gateway, "BACKOFF_SECONDS", {name: [0.0] * len(waits) for name, waits in gateway.BACKOFF_SECONDS.items()})
 
-    def run(self, *, resume: bool = False, deadline_seconds: float | None = None) -> None:
+    def run(self, *, resume: bool = False, deadline_seconds: float | None = None, provider: str = "gemini") -> None:
         roadmap_id, job_id = self.ids
         self.job = {}
         asyncio.run(runner.run_generate_job(
-            job_id=job_id, roadmap_id=roadmap_id, user_id="u", provider="gemini", api_key="test-key", resume=resume,
+            job_id=job_id, roadmap_id=roadmap_id, user_id="u", provider=provider, api_key="test-key", resume=resume,
             intake=None if resume else self.intake, session_factory=self.session, deadline_seconds=deadline_seconds))

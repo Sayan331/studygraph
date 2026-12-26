@@ -20,7 +20,8 @@ from app.schemas.graph import Concept, ConceptGraph, ConceptOutline, Depth, Modu
 Kind = Literal["concept", "practical", "numerical"]
 
 MAX_PLANNED_MODULES = 24
-MAX_PLANNED_CONCEPTS = 400      # more than 14 areas of 25 topics plus the gap check can produce, so a finished plan is never refused
+MAX_AREA_TOPICS = 40            # per list: an area is written twice (its own topics, then an independent course list)
+MAX_PLANNED_CONCEPTS = 1200     # more than 14 areas of two full lists can produce, so a finished plan is never refused
 
 # An area whose name holds nothing but these words teaches nothing ("Introduction", "Final Revision", "Exam Tips").
 FILLER_WORDS = frozenset("introduction overview basics basic fundamentals fundamental revision recap tips tip careers career exam preparation".split())
@@ -53,31 +54,28 @@ class AreaList(BaseModel):
         return areas
 
 
-class Topic(BaseModel):
+class CourseTopic(BaseModel):
+    """One topic of the independent course list, which is written without seeing the plan."""
     name: str = Field(min_length=2, max_length=80)
     line: str = Field(min_length=10, max_length=220)
     level: Depth
     type: Kind
+
+
+class Topic(CourseTopic):
     needs: list[str] = Field(default_factory=list, max_length=4)
 
 
 class TopicList(BaseModel):
-    topics: list[Topic] = Field(min_length=3, max_length=25)
+    """The topics of one area. The model first lists what a full course covers and what interviewers ask: without that it writes little more
+    than what the area's one-line description names."""
+    course: list[str] = Field(min_length=1, max_length=MAX_AREA_TOPICS)
+    asked: list[str] = Field(max_length=MAX_AREA_TOPICS)
+    topics: list[Topic] = Field(min_length=3, max_length=MAX_AREA_TOPICS)
 
 
-class Hole(BaseModel):
-    angle: Literal["start", "area_name", "whole_case", "measure", "fault", "choice", "safety"]
-    closest: str
-    still_missing: str = Field(min_length=5, max_length=220)
-    area: str
-    name: str = Field(min_length=2, max_length=80)
-    line: str = Field(min_length=10, max_length=220)
-    level: Depth
-    type: Kind
-
-
-class HoleList(BaseModel):
-    holes: list[Hole] = Field(max_length=12)
+class CourseList(BaseModel):
+    topics: list[CourseTopic] = Field(min_length=1, max_length=MAX_AREA_TOPICS)
 
 
 class PairVerdict(BaseModel):
@@ -164,8 +162,9 @@ class PlanTopic(BaseModel):
     level: Depth
     type: Kind
     needs: list[str] = Field(default_factory=list)      # ids of EARLIER topics, so there can be no loop
-    from_gap: bool = False
-    must_know: bool = False
+    from_second: bool = False                 # added from the independent course list
+    must_know: bool = False                   # ranked in the top share of the subject
+    needed_first: bool = False                # ranked lower, but a must-know topic needs it
     score: int = 0                            # times picked as "most" minus times picked as "least"
     rank: int | None = None                   # 1 = most important in the whole subject
 

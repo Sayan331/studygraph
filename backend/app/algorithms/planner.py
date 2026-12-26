@@ -1,13 +1,14 @@
 """
 planner.py - everything in the area-by-area planner that code decides (pure functions: no model, no database, no network).
 
-Why this file exists: the models judge (which areas, which topics, what is missing, which pairs are one lesson, what matters most) and this
+Why this file exists: the models judge (which areas, which topics, which pairs are one lesson, what matters most) and this
 file does the rest, so it can be tested with hand-written answers. In the order the planner uses it:
-  1. build_areas / add_topics : ids, names without "Introduction to", equal names removed, `needs` kept only when it points back.
-  2. add_holes                : what the gap check found, if it names a real area and is not already there.
+  1. build_areas / add_topics : ids, names without "Introduction to", equal names removed, `needs` kept only when it points back. Called
+                                a second time for the independent course list, which adds what the first list does not name.
+  2. place_added              : each added topic goes beside the topic of its area that it is most like.
   3. nearest_pairs / apply_merge : which pairs the model should compare, and which of its verdicts are safe to apply.
   4. apply_links              : links between areas, only from an earlier topic to a later one.
-  5. make_groups / set_priority : small groups for the model to choose from, then a rank and at most 40% must-know.
+  5. make_groups / set_priority : small groups for the model to choose from, then a rank; the top 40% are must-know.
   6. fit_to_hours             : the interview-ready plan is at most so many hours, and a core topic is never dropped to get there.
   7. to_outline               : the same graph shape the rest of the app already saves and draws.
 
@@ -18,15 +19,19 @@ The "flat order" below means the areas in order and the topics inside them in or
 import random
 import re
 import unicodedata
-from math import ceil
+from math import ceil, sumprod
 
 from app.schemas.graph import Edge, Module, OutlineConcept
 from app.schemas.planner import (
-    Area, GroupPick, Hole, Need, Pair, PairVerdict, PlanArea, PlanTopic, PlannedOutline, Topic, is_only_filler,
+    Area, CourseTopic, GroupPick, Need, Pair, PairVerdict, PlanArea, PlanTopic, PlannedOutline,
 )
 
 LEVEL_ORDER = {"core": 0, "foundation": 1, "advanced": 2}     # breaks ties in the ranking: the main material before the prerequisites
 FILLER_PREFIX = re.compile(r"^\s*(introduction to|overview of|basics of|fundamentals of)\s+(the\s+)?", re.IGNORECASE)
+# Words that do not change which topic is meant, and words that make the ORDER of a name matter ("rows to columns"). "a" is not a joining
+# word here: in a name it can be the name itself ("A* search", "Grade A").
+ORDER_FREE_WORDS = frozenset("an the and or of in on for vs versus with".split())
+DIRECTION_WORDS = frozenset("to from into before after over without".split())
 
 
 def topics_of(areas: list[PlanArea]) -> list[PlanTopic]:
@@ -52,9 +57,17 @@ def _drop_acronyms(name: str) -> str:
     return out
 
 
+def _singular(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def name_key(name: str) -> str:
-    """Two names with the same key are the same topic: case, punctuation, a plural s and a spelled-out acronym do not count."""
-    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in _words(_drop_acronyms(name)))
+    """Two names with the same key are the same topic: case, punctuation, a plural s and a spelled-out acronym do not count. Nor does the
+    order of the words ("Fitting and Pricing" = "Pricing and Fitting"), unless the name has a word that gives it a direction."""
+    words = _words(_drop_acronyms(name))
+    if DIRECTION_WORDS.isdisjoint(words):
+        return " ".join(sorted(_singular(w) for w in words if w not in ORDER_FREE_WORDS) or words)
+    return " ".join(_singular(w) for w in words)
 
 
 def numbers_differ(first: str, second: str) -> bool:
@@ -86,9 +99,10 @@ def _next_id(areas: list[PlanArea]) -> int:
     return 1 + max((int(t.id[1:]) for t in topics_of(areas)), default=0)
 
 
-def add_topics(areas: list[PlanArea], written: list[list[Topic]]) -> list[str]:
-    """Put each area's topics into the plan (written[i] belongs to areas[i]). A name that is already in the plan is not added again, and a
-    need that named it points to the one kept. A need is kept only if it names a topic written earlier in the SAME area.
+def add_topics(areas: list[PlanArea], written: list[list[CourseTopic]], *, second: bool = False) -> list[str]:
+    """Put each area's topics into the plan (written[i] belongs to areas[i]), at the end of the area. A name that is already in the plan is
+    not added again, and a need that named it points to the one kept. A need is kept only if it names a topic written earlier in the SAME
+    answer for the same area. `second` = these come from the independent course list (no needs there), and are marked so.
     Returns what was removed, for the log."""
     seen: dict[str, tuple[str, str]] = {name_key(t.name): (t.id, a.name) for a in areas for t in a.topics}
     number = _next_id(areas)
@@ -102,46 +116,43 @@ def add_topics(areas: list[PlanArea], written: list[list[Topic]]) -> list[str]:
                 removed.append(f"'{name}' in {area.name} (already in {seen[key][1]})")
                 here[key] = here[name_key(topic.name)] = seen[key][0]
                 continue
-            needs = [here[k] for k in (name_key(strip_filler_prefix(n)) for n in topic.needs) if k in here]
+            needs = [here[k] for k in (name_key(strip_filler_prefix(n)) for n in getattr(topic, "needs", [])) if k in here]
             new_id = f"t{number:03d}"
             number += 1
             area.topics.append(PlanTopic(id=new_id, name=name, line=topic.line.strip(), level=topic.level, type=topic.type,
-                                         needs=list(dict.fromkeys(needs))))
+                                         needs=list(dict.fromkeys(needs)), from_second=second))
             seen[key] = (new_id, area.name)
             here[key] = here[name_key(topic.name)] = new_id
     return removed
 
 
-def listing(areas: list[PlanArea]) -> str:
-    """The plan as the gap prompt reads it."""
-    lines: list[str] = []
+def _similarity(first: list[float], second: list[float]) -> float:
+    return sumprod(first, second) / ((sumprod(first, first) ** 0.5 or 1.0) * (sumprod(second, second) ** 0.5 or 1.0))
+
+
+def place_added(areas: list[PlanArea], vectors: list[list[float]]) -> None:
+    """Move the topics added from the second list to where they are taught: a foundation topic after the area's last foundation topic, any
+    other one right after the topic of the first list that it is most like. `vectors` = one per topic, in the order of `pair_texts`."""
+    topics = topics_of(areas)
+    if len(vectors) != len(topics):
+        raise ValueError(f"{len(topics)} topics but {len(vectors)} vectors")
+    vector = {t.id: v for t, v in zip(topics, vectors)}
     for area in areas:
-        lines.append(f"{area.id} | {area.name}: {area.line}")
-        lines += [f"  {t.id} | {t.name}: {t.line}" for t in area.topics]
-    return "\n".join(lines)
-
-
-def add_holes(areas: list[PlanArea], holes: list[Hole]) -> tuple[list[str], list[str]]:
-    """Add what the gap check found at the end of its area. Returns (added, dropped with the reason)."""
-    by_area = {a.id: a for a in areas}
-    ids = {t.id for t in topics_of(areas)}
-    names = {name_key(t.name) for t in topics_of(areas)}
-    number = _next_id(areas)
-    added: list[str] = []
-    dropped: list[str] = []
-    for hole in holes:
-        name = strip_filler_prefix(hole.name)
-        why = ("unknown area" if hole.area not in by_area else "unknown closest id" if hole.closest not in ids
-               else "filler name" if is_only_filler(name) else "name already there" if name_key(name) in names else None)
-        if why:
-            dropped.append(f"'{name}': {why}")
-            continue
-        new_id = f"t{number:03d}"
-        number += 1
-        names.add(name_key(name))
-        by_area[hole.area].topics.append(PlanTopic(id=new_id, name=name, line=hole.line.strip(), level=hole.level, type=hole.type, from_gap=True))
-        added.append(f"{new_id} '{name}' ({hole.angle}; nearest {hole.closest}; missing: {hole.still_missing})")
-    return added, dropped
+        first = [t for t in area.topics if not t.from_second]
+        order = list(first)
+        behind: dict[str, str] = {}                          # added topic -> the first-list topic it was put behind
+        for topic in (t for t in area.topics if t.from_second):
+            if topic.level == "foundation" or not first:
+                last = max((n for n, t in enumerate(order) if t.level == "foundation"), default=-1)
+                order.insert(last + 1 if first else len(order), topic)
+                continue
+            near = max(first, key=lambda t: (_similarity(vector[topic.id], vector[t.id]), -first.index(t)))
+            at = order.index(near) + 1
+            while at < len(order) and behind.get(order[at].id) == near.id:       # keeps the list's own order behind one topic
+                at += 1
+            order.insert(at, topic)
+            behind[topic.id] = near.id
+        area.topics = order
 
 
 # ---------- Merge ----------
@@ -151,22 +162,26 @@ def pair_texts(areas: list[PlanArea]) -> list[str]:
     return [f"{t.name}: {t.line}" for t in topics_of(areas)]
 
 
-def nearest_pairs(areas: list[PlanArea], vectors: list[list[float]], *, across: int, inside: int) -> list[Pair]:
-    """The pairs most alike by their vectors (one per topic, the order of `pair_texts`): `across` pairs between areas and `inside` pairs
-    within one. Comparing every pair with a model would be thousands of questions; this asks about the likely ones."""
+def nearest_pairs(areas: list[PlanArea], vectors: list[list[float]], *, neighbours: int) -> list[Pair]:
+    """Each topic with the `neighbours` topics most like it (by their vectors, one per topic in the order of `pair_texts`), every pair once,
+    the most alike first. So the number of pairs grows with the plan, and no topic goes without being compared."""
     rows = [(a.id, t.id) for a in areas for t in a.topics]
     if len(vectors) != len(rows):
         raise ValueError(f"{len(rows)} topics but {len(vectors)} vectors")
-    norms = [sum(x * x for x in v) ** 0.5 or 1.0 for v in vectors]
-    between, within = [], []
+    norms = [sumprod(v, v) ** 0.5 or 1.0 for v in vectors]
+    similar: list[list[tuple[float, int]]] = [[] for _ in rows]
     for i in range(len(rows)):
         for j in range(i + 1, len(rows)):
-            similarity = sum(a * b for a, b in zip(vectors[i], vectors[j])) / (norms[i] * norms[j])
-            (within if rows[i][0] == rows[j][0] else between).append((similarity, i, j))
-    chosen = sorted(between, key=lambda p: (-p[0], p[1], p[2]))[:across] + sorted(within, key=lambda p: (-p[0], p[1], p[2]))[:inside]
-    chosen.sort(key=lambda p: (-p[0], p[1], p[2]))
+            similarity = sumprod(vectors[i], vectors[j]) / (norms[i] * norms[j])
+            similar[i].append((similarity, j))
+            similar[j].append((similarity, i))
+    chosen: dict[tuple[int, int], float] = {}
+    for i, others in enumerate(similar):
+        for similarity, j in sorted(others, key=lambda p: (-p[0], p[1]))[:neighbours]:
+            chosen[min(i, j), max(i, j)] = similarity
+    ordered = sorted(chosen.items(), key=lambda p: (-p[1], p[0]))
     return [Pair(pair=n, first=rows[i][1], second=rows[j][1], similarity=round(s, 3), across=rows[i][0] != rows[j][0])
-            for n, (s, i, j) in enumerate(chosen, start=1)]
+            for n, ((i, j), s) in enumerate(ordered, start=1)]
 
 
 def pairs_block(areas: list[PlanArea], pairs: list[Pair]) -> str:
@@ -179,6 +194,7 @@ def pairs_block(areas: list[PlanArea], pairs: list[Pair]) -> str:
 def apply_merge(areas: list[PlanArea], pairs: list[Pair], verdicts: list[PairVerdict]) -> tuple[list[str], list[str]]:
     """Remove the topic a verdict says is covered by the other. A verdict is applied only if it agrees with itself (`left_over` says nothing
     is left) and the two names have the same numbers; otherwise both topics stay, because a wrongly removed topic is a hole in the plan.
+    When the two are one lesson ("same"), the topic of the first list stays.
     Needs of a removed topic move to the kept one. Returns (removed, refused)."""
     by_id = {t.id: t for t in topics_of(areas)}
     asked = {p.pair: p for p in pairs}
@@ -196,7 +212,8 @@ def apply_merge(areas: list[PlanArea], pairs: list[Pair], verdicts: list[PairVer
         if numbers_differ(first.name, second.name):
             refused.append(f"{label} but the numbers in the names differ")
             continue
-        keep, drop = (second, first) if v.verdict == "first_inside_second" else (first, second)
+        swapped = v.verdict == "first_inside_second" or (v.verdict == "same" and first.from_second and not second.from_second)
+        keep, drop = (second, first) if swapped else (first, second)
         if keep.id in gone or drop.id in gone:
             continue
         gone[drop.id] = keep.id
@@ -268,8 +285,9 @@ def groups_block(areas: list[PlanArea], groups: dict[str, list[str]]) -> str:
 
 
 def set_priority(areas: list[PlanArea], picks: list[GroupPick], *, must_share: float) -> None:
-    """Score each topic from the model's picks, rank the whole subject, and mark at most `must_share` as must-know, taking each one together
-    with everything it needs (so nothing must-know rests on an optional topic)."""
+    """Score each topic from the model's picks and rank the whole subject. Must-know = the first `must_share` of that ranking, nothing else.
+    What a must-know topic needs and is not itself must-know is marked "needed first": it takes no must-know place, so a chain of
+    prerequisites cannot push an important topic out."""
     topics = topics_of(areas)
     by_id = {t.id: t for t in topics}
     score = dict.fromkeys(by_id, 0)
@@ -282,14 +300,11 @@ def set_priority(areas: list[PlanArea], picks: list[GroupPick], *, must_share: f
                 score[topic_id] -= 1
     position = {t.id: n for n, t in enumerate(topics)}
     ranked = sorted(topics, key=lambda t: (-score[t.id], LEVEL_ORDER[t.level], position[t.id]))
-    budget = int(len(topics) * must_share)
-    must: set[str] = set()
-    for topic in ranked:
-        chain = _with_needs(by_id, [topic.id]) - must
-        if len(must) + len(chain) <= budget:
-            must |= chain
+    must = {t.id for t in ranked[:int(len(topics) * must_share)]}
+    needed = _with_needs(by_id, list(must)) - must
     for rank, topic in enumerate(ranked, start=1):
-        topic.score, topic.rank, topic.must_know = score[topic.id], rank, topic.id in must
+        topic.score, topic.rank = score[topic.id], rank
+        topic.must_know, topic.needed_first = topic.id in must, topic.id in needed
 
 
 def _with_needs(by_id: dict[str, PlanTopic], start: list[str]) -> set[str]:

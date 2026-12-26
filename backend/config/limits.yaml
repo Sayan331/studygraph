@@ -139,14 +139,15 @@ study_time:                       # starting assumptions for the time shown besi
 planner:                          # the area-by-area planner; only used when NEW_PLANNER is on
   interview_ready_hours: 80       # an upper limit on planned hours (planned_minutes above, no practice time), not a target; core topics are never dropped to fit
   must_know_share: 0.4            # at most this share of the whole subject is marked must-know
-  merge_pairs_across: 30          # pairs of topics from different areas the model compares for repeats (the most alike first)
-  merge_pairs_inside: 15          # the same inside one area
-  priority_rounds: 3              # each topic is judged in this many different groups
+  merge_neighbours: 2             # each topic is compared, for repeats, with the 2 topics most like it
+  merge_pairs_per_call: 30        # pairs per request; a larger plan takes more requests
+  priority_rounds: 6              # each topic is judged in this many different groups; with few rounds most topics tie
   priority_group_size: 6
   priority_groups_per_call: 40    # a large subject is ranked in several requests, so one bad reply does not lose them all
   step_attempts: 2                # fresh tries for one step after a wrong or cut-off answer (each try also gets one repair); then the job fails
   details_batch: 8                # module text is written for at most this many concepts in one request
   call_timeout_seconds: 120
+  writing_timeout_seconds: 300    # topic lists and merging: a strong or thinking model is slow
   strong_try_seconds: 90          # the areas are asked of the strong model ONCE with this limit, then of the light one; 0 = light only
 
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After

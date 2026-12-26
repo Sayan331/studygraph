@@ -152,14 +152,15 @@ class PlannerLimits(BaseModel):
     """The area-by-area planner (the longer one). See app/algorithms/planner.py."""
     interview_ready_hours: float = Field(gt=0, le=500)    # most planned study hours of an interview-ready plan; an upper limit, not a target
     must_know_share: float = Field(gt=0, le=1)
-    merge_pairs_across: int = Field(ge=0, le=200)         # most alike pairs from different areas the model is asked to compare
-    merge_pairs_inside: int = Field(ge=0, le=200)
+    merge_neighbours: int = Field(ge=1, le=10)            # each topic is compared with this many of the topics most like it
+    merge_pairs_per_call: int = Field(ge=1, le=100)       # so the number of merge requests grows with the plan
     priority_rounds: int = Field(ge=1, le=10)             # how many times each topic is put in a group
     priority_group_size: int = Field(ge=4, le=20)
     priority_groups_per_call: int = Field(ge=1, le=200)
     step_attempts: int = Field(ge=1, le=5)
     details_batch: int = Field(ge=1, le=20)
     call_timeout_seconds: float = Field(gt=0, le=600)
+    writing_timeout_seconds: float = Field(gt=0, le=900)  # topic lists and merging, where the model thinks before it answers
     strong_try_seconds: float = Field(ge=0, le=600)
 
 

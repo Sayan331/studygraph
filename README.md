@@ -7,7 +7,7 @@
 *The public sample roadmap, taken from the local app. Filled circle = video segments, half = articles only.*
 
 - **Live demo:** <https://studygraph.sayansadhukhan.dev>
-- **Evaluation (first measurement, one run per topic):** core recall 61% on RAG (19 of 31) and 71% on machine learning (12 of 17); full recall 55% (21 of 38) and 45% (17 of 38). How it was measured: [Evaluation](#evaluation).
+- **Evaluation (first measurement, one run per topic):** core recall 61% on RAG (19 of 31) and 71% on machine learning (12 of 17); full recall 55% (21 of 38) and 45% (17 of 38). The machine-learning list is no longer a fair before-and-after test for the planner now being built. How it was measured: [Evaluation](#evaluation).
 
 ## How it works
 
@@ -94,6 +94,8 @@ First results, measured on 22 December 2026 on **one roadmap per topic**, each i
 | Concepts with a good video | 19 of 26 (the other 7 have articles) | pending |
 | Watch time | 80.8 minutes of chosen segments, from 10 videos that run 656.6 minutes in full | pending |
 | Study-order violations | 0, over 31 prerequisite links | 0, over 37 prerequisite links |
+
+These numbers describe the planner that runs today. A longer planner is being built, and its instructions were changed after looking at machine-learning plans, so **the machine-learning gold list is no longer a fair before-and-after test for it**.
 
 How it was measured:
 

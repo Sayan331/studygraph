@@ -3,20 +3,24 @@ area_planner.py - plans one subject area by area: the model calls, in order, aro
 
 Why this file exists:
 - The single-reply planner (architect.py) cannot hold a broad subject and nothing checks it for gaps. Here the model answers many small
-  questions: which areas, the topics of each area, what is missing, which pairs are one lesson, what matters most, which area needs which,
+  questions: which areas, the topics of each area, a second list of each area written without seeing the first, which pairs are one lesson,
+  what matters most, which area needs which,
   and finally the study text of each module. Code does the rest (names, ids, order, priority limit, size).
-- Steps, in order: areas, topics per area, gap check, merge, priority, links between areas, size, module text.
+- Steps, in order: areas, topics per area, second list per area, merge, priority, links between areas, size, module text.
 
 How a stop is survived:
-- Every answer is saved as soon as it arrives, under one key per step (`areas`, `topics.a1`, `gap`, `merge`, `priority.1`, `links`,
-  `detail.<slug>`), and only the answers are saved. Everything between two calls is pure code with the same result every time, so a retry
+- Every answer is saved as soon as it arrives, under one key per step (`areas`, `topics.a1`, `second.a1`, `merge.1`, `priority.1`,
+  `links`, `detail.<slug>`). Beside the answers only the list of pairs to compare is saved (`merge.pairs`). Everything between two calls is
+  code with the same result every time, so a retry
   replays the saved answers and asks only for the missing ones.
 - A wrong or cut-off answer is asked for again a set number of times (limits.yaml `planner.step_attempts`), then the job fails and names
   the step. Nothing is filled in from a bad answer.
 
 Things a beginner may find surprising:
 - One plan covers ONE subject; a form with several topics is planned as one subject with a joined name.
+- The second list is never shown the first one: a checker that reads a plan tends to find it complete.
 - The links are asked for after the priority picks, but applied before must-know is decided, so that what a must-know topic needs is must-know too.
+- Topic lists and merging use the provider's `planner_tier` (models.yaml) with thinking on.
 - `graph` is the interview-ready plan (at most so many hours); the complete map is kept in `record`.
 """
 import asyncio
@@ -36,11 +40,11 @@ from app.algorithms import planner
 from app.algorithms.toposort import topological_order
 from app.ingestion.embedder import Embedder
 from app.limits import get_limits
-from app.llm.gateway import LLMError, RetrySlot, details_tier_for, load_models
+from app.llm.gateway import LLMError, RetrySlot, details_tier_for, load_models, planner_tier_for
 from app.llm.structured import generate_structured
 from app.schemas.graph import Concept, ConceptDetail, MarketSnapshot, Module
 from app.schemas.planner import (
-    AreaList, HoleList, Needs, Pair, PairList, PlannedGraph, PlannedOutline, PriorityPicks, TopicList, details_for, pair_list_for,
+    AreaList, CourseList, Needs, Pair, PairList, PlannedGraph, PlannedOutline, PriorityPicks, TopicList, details_for, pair_list_for,
     picks_for,
 )
 from app.schemas.profile import Intake, LearnerProfile
@@ -51,6 +55,7 @@ NAME = "areas"                 # written into roadmaps.plan when this planner st
 SOURCE = "model only"          # no source outside the model checked the topics
 ALONE_KINDS = {"unavailable", "rate_limit", "connection", "other"}     # worth one more try after the parallel calls are over
 LIGHT_HINTS = {"cheapest", "low cost"}
+THINKING_MAX_TOKENS = 16000    # room for an answer where the model thinks first: the hidden thinking counts against it
 
 Save = Callable[[dict[str, Any], dict[str, int]], Awaitable[None]]      # (finished steps, progress numbers for the screen)
 Checkpoint = Callable[[architect.ArchitectProgress, list[str], dict[str, tuple[str, int]]], Awaitable[None]]
@@ -60,7 +65,7 @@ Checkpoint = Callable[[architect.ArchitectProgress, list[str], dict[str, tuple[s
 class Plan:
     graph: PlannedGraph
     order: list[str]                                   # concept slugs, first to last
-    priorities: dict[str, tuple[str, int]]             # slug -> ("must" | "optional", rank in the whole subject)
+    priorities: dict[str, tuple[str, int]]             # slug -> ("must" | "good" = needed first | "optional", rank in the whole subject)
     record: dict[str, Any]                             # about the finished plan, saved in roadmaps.plan
 
 
@@ -100,13 +105,17 @@ class _Planner:
         return result.value.model_dump(mode="json") | {"model": result.calls[-1].model}
 
     async def answer(self, key: str, label: str, schema: type[BaseModel], *, system: str, user: str, max_tokens: int,
-                     extra: dict[str, Any] | None = None) -> dict[str, Any]:
+                     **settings) -> dict[str, Any]:
         """The saved answer of this step, or a new one that is saved before anything else happens."""
         if key not in self.saved:
             with step(label):
-                value = await self.ask(schema, system=system, user=user, max_tokens=max_tokens)
-            await self.keep({key: value | (extra or {})})
+                value = await self.ask(schema, system=system, user=user, max_tokens=max_tokens, **settings)
+            await self.keep({key: value})
         return self.saved[key]
+
+    def thinking(self, tier: str) -> dict[str, Any]:
+        """The settings of a call where the model should think before it answers."""
+        return {"tier": tier, "thinking": "medium", "timeout": self.limits.writing_timeout_seconds}
 
     async def areas(self, intake_text: str) -> dict[str, Any]:
         """The strong model gets one quick try at the areas; the plan never depends on it."""
@@ -179,33 +188,52 @@ async def build_plan(
     every = "\n".join(f"- {a.name}: {a.line}" for a in areas)
     p.counts = {"areas": len(areas), "areas_done": sum(f"topics.{a.id}" in p.saved for a in areas)}
 
-    async def topics_of_area(area) -> None:
-        user = f"{intake_text}\n<areas>\n{every}\n</areas>\n<area>\n{area.name}: {area.line}\n</area>"
-        with step(f"the topics of {area.name}"):
-            value = await p.ask(TopicList, system=system_prompt("topics"), user=user, max_tokens=8000)
-        p.counts["areas_done"] += 1
-        await p.keep({f"topics.{area.id}": value})
+    writing = p.thinking(planner_tier_for(provider))
 
-    await _each([a for a in areas if f"topics.{a.id}" not in p.saved], topics_of_area)
-    repeats = planner.add_topics(areas, [TopicList.model_validate(p.saved[f"topics.{a.id}"]).topics for a in areas])
+    async def area_lists(step_key: str, label: str, schema: type[BaseModel], prompt: str, user_of: Callable, counter: str) -> list:
+        """One answer for every area, a few at a time. Returns the answers in the order of the areas."""
+        async def one(area) -> None:
+            with step(label.format(area.name)):
+                value = await p.ask(schema, system=system_prompt(prompt), user=user_of(area), max_tokens=THINKING_MAX_TOKENS, **writing)
+            p.counts[counter] += 1
+            await p.keep({f"{step_key}.{area.id}": value})
 
-    # 2. what is missing
-    found = await p.answer("gap", "looking for missing topics", HoleList, system=system_prompt("gap"),
-                           user=f"{intake_text}\n<list>\n{planner.listing(areas)}\n</list>", max_tokens=8000)
-    added, not_added = planner.add_holes(areas, HoleList.model_validate(found).holes)
+        p.counts[counter] = sum(f"{step_key}.{a.id}" in p.saved for a in areas)
+        await _each([a for a in areas if f"{step_key}.{a.id}" not in p.saved], one)
+        return [schema.model_validate(p.saved[f"{step_key}.{a.id}"]).topics for a in areas]
 
-    # 3. pairs that may be one lesson (the pairs asked about are saved with the answer)
-    if "merge" not in p.saved:
-        vectors = await embedder.embed(planner.pair_texts(areas))
-        pairs = planner.nearest_pairs(areas, vectors, across=limits.merge_pairs_across, inside=limits.merge_pairs_inside)
-        if pairs:
-            await p.answer("merge", "removing repeated topics", pair_list_for({x.pair for x in pairs}), system=system_prompt("merge"),
-                           user=planner.pairs_block(areas, pairs), max_tokens=8000,
-                           extra={"asked": [x.model_dump() for x in pairs]})
-        else:
-            await p.keep({"merge": {"pairs": [], "asked": []}})
-    merged, refused = planner.apply_merge(areas, [Pair.model_validate(x) for x in p.saved["merge"]["asked"]],
-                                          PairList.model_validate(p.saved["merge"]).pairs)
+    def topics_message(area) -> str:
+        return f"{intake_text}\n<areas>\n{every}\n</areas>\n<area>\n{area.name}: {area.line}\n</area>"
+
+    def course_message(area) -> str:
+        """Nothing about the plan so far, and only the NAME of this area: its one-line description would be read as the whole list."""
+        others = "\n".join(f"- {a.name}: {a.line}" for a in areas if a.id != area.id)
+        return f"{intake_text}\n<other_areas>\n{others}\n</other_areas>\n<area>\n{area.name}\n</area>"
+
+    own = await area_lists("topics", "the topics of {}", TopicList, "topics", topics_message, "areas_done")
+
+    # 2. a second list per area, written without seeing the first: whatever it names that the plan does not is added
+    second = await area_lists("second", "the second list of {}", CourseList, "course_list", course_message, "areas_checked")
+    repeats = planner.add_topics(areas, own)
+    repeats += planner.add_topics(areas, second, second=True)
+    added = sum(t.from_second for t in planner.topics_of(areas))
+    vectors = await embedder.embed(planner.pair_texts(areas))
+    vector_of = dict(zip((t.id for t in planner.topics_of(areas)), vectors, strict=True))
+    planner.place_added(areas, vectors)
+
+    # 3. pairs that may be one lesson: the list is saved first, then judged a batch at a time
+    if "merge.pairs" not in p.saved:
+        pairs = planner.nearest_pairs(areas, [vector_of[t.id] for t in planner.topics_of(areas)], neighbours=limits.merge_neighbours)
+        await p.keep({"merge.pairs": {"pairs": [x.model_dump() for x in pairs]}})
+    pairs = [Pair.model_validate(x) for x in p.saved["merge.pairs"]["pairs"]]
+    verdicts = []
+    for number, start in enumerate(range(0, len(pairs), limits.merge_pairs_per_call), start=1):
+        batch = pairs[start:start + limits.merge_pairs_per_call]
+        value = await p.answer(f"merge.{number}", "removing repeated topics", pair_list_for({x.pair for x in batch}),
+                               system=system_prompt("merge"), user=planner.pairs_block(areas, batch), max_tokens=THINKING_MAX_TOKENS,
+                               **p.thinking("cheap"))
+        verdicts += PairList.model_validate(value).pairs
+    merged, refused = planner.apply_merge(areas, pairs, verdicts)
 
     # 4. which topics matter most: picks from small groups, a few dozen groups per request
     groups = planner.make_groups([t.id for t in planner.topics_of(areas)], rounds=limits.priority_rounds, size=limits.priority_group_size)
@@ -229,7 +257,7 @@ async def build_plan(
     outline, topic_of = planner.to_outline(fitted, minutes_by_level=minutes)
     position = {c.slug: n for n, c in enumerate(outline.concepts)}
     order = topological_order(list(position), architect.prerequisite_pairs(outline), priority=lambda slug: (position[slug],))
-    priorities = {slug: ("must" if t.must_know else "optional", t.rank) for slug, t in topic_of.items()}
+    priorities = {slug: ("must" if t.must_know else "good" if t.needed_first else "optional", t.rank) for slug, t in topic_of.items()}
 
     # 7. the study text, at most `details_batch` concepts per request
     details = {key.removeprefix("detail."): ConceptDetail.model_validate(value)
@@ -268,7 +296,8 @@ async def build_plan(
         modules=outline.modules, edges=outline.edges,
         concepts=[Concept(slug=c.slug, title=c.title, module=c.module, level=c.level, est_minutes=c.est_minutes,
                           market_weight=c.market_weight, **details[c.slug].model_dump(exclude={"slug"})) for c in outline.concepts])
-    writers = [p.saved[f"topics.{a.id}"]["model"] for a in planner.build_areas(AreaList.model_validate(p.saved["areas"]).areas)]
+    every_area = planner.build_areas(AreaList.model_validate(p.saved["areas"]).areas)         # `areas` may have lost one in the merge
+    writers = [p.saved[f"{key}.{a.id}"]["model"] for key in ("topics", "second") for a in every_area]
     record = {
         "source": SOURCE,
         "areas_model": p.saved["areas"]["model"],
@@ -280,6 +309,6 @@ async def build_plan(
         "complete_map": [a.model_dump(mode="json") for a in areas],
         "left_out": [t.id for t in left_out],
     }
-    log.info("plan of %s: %d concepts (%d left out), %d repeats removed, %d added by the gap check (%d refused), %d merged (%d refused)",
-             subject, len(graph.concepts), len(left_out), len(repeats), len(added), len(not_added), len(merged), len(refused))
+    log.info("plan of %s: %d concepts (%d left out), %d equal names removed, %d added from the second list, %d merged (%d refused)",
+             subject, len(graph.concepts), len(left_out), len(repeats), added, len(merged), len(refused))
     return Plan(graph=graph, order=order, priorities=priorities, record=record)
