@@ -26,6 +26,7 @@ from app.schemas.curated import (MAX_CONCEPTS, MAX_MODULES, ArticleResource, Con
 FILE = "(file)"
 LONG_SECONDS = 3600                # one video or stretch longer than this is listed for a person to look at
 CHAPTER_TOLERANCE = 2              # seconds: a time this close to a chapter mark counts as on it
+LOW_VIEWS = 5000                   # a video with fewer views is listed for a person to look at
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "m.youtube.com", "youtube-nocookie.com")
 SCRIPT_BLOCKERS = ("leetcode.com", "medium.com", "geeksforgeeks.org")      # open in a browser, but usually refuse a script
 
@@ -124,6 +125,7 @@ class VideoFacts:
     live: str = "none"                              # "live" or "upcoming" for a stream that is not a finished video
     blocked_in_india: bool = False
     age_restricted: bool = False
+    views: int | None = None                        # None = YouTube gave no number
 
 
 @dataclass(frozen=True)
@@ -472,6 +474,9 @@ def _check_video(concept: Concept, video: VideoResource, facts: VideoFacts | Non
     if not _same(video.channel, facts.channel):
         report.ask(cid, title, f"video {vid} is on the channel '{facts.channel}', the file says '{video.channel}'",
                    "open the video and correct the channel or the id")
+    if facts.views is not None and facts.views < LOW_VIEWS:
+        report.ask(cid, title, f"video {vid} has {facts.views:,} views (under {LOW_VIEWS:,}): '{facts.title}' on the channel '{facts.channel}'",
+                   "open it and confirm it, or choose another", f"views {vid}")
 
     start, end = video.start_s, video.end_s
     timed = start is not None and end is not None and start < end
@@ -498,6 +503,79 @@ def _check_video(concept: Concept, video: VideoResource, facts: VideoFacts | Non
     if watched > LONG_SECONDS:
         what = f"the stretch {_clock(start)}-{_clock(end)}" if timed else "the whole video"
         report.ask(cid, title, f"video {vid}: {what} is {_clock(watched)}, over 60 minutes", "choose a shorter stretch or video, or accept it", key)
+
+
+@dataclass(frozen=True)
+class LowViews:
+    youtube_id: str
+    title: str
+    channel: str
+    views: int
+    topics: tuple[str, ...]        # titles of the concepts that use it
+
+
+def low_views(roadmap: Roadmap, facts: dict[str, VideoFacts], confirmed: frozenset[str] = frozenset()) -> list[LowViews]:
+    """Each video under LOW_VIEWS once, with every concept that uses it, fewest views first. Confirmed ones are left out."""
+    used: dict[str, list[str]] = {}
+    for concept in roadmap.concepts:
+        for video in concept.videos:
+            known = facts.get(video.youtube_id)
+            if known and known.views is not None and known.views < LOW_VIEWS and f"views {video.youtube_id}" not in confirmed:
+                used.setdefault(video.youtube_id, []).append(concept.title)
+    found = [LowViews(vid, facts[vid].title, facts[vid].channel, facts[vid].views, tuple(dict.fromkeys(topics))) for vid, topics in used.items()]
+    return sorted(found, key=lambda v: (v.views, v.youtube_id))
+
+
+# ---------- several files as one roadmap ----------
+
+def merge_files(parts: list[tuple[str, dict]], report: Report) -> tuple[dict, dict[str, str]]:
+    """Several stage files as ONE roadmap: (merged data, which file each concept and module came from).
+
+    The files together are the whole roadmap. Lists are joined in the order given; a stage or source written in more than one file is taken once.
+    The title must be the same in every file. `author_hours` is added up here (only when every file gives it)."""
+    merged: dict = {}
+    origins: dict[str, str] = {}
+    stages: dict[str, dict] = {}
+    sources: dict[str, object] = {}
+    topics: list = []
+    hours: list = []
+    first = parts[0][0]
+    for name, data in parts:
+        header = {**data, "stages": [{}], "modules": [{}], "concepts": [{}]}     # each file's own header, so a bad one is named
+        _validate(RoadmapHeader, header, report, FILE, _str(data, "title", ""), f"{name}: ")
+        for key in ("stages", "modules", "concepts"):
+            if not _list(data, key):
+                report.fail(FILE, "", f"{name}: '{key}' is missing or empty", f"add '{key}'")
+        for key in ("format", "title"):
+            merged.setdefault(key, data.get(key))
+            if data.get(key) != merged[key]:
+                report.fail(FILE, "", f"{name}: '{key}' differs from {first}", "give every file the same value")
+        for key in ("label", "sources_note"):
+            if data.get(key):
+                merged.setdefault(key, data[key])
+                if data[key] != merged[key]:
+                    report.ask(FILE, "", f"{name}: '{key}' is '{data[key]}', another file says '{merged[key]}'; the first is used",
+                               "make them the same")
+        topics += [t for t in _list(data, "topics") if t not in topics]
+        hours.append(data.get("author_hours"))
+        for stage in _list(data, "stages"):
+            ident = _str(stage, "id", f"{name} stage {len(stages)}")
+            if stages.setdefault(ident, stage) != stage:
+                report.fail(f"stage {ident}", "", f"{name} describes the stage '{ident}' differently from an earlier file", "keep one description")
+        for source in _list(data, "sources"):
+            sources.setdefault(_str(source, "url", f"{name} {len(sources)}"), source)
+        for key, prefix in (("modules", "module "), ("concepts", "")):
+            for item in _list(data, key):
+                origins.setdefault(prefix + _str(item, "id", "?"), name)
+            merged.setdefault(key, []).extend(_list(data, key))
+    merged["topics"] = topics
+    merged["stages"] = list(stages.values())
+    if sources:
+        merged["sources"] = list(sources.values())
+    if all(isinstance(h, (int, float)) and not isinstance(h, bool) for h in hours):
+        merged["author_hours"] = sum(hours)
+    merged["partial"] = any(data.get("partial") is True for _, data in parts)
+    return merged, origins
 
 
 # ---------- links ----------

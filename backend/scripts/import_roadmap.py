@@ -1,32 +1,40 @@
 """
-import_roadmap.py - CHECKS a curated roadmap file. It does not import anything yet.
+import_roadmap.py - checks a hand-written roadmap, shows what importing it would change, imports it, and goes back a version.
 
 Why this file exists: before a hand-written roadmap goes near the database, every video id, timestamp, link and reference in it is checked, and it
-is searched for private details, because the roadmap will be public.
+is searched for private details, because the roadmap will be public. Importing again updates the stored roadmap by concept id, so ticks are kept.
 
 Run from backend/:
-    python -m scripts.import_roadmap FILE
-    python -m scripts.import_roadmap --confirm "https://..."            a link you opened yourself
-    python -m scripts.import_roadmap --confirm VIDEO_ID START END       a video stretch you watched (seconds or 1:02:03); or VIDEO_ID whole
+    python -m scripts.import_roadmap stage-*.json                   check and preview; writes nothing
+    python -m scripts.import_roadmap stage-*.json --import --owner EMAIL   (--owner only the first time)
+    python -m scripts.import_roadmap --back                         show the version imported before this one
+    python -m scripts.import_roadmap --confirm "https://..."        a link you opened yourself
+    python -m scripts.import_roadmap --confirm VIDEO_ID START END   a video stretch you watched; or VIDEO_ID whole, or VIDEO_ID views
     python -m scripts.import_roadmap --confirm-report NAME.report.txt   everything that report asks you to check
 Confirmed items are kept in hand-checked.txt in the same folder and are not listed again. A "must fix" problem cannot be confirmed away.
-FILE is a name inside the private roadmap folder next to the repo (../studygraph-private/roadmap/). A file anywhere else is refused, so a roadmap
+Files are names inside the private roadmap folder next to the repo (../studygraph-private/roadmap/). A file anywhere else is refused, so a roadmap
 can never end up in the public repo by accident. The same folder must hold private-terms.txt (one word or phrase per line that must not appear in
 the file: names, email, project names). It is kept there and not in this code, which is public.
 
-It writes two files next to FILE: FILE-name.report.txt (everything) and FILE-name.must-fix.txt (text to paste back to whoever writes the file).
-Cost: 1 YouTube unit per 50 different videos. The only thing written to the database is that unit counter.
-Exit code: 0 nothing must be fixed, 1 something must be fixed, 2 the check did not run.
+The files given together are the whole roadmap: a concept stored but in none of them would be hidden, after you agree. Writing needs migration 013
+and happens in one transaction. Nothing is written to the tables other roadmaps search (videos, transcripts, judge scores).
+
+It writes beside the files: NAME.report.txt (everything), NAME.must-fix.txt (to paste back to whoever writes the file), NAME.preview.txt and
+NAME.low-views.txt. NAME is "combined" for several files.
+Cost: 1 YouTube unit per 50 different videos.
+Exit code: 0 nothing must be fixed, 1 something must be fixed, 2 it did not run.
 """
 import asyncio
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import httpx
 
 from app.algorithms import curated_check as checks
+from app.algorithms.curated_plan import Changes, Desired, compare
+from app.db import curated_repo
 from app.ingestion.ledger import BudgetExceeded, Ledger
 from app.ingestion.link_check import open_links
 from app.ingestion.youtube import YouTubeClient, YouTubeError, parse_video
@@ -36,8 +44,8 @@ REPO = Path(__file__).resolve().parents[2]
 ROADMAP_DIR = REPO.parent / "studygraph-private" / "roadmap"
 TERMS_NAME = "private-terms.txt"
 CHECKED_NAME = "hand-checked.txt"
-CHECKED_HEADER = "# Links and video stretches you have confirmed by hand. One per line: 'link URL', 'video ID START END' or 'video ID whole'.\n"
-_KEY = re.compile(r"link https://\S+|video [A-Za-z0-9_-]{11} (\d+ \d+|whole)")
+CHECKED_HEADER = "# Links and video stretches you have confirmed by hand. One per line: 'link URL', 'video ID START END', 'video ID whole' or 'views ID'.\n"
+_KEY = re.compile(r"link https://\S+|video [A-Za-z0-9_-]{11} (\d+ \d+|whole)|views [A-Za-z0-9_-]{11}")
 BLOCKED_TITLE = "SITES THAT BLOCK SCRIPTS"
 
 
@@ -100,12 +108,14 @@ def confirm_key(args: list[str]) -> str:
     """One line of hand-checked.txt from what was typed after --confirm."""
     if len(args) == 2 and args[1] == "whole":
         key = f"video {args[0]} whole"
+    elif len(args) == 2 and args[1] == "views":
+        key = f"views {args[0]}"
     elif len(args) == 3:
         key = f"video {args[0]} {_seconds(args[1])} {_seconds(args[2])}"
     else:
         key = f"link {args[0]}" if len(args) == 1 else ""
     if not _KEY.fullmatch(key):
-        raise Refused('Give an https link in quotes, or VIDEO_ID START END, or VIDEO_ID whole.')
+        raise Refused('Give an https link in quotes, or VIDEO_ID START END, or VIDEO_ID whole, or VIDEO_ID views.')
     return key
 
 
@@ -139,7 +149,8 @@ def facts_from(item: dict) -> checks.VideoFacts:
         privacy=status.get("privacyStatus", "public"), upload_status=status.get("uploadStatus", "processed"),
         live=item.get("snippet", {}).get("liveBroadcastContent", "none"),
         blocked_in_india="IN" in region.get("blocked", []) or ("allowed" in region and "IN" not in region["allowed"]),
-        age_restricted=details.get("contentRating", {}).get("ytRating") == "ytAgeRestricted")
+        age_restricted=details.get("contentRating", {}).get("ytRating") == "ytAgeRestricted",
+        views=int(item["statistics"]["viewCount"]) if "viewCount" in item.get("statistics", {}) else None)
 
 
 @dataclass
@@ -149,14 +160,34 @@ class Result:
     hours: list[checks.Hours]
     videos: int = 0
     links: int = 0
+    data: dict | None = None                                # the roadmap as read (several files merged into one)
+    facts: dict[str, checks.VideoFacts] | None = None       # None = YouTube could not be asked
+    origins: dict[str, str] = field(default_factory=dict)   # which file each concept and module came from, when there are several
+    low_views: list[checks.LowViews] = field(default_factory=list)
 
 
-async def run_check(text: str, terms: list[str], *, youtube: YouTubeClient | None, links: httpx.AsyncClient,
+def _read(source: str | list[tuple[str, str]], report: checks.Report) -> tuple[dict | None, dict[str, str]]:
+    """One file's text, or several (name, text) pairs that together are one roadmap."""
+    if isinstance(source, str):
+        return checks.load_json(source, report), {}
+    parts = []
+    for name, text in source:
+        before = len(report.must)
+        data = checks.load_json(text, report)
+        report.must[before:] = [replace(f, problem=f"{name}: {f.problem}") for f in report.must[before:]]
+        if data is not None:
+            parts.append((name, data))
+    if len(parts) != len(source):
+        return None, {}
+    return checks.merge_files(parts, report)
+
+
+async def run_check(source: str | list[tuple[str, str]], terms: list[str], *, youtube: YouTubeClient | None, links: httpx.AsyncClient,
                     confirmed: frozenset[str] = frozenset(), ignored: tuple[str, ...] = ()) -> Result:
     report = checks.Report(confirmed=confirmed)
     for line in ignored:
         report.ask(checks.FILE, "", f"{CHECKED_NAME} has a line that was not understood: '{line}'", "write it as the file's first line shows")
-    data = checks.load_json(text, report)
+    data, origins = _read(source, report)
     if data is None:
         return Result(report, None, [])
     roadmap = checks.read_roadmap(data, report)
@@ -171,7 +202,7 @@ async def run_check(text: str, terms: list[str], *, youtube: YouTubeClient | Non
             facts, why_not = None, "YOUTUBE_API_KEY is not set in backend/.env"
         else:
             try:
-                items = await youtube.video_items(ids, "snippet,contentDetails,status")
+                items = await youtube.video_items(ids, "snippet,contentDetails,status,statistics")
                 facts = {item["id"]: facts_from(item) for item in items}
             except (YouTubeError, BudgetExceeded) as exc:          # both messages are written to be safe to show
                 facts, why_not = None, str(exc)
@@ -180,14 +211,16 @@ async def run_check(text: str, terms: list[str], *, youtube: YouTubeClient | Non
     urls = checks.links_to_open(roadmap)
     answers = await open_links(urls, links)
     checks.check_links(roadmap, answers, get_limits().gap_fill.blocked_domains, report)
-    return Result(report, roadmap, checks.hours(roadmap, facts), videos=len(ids), links=len(urls))
+    return Result(report, roadmap, checks.hours(roadmap, facts), videos=len(ids), links=len(urls), data=data, facts=facts, origins=origins,
+                  low_views=checks.low_views(roadmap, facts or {}, confirmed))
 
 
 # ---------- writing the results ----------
 
-def _line(finding: checks.Finding) -> str:
+def _line(finding: checks.Finding, origins: dict[str, str] | None = None) -> str:
     name = f" | {finding.title}" if finding.title else ""
-    return f"- {finding.where}{name} | {finding.problem} | fix: {finding.fix}"
+    source = (origins or {}).get(finding.where)
+    return f"- {finding.where}{name} | {finding.problem}{f' (in {source})' if source else ''} | fix: {finding.fix}"
 
 
 def fine_concepts(result: Result) -> list[tuple[str, str]]:
@@ -220,9 +253,9 @@ def render_report(result: Result, name: str, *, list_fine: bool) -> str:
         r = result.roadmap
         out.append(f"{'Partial file' if r.partial else 'Whole roadmap'}: {len(r.stages)} stages, {len(r.modules)} modules, "
                    f"{len(r.concepts)} concepts, {result.videos} videos, {result.links} links.")
-    out += ["", f"MUST FIX ({len(report.must)})"] + [_line(f) for f in _grouped(report.must, result)]
+    out += ["", f"MUST FIX ({len(report.must)})"] + [_line(f, result.origins) for f in _grouped(report.must, result)]
     out += ["", f"CHECK BY HAND ({len(report.check)})"]
-    out += [_line(f) + (f" | confirm: {f.key}" if f.key else "") for f in _grouped(report.check, result)]
+    out += [_line(f, result.origins) + (f" | confirm: {f.key}" if f.key else "") for f in _grouped(report.check, result)]
     if blocked:
         out += ["", f"{BLOCKED_TITLE} ({len(blocked)}): open each once in your browser"] + blocked
     out += ["", f"FINE ({len(fine)} concepts)"] + [_line(f) for f in _grouped(report.notes, result)]
@@ -247,21 +280,168 @@ def render_must_fix(result: Result) -> str:
     must = _grouped(result.report.must, result)
     if not must:
         return "Nothing must be fixed.\n"
-    lines = [f"{number}. {_line(f)[2:]}" for number, f in enumerate(must, 1)]
+    lines = [f"{number}. {_line(f, result.origins)[2:]}" for number, f in enumerate(must, 1)]
     return ("The roadmap file has these problems. Please fix every one and send the corrected JSON. "
             "Never invent a video id, a link or a timestamp: if you are not sure, remove the resource.\n\n" + "\n".join(lines) + "\n")
+
+
+def render_low_views(result: Result) -> str:
+    """Each video under the view limit once: fewest views first, with every concept that uses it."""
+    lines = [f"Videos under {checks.LOW_VIEWS:,} views: {len(result.low_views)}. Watch each, then confirm with --confirm VIDEO_ID views.", ""]
+    lines += [f"- {v.views:,} views | {v.title} | {v.channel} | used for: {'; '.join(v.topics)} | https://youtu.be/{v.youtube_id} "
+              f"| confirm: views {v.youtube_id}" for v in result.low_views]
+    return "\n".join(lines) + "\n"
 
 
 def write_outputs(path: Path, result: Result) -> tuple[Path, Path]:
     report_path, must_path = path.with_name(f"{path.stem}.report.txt"), path.with_name(f"{path.stem}.must-fix.txt")
     report_path.write_text(render_report(result, path.name, list_fine=True), encoding="utf-8")
     must_path.write_text(render_must_fix(result), encoding="utf-8")
+    low = path.with_name(f"{path.stem}.low-views.txt")
+    if result.low_views:
+        low.write_text(render_low_views(result), encoding="utf-8")
+    else:
+        low.unlink(missing_ok=True)                       # an old list would be wrong now
     return report_path, must_path
 
 
-async def _main(path: Path, text: str, terms: list[str]) -> Result:
-    confirmed, ignored = read_confirmed(path.parent)
-    from app.db.session import SessionLocal, engine          # imported here so the tests need no database
+# ---------- the preview ----------
+
+def render_preview(desired: Desired, changes: Changes, state: curated_repo.State, note: str, *, full: bool) -> str:
+    """What an import would do. `full` lists every item; otherwise the long lists are cut, but what would be HIDDEN is always listed."""
+    title_of = {c["slug"]: c["title"] for c in desired.concepts}
+    old_titles = {c["id"]: c["title"] for c in state.file["roadmap"]["concepts"]} if state.file else {}
+    out = [f"PREVIEW: {desired.title}", note]
+    out.append("Nothing to change: the database already shows this." if changes.empty and state.roadmap_id else
+               f"Would add {len(changes.added)}, change {len(changes.changed)}, hide {len(changes.hidden)} and bring back "
+               f"{len(changes.restored)} concepts; modules: add {len(changes.modules_added)}, change {len(changes.modules_changed)}, "
+               f"hide {len(changes.modules_hidden)}.")
+    out += ["", "BY STAGE (as it would be)"]
+    stage_of = {m["slug"]: m["stage"] for m in desired.modules}
+    for stage in desired.plan["stages"]:
+        concepts = [c for c in desired.concepts if stage_of[c["module"]] == stage["id"]]
+        shown = [r for c in concepts for r in c["resources"]]
+        out.append(f"- {stage['title']}: {sum(m['stage'] == stage['id'] for m in desired.modules)} modules, {len(concepts)} concepts, "
+                   f"{sum(r['kind'] == 'curated_video' for r in shown)} videos, {sum(r['kind'] == 'article' for r in shown)} articles, "
+                   f"{sum(r['kind'] == 'note' for r in shown)} notes, {sum(len(c['practice']) for c in concepts)} practice items")
+    listed = [
+        ("WOULD HIDE (ticks are kept; a later file naming them brings them back)",
+         [f"{s} | {old_titles.get(s, '')}" for s in changes.hidden], True),
+        ("MODULES WOULD HIDE", changes.modules_hidden, True),
+        ("WOULD BRING BACK", [f"{s} | {title_of[s]}" for s in changes.restored], False),
+        ("WOULD CHANGE", [f"{s} | {title_of[s]} | {', '.join(names)}" for s, names in changes.changed.items()], False),
+        ("MODULES WOULD CHANGE", changes.modules_changed, False),
+        ("THE ROADMAP ITSELF WOULD CHANGE", changes.roadmap + (["study order"] if changes.order_changed else []), False),
+        ("WOULD ADD", [f"{s} | {title_of[s]}" for s in changes.added], False),
+    ]
+    for heading, items, always in listed:
+        if items:
+            keep = len(items) if full or always else 10
+            out += ["", f"{heading} ({len(items)})"] + [f"- {item}" for item in items[:keep]]
+            if len(items) > keep:
+                out.append(f"  ... and {len(items) - keep} more (all are in the preview file)")
+    return "\n".join(out) + "\n"
+
+
+# ---------- reading and writing the database ----------
+
+def version_file(result: Result, names: list[str]) -> dict:
+    """What is saved with the roadmap: the file, and what YouTube said about its videos (so going back needs no network)."""
+    missing = sorted(set(checks.video_ids(result.roadmap)) - set(result.facts or {}))
+    if missing:
+        raise Refused(f"{len(missing)} videos could not be read from YouTube, so their titles and lengths are unknown. Run it again.")
+    videos = {vid: {"title": f.title, "channel": f.channel, "duration_s": f.duration_s}
+              for vid in checks.video_ids(result.roadmap) for f in [result.facts[vid]]}
+    return {"roadmap": result.data, "videos": videos, "files": names}
+
+
+async def choose_target(session, title: str, roadmap_id: str | None, new: bool) -> str | None:
+    """Which stored roadmap the files are for (None = a new one). It never guesses between different titles."""
+    if roadmap_id:
+        return roadmap_id
+    stored = await curated_repo.curated_roadmaps(session)
+    if new or not stored:
+        return None
+    same = [i for i, name in stored if name == title]
+    if len(same) == 1:
+        return same[0]
+    listing = "; ".join(f"{i} '{name}'" for i, name in stored)
+    raise Refused(f"Say which roadmap with --roadmap ID (or --new for another one). Stored: {listing}")
+
+
+def _agreed(question: str) -> bool:
+    try:
+        return input(question).strip().lower() == "yes"
+    except EOFError:
+        return False
+
+
+async def import_step(sessions, desired: Desired, file: dict, *, write: bool, roadmap_id: str | None, new: bool, owner: str | None,
+                      preview_path: Path) -> int:
+    """Shows the preview; with `write`, asks and then imports in one transaction. `sessions` makes database sessions."""
+    async with sessions() as session:
+        if not await curated_repo.is_ready(session):
+            state, changes = curated_repo.State(), compare(None, desired, (), (), ())
+            note = "Migration 013 has not run, so nothing is stored yet: everything would be new."
+            if write:
+                raise Refused("Migration 013 has not run yet: python -m scripts.run_migration 013")
+        else:
+            target = await choose_target(session, desired.title, roadmap_id, new)
+            state, changes = await curated_repo.preview(session, target, desired)
+            note = f"Into the stored roadmap {target} (version {state.version})." if target else "Into a new, private roadmap."
+        owner_id = None
+        if write and not state.roadmap_id:
+            if not owner:
+                raise Refused("A new roadmap is private to one account: add --owner THE_EMAIL_YOU_SIGN_IN_WITH")
+            owner_id = await curated_repo.user_id_for_email(session, owner)
+            if not owner_id:
+                raise Refused("No account has that email. Sign in to the site once with it, then run this again.")
+    preview_path.write_text(render_preview(desired, changes, state, note, full=True), encoding="utf-8")
+    print(render_preview(desired, changes, state, note, full=False))
+    print(f"Full preview:      {preview_path}")
+    if not write:
+        print("Nothing was written. Add --import to write it.")
+        return 0
+    if changes.empty and state.roadmap_id:
+        return 0
+    if not _agreed("Write this to the database? Type yes> ") or (
+            changes.hidden and not _agreed(f"It HIDES the {len(changes.hidden)} concepts listed above. Type yes to hide them> ")):
+        print("Nothing was written.")
+        return 0
+    async with sessions() as session, session.begin():
+        written, version = await curated_repo.apply_import(session, state.roadmap_id, owner_id, file, seen_version=state.version)
+    print(f"Imported: roadmap {written}, version {version}. To undo this import: python -m scripts.import_roadmap --back")
+    return 0
+
+
+async def back_step(sessions, roadmap_id: str | None) -> int:
+    async with sessions() as session:
+        if not await curated_repo.is_ready(session):
+            raise Refused("Migration 013 has not run, so there is nothing to go back to.")
+        if not roadmap_id:
+            stored = await curated_repo.curated_roadmaps(session)
+            if len(stored) != 1:
+                raise Refused(f"Say which roadmap with --roadmap ID. There are {len(stored)} curated roadmaps.")
+            roadmap_id = stored[0][0]
+        state = await curated_repo.load_state(session, roadmap_id)
+        before = await curated_repo.version_before(session, roadmap_id, state.version)
+        if before is None:
+            raise Refused("There is no earlier version to go back to. (The first import can only be replaced by another.)")
+        desired = curated_repo.desired_of(await curated_repo.load_file(session, roadmap_id, before))
+        _, changes = await curated_repo.preview(session, roadmap_id, desired)
+    print(render_preview(desired, changes, state, f"Back from version {state.version} to version {before}.", full=False))
+    if not _agreed("Go back? Type yes> "):
+        print("Nothing was written.")
+        return 0
+    async with sessions() as session, session.begin():
+        await curated_repo.go_back(session, roadmap_id, seen_version=state.version)
+    print(f"Done: the roadmap shows version {before} again.")
+    return 0
+
+
+async def _check(folder: Path, source: str | list[tuple[str, str]], terms: list[str]) -> Result:
+    confirmed, ignored = read_confirmed(folder)
+    from app.db.session import SessionLocal                  # imported here so the tests need no database
     from app.ingestion.ledger import DbLedger
     from app.settings import get_settings
 
@@ -270,11 +450,61 @@ async def _main(path: Path, text: str, terms: list[str]) -> Result:
     youtube = YouTubeClient(key, ledger) if key else None
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True, max_redirects=5) as links:
-            return await run_check(text, terms, youtube=youtube, links=links, confirmed=frozenset(confirmed), ignored=tuple(ignored))
+            return await run_check(source, terms, youtube=youtube, links=links, confirmed=frozenset(confirmed), ignored=tuple(ignored))
     finally:
         if youtube:
             await youtube.aclose()
+
+
+async def _closing(work):
+    """Runs one step and then closes the database connections (each asyncio.run needs fresh ones)."""
+    from app.db.session import engine
+    try:
+        return await work
+    finally:
         await engine.dispose()
+
+
+def _sessions():
+    from app.db.session import SessionLocal                  # imported here so the tests need no database
+    return SessionLocal
+
+
+USAGE = """Usage (FILE is in the private roadmap folder; several files are ONE roadmap; stage-*.json works):
+  python -m scripts.import_roadmap FILE [FILE ...]                 check and preview; writes nothing
+  python -m scripts.import_roadmap FILE ... --import [--owner EMAIL] [--roadmap ID | --new]
+  python -m scripts.import_roadmap --back [--roadmap ID]           show the version imported before this one
+  python -m scripts.import_roadmap --confirm "URL" | --confirm VIDEO_ID START END | VIDEO_ID whole | VIDEO_ID views
+  python -m scripts.import_roadmap --confirm-report NAME.report.txt"""
+
+
+def parse(argv: list[str]) -> tuple[dict | None, list[str]]:
+    """(options, file names); options is None for a command line that is not understood."""
+    options: dict = {"import": False, "back": False, "new": False, "owner": None, "roadmap": None}
+    names, rest = [], list(argv)
+    while rest:
+        word = rest.pop(0)
+        if word in ("--import", "--back", "--new"):
+            options[word[2:]] = True
+        elif word in ("--owner", "--roadmap") and rest:
+            options[word[2:]] = rest.pop(0)
+        elif word.startswith("-"):
+            return None, []
+        else:
+            names.append(word)
+    return options, names
+
+
+def locate_all(names: list[str], folder: Path | None = None) -> list[Path]:
+    """Every file named, `*` expanded in the private folder (cmd does not do it), sorted by name so stage-01 comes before stage-02."""
+    folder = folder or ROADMAP_DIR
+    found: list[Path] = []
+    for name in names:
+        matches = sorted(p.name for p in folder.glob(name)) if "*" in name and Path(name).name == name else [name]
+        if not matches:
+            raise Refused(f"No file matches {name} in {folder}")
+        found += [locate(match, folder) for match in matches]
+    return sorted(dict.fromkeys(found), key=lambda p: p.name)
 
 
 def _confirm(option: str, args: list[str], folder: Path | None = None) -> int:
@@ -301,32 +531,38 @@ def main(argv: list[str]) -> int:
         except Refused as exc:
             print(f"REFUSED: {exc}")
             return 2
-    if len(argv) != 1 or argv[0].startswith("-"):
-        print("Usage: python -m scripts.import_roadmap FILE   (FILE is in the private roadmap folder; checking only)")
-        print('       python -m scripts.import_roadmap --confirm "URL" | --confirm VIDEO_ID START END | --confirm VIDEO_ID whole')
-        print("       python -m scripts.import_roadmap --confirm-report NAME.report.txt")
+    options, names = parse(argv)
+    if options is None or (not names and not options["back"]) or (names and options["back"]):
+        print(USAGE)
         return 2
     try:
-        path = locate(argv[0])
+        if options["back"]:
+            return asyncio.run(_closing(back_step(_sessions(), options["roadmap"])))
+        paths = locate_all(names)
         terms = private_terms(ROADMAP_DIR)
-        text = path.read_text(encoding="utf-8-sig")
-    except Refused as exc:
+        texts = [(p.name, p.read_text(encoding="utf-8-sig")) for p in paths]
+        result = asyncio.run(_closing(_check(paths[0].parent, texts[0][1] if len(texts) == 1 else texts, terms)))
+        output = paths[0] if len(paths) == 1 else paths[0].with_name("combined.json")       # only its name is used, for the report files
+        report_path, must_path = write_outputs(output, result)
+        print(render_report(result, " + ".join(p.name for p in paths), list_fine=False))
+        print(f"Full report:       {report_path}")
+        print(f"Paste to the chat: {must_path}")
+        if result.report.must:
+            print("No preview: fix the 'must fix' problems first.")
+            return 1
+        file = version_file(result, [p.name for p in paths])
+        return asyncio.run(_closing(import_step(_sessions(), curated_repo.desired_of(file), file, write=options["import"],
+                                                roadmap_id=options["roadmap"], new=options["new"], owner=options["owner"],
+                                                preview_path=output.with_name(f"{output.stem}.preview.txt"))))
+    except (Refused, curated_repo.ImportRefused) as exc:
         print(f"REFUSED: {exc}")
         return 2
     except UnicodeDecodeError:
-        print("REFUSED: the file is not UTF-8 text. Save it as UTF-8.")
+        print("REFUSED: a file is not UTF-8 text. Save it as UTF-8.")
         return 2
-    try:
-        result = asyncio.run(_main(path, text, terms))
     except Exception as exc:                                             # the type only: a database error can quote the connection string
-        print(f"The check could not finish ({type(exc).__name__}). Nothing was imported.")
+        print(f"It could not finish ({type(exc).__name__}). Nothing was written.")
         return 2
-    report_path, must_path = write_outputs(path, result)
-    print(render_report(result, path.name, list_fine=False))
-    print(f"Full report:       {report_path}")
-    print(f"Paste to the chat: {must_path}")
-    return 1 if result.report.must else 0
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
