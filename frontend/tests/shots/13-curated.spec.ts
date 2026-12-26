@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { load, madeUp, openCurated, type Data } from "./curatedMocks";
+import { cardLayout, columnsFor, moduleCards, moduleLinks, moduleNeeds, nearby } from "../../lib/curated";
 
 const DIR = process.env.CURATED_SHOTS ?? "../test-output/curated";
 const SIZES = { laptop: { width: 1366, height: 768 }, phone: { width: 390, height: 844 } };
@@ -16,6 +17,23 @@ function hardest(data: Data) {
   const stage = [...data.overview.stages].sort((a, b) => size(b) - size(a))[0]!;
   const biggest = [...stage.modules].sort((a, b) => b.concept_ids.length - a.concept_ids.length)[0]!;
   return { stage, biggest, stageNumber: data.overview.stages.indexOf(stage) + 1, moduleNumber: stage.modules.indexOf(biggest) + 1 };
+}
+
+/** A stage's module grid: its links, and which of them join cards that are not neighbours. */
+function grid(data: Data, stageId: string, phone: boolean) {
+  const stage = data.overview.stages.find((s) => s.id === stageId)!;
+  const cards = moduleCards(data.overview, stage);
+  const at = cardLayout(cards.length, columnsFor(cards.length, phone)).positions;
+  const links = moduleLinks(data.overview, stage);
+  const spot = (id: string) => at[cards.findIndex((c) => c.id === id)]!;
+  return { stage, cards, links, beside: links.filter((l) => nearby(spot(l.source), spot(l.target))) };
+}
+
+/** The number of the module card with the most links that are only drawn when it is pointed at. */
+function farCard(data: Data, stageId: string, phone: boolean): number {
+  const { cards, links, beside } = grid(data, stageId, phone);
+  const hidden = (id: string) => links.filter((l) => !beside.includes(l) && (l.source === id || l.target === id)).length;
+  return [...cards].sort((a, b) => hidden(b.id) - hidden(a.id))[0]!.number;
 }
 
 const zoomOf = (page: Page) => page.locator(".react-flow__viewport").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
@@ -38,6 +56,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await openCurated(page, DATA, viewport, `?view=graph&stage=${stage.id}`);
     await page.locator(".react-flow__node-card").first().waitFor();
     await shot(page, `${size}-2-modules-graph`);
+    // the card with the most links to cards that are not beside it, focused by keyboard so that they are drawn
+    const far = farCard(DATA, stage.id, size === "phone");
+    for (let i = 0; i < 60 && !(await page.evaluate((n) => document.activeElement?.getAttribute("aria-label")?.startsWith(`Open module ${n}:`) ?? false, far)); i++) await page.keyboard.press("Tab");
+    await shot(page, `${size}-2-modules-graph-focused`);
     await page.getByRole("tab", { name: "Path" }).click();
     await shot(page, `${size}-2-modules-path`);
     await openCurated(page, DATA, viewport, `?view=graph&stage=${stage.id}&module=${biggest.id}`);
@@ -167,4 +189,80 @@ test("a tick is counted on every level, and a prerequisite in another stage is a
   await expect(panel.getByRole("button", { name: /Find a video/ })).toHaveCount(0);
   await panel.getByRole("button", { name: /^Concept 34:.*\(Stage 2/ }).click();
   await expect(page.getByRole("complementary", { name: /^Details: Concept 34:/ })).toBeVisible();
+});
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`only neighbouring cards are joined until a card is pointed at or focused, ${size}`, async ({ page }) => {
+    const { stage } = hardest(DATA);
+    const { cards, links, beside } = grid(DATA, stage.id, size === "phone");
+    await openCurated(page, DATA, viewport, `?view=graph&stage=${stage.id}`);
+    await page.locator(".react-flow__node-card").first().waitFor();
+    const drawn = page.locator(".react-flow__edge");
+    await expect(drawn).toHaveCount(beside.length);
+    const number = farCard(DATA, stage.id, size === "phone"), id = cards[number - 1]!.id;
+    const touching = links.filter((l) => l.source === id || l.target === id);
+    const wanted = new Set([...beside, ...touching]).size;
+    expect(wanted).toBeGreaterThan(beside.length);                              // otherwise this shows nothing
+    const card = page.getByRole("button", { name: new RegExp(`^Open module ${number}:`) });
+    for (let i = 0; i < 60 && !(await card.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(drawn).toHaveCount(wanted);
+    await card.evaluate((e: HTMLElement) => e.blur());
+    await expect(drawn).toHaveCount(beside.length);
+    if (size === "laptop") {
+      await fit(page).click();
+      await page.waitForTimeout(600);
+      await card.hover();
+      await expect(drawn).toHaveCount(wanted);
+    }
+  });
+
+  test(`the path view: needs of a module, numbers within the module, the title once, ${size}`, async ({ page }) => {
+    const { stage } = hardest(DATA);
+    const needs = moduleNeeds(DATA.overview, DATA.overview.stages.find((s) => s.id === stage.id)!);
+    const inMain = page.getByText(DATA.overview.title);
+    await openCurated(page, DATA, viewport, "?view=path");
+    await expect(inMain).toHaveCount(1);
+    await openCurated(page, DATA, viewport, `?view=path&stage=${stage.id}`);
+    await expect(inMain).toHaveCount(1);
+    await expect(page.getByText("Needs first:")).toHaveCount([...needs.values()].filter((n) => n.length).length);
+    const [moduleId, first] = [...needs.entries()].find(([, n]) => n.length)!;
+    await page.getByRole("listitem").filter({ has: page.getByText("Needs first:") }).first().getByRole("button").nth(1).click();
+    await expect(heading(page)).toHaveText(DATA.overview.stages.flatMap((s) => s.modules).find((m) => m.id === first[0]!.moduleId)!.title);
+    const shown = DATA.overview.stages.flatMap((s) => s.modules).find((m) => m.id === first[0]!.moduleId)!;
+    await expect(page.getByRole("checkbox")).toHaveCount(shown.concept_ids.length);
+    await expect(page.getByText(`1 of ${shown.concept_ids.length} · `)).toHaveCount(1);
+    await expect(inMain).toHaveCount(1);
+    expect(moduleId).toBeTruthy();
+  });
+}
+
+test("a concept that slides under a still mouse is not lit; moving onto it lights it", async ({ page }) => {
+  const data = madeUp();
+  const stage = data.overview.stages[0]!, first = stage.modules[0]!;
+  data.stages[stage.id]!.roadmap.edges = [];                                   // no links: pointing at one concept dims all the others
+  await openCurated(page, data, SIZES.laptop, `?view=graph&stage=${stage.id}&module=${first.id}`);
+  const nodes = page.locator(".react-flow__node-concept button");
+  await nodes.first().waitFor();
+  const dimmed = () => page.locator(".react-flow__node-concept").evaluateAll((els) => els.filter((e) => {
+    let o = 1;
+    for (let x: Element | null = e.querySelector("button"); x && x !== e.parentElement; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+    return o < 0.9;
+  }).length);
+  const press = async (name: string) => { await page.getByRole("button", { name }).focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(700); };
+  await press("Fit whole graph on screen");
+  const box = (await nodes.first().boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + 12 };
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(dimmed).toBe(first.concept_ids.length - 1);               // the mouse moved onto it: lit
+  await page.mouse.move(5, 700);
+  await press("Zoom in");
+  await press("Zoom in");
+  await page.mouse.move(at.x, at.y);                                           // whatever is there now is pointed at, which is right
+  await page.mouse.move(5, 700);
+  await page.mouse.move(at.x, at.y);
+  const under = () => page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest(".react-flow__node-concept")?.getAttribute("data-id") ?? null, at);
+  expect(await under()).toBeNull();                                            // zoomed, the spot is empty
+  await press("Fit whole graph on screen");                                    // the graph moves back under the still mouse
+  expect(await under()).not.toBeNull();
+  expect(await dimmed()).toBe(0);
 });

@@ -3,7 +3,7 @@
  * roadmap, the links that leave it, the address, and the instant tick.
  */
 import { describe, expect, it } from "vitest";
-import { awayLinks, cardLayout, columnsFor, moduleCards, moduleLinks, moduleRoadmap, placeQuery, readPlace, stageCards, stageLinks, tickOverview, type CuratedOverview, type StageView } from "@/lib/curated";
+import { awayLinks, CARD, cardLayout, columnsFor, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, nearby, placeQuery, readPlace, routeBetween, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
 
 const overview: CuratedOverview = {
   id: "r", title: "T", topics: ["t"], is_sample: false,
@@ -73,5 +73,53 @@ describe("the address and the tick", () => {
     expect(tickOverview(overview, "c2", true).progress).toEqual({ done: 3, total: 4, percent: 75, done_concept_ids: ["c1", "c4", "c2"] });
     expect(tickOverview(overview, "c1", false).progress.done).toBe(1);
     expect(overview.progress.done).toBe(2);
+  });
+});
+
+/** Does a straight piece of a line go inside a card (not merely along or up to its edge)? Pieces are horizontal or vertical. */
+function enters(a: Point, b: Point, card: Spot): boolean {
+  const overlaps = (from: number, to: number, start: number, size: number) => Math.min(from, to) < start + size && Math.max(from, to) > start;
+  if (a.x === b.x) return a.x > card.x && a.x < card.x + CARD.width && overlaps(a.y, b.y, card.y, CARD.height);
+  return a.y > card.y && a.y < card.y + CARD.height && overlaps(a.x, b.x, card.x, CARD.width);
+}
+
+describe("lines between cards", () => {
+  it("joins only side by side or one above the other all the time", () => {
+    const at = cardLayout(9, 3).positions;
+    expect([nearby(at[0]!, at[1]!), nearby(at[1]!, at[4]!), nearby(at[0]!, at[2]!), nearby(at[0]!, at[4]!), nearby(at[2]!, at[3]!)]).toEqual([true, true, false, false, false]);
+  });
+
+  it("never runs into any card, for any two cards of any grid", () => {
+    for (const columns of [1, 2, 3, 4]) {
+      for (const cards of [2, 5, 11, 16, 65]) {
+        const at = cardLayout(cards, columns).positions;
+        for (let i = 0; i < cards; i++) {
+          for (let j = 0; j < cards; j++) {
+            if (i === j) continue;
+            const route = routeBetween(at[i]!, at[j]!, columns);
+            route.slice(1).forEach((point, n) => {
+              const from = route[n]!;
+              expect(from.x === point.x || from.y === point.y, `${columns} columns, ${i}->${j}: a slanted piece`).toBe(true);
+              expect(at.findIndex((card) => enters(from, point, card)), `${columns} columns, ${cards} cards, ${i}->${j}`).toBe(-1);
+            });
+          }
+        }
+      }
+    }
+  });
+
+  it("ends on the edge of the card that needs it", () => {
+    const at = cardLayout(8, 1).positions;
+    const end = routeBetween(at[0]!, at[5]!, 1).at(-1)!;
+    expect(end).toEqual({ x: at[5]!.x, y: at[5]!.y + CARD.height / 2 });
+  });
+});
+
+describe("what a module needs first", () => {
+  it("lists the modules in study order, naming the stage only when it is another one", () => {
+    const needs = moduleNeeds(overview, overview.stages[1]!);
+    expect(needs.get("m3")).toEqual([{ moduleId: "m1", stageId: "s1", title: "A", where: "One" }, { moduleId: "m2", stageId: "s1", title: "B", where: "One" }]);
+    expect(moduleNeeds(overview, overview.stages[0]!).get("m2")).toEqual([{ moduleId: "m1", stageId: "s1", title: "A", where: "" }]);
+    expect(moduleNeeds(overview, overview.stages[0]!).get("m1")).toEqual([]);
   });
 });

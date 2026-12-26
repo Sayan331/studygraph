@@ -9,17 +9,18 @@ import type { PathStep } from "@/lib/schemas";
 
 type Props = {
   step: PathStep; color: string; selected: boolean; signedIn: boolean; done: boolean; curated?: boolean;
+  place?: { number: number; of: number };          // counted within the module shown, instead of across the whole roadmap
   onToggle: () => void; onShowInGraph: (slug: string) => void; children?: React.ReactNode;
 };
 
-export function StepCard({ step: s, color, selected, signedIn, done, curated = false, onToggle, onShowInGraph, children }: Props) {
+export function StepCard({ step: s, color, selected, signedIn, done, curated = false, place, onToggle, onShowInGraph, children }: Props) {
   return (
     <li className={`rounded-3xl border-[0.8px] bg-panel p-4 ${selected ? "border-white" : "border-line"}`}>
       <div className="flex items-center gap-3">
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: color }}>{s.position}</span>
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold" style={{ borderColor: color }}>{place?.number ?? s.position}</span>
         <div className="min-w-0 flex-1 leading-tight">
           <h3 className="font-medium">{s.concept_title}</h3>
-          <p className="text-xs text-muted">{s.level}{s.time_label && ` · ${s.time_label}`}</p>
+          <p className="text-xs text-muted">{place && `${place.number} of ${place.of} · `}{s.level}{s.time_label && ` · ${s.time_label}`}</p>
           {!s.time_is_estimate && s.time_note && <p className="mt-0.5 text-[11px] text-muted">{s.time_note}</p>}
         </div>
         <button type="button" onClick={() => onShowInGraph(s.concept_slug)} aria-label={`Show ${s.concept_title} in the graph`} title="Show in graph" className="rounded-full p-2 text-muted hover:bg-panel2"><Network size={18} aria-hidden /></button>

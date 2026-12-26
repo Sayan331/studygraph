@@ -55,6 +55,7 @@ export function madeUp(total = 520, stageCount = 16): Data {
       }
       stage.modules.push({ id: moduleId, title: moduleTitle, position: moduleNo, concept_ids: ids });
     }
+    overview.links.push({ source: stage.modules[0]!.id, target: stage.modules[2]!.id });   // a link between cards that are not neighbours
     overview.stages.push(stage);
     stages[stageId] = view;
   }

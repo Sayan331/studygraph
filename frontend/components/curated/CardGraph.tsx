@@ -4,28 +4,28 @@
  * Behaviour, the same as the concept graph:
  * - Opens readable at the first card, zooming stops where everything fits and at MAX_ZOOM, and it cannot be dragged out of view.
  * - A card is a real button: click, tap or Enter opens it. Pointing at or focusing it lights what it needs and what needs it, and fades the rest.
+ * - Only neighbouring cards are joined all the time; a card's other links appear while it is pointed at or focused (see lib/curated.ts).
  */
-import { Background, BackgroundVariant, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { Background, BackgroundVariant, BaseEdge, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { calm, useBoxSize, useKeepInside, ZoomButtons } from "../graph/zoom";
-import { CARD, cardLayout, columnsFor, type Card, type CardLink } from "@/lib/curated";
+import { CARD, cardLayout, columnsFor, nearby, routeBetween, type Card, type CardLink, type Point } from "@/lib/curated";
 import { fitViewport, MAX_ZOOM, marginsFor, OPEN_ZOOM, panExtent } from "@/lib/graphZoom";
 import { CHAIN, moduleColor } from "@/lib/theme";
 
 type CardData = Card & { kind: string; color: number; lit: boolean; dimmed: boolean; onOpen: (id: string) => void; onPoint: (id: string | null) => void };
 type CardFlowNode = Node<CardData, "card">;
 
-const SIDES = [["left", Position.Left], ["right", Position.Right], ["top", Position.Top], ["bottom", Position.Bottom]] as const;
-
 function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodeProps<CardFlowNode>) {
   const rf = useReactFlow();
   const percent = d.total ? (d.done / d.total) * 100 : 0;
   return (
     <div style={{ width: CARD.width, height: CARD.height, opacity: d.dimmed ? 0.4 : 1 }} className="transition-opacity"
-      onPointerEnter={(e) => { if (e.pointerType === "mouse") d.onPoint(d.id); }} onPointerLeave={() => d.onPoint(null)}>
-      {SIDES.map(([side, position]) => <Handle key={`s-${side}`} id={`s-${side}`} type="source" position={position} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />)}
-      {SIDES.map(([side, position]) => <Handle key={`t-${side}`} id={`t-${side}`} type="target" position={position} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />)}
+      // on movement, not on entering: a level that opens under a still mouse must not light whatever landed there
+      onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.id); }} onPointerLeave={() => d.onPoint(null)}>
+      <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
+      <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <button type="button" onClick={() => d.onOpen(d.id)} aria-label={`Open ${d.kind} ${d.number}: ${d.title}, ${d.detail}, ${d.done} of ${d.total} done`}
         onFocus={(e) => {
           if (!e.currentTarget.matches(":focus-visible")) return;
@@ -49,7 +49,13 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
   );
 }
 
+/** A line along the corners worked out for it, instead of React Flow's own curve. */
+function RoutedEdge({ id, data, style, markerEnd }: EdgeProps<Edge<{ points: Point[] }, "routed">>) {
+  return <BaseEdge id={id} path={data!.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} style={style} markerEnd={markerEnd} />;
+}
+
 const nodeTypes = { card: memo(CardNodeImpl) };
+const edgeTypes = { routed: RoutedEdge };
 
 type Props = { cards: Card[]; links: CardLink[]; kind: "stage" | "module"; hue: (index: number) => number; phone: boolean; onOpen: (id: string) => void };
 
@@ -57,7 +63,8 @@ function Inner({ cards, links, kind, hue, phone, onOpen }: Props) {
   const rf = useReactFlow();
   const [boxRef, box] = useBoxSize();
   const [pointed, setPointed] = useState<string | null>(null);
-  const layout = useMemo(() => cardLayout(cards.length, columnsFor(cards.length, phone)), [cards.length, phone]);
+  const columns = columnsFor(cards.length, phone);
+  const layout = useMemo(() => cardLayout(cards.length, columns), [cards.length, columns]);
   const near = useMemo(() => (pointed ? new Set([pointed, ...links.flatMap((l) => (l.source === pointed ? [l.target] : l.target === pointed ? [l.source] : []))]) : null), [pointed, links]);
 
   const nodes = useMemo<Node[]>(() => cards.map((c, i): CardFlowNode => ({
@@ -71,16 +78,15 @@ function Inner({ cards, links, kind, hue, phone, onOpen }: Props) {
     return links.flatMap((l) => {
       const from = at.get(l.source), to = at.get(l.target);
       if (!from || !to) return [];
-      // leave by the side that faces the other card
-      const [a, b] = from.row === to.row ? (from.column < to.column ? ["right", "left"] : ["left", "right"]) : from.row < to.row ? ["bottom", "top"] : ["top", "bottom"];
       const lit = pointed !== null && (l.source === pointed || l.target === pointed);
+      if (!lit && !nearby(from, to)) return [];
       return [{
-        id: `${l.source}->${l.target}`, source: l.source, target: l.target, sourceHandle: `s-${a}`, targetHandle: `t-${b}`, selectable: false, focusable: false, zIndex: lit ? 2 : 0,
+        id: `${l.source}->${l.target}`, source: l.source, target: l.target, type: "routed", data: { points: routeBetween(from, to, columns) }, selectable: false, focusable: false, zIndex: lit ? 2 : 0,
         markerEnd: { type: MarkerType.ArrowClosed, color: lit ? CHAIN.marker : "#8a84a8", width: 16, height: 16 },
         style: lit ? { stroke: CHAIN.stroke, strokeWidth: 2.5 } : { stroke: "#8a84a8", strokeWidth: 1.2, opacity: pointed ? 0.06 : 0.35 },
       }];
     });
-  }, [cards, links, layout, pointed]);
+  }, [cards, links, layout, columns, pointed]);
 
   const bounds = useMemo(() => ({ x: 0, y: 0, width: layout.width, height: layout.height }), [layout]);
   const margins = marginsFor(phone);
@@ -98,7 +104,7 @@ function Inner({ cards, links, kind, hue, phone, onOpen }: Props) {
 
   return (
     <div ref={boxRef} className="graph-canvas size-full">
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={fit?.zoom ?? 0.05} maxZoom={MAX_ZOOM} {...limits} proOptions={{ hideAttribution: true }}
+      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} minZoom={fit?.zoom ?? 0.05} maxZoom={MAX_ZOOM} {...limits} proOptions={{ hideAttribution: true }}
         nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false}
         aria-label={`Graph of ${kind}s: an arrow points to a ${kind} that needs the one it starts from. Use Tab to move between them and Enter to open one.`}>
         <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="transparent" />

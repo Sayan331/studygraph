@@ -6,7 +6,21 @@
  */
 import { ExternalLink, FileText, Play, Sparkles } from "lucide-react";
 import { clock, safeHref, youtubeUrl } from "@/lib/format";
+import { noteBlocks } from "@/lib/notes";
 import type { PathStep } from "@/lib/schemas";
+
+/** A written note with its own words and line breaks: space between paragraphs, hanging indents for lists, indented code kept as it is. */
+function NoteText({ text }: { text: string }) {
+  return (
+    <div className="mt-1 space-y-2 break-words text-muted">
+      {noteBlocks(text).map((b, i) => b.kind === "list" ? (
+        <ul key={i} className="space-y-1 pl-2">
+          {b.items.map((item, n) => <li key={n} className="flex gap-2"><span className="min-w-4 shrink-0 text-right tabular-nums">{item.marker}</span><span className="min-w-0">{item.text}</span></li>)}
+        </ul>
+      ) : <p key={i} className={b.kind === "code" ? "overflow-x-auto whitespace-pre rounded-lg bg-white/5 px-2 py-1.5 font-mono text-[12px]" : undefined}>{b.text}</p>)}
+    </div>
+  );
+}
 
 export function Resources({ step, compact = false, curated = false }: { step: PathStep; compact?: boolean; curated?: boolean }) {
   const chip = "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold";
@@ -42,7 +56,7 @@ export function Resources({ step, compact = false, curated = false }: { step: Pa
         ) : (
           <li key={`note-${f.title}`} className="flex items-start gap-3 rounded-xl border border-dashed border-line-strong p-3">
             <span className={`${chip} border border-dashed border-line-strong text-muted`}><Sparkles size={12} aria-hidden />Note</span>
-            {curated ? <span className="min-w-0 text-sm leading-snug"><b>{f.title}</b><span className="mt-0.5 block whitespace-pre-wrap break-words text-muted">{f.summary}</span></span> : (
+            {curated ? <div className="min-w-0 text-sm leading-snug"><b>{f.title}</b><NoteText text={f.summary} /></div> : (
             <span className="min-w-0 text-sm leading-snug"><b>Written by StudyGraph</b> (not from a source)
               {!compact ? <><br /><span className="text-muted">{f.summary}</span></> : <><br /><span className="text-muted">No video found yet.</span></>}</span>)}
           </li>

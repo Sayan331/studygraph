@@ -99,6 +99,48 @@ export function cardLayout(cards: number, columns: number): { positions: { x: nu
   return { positions, width: Math.min(cards, columns) * (CARD.width + CARD.gapX) - CARD.gapX, height: rows * (CARD.height + CARD.gapY) - CARD.gapY };
 }
 
+// ---------------------------------------------------------------- which lines are drawn, and where
+// Only cards side by side or one above the other are joined all the time. Any other link is drawn while one of its cards is pointed at or
+// focused, and runs through the gaps between the cards, so a line is never hidden behind a third card.
+
+export type Spot = { x: number; y: number; column: number; row: number };
+export type Point = { x: number; y: number };
+
+export const nearby = (a: Spot, b: Spot): boolean => Math.abs(a.column - b.column) + Math.abs(a.row - b.row) === 1;
+
+/** The corners of the line from card `a` to card `b`. `columns` is how many the grid has. */
+export function routeBetween(a: Spot, b: Spot, columns: number): Point[] {
+  const { width: w, height: h, gapX, gapY } = CARD;
+  const down = b.row > a.row ? 1 : -1;
+  const across = b.column > a.column ? 1 : -1;
+  const centre = (s: Spot) => s.x + w / 2, middle = (s: Spot) => s.y + h / 2;
+  if (nearby(a, b)) {
+    if (a.row === b.row) return [{ x: a.x + (across > 0 ? w : 0), y: middle(a) }, { x: b.x + (across > 0 ? 0 : w), y: middle(b) }];
+    return [{ x: centre(a), y: a.y + (down > 0 ? h : 0) }, { x: centre(b), y: b.y + (down > 0 ? 0 : h) }];
+  }
+  if (a.row === b.row) {                                                       // under the cards in between
+    const lane = a.y + h + gapY / 2;
+    return [{ x: centre(a), y: a.y + h }, { x: centre(a), y: lane }, { x: centre(b), y: lane }, { x: centre(b), y: b.y + h }];
+  }
+  const leave = a.y + (down > 0 ? h : 0), lane = leave + down * (gapY / 2);      // the gap between a's row and the next one towards b
+  if (Math.abs(b.row - a.row) === 1) return [{ x: centre(a), y: leave }, { x: centre(a), y: lane }, { x: centre(b), y: lane }, { x: centre(b), y: b.y + (down > 0 ? 0 : h) }];
+  // further rows: go down (or up) in the gap beside b's column, then into b's side
+  const right = a.column === b.column ? b.column < columns - 1 : a.column > b.column;
+  const side = b.x + (right ? w : 0), aisle = side + (right ? gapX / 2 : -gapX / 2);
+  return [{ x: centre(a), y: leave }, { x: centre(a), y: lane }, { x: aisle, y: lane }, { x: aisle, y: middle(b) }, { x: side, y: middle(b) }];
+}
+
+/** What each module needs first, for the path view: in study order, with the stage's name when it is another stage. */
+export type ModuleNeed = { moduleId: string; stageId: string; title: string; where: string };
+
+export function moduleNeeds(overview: CuratedOverview, stage: CuratedStage): Map<string, ModuleNeed[]> {
+  const all = overview.stages.flatMap((s) => s.modules.map((m) => ({ moduleId: m.id, stageId: s.id, title: m.title, where: s.id === stage.id ? "" : s.title })));
+  return new Map(stage.modules.map((m) => {
+    const sources = new Set(overview.links.filter((l) => l.target === m.id).map((l) => l.source));
+    return [m.id, all.filter((x) => sources.has(x.moduleId))];
+  }));
+}
+
 // ---------------------------------------------------------------- the concept level: one module of a loaded stage
 
 /** The stage with its ticks taken from the overview, so a tick made anywhere shows everywhere. */

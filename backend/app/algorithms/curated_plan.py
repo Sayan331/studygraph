@@ -6,7 +6,8 @@ Why this file exists:
   built from the new one answers that without reading the text back from the database: nothing but the importer can edit a curated roadmap, so the
   last imported file is what is stored.
 - A concept is recognised by its id. Its database row (and so everyone's ticks) stays when its title, module or anything else changes.
-- Code computes the study order: prerequisites first, then module, level, rank and weight.
+- Code computes the study order: prerequisites first, then module by module, and inside a module the order of the file. The author writes each
+  "why next" line for that order, so `rank`, level and weight are stored but never move a concept.
 
 No network and no database here. The data must already have passed the checks in curated_check.py.
 """
@@ -18,8 +19,6 @@ from app.algorithms.toposort import topological_order
 from app.schemas.curated import ArticleResource, ConceptItem, VideoResource
 
 NOTE_TITLE = "Written for this roadmap"
-_LEVELS = {"foundation": 0, "core": 1, "advanced": 2}
-_NO_RANK = 10**9                                      # an unranked concept comes after the ranked ones of its module and level
 
 
 @dataclass(frozen=True)
@@ -97,8 +96,7 @@ def build_desired(data: dict, videos: dict[str, dict]) -> Desired:
             if related.concept in known:
                 edges[(item.id, related.concept, related.kind)] = None
 
-    by_slug = {c["slug"]: (position[c["module"]], _LEVELS[c["level"]], c["rank"] or _NO_RANK, -c["weight"], i)
-               for i, c in enumerate(concepts)}
+    by_slug = {c["slug"]: (position[c["module"]], i) for i, c in enumerate(concepts)}
     order = topological_order(list(by_slug), [(s, t) for s, t, kind in edges if kind == "prerequisite"], priority=by_slug.__getitem__)
 
     plan = {"label": data.get("label"), "author_hours": data.get("author_hours"), "sources": data.get("sources", []),

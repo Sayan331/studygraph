@@ -17,7 +17,7 @@ import { CardList } from "./CardList";
 import { ApiError, getStage, getStages } from "@/lib/api";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
-import { awayLinks, moduleCards, moduleLinks, moduleRoadmap, placeQuery, readPlace, stageCards, stageLinks, tickOverview, withProgress, type AwayLink, type CuratedOverview, type Place } from "@/lib/curated";
+import { awayLinks, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, placeQuery, readPlace, stageCards, stageLinks, tickOverview, withProgress, type AwayLink, type CuratedOverview, type ModuleNeed, type Place } from "@/lib/curated";
 import { doneIdSet, progressLine } from "@/lib/progress";
 import { moduleColor } from "@/lib/theme";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
@@ -47,6 +47,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const openModule = useCallback((moduleId: string) => go({ module: moduleId, concept: null }), [go]);
   const select = useCallback((slug: string | null) => go({ concept: slug }, "replace"), [go]);
   const openAway = useCallback((link: AwayLink) => go({ stage: link.stageId, module: link.moduleId, concept: link.slug }), [go]);
+  const openNeed = useCallback((need: ModuleNeed) => go({ stage: need.stageId, module: need.moduleId, concept: null }), [go]);
 
   // After moving between levels the focus would be lost with the thing that was pressed: put it on the new heading.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -81,6 +82,8 @@ export function CuratedScreen({ id }: { id: string }) {
   const crumb = "rounded-full px-2 py-1 text-muted underline decoration-line underline-offset-2 hover:text-white";
 
   const levelTitle = theModule?.title ?? stage?.title ?? o.title;
+  // the roadmap's title is shown once: as the heading on the front level, in the top bar below it
+  const about = [o.is_sample ? "Sample (read-only)" : "", level === "stages" ? "" : o.title, `${conceptCount} concepts`, `${o.stages.length} stages`].filter(Boolean).join(" · ");
   const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
 
   return (
@@ -90,7 +93,7 @@ export function CuratedScreen({ id }: { id: string }) {
           <button role="tab" type="button" aria-selected={shown === "graph"} className={tabClass("graph")} onClick={() => go({ view: "graph" }, "replace")}>Graph</button>
           <button role="tab" type="button" aria-selected={shown === "path"} className={tabClass("path")} onClick={() => go({ view: "path" }, "replace")}>Path</button>
         </div>
-        <p className="ml-auto truncate text-xs text-muted sm:text-sm">{o.is_sample ? "Sample (read-only) · " : ""}{o.title} · {conceptCount} concepts · {o.stages.length} stages</p>
+        <p className="ml-auto truncate text-xs text-muted sm:text-sm">{about}</p>
       </div>
       <nav aria-label="Where you are" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1 text-sm">
         {level === "stages" ? title : (
@@ -125,7 +128,8 @@ export function CuratedScreen({ id }: { id: string }) {
                 <div className="relative h-full overflow-y-auto">
                   <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
                     <p className="mb-3 text-sm text-muted" data-testid="progress-line">{progressLine(o.progress)}</p>
-                    <CardList cards={cards} kind={level === "stages" ? "stage" : "module"} hue={hue} onOpen={level === "stages" ? openStage : openModule} />
+                    <CardList cards={cards} kind={level === "stages" ? "stage" : "module"} hue={hue} onOpen={level === "stages" ? openStage : openModule}
+                      needs={level === "modules" ? moduleNeeds(o, stage!) : undefined} onOpenNeed={openNeed} />
                   </div>
                 </div>
               )
@@ -141,10 +145,10 @@ export function CuratedScreen({ id }: { id: string }) {
                 <p className="mb-3 text-sm text-muted" data-testid="progress-line">{small.concepts.filter((c) => done.has(c.id)).length} of {small.concepts.length} done here · {progressLine(o.progress)} in all</p>
                 {signedOut && <p className="mb-3 text-sm text-muted">The boxes below are switched off while you are signed out.</p>}
                 <ol className="space-y-3">
-                  {[...steps].sort((a, b) => a.position - b.position).map((s) => {
+                  {[...steps].sort((a, b) => a.position - b.position).map((s, i) => {
                     const needs = awayLinks(view!, s.concept_slug).needs;
                     return (
-                      <StepCard key={s.concept_id} step={s} curated color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
+                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
                         done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={(slug) => go({ view: "graph", concept: slug }, "replace")}>
                         {needs.length > 0 && (
                           <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">Needs first:

@@ -1,14 +1,18 @@
 "use client";
 /**
  * CardList.tsx - the stage level and the module level of a curated roadmap as a list (the Path view, and the phone default).
- * Why: the same cards as the graph, one under another in study order, with the progress of each.
+ * Why: the same cards as the graph, one under another in study order, with the progress of each. A module also says what it needs first,
+ * because the graph shows most of those links only while a card is pointed at, and a phone cannot point.
  */
-import type { Card } from "@/lib/curated";
+import type { Card, ModuleNeed } from "@/lib/curated";
 import { moduleColor } from "@/lib/theme";
 
-type Props = { cards: Card[]; kind: "stage" | "module"; hue: (index: number) => number; onOpen: (id: string) => void };
+type Props = {
+  cards: Card[]; kind: "stage" | "module"; hue: (index: number) => number; onOpen: (id: string) => void;
+  needs?: Map<string, ModuleNeed[]>; onOpenNeed?: (need: ModuleNeed) => void;
+};
 
-export function CardList({ cards, kind, hue, onOpen }: Props) {
+export function CardList({ cards, kind, hue, onOpen, needs, onOpenNeed }: Props) {
   return (
     <ol className="space-y-3" aria-label={`${kind === "stage" ? "Stages" : "Modules"} in study order`}>
       {cards.map((c, i) => (
@@ -22,6 +26,11 @@ export function CardList({ cards, kind, hue, onOpen }: Props) {
               <span aria-hidden className="mt-2 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${c.total ? (c.done / c.total) * 100 : 0}%`, background: moduleColor(hue(i), 62) }} /></span>
             </span>
           </button>
+          {!!needs?.get(c.id)?.length && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 px-4 text-xs text-muted">Needs first:
+              {needs.get(c.id)!.map((n) => <button key={n.moduleId} type="button" onClick={() => onOpenNeed?.(n)} className="rounded-full border border-dashed border-line-strong px-2.5 py-1 text-left text-white hover:bg-panel2">{n.title}{n.where && <span className="text-muted"> ({n.where})</span>}</button>)}
+            </p>
+          )}
         </li>
       ))}
     </ol>

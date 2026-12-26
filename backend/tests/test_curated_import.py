@@ -66,18 +66,26 @@ def test_edges_skip_concepts_that_are_not_in_the_files():
     assert desired(data).edges == [("c1", "c2", "uses"), ("c1", "c2", "prerequisite")]
 
 
-def test_rank_breaks_ties_but_never_beats_a_prerequisite():
+def test_inside_a_module_the_files_order_wins_over_rank_level_and_weight():
     data = fakes.roadmap(1, 1)
-    data["concepts"] = [fakes.concept(1, "one-m1", weight=0.9), fakes.concept(2, "one-m1", rank=2), fakes.concept(3, "one-m1", rank=1),
-                        fakes.concept(4, "one-m1", rank=1, prerequisites=["c1"])]
-    assert desired(data).order == ["c3", "c2", "c1", "c4"]                            # ranked first; c4 waits for the unranked c1
+    data["concepts"] = [
+        fakes.concept(1, "one-m1", id="kneading", title="Kneading", rank=90, weight=0.1),
+        fakes.concept(2, "one-m1", id="proofing", title="Proofing", rank=12, weight=0.9),
+        fakes.concept(3, "one-m1", id="yeast", title="What yeast does", level="foundation", rank=1, weight=1.0),
+    ]
+    assert desired(data).order == ["kneading", "proofing", "yeast"]
 
 
-def test_module_and_level_come_before_rank():
+def test_a_prerequisite_listed_later_still_comes_first():
+    data = fakes.roadmap(1, 1)
+    data["concepts"] = [fakes.concept(1, "one-m1", prerequisites=["c3"]), fakes.concept(2, "one-m1"), fakes.concept(3, "one-m1")]
+    assert desired(data).order == ["c2", "c3", "c1"]                                  # c1 waits; the others keep the file's order
+
+
+def test_modules_keep_their_own_order_whatever_the_file_lists_first():
     data = fakes.roadmap(2, 1)
-    data["concepts"] = [fakes.concept(1, "one-m1", level="advanced"), fakes.concept(2, "one-m1", level="foundation"),
-                        fakes.concept(3, "one-m2", level="foundation", rank=1)]
-    assert desired(data).order == ["c2", "c1", "c3"]
+    data["concepts"] = [fakes.concept(1, "one-m2", rank=1), fakes.concept(2, "one-m1", rank=2)]
+    assert desired(data).order == ["c2", "c1"]
 
 
 # ---------- what an import would change ----------

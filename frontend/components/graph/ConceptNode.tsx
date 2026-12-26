@@ -35,7 +35,8 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
 
   return (
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className={`concept relative transition-opacity ${d.selected ? "concept-selected" : ""}`}
-      onPointerEnter={(e) => { if (e.pointerType === "mouse") d.onPoint(d.slug); }} onPointerLeave={() => d.onPoint(null)}>
+      // on movement, not on entering: opening the panel slides the graph under a still mouse, which must not change what is lit
+      onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.slug); }} onPointerLeave={() => d.onPoint(null)}>
       <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <button type="button" aria-label={label} aria-pressed={d.selected} title={label} tabIndex={d.readOnly ? -1 : 0} aria-hidden={d.readOnly || undefined} style={{ width: size, height: size, ...(d.readOnly ? { pointerEvents: "none" as const } : {}) }}
