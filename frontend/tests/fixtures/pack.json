@@ -1,0 +1,793 @@
+{
+ "view": {
+  "stages": [
+   {
+    "stage": "python",
+    "title": "Python",
+    "state": "ready",
+    "topics": 26,
+    "written": 0,
+    "parts": [
+     {
+      "number": 1,
+      "topics": [
+       {
+        "id": "python.python-c0",
+        "title": "Decorators",
+        "done": false
+       },
+       {
+        "id": "python.python-c1",
+        "title": "Generators",
+        "done": false
+       },
+       {
+        "id": "python.python-c2",
+        "title": "Context managers",
+        "done": false
+       },
+       {
+        "id": "python.python-c3",
+        "title": "Python basics 1",
+        "done": false
+       },
+       {
+        "id": "python.python-c4",
+        "title": "Python basics 2",
+        "done": false
+       },
+       {
+        "id": "python.python-c5",
+        "title": "Python basics 3",
+        "done": false
+       },
+       {
+        "id": "python.python-c6",
+        "title": "Python basics 4",
+        "done": false
+       },
+       {
+        "id": "python.python-c7",
+        "title": "Python basics 5",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 2,
+      "topics": [
+       {
+        "id": "python.python-c8",
+        "title": "Python basics 6",
+        "done": false
+       },
+       {
+        "id": "python.python-c9",
+        "title": "Python basics 7",
+        "done": false
+       },
+       {
+        "id": "python.python-c10",
+        "title": "Python basics 8",
+        "done": false
+       },
+       {
+        "id": "python.python-c11",
+        "title": "Python basics 9",
+        "done": false
+       },
+       {
+        "id": "python.python-c12",
+        "title": "Python basics 10",
+        "done": false
+       },
+       {
+        "id": "python.python-c13",
+        "title": "Python basics 11",
+        "done": false
+       },
+       {
+        "id": "python.python-c14",
+        "title": "Python basics 12",
+        "done": false
+       },
+       {
+        "id": "python.python-c15",
+        "title": "Python basics 13",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 3,
+      "topics": [
+       {
+        "id": "python.python-c16",
+        "title": "Python basics 14",
+        "done": false
+       },
+       {
+        "id": "python.python-c17",
+        "title": "Python basics 15",
+        "done": false
+       },
+       {
+        "id": "python.python-c18",
+        "title": "Python basics 16",
+        "done": false
+       },
+       {
+        "id": "python.python-c19",
+        "title": "Python basics 17",
+        "done": false
+       },
+       {
+        "id": "python.python-c20",
+        "title": "Python basics 18",
+        "done": false
+       },
+       {
+        "id": "python.python-c21",
+        "title": "Python basics 19",
+        "done": false
+       },
+       {
+        "id": "python.python-c22",
+        "title": "Python basics 20",
+        "done": false
+       },
+       {
+        "id": "python.python-c23",
+        "title": "Python basics 21",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 4,
+      "topics": [
+       {
+        "id": "python.python-c24",
+        "title": "Python basics 22",
+        "done": false
+       },
+       {
+        "id": "python.python-c25",
+        "title": "Python basics 23",
+        "done": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "stage": "databases",
+    "title": "Databases",
+    "state": "ready",
+    "topics": 26,
+    "written": 0,
+    "parts": [
+     {
+      "number": 1,
+      "topics": [
+       {
+        "id": "databases.databases-c0",
+        "title": "Indexing",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c1",
+        "title": "Transactions",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c2",
+        "title": "Joins",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c3",
+        "title": "Databases basics 1",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c4",
+        "title": "Databases basics 2",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c5",
+        "title": "Databases basics 3",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c6",
+        "title": "Databases basics 4",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c7",
+        "title": "Databases basics 5",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 2,
+      "topics": [
+       {
+        "id": "databases.databases-c8",
+        "title": "Databases basics 6",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c9",
+        "title": "Databases basics 7",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c10",
+        "title": "Databases basics 8",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c11",
+        "title": "Databases basics 9",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c12",
+        "title": "Databases basics 10",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c13",
+        "title": "Databases basics 11",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c14",
+        "title": "Databases basics 12",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c15",
+        "title": "Databases basics 13",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 3,
+      "topics": [
+       {
+        "id": "databases.databases-c16",
+        "title": "Databases basics 14",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c17",
+        "title": "Databases basics 15",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c18",
+        "title": "Databases basics 16",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c19",
+        "title": "Databases basics 17",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c20",
+        "title": "Databases basics 18",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c21",
+        "title": "Databases basics 19",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c22",
+        "title": "Databases basics 20",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c23",
+        "title": "Databases basics 21",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 4,
+      "topics": [
+       {
+        "id": "databases.databases-c24",
+        "title": "Databases basics 22",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c25",
+        "title": "Databases basics 23",
+        "done": false
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "topics_per_part": 8,
+  "max_upload_bytes": 200000
+ },
+ "prompt": {
+  "stage": "python",
+  "part": 1,
+  "parts": 4,
+  "prompt": "I am preparing for interviews with a study roadmap. Write the study notes for part 1 of 4 of the subject \"Python\".\n\n## About me\n- My level in this subject: Beginner: I know the basics.\n- My goal: placement interviews\n\n## Topics of this part\n1. id: python.python-c0\n   title: Decorators\n   depth: core; must-know\n2. id: python.python-c1\n   title: Generators\n   depth: core; must-know\n   learned after: Decorators\n3. id: python.python-c2\n   title: Context managers\n   depth: core; must-know\n4. id: python.python-c3\n   title: Python basics 1\n   depth: core; must-know\n5. id: python.python-c4\n   title: Python basics 2\n   depth: core; must-know\n6. id: python.python-c5\n   title: Python basics 3\n   depth: core; must-know\n7. id: python.python-c6\n   title: Python basics 4\n   depth: core; must-know\n8. id: python.python-c7\n   title: Python basics 5\n   depth: core; must-know\n\n## Already covered before this part\nNothing: this is the start.\n\n## Rules\n1. Write every topic listed above, using exactly its id. Do not add, merge, split or rename topics.\n2. Real links only. Every video and page must be one you are sure exists. Never guess an address or a video id.\n3. Videos: 1 or 2 free, public YouTube videos that clearly teach the topic. Give the real 11-character id, the exact title and the channel name.\n4. Video times: use only chapter times set by the video's creator (\"start_s\" and \"end_s\" in seconds, matching the chapter marks), or set both to null for the whole video. Never estimate a time.\n5. If you do not know a good real video, write \"videos\": [] for that topic. That is better than a doubtful one.\n6. Page: one free page to read (official documentation or a well-known reference), an https address, not a video.\n7. Do not invent facts, numbers, names or events. If you are not sure, say less.\n8. Plain text only: no HTML, no Markdown, no links inside the texts.\n9. Lengths: \"note\" 60 to 150 words; \"why_it_matters\" 1 or 2 sentences; 2 or 3 interview questions, each with 2 to 5 points a strong answer includes; 1 or 2 practice items (\"type\" is quick_check, exercise, task or project; \"minutes\" from 5 to 600).\n10. Answer with ONE JSON object and nothing else: no explanation before or after it, no comments, no trailing commas. If you cannot fit every topic in one answer, send the complete topics you can and I will ask for the rest.\n\n## The exact JSON\nThis shows the shape only, with made-up values. Never copy its ids or links.\n\n{\n \"format\": \"studygraph-pack-v1\",\n \"topics\": [\n  {\n   \"id\": \"copy-an-id-from-the-list\",\n   \"note\": \"A short, plain explanation of the topic.\",\n   \"why_it_matters\": \"One or two sentences.\",\n   \"questions\": [\n    {\n     \"question\": \"An interview question?\",\n     \"strong_answer_includes\": [\n      \"a point\",\n      \"another point\"\n     ]\n    },\n    {\n     \"question\": \"A second question?\",\n     \"strong_answer_includes\": [\n      \"a point\",\n      \"another point\"\n     ]\n    }\n   ],\n   \"practice\": [\n    {\n     \"type\": \"exercise\",\n     \"title\": \"A short title\",\n     \"instructions\": \"What to do, step by step.\",\n     \"minutes\": 30\n    }\n   ],\n   \"videos\": [\n    {\n     \"youtube_id\": \"XXXXXXXXXXX\",\n     \"title\": \"The video's exact title\",\n     \"channel\": \"The channel's name\",\n     \"start_s\": null,\n     \"end_s\": null,\n     \"covers\": \"What this video teaches about the topic.\"\n    }\n   ],\n   \"page\": {\n    \"url\": \"https://example.org/page\",\n    \"title\": \"The page's title\",\n    \"summary\": \"What the page gives you.\"\n   }\n  }\n ]\n}\n"
+ },
+ "result": {
+  "added": [
+   {
+    "id": "python.python-c0",
+    "title": "Decorators",
+    "done": true
+   },
+   {
+    "id": "python.python-c1",
+    "title": "Generators",
+    "done": true
+   }
+  ],
+  "problems": [
+   {
+    "id": "python.python-c2",
+    "title": "Context managers",
+    "messages": [
+     "YouTube has no video with the id zzzzzzzzzzz (mistyped, private or made up)"
+    ]
+   }
+  ],
+  "hints": [],
+  "general": [
+   "1 of its ids is not a topic of this roadmap"
+  ],
+  "fix_message": "Some of your last answer could not be added. Please fix it.\n\n- python.python-c2 (Context managers):\n    - YouTube has no video with the id zzzzzzzzzzz (mistyped, private or made up)\n- These ids are not in my list, so use exactly the ids I gave: python.invented\n- These topics were missing: python.python-c3 (Python basics 1), python.python-c4 (Python basics 2), python.python-c5 (Python basics 3), python.python-c6 (Python basics 4), python.python-c7 (Python basics 5)\n\nReply with ONE JSON object in the same format as before ({\"format\": \"studygraph-pack-v1\", \"topics\": [...]}), holding only the topics named above, each one complete. No other text. The same rules apply: real links only, never a guessed video id, \"videos\": [] if you know no good one.\n"
+ },
+ "after": {
+  "stages": [
+   {
+    "stage": "python",
+    "title": "Python",
+    "state": "ready",
+    "topics": 26,
+    "written": 2,
+    "parts": [
+     {
+      "number": 1,
+      "topics": [
+       {
+        "id": "python.python-c0",
+        "title": "Decorators",
+        "done": true
+       },
+       {
+        "id": "python.python-c1",
+        "title": "Generators",
+        "done": true
+       },
+       {
+        "id": "python.python-c2",
+        "title": "Context managers",
+        "done": false
+       },
+       {
+        "id": "python.python-c3",
+        "title": "Python basics 1",
+        "done": false
+       },
+       {
+        "id": "python.python-c4",
+        "title": "Python basics 2",
+        "done": false
+       },
+       {
+        "id": "python.python-c5",
+        "title": "Python basics 3",
+        "done": false
+       },
+       {
+        "id": "python.python-c6",
+        "title": "Python basics 4",
+        "done": false
+       },
+       {
+        "id": "python.python-c7",
+        "title": "Python basics 5",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 2,
+      "topics": [
+       {
+        "id": "python.python-c8",
+        "title": "Python basics 6",
+        "done": false
+       },
+       {
+        "id": "python.python-c9",
+        "title": "Python basics 7",
+        "done": false
+       },
+       {
+        "id": "python.python-c10",
+        "title": "Python basics 8",
+        "done": false
+       },
+       {
+        "id": "python.python-c11",
+        "title": "Python basics 9",
+        "done": false
+       },
+       {
+        "id": "python.python-c12",
+        "title": "Python basics 10",
+        "done": false
+       },
+       {
+        "id": "python.python-c13",
+        "title": "Python basics 11",
+        "done": false
+       },
+       {
+        "id": "python.python-c14",
+        "title": "Python basics 12",
+        "done": false
+       },
+       {
+        "id": "python.python-c15",
+        "title": "Python basics 13",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 3,
+      "topics": [
+       {
+        "id": "python.python-c16",
+        "title": "Python basics 14",
+        "done": false
+       },
+       {
+        "id": "python.python-c17",
+        "title": "Python basics 15",
+        "done": false
+       },
+       {
+        "id": "python.python-c18",
+        "title": "Python basics 16",
+        "done": false
+       },
+       {
+        "id": "python.python-c19",
+        "title": "Python basics 17",
+        "done": false
+       },
+       {
+        "id": "python.python-c20",
+        "title": "Python basics 18",
+        "done": false
+       },
+       {
+        "id": "python.python-c21",
+        "title": "Python basics 19",
+        "done": false
+       },
+       {
+        "id": "python.python-c22",
+        "title": "Python basics 20",
+        "done": false
+       },
+       {
+        "id": "python.python-c23",
+        "title": "Python basics 21",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 4,
+      "topics": [
+       {
+        "id": "python.python-c24",
+        "title": "Python basics 22",
+        "done": false
+       },
+       {
+        "id": "python.python-c25",
+        "title": "Python basics 23",
+        "done": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "stage": "databases",
+    "title": "Databases",
+    "state": "ready",
+    "topics": 26,
+    "written": 0,
+    "parts": [
+     {
+      "number": 1,
+      "topics": [
+       {
+        "id": "databases.databases-c0",
+        "title": "Indexing",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c1",
+        "title": "Transactions",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c2",
+        "title": "Joins",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c3",
+        "title": "Databases basics 1",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c4",
+        "title": "Databases basics 2",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c5",
+        "title": "Databases basics 3",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c6",
+        "title": "Databases basics 4",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c7",
+        "title": "Databases basics 5",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 2,
+      "topics": [
+       {
+        "id": "databases.databases-c8",
+        "title": "Databases basics 6",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c9",
+        "title": "Databases basics 7",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c10",
+        "title": "Databases basics 8",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c11",
+        "title": "Databases basics 9",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c12",
+        "title": "Databases basics 10",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c13",
+        "title": "Databases basics 11",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c14",
+        "title": "Databases basics 12",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c15",
+        "title": "Databases basics 13",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 3,
+      "topics": [
+       {
+        "id": "databases.databases-c16",
+        "title": "Databases basics 14",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c17",
+        "title": "Databases basics 15",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c18",
+        "title": "Databases basics 16",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c19",
+        "title": "Databases basics 17",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c20",
+        "title": "Databases basics 18",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c21",
+        "title": "Databases basics 19",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c22",
+        "title": "Databases basics 20",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c23",
+        "title": "Databases basics 21",
+        "done": false
+       }
+      ]
+     },
+     {
+      "number": 4,
+      "topics": [
+       {
+        "id": "databases.databases-c24",
+        "title": "Databases basics 22",
+        "done": false
+       },
+       {
+        "id": "databases.databases-c25",
+        "title": "Databases basics 23",
+        "done": false
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "topics_per_part": 8,
+  "max_upload_bytes": 200000
+ },
+ "plan": {
+  "scope": "complete",
+  "writer": "chat",
+  "subjects": [
+   {
+    "name": "Alpha",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "ztest-alpha",
+    "title": "Zeta Alpha",
+    "error": "",
+    "basic": false,
+    "prepared": {
+     "subject": "ztest-alpha",
+     "title": "Zeta Alpha",
+     "version": 2,
+     "published_on": "2026-12-27"
+    },
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "c0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 2,
+    "written": 2,
+    "shared": []
+   },
+   {
+    "name": "Python",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": "beginner",
+    "state": "ready",
+    "stage": "python",
+    "title": "Python",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "c0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 26,
+    "written": 2,
+    "shared": []
+   },
+   {
+    "name": "Databases",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "databases",
+    "title": "Databases",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "c0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 26,
+    "written": 0,
+    "shared": []
+   }
+  ],
+  "personal": {
+   "state": "done",
+   "raised": 0,
+   "added": 0,
+   "job_id": "c0000000-0000-4000-8000-0000000000aa",
+   "error": null
+  },
+  "module_id": null,
+  "notes": {},
+  "prepared_concepts": [
+   "c0000000-0000-4000-8000-000000000002",
+   "c0000000-0000-4000-8000-000000000003"
+  ],
+  "job": {
+   "id": "c0000000-0000-4000-8000-0000000000aa",
+   "status": "done"
+  },
+  "writing": {},
+  "can_continue": false,
+  "pause": "",
+  "hours_planned": 27,
+  "hours_available": null
+ },
+ "ids": {
+  "roadmap": "c0000000-0000-4000-8000-000000000001",
+  "stage": "python"
+ }
+}
