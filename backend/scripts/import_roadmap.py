@@ -41,7 +41,7 @@ from app.algorithms.curated_plan import Changes, Desired, compare
 from app.db import curated_repo
 from app.ingestion.ledger import BudgetExceeded, Ledger
 from app.ingestion.link_check import open_links
-from app.ingestion.youtube import YouTubeClient, YouTubeError, parse_video
+from app.ingestion.youtube import YouTubeClient, YouTubeError, facts_from
 from app.limits import get_limits
 
 REPO = Path(__file__).resolve().parents[2]
@@ -142,20 +142,6 @@ def keys_in_report(text: str) -> tuple[list[str], int]:
         else:
             others += 1
     return list(dict.fromkeys(keys)), others
-
-
-def facts_from(item: dict) -> checks.VideoFacts:
-    video = parse_video(item)
-    status, details = item.get("status", {}), item.get("contentDetails", {})
-    region = details.get("regionRestriction", {})
-    return checks.VideoFacts(
-        title=video.title, channel=video.channel_title, duration_s=video.duration_s,
-        chapters=tuple((int(c.start_s), c.title) for c in video.chapters),
-        privacy=status.get("privacyStatus", "public"), upload_status=status.get("uploadStatus", "processed"),
-        live=item.get("snippet", {}).get("liveBroadcastContent", "none"),
-        blocked_in_india="IN" in region.get("blocked", []) or ("allowed" in region and "IN" not in region["allowed"]),
-        age_restricted=details.get("contentRating", {}).get("ytRating") == "ytAgeRestricted",
-        views=int(item["statistics"]["viewCount"]) if "viewCount" in item.get("statistics", {}) else None)
 
 
 @dataclass

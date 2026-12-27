@@ -219,6 +219,16 @@ class SubjectLimits(BaseModel):
     calls: CallEstimates                                    # estimates shown beside the Build button
 
 
+class PackLimits(BaseModel):
+    """The prompt pack: notes written in the learner's own chat and pasted back. See app/algorithms/pack.py."""
+    topics_per_part: int = Field(ge=1, le=20)
+    max_upload_bytes: int = Field(ge=1_000, le=2_000_000)   # one pasted answer or file
+    max_topics_per_upload: int = Field(ge=1, le=100)
+    link_timeout_s: int = Field(ge=1, le=60)                # one page link
+    links_total_timeout_s: int = Field(ge=1, le=300)        # all the links of one upload together
+    max_redirects: int = Field(ge=0, le=10)
+
+
 class RateLimits(BaseModel):
     """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
@@ -258,6 +268,7 @@ class Limits(BaseModel):
     projects: ProjectLimits
     cores: CoreLimits
     subjects: SubjectLimits
+    pack: PackLimits
     rate_limits: RateLimits
     per_user: PerUserLimits
 

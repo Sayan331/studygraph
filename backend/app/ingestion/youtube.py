@@ -20,6 +20,7 @@ from collections.abc import Iterable
 
 import httpx
 
+from app.algorithms.curated_check import VideoFacts
 from app.ingestion.ledger import Ledger
 from app.schemas.resources import Chapter, ChannelInfo, VideoMeta
 
@@ -90,6 +91,21 @@ def parse_video(item: dict) -> VideoMeta:
         duration_s=duration, published_at=snippet.get("publishedAt"),
         has_captions=str(details.get("caption", "false")).lower() == "true",
         chapters=parse_chapters(description, duration))
+
+
+def facts_from(item: dict) -> VideoFacts:
+    """What the checks of a hand-picked video need, from one `videos.list` item (parts snippet, contentDetails, status, statistics)."""
+    video = parse_video(item)
+    status, details = item.get("status", {}), item.get("contentDetails", {})
+    region = details.get("regionRestriction", {})
+    return VideoFacts(
+        title=video.title, channel=video.channel_title, duration_s=video.duration_s,
+        chapters=tuple((int(c.start_s), c.title) for c in video.chapters),
+        privacy=status.get("privacyStatus", "public"), upload_status=status.get("uploadStatus", "processed"),
+        live=item.get("snippet", {}).get("liveBroadcastContent", "none"),
+        blocked_in_india="IN" in region.get("blocked", []) or ("allowed" in region and "IN" not in region["allowed"]),
+        age_restricted=details.get("contentRating", {}).get("ytRating") == "ytAgeRestricted",
+        views=int(item["statistics"]["viewCount"]) if "viewCount" in item.get("statistics", {}) else None)
 
 
 def _batches(items: list[str], size: int) -> Iterable[list[str]]:
