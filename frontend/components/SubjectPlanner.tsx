@@ -1,6 +1,6 @@
 "use client";
 /**
- * SubjectPlanner.tsx - "New roadmap" with the subject form switched on: the form, then the subjects found, then one of them is built.
+ * SubjectPlanner.tsx - "New roadmap" with the subject form switched on: the form, then the subjects found, then they are built into one roadmap.
  * Why: the learner says what they are preparing for; the server finds the subjects, each with its reason; they are first shown as a plain list
  * with one question. Tick boxes and "Add a subject" appear only for "Only some subjects". The learner chooses, and only then is anything built. What was typed and found is kept in this tab (sessionStorage), so a refresh does not ask the model again.
  */
@@ -11,12 +11,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { InviteOnly } from "./InviteOnly";
 import { isNotInvited } from "@/lib/access";
-import { buildSubject, findSubjects, getMe, listProjects, matchSubject } from "@/lib/api";
+import { buildSubjects, findSubjects, getMe, listProjects, matchSubject } from "@/lib/api";
 import { useHealth } from "@/lib/health";
 import { goals } from "@/lib/schemas";
 import { llmHeaders, MissingKeyError, useSettings } from "@/lib/settings";
 import {
-  buildNow, callsLine, chosenRows, countLine, day, EMPTY_SUBJECT_FORM, leftOutLines, preparedFor, reasonLine, subjectFormErrors, toRow,
+  chosenRows, day, EMPTY_SUBJECT_FORM, leftOutLines, preparedFor, reasonLine, subjectFormErrors, toRow, totalLine,
   type FoundSubjects, type Level, type Row, type Scope, type SubjectForm, type SubjectFormErrors,
 } from "@/lib/subjects";
 
@@ -25,8 +25,8 @@ const GOAL_LABEL = { placement: "Campus placement", job_switch: "Switching jobs"
 const LEVELS: [Level | "", string][] = [["", "Level: not said"], ["none", "Not studied yet"], ["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]];
 const STORE = "studygraph.subjects.v1";
 
-type Saved = { form: SubjectForm; found: FoundSubjects | null; rows: Row[]; scope: Scope | null; pick: string };
-const EMPTY: Saved = { form: EMPTY_SUBJECT_FORM, found: null, rows: [], scope: null, pick: "" };
+type Saved = { form: SubjectForm; found: FoundSubjects | null; rows: Row[]; scope: Scope | null };
+const EMPTY: Saved = { form: EMPTY_SUBJECT_FORM, found: null, rows: [], scope: null };
 
 function load(): Saved {
   try {
@@ -63,7 +63,7 @@ export function SubjectPlanner() {
   useEffect(() => { void useSettings.persist.rehydrate(); }, []);
   useEffect(() => { sessionStorage.setItem(STORE, JSON.stringify(saved)); }, [saved]);
 
-  const { form, found, rows, scope, pick } = saved;
+  const { form, found, rows, scope } = saved;
   const change = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
   const setForm = (patch: Partial<SubjectForm>) => {
     const next = { ...form, ...patch };
@@ -75,7 +75,7 @@ export function SubjectPlanner() {
 
   const find = useMutation({
     mutationFn: () => findSubjects(form, headers()),
-    onSuccess: (f) => change({ found: f, rows: f.subjects.map(toRow), scope: null, pick: "" }),
+    onSuccess: (f) => change({ found: f, rows: f.subjects.map(toRow), scope: null }),
   });
   const add = useMutation({
     mutationFn: () => matchSubject(adding.trim(), rows.map((r) => r.name)),
@@ -86,14 +86,15 @@ export function SubjectPlanner() {
     },
   });
   const build = useMutation({
-    mutationFn: (row: Row) => buildSubject(form, {
-      scope: scope!, build: row.name, use_core: row.core.kind === "unsure" ? row.useCore : null,
-      subjects: rows.map((r) => ({ name: r.name, reason_from: r.reason_from, quote: r.quote, project: r.project, usual_for: r.usual_for, level: r.level, ticked: scope === "complete" || r.ticked })),
+    mutationFn: () => buildSubjects(form, {
+      scope: scope!,
+      subjects: rows.map((r) => ({ name: r.name, reason_from: r.reason_from, quote: r.quote, project: r.project, usual_for: r.usual_for, level: r.level,
+        ticked: scope === "complete" || r.ticked, use_core: r.core.kind === "unsure" ? r.useCore : null })),
     }, headers()),
     onSuccess: (r) => {
       sessionStorage.removeItem(STORE);
       void qc.invalidateQueries({ queryKey: ["roadmaps"] });
-      router.replace(r.job_id && !r.prepared ? `/new?job=${r.job_id}&roadmap=${r.roadmap_id}` : `/r/${r.roadmap_id}`);
+      router.replace(r.stages > 1 ? `/c/${r.roadmap_id}` : `/r/${r.roadmap_id}`);       // both show the build's progress and what is ready
     },
   });
 
@@ -153,10 +154,9 @@ export function SubjectPlanner() {
     );
   }
 
-  const back = () => change({ found: null, rows: [], scope: null, pick: "" });
-  const current = buildNow(rows, scope, pick);
+  const back = () => change({ found: null, rows: [], scope: null });
   const chosen = chosenRows(rows, scope);
-  const prepared = current ? preparedFor(current) : null;
+  const needsKey = found.personal || chosen.some((r) => !preparedFor(r));
   return (
     <div>
       <h2 className="text-2xl font-normal tracking-[-0.03em]">What you need</h2>
@@ -170,7 +170,7 @@ export function SubjectPlanner() {
               <label className="flex items-center gap-2"><input type="radio" name="scope" checked={scope === "some"} onChange={() => change({ scope: "some" })} />Only some subjects</label>
             </div>
           </fieldset>
-          <p className="mt-2 text-sm text-muted">For now StudyGraph builds <b className="text-white">one subject at a time</b>. Several subjects in one roadmap come later.</p>
+          <p className="mt-2 text-sm text-muted">Each subject becomes a stage of one roadmap. Prepared subjects open at once; the others are planned one after another.</p>
         </>
       )}
       <ul className="mt-4 space-y-3">
@@ -223,23 +223,15 @@ export function SubjectPlanner() {
 
       {rows.length === 0 ? <button type="button" onClick={back} className="mt-6 btn-secondary">Back to the form</button> : (
       <div className="mt-6 rounded-2xl bg-panel2 p-4" data-testid="build-line">
-        {chosen.length > 1 && (
-          <label className="mb-3 block text-sm font-medium">Build first
-            <select className={input} value={current?.name ?? ""} onChange={(e) => change({ pick: e.target.value })}>
-              {!current && <option value="">Choose one</option>}
-              {chosen.map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
-            </select>
-          </label>
-        )}
-        {current && scope ? (
-          <><p className="text-sm">{countLine(rows, scope, current)}</p><p className="mt-1 text-sm text-muted">{callsLine(current, found)}</p></>
+        {chosen.length > 0 && scope ? (
+          <p className="text-sm">{totalLine(chosen, found)}</p>
         ) : (
-          <p className="text-sm text-muted">{scope === null ? "Say first whether you want the complete roadmap or only some subjects." : "Tick the subject you want built first."}</p>
+          <p className="text-sm text-muted">{scope === null ? "Say first whether you want the complete roadmap or only some subjects." : "Tick the subjects you want."}</p>
         )}
-        {current && (!prepared || found.personal) && noKey}
+        {chosen.length > 0 && needsKey && noKey}
         <div className="mt-3 flex flex-wrap gap-3">
-          <button type="button" disabled={!current || build.isPending} onClick={() => current && build.mutate(current)} className="inline-flex items-center gap-2 btn-primary disabled:opacity-40">
-            {build.isPending && <Loader2 size={18} className="animate-spin" aria-hidden />}{current ? `Build ${current.name}` : "Build"}</button>
+          <button type="button" disabled={!scope || chosen.length === 0 || build.isPending} onClick={() => build.mutate()} className="inline-flex items-center gap-2 btn-primary disabled:opacity-40">
+            {build.isPending && <Loader2 size={18} className="animate-spin" aria-hidden />}{chosen.length === 1 ? `Build ${chosen[0]!.name}` : "Build my roadmap"}</button>
           <button type="button" onClick={back} className="rounded-full px-3 py-2.5 text-muted underline">Back to the form</button>
         </div>
         {build.isError && <p role="alert" className="mt-3 text-sm text-bad">{failure(build.error)}</p>}

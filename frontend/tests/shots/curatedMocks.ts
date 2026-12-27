@@ -34,7 +34,7 @@ const TOPICS = ["Sowing seeds", "Keeping soil", "Watching the weather", "Raised 
 export function madeUp(total = 520, stageCount = 16): Data {
   const ROADMAP = uuid(3, total);
   const stages: Record<string, StageView> = {};
-  const overview: CuratedOverview = { id: ROADMAP, title: `Made-up roadmap (${total} concepts)`, topics: ["testing"], is_sample: false, stages: [], links: [], progress: { done: 0, total, percent: 0, done_concept_ids: [] },
+  const overview: CuratedOverview = { id: ROADMAP, title: `Made-up roadmap (${total} concepts)`, topics: ["testing"], is_sample: false, built: false, stages: [], links: [], progress: { done: 0, total, percent: 0, done_concept_ids: [] },
     sources: [{ title: "A made-up syllabus", url: "https://example.org/syllabus" }, { title: "A made-up guide", url: "https://example.org/guide" }], sources_note: "Made up for testing the screens.",
     author_hours: 800, time: time(4200, 24000, 90), interview_time: time(1500, 3000, 30) };
   let moduleNo = 0, conceptNo = 0;
@@ -45,7 +45,7 @@ export function madeUp(total = 520, stageCount = 16): Data {
     const inStage = Math.floor(total / stageCount) + (s < total % stageCount ? 1 : 0);
     const moduleCount = 4 + (s % 5);                                   // 4 to 8 modules, so the card grid has different shapes
     const view: StageView = { stage_id: stageId, title: stageTitle, steps: [], outside: [], extras: {}, roadmap: { id: ROADMAP, title: overview.title, topics: ["testing"], status: "ready", learner_profile: null, latest_job: null, is_sample: false, modules: [], concepts: [], edges: [], study_order: [], progress: overview.progress } };
-    const stage: CuratedOverview["stages"][number] = { id: stageId, title: stageTitle, modules: [], outcome: "You can explain each idea of this stage and build a small version of it yourself.",
+    const stage: CuratedOverview["stages"][number] = { id: stageId, title: stageTitle, state: "ready", unwritten: 0, notes_error: "", modules: [], outcome: "You can explain each idea of this stage and build a small version of it yourself.",
       author_hours: 50, project: PROJECT, time: time(270, 1500, 6), interview_time: time(100, 200, 2) };
     for (let m = 0; m < moduleCount; m++) {
       const moduleId = uuid(1, ++moduleNo);

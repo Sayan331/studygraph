@@ -38,6 +38,7 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly =
     void qc.invalidateQueries({ queryKey: ["roadmaps"] });
     void qc.invalidateQueries({ queryKey: ["path", roadmapId] });
     void qc.invalidateQueries({ queryKey: ["roadmap", roadmapId] });
+    void qc.invalidateQueries({ queryKey: ["stage", roadmapId] });
   };
 
   const e = estimate.data;

@@ -9,9 +9,9 @@ import { practiceBlocks } from "@/lib/notes";
 import type { PathStep } from "@/lib/schemas";
 
 const time = { video_minutes: 0, practice_minutes: 0, articles: 0 };
-const stageTexts = { outcome: "", author_hours: null, project: null, time, interview_time: time };
+const stageTexts = { state: "ready" as const, unwritten: 0, notes_error: "", outcome: "", author_hours: null, project: null, time, interview_time: time };
 const overview: CuratedOverview = {
-  id: "r", title: "T", topics: ["t"], is_sample: false, sources: [], sources_note: "", author_hours: null, time, interview_time: time,
+  id: "r", title: "T", topics: ["t"], is_sample: false, built: false, sources: [], sources_note: "", author_hours: null, time, interview_time: time,
   stages: [
     { id: "s1", title: "One", ...stageTexts, modules: [{ id: "m1", title: "A", position: 1, concept_ids: ["c1", "c2"], interview_ids: ["c2"] }, { id: "m2", title: "B", position: 2, concept_ids: ["c3"], interview_ids: [] }] },
     { id: "s2", title: "Two", ...stageTexts, modules: [{ id: "m3", title: "C", position: 3, concept_ids: ["c4"], interview_ids: ["c4"] }] },

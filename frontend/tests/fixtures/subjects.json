@@ -207,166 +207,614 @@
  },
  "built": {
   "roadmap_id": "b0000000-0000-4000-8000-000000000001",
-  "job_id": "b0000000-0000-4000-8000-000000000002",
-  "prepared": true
+  "job_id": "b0000000-0000-4000-8000-000000000004",
+  "stages": 3
+ },
+ "plan_queued": {
+  "scope": "some",
+  "subjects": [
+   {
+    "name": "Alpha",
+    "reason_from": "job_description",
+    "quote": "retrieval pipelines",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "ztest-alpha",
+    "title": "Zeta Alpha",
+    "error": "",
+    "basic": false,
+    "prepared": {
+     "subject": "ztest-alpha",
+     "title": "Zeta Alpha",
+     "version": 2,
+     "published_on": "2026-12-27"
+    },
+    "personal": {
+     "state": "pending",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 2,
+    "written": 2,
+    "shared": []
+   },
+   {
+    "name": "Python",
+    "reason_from": "job_description",
+    "quote": "REST APIs in Python",
+    "project": "",
+    "usual_for": "",
+    "level": "beginner",
+    "state": "waiting",
+    "stage": "python",
+    "title": "Python",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "pending",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   },
+   {
+    "name": "Databases",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "waiting",
+    "stage": "databases",
+    "title": "Databases",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "pending",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   },
+   {
+    "name": "Operating Systems",
+    "reason_from": "job_description",
+    "quote": "operating systems",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "not_chosen",
+    "stage": "",
+    "title": "",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "none",
+     "raised": 0,
+     "added": 0,
+     "job_id": null,
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   }
+  ],
+  "personal": {
+   "state": "pending",
+   "raised": 0,
+   "added": 0,
+   "job_id": "b0000000-0000-4000-8000-000000000004",
+   "error": null
+  },
+  "module_id": null,
+  "notes": {
+   "b0000000-0000-4000-8000-000000000003": [
+    {
+     "kind": "known",
+     "reason_from": "known",
+     "quote": "Flimmet",
+     "project": ""
+    }
+   ]
+  },
+  "prepared_concepts": [
+   "b0000000-0000-4000-8000-000000000002",
+   "b0000000-0000-4000-8000-000000000003"
+  ],
+  "job": {
+   "id": "b0000000-0000-4000-8000-000000000004",
+   "status": "queued"
+  },
+  "writing": {},
+  "can_continue": false,
+  "pause": "",
+  "hours_planned": 1,
+  "hours_available": null
+ },
+ "plan_paused": {
+  "scope": "some",
+  "subjects": [
+   {
+    "name": "Alpha",
+    "reason_from": "job_description",
+    "quote": "retrieval pipelines",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "ztest-alpha",
+    "title": "Zeta Alpha",
+    "error": "",
+    "basic": false,
+    "prepared": {
+     "subject": "ztest-alpha",
+     "title": "Zeta Alpha",
+     "version": 2,
+     "published_on": "2026-12-27"
+    },
+    "personal": {
+     "state": "done",
+     "raised": 1,
+     "added": 1,
+     "job_id": "b0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 3,
+    "written": 3,
+    "shared": []
+   },
+   {
+    "name": "Python",
+    "reason_from": "job_description",
+    "quote": "REST APIs in Python",
+    "project": "",
+    "usual_for": "",
+    "level": "beginner",
+    "state": "ready",
+    "stage": "python",
+    "title": "Python",
+    "error": "",
+    "basic": true,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 26,
+    "written": 0,
+    "shared": []
+   },
+   {
+    "name": "Databases",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "paused",
+    "stage": "databases",
+    "title": "Databases",
+    "error": "The stronger model's daily limit is used up. Press Continue tomorrow, or go on now with the light model: those stages are marked basic.",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "pending",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000004",
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   },
+   {
+    "name": "Operating Systems",
+    "reason_from": "job_description",
+    "quote": "operating systems",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "not_chosen",
+    "stage": "",
+    "title": "",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "none",
+     "raised": 0,
+     "added": 0,
+     "job_id": null,
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   }
+  ],
+  "personal": {
+   "state": "done",
+   "raised": 1,
+   "added": 1,
+   "job_id": "b0000000-0000-4000-8000-000000000004",
+   "error": null
+  },
+  "module_id": "b0000000-0000-4000-8000-000000000020",
+  "notes": {
+   "b0000000-0000-4000-8000-000000000003": [
+    {
+     "kind": "known",
+     "reason_from": "known",
+     "quote": "Flimmet",
+     "project": ""
+    },
+    {
+     "kind": "raised",
+     "reason_from": "job_description",
+     "quote": "REST APIs in Python",
+     "project": ""
+    }
+   ],
+   "b0000000-0000-4000-8000-000000000005": [
+    {
+     "kind": "extra",
+     "reason_from": "job_description",
+     "quote": "relational databases",
+     "project": ""
+    }
+   ]
+  },
+  "prepared_concepts": [
+   "b0000000-0000-4000-8000-000000000002",
+   "b0000000-0000-4000-8000-000000000003"
+  ],
+  "job": {
+   "id": "b0000000-0000-4000-8000-000000000004",
+   "status": "failed"
+  },
+  "writing": {},
+  "can_continue": true,
+  "pause": "strong",
+  "hours_planned": 14,
+  "hours_available": null
  },
  "plan": {
-  "plan": {
-   "scope": "some",
-   "subjects": [
-    {
-     "name": "Alpha",
-     "reason_from": "job_description",
-     "quote": "retrieval pipelines",
-     "project": "",
-     "usual_for": "",
-     "level": null,
-     "state": "built"
-    },
-    {
-     "name": "Python",
-     "reason_from": "job_description",
-     "quote": "REST APIs in Python",
-     "project": "",
-     "usual_for": "",
-     "level": "beginner",
-     "state": "later"
-    },
-    {
-     "name": "Databases",
-     "reason_from": "asked",
-     "quote": "",
-     "project": "",
-     "usual_for": "",
-     "level": null,
-     "state": "not_chosen"
-    }
-   ],
-   "prepared": {
-    "subject": "ztest-alpha",
+  "scope": "some",
+  "subjects": [
+   {
+    "name": "Alpha",
+    "reason_from": "job_description",
+    "quote": "retrieval pipelines",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "ztest-alpha",
     "title": "Zeta Alpha",
-    "version": 2,
-    "published_on": "2026-12-27"
+    "error": "",
+    "basic": false,
+    "prepared": {
+     "subject": "ztest-alpha",
+     "title": "Zeta Alpha",
+     "version": 2,
+     "published_on": "2026-12-27"
+    },
+    "personal": {
+     "state": "done",
+     "raised": 1,
+     "added": 1,
+     "job_id": "b0000000-0000-4000-8000-000000000021",
+     "error": null
+    },
+    "topics": 3,
+    "written": 3,
+    "shared": []
    },
-   "personal": {
-    "state": "done",
-    "raised": 1,
-    "added": 1,
-    "job_id": "b0000000-0000-4000-8000-000000000002",
-    "error": null
+   {
+    "name": "Python",
+    "reason_from": "job_description",
+    "quote": "REST APIs in Python",
+    "project": "",
+    "usual_for": "",
+    "level": "beginner",
+    "state": "ready",
+    "stage": "python",
+    "title": "Python",
+    "error": "",
+    "basic": true,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000021",
+     "error": null
+    },
+    "topics": 26,
+    "written": 0,
+    "shared": []
    },
-   "module_id": "b0000000-0000-4000-8000-00000000001e",
-   "notes": {
-    "b0000000-0000-4000-8000-00000000000b": [
+   {
+    "name": "Databases",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "databases",
+    "title": "Databases",
+    "error": "",
+    "basic": true,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000021",
+     "error": null
+    },
+    "topics": 25,
+    "written": 0,
+    "shared": [
      {
-      "kind": "raised",
-      "reason_from": "job_description",
-      "quote": "REST APIs in Python",
-      "project": ""
-     },
-     {
-      "kind": "known",
-      "reason_from": "known",
-      "quote": "Flimmet",
-      "project": ""
-     }
-    ],
-    "b0000000-0000-4000-8000-000000000014": [
-     {
-      "kind": "extra",
-      "reason_from": "job_description",
-      "quote": "relational databases",
-      "project": ""
+      "title": "Connectionpools",
+      "with_title": "Connectionpools",
+      "stage": "Python"
      }
     ]
    },
-   "prepared_concepts": [
-    "b0000000-0000-4000-8000-00000000000a",
-    "b0000000-0000-4000-8000-00000000000b"
+   {
+    "name": "Operating Systems",
+    "reason_from": "job_description",
+    "quote": "operating systems",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "not_chosen",
+    "stage": "",
+    "title": "",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "none",
+     "raised": 0,
+     "added": 0,
+     "job_id": null,
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   }
+  ],
+  "personal": {
+   "state": "done",
+   "raised": 1,
+   "added": 1,
+   "job_id": "b0000000-0000-4000-8000-000000000021",
+   "error": null
+  },
+  "module_id": "b0000000-0000-4000-8000-00000000003b",
+  "notes": {
+   "b0000000-0000-4000-8000-000000000003": [
+    {
+     "kind": "known",
+     "reason_from": "known",
+     "quote": "Flimmet",
+     "project": ""
+    },
+    {
+     "kind": "raised",
+     "reason_from": "job_description",
+     "quote": "REST APIs in Python",
+     "project": ""
+    }
+   ],
+   "b0000000-0000-4000-8000-000000000005": [
+    {
+     "kind": "extra",
+     "reason_from": "job_description",
+     "quote": "relational databases",
+     "project": ""
+    }
    ]
-  }
+  },
+  "prepared_concepts": [
+   "b0000000-0000-4000-8000-000000000002",
+   "b0000000-0000-4000-8000-000000000003"
+  ],
+  "job": {
+   "id": "b0000000-0000-4000-8000-000000000021",
+   "status": "done"
+  },
+  "writing": {},
+  "can_continue": false,
+  "pause": "",
+  "hours_planned": 27,
+  "hours_available": 2
  },
  "plan_failed": {
-  "plan": {
-   "scope": "some",
-   "subjects": [
-    {
-     "name": "Alpha",
-     "reason_from": "job_description",
-     "quote": "retrieval pipelines",
-     "project": "",
-     "usual_for": "",
-     "level": null,
-     "state": "built"
-    },
-    {
-     "name": "Python",
-     "reason_from": "job_description",
-     "quote": "REST APIs in Python",
-     "project": "",
-     "usual_for": "",
-     "level": "beginner",
-     "state": "later"
-    },
-    {
-     "name": "Databases",
-     "reason_from": "asked",
-     "quote": "",
-     "project": "",
-     "usual_for": "",
-     "level": null,
-     "state": "not_chosen"
-    }
-   ],
-   "prepared": {
-    "subject": "ztest-alpha",
+  "scope": "some",
+  "subjects": [
+   {
+    "name": "Alpha",
+    "reason_from": "job_description",
+    "quote": "retrieval pipelines",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "ztest-alpha",
     "title": "Zeta Alpha",
-    "version": 2,
-    "published_on": "2026-12-27"
+    "error": "",
+    "basic": false,
+    "prepared": {
+     "subject": "ztest-alpha",
+     "title": "Zeta Alpha",
+     "version": 2,
+     "published_on": "2026-12-27"
+    },
+    "personal": {
+     "state": "done",
+     "raised": 1,
+     "added": 1,
+     "job_id": "b0000000-0000-4000-8000-000000000021",
+     "error": null
+    },
+    "topics": 3,
+    "written": 3,
+    "shared": []
    },
-   "personal": {
-    "state": "failed",
-    "raised": 0,
-    "added": 0,
-    "job_id": "b0000000-0000-4000-8000-000000000002",
-    "error": "The model is busy."
+   {
+    "name": "Python",
+    "reason_from": "job_description",
+    "quote": "REST APIs in Python",
+    "project": "",
+    "usual_for": "",
+    "level": "beginner",
+    "state": "ready",
+    "stage": "python",
+    "title": "Python",
+    "error": "",
+    "basic": true,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000021",
+     "error": null
+    },
+    "topics": 26,
+    "written": 0,
+    "shared": []
    },
-   "module_id": "b0000000-0000-4000-8000-00000000001e",
-   "notes": {
-    "b0000000-0000-4000-8000-00000000000b": [
+   {
+    "name": "Databases",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "ready",
+    "stage": "databases",
+    "title": "Databases",
+    "error": "",
+    "basic": true,
+    "prepared": null,
+    "personal": {
+     "state": "done",
+     "raised": 0,
+     "added": 0,
+     "job_id": "b0000000-0000-4000-8000-000000000021",
+     "error": null
+    },
+    "topics": 25,
+    "written": 0,
+    "shared": [
      {
-      "kind": "raised",
-      "reason_from": "job_description",
-      "quote": "REST APIs in Python",
-      "project": ""
-     },
-     {
-      "kind": "known",
-      "reason_from": "known",
-      "quote": "Flimmet",
-      "project": ""
-     }
-    ],
-    "b0000000-0000-4000-8000-000000000014": [
-     {
-      "kind": "extra",
-      "reason_from": "job_description",
-      "quote": "relational databases",
-      "project": ""
+      "title": "Connectionpools",
+      "with_title": "Connectionpools",
+      "stage": "Python"
      }
     ]
    },
-   "prepared_concepts": [
-    "b0000000-0000-4000-8000-00000000000a",
-    "b0000000-0000-4000-8000-00000000000b"
+   {
+    "name": "Operating Systems",
+    "reason_from": "job_description",
+    "quote": "operating systems",
+    "project": "",
+    "usual_for": "",
+    "level": null,
+    "state": "not_chosen",
+    "stage": "",
+    "title": "",
+    "error": "",
+    "basic": false,
+    "prepared": null,
+    "personal": {
+     "state": "none",
+     "raised": 0,
+     "added": 0,
+     "job_id": null,
+     "error": null
+    },
+    "topics": 0,
+    "written": 0,
+    "shared": []
+   }
+  ],
+  "personal": {
+   "state": "failed",
+   "raised": 0,
+   "added": 0,
+   "job_id": "b0000000-0000-4000-8000-000000000021",
+   "error": "The model is busy."
+  },
+  "module_id": "b0000000-0000-4000-8000-00000000003b",
+  "notes": {
+   "b0000000-0000-4000-8000-000000000003": [
+    {
+     "kind": "known",
+     "reason_from": "known",
+     "quote": "Flimmet",
+     "project": ""
+    },
+    {
+     "kind": "raised",
+     "reason_from": "job_description",
+     "quote": "REST APIs in Python",
+     "project": ""
+    }
+   ],
+   "b0000000-0000-4000-8000-000000000005": [
+    {
+     "kind": "extra",
+     "reason_from": "job_description",
+     "quote": "relational databases",
+     "project": ""
+    }
    ]
-  }
+  },
+  "prepared_concepts": [
+   "b0000000-0000-4000-8000-000000000002",
+   "b0000000-0000-4000-8000-000000000003"
+  ],
+  "job": {
+   "id": "b0000000-0000-4000-8000-000000000021",
+   "status": "done"
+  },
+  "writing": {},
+  "can_continue": true,
+  "pause": "",
+  "hours_planned": 27,
+  "hours_available": 2
  },
  "ids": {
   "roadmap": "b0000000-0000-4000-8000-000000000001",
-  "raised": "b0000000-0000-4000-8000-00000000000b",
-  "other": "b0000000-0000-4000-8000-00000000000a",
-  "extra": "b0000000-0000-4000-8000-000000000014",
-  "extra_module": "b0000000-0000-4000-8000-00000000001e"
+  "raised": "b0000000-0000-4000-8000-000000000003",
+  "extra": "b0000000-0000-4000-8000-000000000005"
  }
 }

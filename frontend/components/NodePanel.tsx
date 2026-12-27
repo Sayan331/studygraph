@@ -22,7 +22,7 @@ import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
 import { noteLine, type SubjectPlan } from "@/lib/subjects";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; plan?: SubjectPlan | null; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined } };
+type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; plan?: SubjectPlan | null; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined; generated?: boolean } };
 
 export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated, plan }: Props) {
   const [expanded, setExpanded] = useState(false);
@@ -37,6 +37,8 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const status = conceptStatus(step);
   const prepared = plan?.prepared_concepts.includes(concept.id) ?? false;          // copied ready to study: nothing is searched for it
   const peek = phone && !expanded;
+  // `curated.generated`: one module of a roadmap built from the subject form. It is viewed like a curated one, but its text and videos are generated.
+  const file = curated !== undefined && !curated.generated;
 
   const inView = (slug: string) => !curated || curated.shown.has(slug);       // a link the view does not hold is one of `away`
   const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inView).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
@@ -56,27 +58,27 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
 
       {(plan?.notes[concept.id] ?? []).map((n) => <p key={n.kind} className="mt-2 break-words text-sm text-accent-text">{noteLine(n)}</p>)}
 
-      {curated && concept.description && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{concept.description}</p>}
+      {file && concept.description && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{concept.description}</p>}
 
-      {step && <div className="mt-3"><Resources step={step} compact={peek} curated={!!curated} /></div>}
+      {step && <div className="mt-3"><Resources step={step} compact={peek} curated={file} /></div>}
       {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} readOnly={roadmap.is_sample} /></div>}
       {!step && !waitingModule && <p className="mt-3 rounded-xl border border-line p-3 text-sm text-muted">Resources for this concept are not prepared yet.</p>}
 
       {!peek && (
         <>
           {step && <p className="mt-3 text-xs text-muted">{step.time_note}</p>}
-          {curated ? <ConceptText concept={concept} tag="h3" /> : <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>}
-          {status !== "video" && step && !roadmap.is_sample && !curated && !prepared && (
+          {file ? <ConceptText concept={concept} tag="h3" /> : <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>}
+          {status !== "video" && step && !roadmap.is_sample && !file && !prepared && (
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
-              {jobId && <JobProgress key={jobId} jobId={jobId} steps={FIND_VIDEO_STEPS} onDone={() => { void qc.invalidateQueries({ queryKey: ["path", roadmap.id] }); }}
+              {jobId && <JobProgress key={jobId} jobId={jobId} steps={FIND_VIDEO_STEPS} onDone={() => { for (const key of ["path", "roadmap", "stage"]) void qc.invalidateQueries({ queryKey: [key, roadmap.id] }); }}
                 again={{ label: "Try again", start: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())) }} onRetry={setJobId} />}
             </div>
           )}
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs, curated?.away.needs)}
           <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks, curated?.away.unlocks)}
-          {curated ? <ConceptWork concept={concept} practice={curated.extra?.practice ?? []} tag="h3" /> : (<>
+          {file ? <ConceptWork concept={concept} practice={curated.extra?.practice ?? []} tag="h3" /> : (<>
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>
           <ul className="mt-2 space-y-3">
             {concept.interview_questions.map((q) => (

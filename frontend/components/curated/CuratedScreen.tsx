@@ -6,14 +6,19 @@
  * The "Interview first" switch hides the other concepts on every level; the choice is remembered, and ticks are the same in both lists. A stage with
  * nothing marked keeps its card and says that its topics are in the full roadmap.
  * A public roadmap opens signed out: the banner says how to sign in (to tick) and how to ask for access (to build one's own).
+ * A roadmap built from the subject form with several subjects is shown here too (`built`): each subject is a stage that may still be waiting,
+ * the build's progress is said at the top, a stage's notes are written when it is first opened, and each module has its "Prepare" card.
  */
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GraphView } from "../graph/GraphView";
+import { ModulePanel } from "../ModulePanel";
+import { ModulePrepare } from "../ModulePrepare";
 import { NodePanel } from "../NodePanel";
+import { PlanNotes } from "../PlanNotes";
 import { StepCard } from "../StepCard";
 import { AccessLink } from "../AccessLink";
 import { SamplesBack } from "../SamplesBack";
@@ -22,17 +27,21 @@ import { CardGraph } from "./CardGraph";
 import { CardList } from "./CardList";
 import { ConceptText, ConceptWork } from "./ConceptAbout";
 import { summaryClass } from "./Practice";
+import { StageNote } from "./StageNote";
 import { ApiError, getStage, getStages } from "@/lib/api";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
+import { useHealth } from "@/lib/health";
+import { moduleStates } from "@/lib/modules";
 import { awayLinks, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, placeQuery, readPlace, stageCards, stageLinks, tickOverview, withProgress, type AwayLink, type CuratedOverview, type ModuleNeed, type Place } from "@/lib/curated";
 import { doneIdSet, progressLine } from "@/lib/progress";
 import { moduleColor } from "@/lib/theme";
 import { useListChoice, type ListChoice } from "@/lib/useListChoice";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { useProgress } from "@/lib/useProgress";
+import { useSubjectPlan } from "@/lib/useSubjectPlan";
 
-const noPrepare = () => {};           // a curated roadmap is never prepared
+const noPrepare = () => {};           // a curated roadmap is never prepared (a built one is, module by module)
 
 export function CuratedScreen({ id }: { id: string }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -43,7 +52,12 @@ export function CuratedScreen({ id }: { id: string }) {
   const query = params.toString();
   const overview = useQuery({ queryKey: ["stages", id], queryFn: () => getStages(id) });
   const stage = overview.data?.stages.find((s) => s.id === place.stage);
-  const loaded = useQuery({ queryKey: ["stage", id, stage?.id], queryFn: () => getStage(id, stage!.id), enabled: !!stage });
+  const loaded = useQuery({ queryKey: ["stage", id, stage?.id], queryFn: () => getStage(id, stage!.id), enabled: !!stage && stage.modules.length > 0 });
+  const built = overview.data?.built === true;
+  const subjectsOn = useHealth().data?.subjects === true;
+  const { plan, refresh } = useSubjectPlan(id, built && signedIn && subjectsOn);
+  const [prepareId, setPrepareId] = useState<string | null>(null);
+  const prepareModule = useCallback((moduleId: string) => setPrepareId(moduleId), [setPrepareId]);
   const { toggle, error, dismissError } = useProgress<CuratedOverview>(id, { key: ["stages", id], apply: tickOverview });
   const shown = place.view ?? (phone ? "path" : "graph");
   const theModule = stage?.modules.find((m) => m.id === place.module);
@@ -61,7 +75,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const pick = useCallback((next: ListChoice) => { choose(next); go({ list: null }, "replace"); }, [choose, go]);
   const openStage = useCallback((stageId: string) => go({ stage: stageId, module: null, concept: null }), [go]);
   const openModule = useCallback((moduleId: string) => go({ module: moduleId, concept: null }), [go]);
-  const select = useCallback((slug: string | null) => go({ concept: slug }, "replace"), [go]);
+  const select = useCallback((slug: string | null) => { if (slug) setPrepareId(null); go({ concept: slug }, "replace"); }, [go, setPrepareId]);
   const openAway = useCallback((link: AwayLink) => go({ stage: link.stageId, module: link.moduleId, concept: link.slug, ...(link.listed ? {} : { list: "all" as const }) }), [go]);
   const openNeed = useCallback((need: ModuleNeed) => go({ stage: need.stageId, module: need.moduleId, concept: null, ...(need.listed ? {} : { list: "all" as const }) }), [go]);
 
@@ -90,6 +104,9 @@ export function CuratedScreen({ id }: { id: string }) {
   const small = useMemo(() => (roadmap && moduleId ? moduleRoadmap(roadmap, moduleId, onlyIds) : null), [roadmap, moduleId, onlyIds]);
   const steps = useMemo(() => (view && moduleId ? moduleSteps(view.steps, moduleId, onlyIds) : []), [view, moduleId, onlyIds]);
   const shownSlugs = useMemo(() => new Set(small?.concepts.map((c) => c.slug)), [small]);
+  // whether the open module has its videos is a matter of the whole module, whichever list is shown
+  const moduleState = useMemo(() => (roadmap && view && moduleId ? moduleStates(roadmap, view.steps).find((m) => m.moduleId === moduleId) : undefined), [roadmap, view, moduleId]);
+  const unprepared = built && moduleState && !moduleState.prepared ? moduleState : undefined;
 
   if (overview.isError) return <p role="alert" className="m-6 rounded-lg border border-line bg-panel p-4">{overview.error instanceof ApiError && overview.error.status === 404 ? "This roadmap does not exist (or is not yours)." : overview.error.message}</p>;
   if (!overview.data || phone === null) return <p role="status" className="m-6 text-muted">Loading roadmap…</p>;
@@ -108,14 +125,17 @@ export function CuratedScreen({ id }: { id: string }) {
   const progress = listProgress(o, only);
   const empty = level === "concepts" ? small !== null && small.concepts.length === 0 : cards.length === 0 && !!only;
   const folded = phone && shown === "graph";
-  const aboutBlock = level === "stages" ? <RoadmapAbout overview={o} interview={interview} folded={folded} /> : stage ? <StageAbout stage={stage} interview={interview} folded={folded} /> : null;
+  const aboutBlock = built ? null : level === "stages" ? <RoadmapAbout overview={o} interview={interview} folded={folded} /> : stage ? <StageAbout stage={stage} interview={interview} folded={folded} /> : null;
+  const listName = built ? "Must-know first" : "Interview first";
+  const marking = built ? "marked must-know" : "marked Interview first";
+  const notPlanned = built && level === "modules" && stage!.modules.length === 0;
   const listClass = (t: ListChoice) => `rounded-full px-3 py-1.5 text-sm ${(interview ? "interview" : "full") === t ? "bg-accent font-medium text-white" : "text-muted hover:bg-panel2"}`;
   const tabClass = (t: "graph" | "path") => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-white font-medium text-ink" : "text-muted hover:bg-panel2"}`;
   const crumb = "rounded-full px-2 py-1 text-muted underline decoration-line underline-offset-2 hover:text-white";
 
   const levelTitle = theModule?.title ?? stage?.title ?? o.title;
   // the roadmap's title is shown once: as the heading on the front level, in the top bar below it
-  const about = [o.is_sample ? "Public" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${o.stages.length} stages`].filter(Boolean).join(" · ");
+  const about = [o.is_sample ? "Public" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${o.stages.length} ${built ? "subjects" : "stages"}`].filter(Boolean).join(" · ");
   const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 basis-40 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
 
   return (
@@ -127,7 +147,7 @@ export function CuratedScreen({ id }: { id: string }) {
         </div>
         {marked.size > 0 && (
           <div role="group" aria-label="Which concepts" className="flex gap-1 rounded-full border border-line">
-            <button type="button" aria-pressed={interview} className={listClass("interview")} onClick={() => pick("interview")}>Interview first · {marked.size}</button>
+            <button type="button" aria-pressed={interview} className={listClass("interview")} onClick={() => pick("interview")}>{listName} · {marked.size}</button>
             <button type="button" aria-pressed={!interview} className={listClass("full")} onClick={() => pick("full")}>Full roadmap · {conceptCount(o)}</button>
           </div>
         )}
@@ -143,7 +163,7 @@ export function CuratedScreen({ id }: { id: string }) {
         )}
         {level === "stages" ? title : (
           <>
-            <button type="button" className={`${crumb} shrink-0`} onClick={() => go({ stage: null, module: null, concept: null })}>All stages</button>
+            <button type="button" className={`${crumb} shrink-0`} onClick={() => go({ stage: null, module: null, concept: null })}>{built ? "All subjects" : "All stages"}</button>
             <ChevronRight size={14} aria-hidden className="shrink-0 text-muted" />
             {level === "modules" ? title : (
               <>
@@ -164,17 +184,25 @@ export function CuratedScreen({ id }: { id: string }) {
           <button type="button" onClick={dismissError} className="rounded-full px-2 text-muted hover:text-white" aria-label="Dismiss this message">Dismiss</button>
         </div>
       )}
+      {built && plan && level === "stages" && <PlanNotes roadmapId={o.id} plan={plan} titles={{}} onStarted={refresh} />}
+      {built && stage && <StageNote key={stage.id} roadmapId={o.id} stage={stage} plan={plan} onStarted={refresh} />}
+      {unprepared && shown === "graph" && (
+        <p className="flex flex-wrap items-center gap-2 border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">This module has no videos yet.
+          <button type="button" onClick={() => { select(null); setPrepareId(unprepared.moduleId); }} className="btn-secondary btn-sm">Prepare this module</button></p>
+      )}
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1" role="tabpanel">
-          {empty ? (
+          {notPlanned ? (
+            <p className="m-6 rounded-lg border border-line bg-panel p-4">This subject has no topics yet. They appear here when it has been planned.</p>
+          ) : empty ? (
             <div className="m-6 rounded-lg border border-line bg-panel p-4">
-              <p>{level === "modules" ? "Nothing in this stage is marked Interview first. Its topics are in the full roadmap." : "Nothing here is marked Interview first."}</p>
+              <p>{level === "modules" ? `Nothing in this ${built ? "subject" : "stage"} is ${marking}. Its topics are in the full roadmap.` : `Nothing here is ${marking}.`}</p>
               <button type="button" onClick={() => pick("full")} className="btn-secondary btn-sm mt-3">Show the full roadmap</button>
             </div>
           ) : level !== "concepts" ? (
             shown === "graph" ? (
               <div className="flex h-full flex-col">
-                <div className="max-h-[55%] shrink-0 overflow-y-auto border-b border-line px-4 py-2.5">{aboutBlock}</div>
+                {aboutBlock && <div className="max-h-[55%] shrink-0 overflow-y-auto border-b border-line px-4 py-2.5">{aboutBlock}</div>}
                 <div className="min-h-0 flex-1">
                   <CardGraph key={`${spot}/${interview}`} cards={cards} links={links} kind={level === "stages" ? "stage" : "module"} hue={hue} phone={phone} onOpen={level === "stages" ? openStage : openModule} />
                 </div>
@@ -182,7 +210,7 @@ export function CuratedScreen({ id }: { id: string }) {
             ) : (
               <div className="relative h-full overflow-y-auto">
                 <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
-                  <div className="mb-4">{aboutBlock}</div>
+                  {aboutBlock && <div className="mb-4">{aboutBlock}</div>}
                   <p className="mb-3 text-sm text-muted" data-testid="progress-line">{progressLine(progress)}</p>
                   <CardList cards={cards} kind={level === "stages" ? "stage" : "module"} hue={hue} onOpen={level === "stages" ? openStage : openModule}
                     needs={level === "modules" ? moduleNeeds(o, stage!, only) : undefined} onOpenNeed={openNeed} />
@@ -194,19 +222,20 @@ export function CuratedScreen({ id }: { id: string }) {
           ) : !roadmap || !small ? (
             <p role="status" className="m-6 text-muted">Loading this stage…</p>
           ) : shown === "graph" ? (
-            <GraphView key={`${theModule!.id}/${interview}`} roadmap={small} steps={steps} selected={concept?.slug ?? null} onSelect={select} onPrepareModule={noPrepare} phone={phone} curated={{ hue: stageIndex + moduleIndex }} />
+            <GraphView key={`${theModule!.id}/${interview}`} roadmap={small} steps={steps} selected={concept?.slug ?? null} onSelect={select} onPrepareModule={built ? prepareModule : noPrepare} phone={phone} curated={built ? undefined : { hue: stageIndex + moduleIndex }} />
           ) : (
             <div className="relative h-full overflow-y-auto">
               <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
                 <p className="mb-3 text-sm text-muted" data-testid="progress-line">{small.concepts.filter((c) => done.has(c.id)).length} of {small.concepts.length} done here · {progressLine(progress)} in all</p>
                 {signedOut && <p className="mb-3 text-sm text-muted">Ticks need an account: a box takes you to sign-in.</p>}
+                {unprepared && <div className="mb-3"><ModulePrepare key={unprepared.moduleId} roadmapId={o.id} moduleId={unprepared.moduleId} title={unprepared.title} concepts={unprepared.concepts} /></div>}
                 <ol className="space-y-3">
                   {steps.map((s, i) => {
                     const needs = awayLinks(view!, s.concept_slug, only).needs;
                     const full = small.concepts.find((c) => c.slug === s.concept_slug);
                     const extra = view!.extras[s.concept_slug];
                     return (
-                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} priority={extra?.priority} description={full?.description} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn} signInHref={signInHref}
+                      <StepCard key={s.concept_id} step={s} curated={!built} place={{ number: i + 1, of: steps.length }} priority={extra?.priority} description={full?.description} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn} signInHref={signInHref}
                         done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={(slug) => go({ view: "graph", concept: slug }, "replace")}
                         after={full && (
                           <details className="mt-2 text-sm">
@@ -229,8 +258,11 @@ export function CuratedScreen({ id }: { id: string }) {
           )}
         </div>
         {level === "concepts" && shown === "graph" && concept && roadmap && view && (
-          <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={undefined} roadmap={roadmap} phone={phone} onSelect={select} onClose={() => select(null)}
-            curated={{ away: awayLinks(view, concept.slug, only), onOpen: openAway, shown: shownSlugs, extra: view.extras[concept.slug] }} />
+          <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={unprepared} roadmap={roadmap} phone={phone} onSelect={select} onClose={() => select(null)}
+            plan={plan} curated={{ away: awayLinks(view, concept.slug, only), onOpen: openAway, shown: shownSlugs, extra: view.extras[concept.slug], generated: built }} />
+        )}
+        {level === "concepts" && shown === "graph" && !concept && unprepared && prepareId === unprepared.moduleId && (
+          <ModulePanel key={unprepared.moduleId} roadmapId={o.id} module={unprepared} phone={phone} readOnly={false} onClose={() => setPrepareId(null)} />
         )}
       </div>
     </div>

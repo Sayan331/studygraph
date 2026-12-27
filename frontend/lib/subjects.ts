@@ -27,17 +27,28 @@ export const foundSubjects = z.object({
 export type FoundSubjects = z.infer<typeof foundSubjects>;
 export const matchedSubject = z.object({ duplicate_of: z.string().nullable(), subject: suggestion.nullable() });
 export type MatchedSubject = z.infer<typeof matchedSubject>;
-export const subjectBuilt = z.object({ roadmap_id: z.string(), job_id: z.string().nullable(), prepared: z.boolean() });
+export const subjectBuilt = z.object({ roadmap_id: z.string(), job_id: z.string().nullable(), stages: z.number() });
 export type SubjectBuilt = z.infer<typeof subjectBuilt>;
 
 export const topicNote = z.object({ kind: z.enum(["raised", "extra", "known"]), reason_from: z.string(), quote: z.string(), project: z.string().default("") });
 export type TopicNote = z.infer<typeof topicNote>;
-export const subjectPlan = z.object({
-  scope: z.enum(["complete", "some"]),
-  subjects: z.array(z.object({ name: z.string(), reason_from: reasonFrom, quote: z.string(), project: z.string(), usual_for: z.string().default(""), level: level.nullable(), state: z.enum(["built", "later", "not_chosen"]) })),
+export const stageState = z.enum(["waiting", "planning", "ready", "paused", "failed"]);
+export type StageState = z.infer<typeof stageState>;
+const personalState = z.object({ state: z.enum(["none", "pending", "done", "failed"]), raised: z.number(), added: z.number(), job_id: z.string().nullable(), error: z.string().nullable() });
+export const planSubject = z.object({
+  name: z.string(), reason_from: reasonFrom, quote: z.string(), project: z.string(), usual_for: z.string().default(""), level: level.nullable(),
+  state: z.enum([...stageState.options, "not_chosen"]),
+  stage: z.string(), title: z.string(), error: z.string(), basic: z.boolean(),           // `stage` is "" for a subject that was not chosen
   prepared: z.object({ subject: z.string(), title: z.string(), version: z.number(), published_on: z.string() }).nullable(),
-  personal: z.object({ state: z.enum(["none", "pending", "done", "failed"]), raised: z.number(), added: z.number(), job_id: z.string().nullable(), error: z.string().nullable() }),
+  personal: personalState, topics: z.number(), written: z.number(),
+  shared: z.array(z.object({ title: z.string(), with_title: z.string(), stage: z.string() })),
+});
+export type PlanSubject = z.infer<typeof planSubject>;
+export const subjectPlan = z.object({
+  scope: z.enum(["complete", "some"]), subjects: z.array(planSubject), personal: personalState,
   module_id: z.string().nullable(), notes: z.record(z.string(), z.array(topicNote)), prepared_concepts: z.array(z.string()),
+  job: z.object({ id: z.string(), status: z.string() }).nullable(), writing: z.record(z.string(), z.string()),       // stage -> its notes job
+  can_continue: z.boolean(), pause: z.string(), hours_planned: z.number(), hours_available: z.number().nullable(),
 });
 export type SubjectPlan = z.infer<typeof subjectPlan>;
 export const planAnswer = z.object({ plan: subjectPlan.nullable() });
@@ -89,12 +100,6 @@ export function reasonLine(s: { reason_from: ReasonFrom; quote: string; project:
 /** The subjects the roadmap is for: all of them, or the ticked ones. */
 export const chosenRows = (rows: Row[], scope: Scope | null): Row[] => (scope === "complete" ? rows : scope === "some" ? rows.filter((r) => r.ticked) : []);
 
-/** The one built now: the only chosen one, or the one picked. */
-export function buildNow(rows: Row[], scope: Scope | null, pick: string): Row | null {
-  const chosen = chosenRows(rows, scope);
-  return chosen.find((r) => r.name === pick) ?? (chosen.length === 1 || scope === "complete" ? chosen[0] ?? null : null);
-}
-
 /** The prepared subject this row would be copied from, or null when it is planned. */
 export function preparedFor(row: Row): CoreOption | null {
   if (row.core.kind === "matched") return row.core.options[0] ?? null;
@@ -113,10 +118,18 @@ export function callsLine(row: Row, found: Pick<FoundSubjects, "calls" | "person
   return `About ${calls(light + strong)}${strong > 0 ? `, ${strong} on the slower model` : ""}.`;
 }
 
-export function countLine(rows: Row[], scope: Scope, current: Row): string {
-  const n = chosenRows(rows, scope).length;
-  if (n === 1) return `1 subject: ${current.name}.`;
-  return `${n} subjects chosen. Building now: ${current.name}. The other ${n === 2 ? "one comes" : `${n - 1} come`} later.`;
+/** What building the chosen subjects takes, added up. Planning all of them happens in one go; notes are written later, a stage at a time. */
+export function totalLine(chosen: Row[], found: Pick<FoundSubjects, "calls" | "personal">): string {
+  if (chosen.length === 0) return "";
+  if (chosen.length === 1) return `1 subject. ${callsLine(chosen[0]!, found)}`;
+  const planned = chosen.filter((r) => !preparedFor(r)).length, prepared = chosen.length - planned;
+  const perPrepared = found.personal ? found.calls.prepared : { light: 0, strong: 0 };
+  const light = planned * found.calls.planned.light + prepared * perPrepared.light;
+  const strong = planned * found.calls.planned.strong + prepared * perPrepared.strong;
+  const start = `${chosen.length} subjects, each a stage of one roadmap.`;
+  const ready = prepared > 0 ? ` ${prepared} prepared and ready at once.` : "";
+  if (light + strong === 0) return `${start}${ready} No model calls.`;
+  return `${start}${ready} About ${calls(light + strong)}${strong > 0 ? `, ${strong} on the slower model` : ""}, one subject after another.`;
 }
 
 export const day = (iso: string): string => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -142,4 +155,47 @@ export function personalLine(p: SubjectPlan["personal"]): string {
 export function noteLine(n: TopicNote): string {
   if (n.kind === "known") return "You said you know this";
   return `${n.kind === "raised" ? "Raised for you" : "Added for you"}: “${n.quote}”`;
+}
+
+// ---------------------------------------------------------------- a roadmap of several subjects, while and after it is built
+
+/** The subjects that are stages of the roadmap (the others were not chosen). */
+export const stagesOf = (plan: Pick<SubjectPlan, "subjects">): PlanSubject[] => plan.subjects.filter((s) => s.state !== "not_chosen");
+
+export const isBuilding = (plan: Pick<SubjectPlan, "job">): boolean => plan.job?.status === "queued" || plan.job?.status === "running";
+
+export const STATE_WORDS: Record<StageState, string> = {
+  waiting: "Waiting to be planned", planning: "Being planned now", ready: "Ready", paused: "Paused", failed: "Not planned",
+};
+
+const PAUSE_LINES: Record<string, string> = {
+  daily: "You have reached today's limit of planned subjects. Press Continue tomorrow.",
+  strong: "The stronger model's daily limit is used up. Press Continue tomorrow, or go on now with the light model: those stages are marked basic.",
+  quota: "Your model key's daily limit is used up. Press Continue tomorrow.",
+  provider: "The model's service kept failing. Press Continue in a while.",
+  auth: "Your model key was rejected. Check it in Settings, then press Continue.",
+  stopped: "Stopped. What is ready stays; press Continue to go on.",
+};
+
+/** One sentence about where the build is; "" when everything is planned and fitted. */
+export function buildLine(plan: Pick<SubjectPlan, "subjects" | "job" | "pause" | "personal">): string {
+  const stages = stagesOf(plan), ready = stages.filter((s) => s.state === "ready").length;
+  if (isBuilding(plan)) {
+    const now = stages.find((s) => s.state === "planning");
+    if (ready === stages.length) return "Adding the part for your job and projects…";
+    return `${ready} of ${stages.length} subjects ready.${now ? ` Planning ${now.title} now.` : ""} You can close this page and come back.`;
+  }
+  if (ready === stages.length) return "";
+  const left = `${ready} of ${stages.length} subjects ready.`;
+  if (plan.pause) return `${left} ${PAUSE_LINES[plan.pause] ?? "Paused. Press Continue to go on."}`;
+  if (stages.some((s) => s.state === "failed")) return `${left} Some subjects could not be planned; the others are not affected.`;
+  return `${left} Press Continue to plan the rest.`;
+}
+
+/** With a date: what is planned against what the learner has. "" without a date or before anything is planned. */
+export function hoursLine(plan: Pick<SubjectPlan, "hours_planned" | "hours_available">): string {
+  const { hours_planned: planned, hours_available: has } = plan;
+  if (has === null || planned === 0) return "";
+  const line = `Planned: about ${planned} h. You have about ${has} h until your date.`;
+  return planned > has ? `${line} Start with the must-know topics.` : line;
 }

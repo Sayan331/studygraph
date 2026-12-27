@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { percentOf } from "./progress";
+import { STATE_WORDS, stageState } from "./subjects";
 import { pathStep, progressSummary, roadmapView, type PathStep, type ProgressSummary, type RoadmapView } from "./schemas";
 
 export const studyTime = z.object({ video_minutes: z.number(), practice_minutes: z.number(), articles: z.number() });
@@ -21,7 +22,9 @@ export type PracticeItem = z.infer<typeof practiceItem>;
 
 export const curatedOverview = z.object({
   id: z.string(), title: z.string(), topics: z.array(z.string()), is_sample: z.boolean().default(false),
+  built: z.boolean().default(false),                    // built from the subject form: its stages fill one by one
   stages: z.array(z.object({
+    state: stageState.default("ready"), unwritten: z.number().default(0), notes_error: z.string().default(""),
     id: z.string(), title: z.string(), outcome: z.string(), author_hours: z.number().nullable(), project: practiceItem.nullable(),
     time: studyTime, interview_time: studyTime,
     modules: z.array(z.object({ id: z.string(), title: z.string(), position: z.number(), concept_ids: z.array(z.string()), interview_ids: z.array(z.string()) })),
@@ -112,7 +115,7 @@ export function stageCards(overview: CuratedOverview, only: Only = null): Card[]
   return overview.stages.map((s, i) => {
     const modules = s.modules.filter((m) => listed(m.concept_ids, only).length > 0);
     const ids = modules.flatMap((m) => listed(m.concept_ids, only));
-    const detail = ids.length ? `${plural(modules.length, "module")} · ${plural(ids.length, "concept")}` : NOT_LISTED;
+    const detail = ids.length ? `${plural(modules.length, "module")} · ${plural(ids.length, "concept")}` : s.state !== "ready" ? STATE_WORDS[s.state] : NOT_LISTED;
     return { id: s.id, number: i + 1, title: s.title, detail, done: count(ids, done), total: ids.length };
   });
 }

@@ -135,9 +135,14 @@ export const giveReason = (id: string, questionId: string, reason: string, heade
 export const findSubjects = (form: SubjectForm, headers: Record<string, string>): Promise<FoundSubjects> =>
   request("/subjects/find", foundSubjects, { method: "POST", body: { form: toPlanForm(form) }, headers });
 export const matchSubject = (name: string, existing: string[]): Promise<MatchedSubject> => request("/subjects/match", matchedSubject, { method: "POST", body: { name, existing } });
-export type BuildBody = { scope: "complete" | "some"; build: string; use_core: string | null; subjects: { name: string; reason_from: string; quote: string; project: string; usual_for: string; level: string | null; ticked: boolean }[] };
-export const buildSubject = (form: SubjectForm, body: BuildBody, headers: Record<string, string>): Promise<SubjectBuilt> =>
+export type BuildBody = { scope: "complete" | "some"; subjects: { name: string; reason_from: string; quote: string; project: string; usual_for: string; level: string | null; ticked: boolean; use_core: string | null }[] };
+export const buildSubjects = (form: SubjectForm, body: BuildBody, headers: Record<string, string>): Promise<SubjectBuilt> =>
   request("/subjects/build", subjectBuilt, { method: "POST", body: { form: toPlanForm(form), ...body }, headers });
 export const getSubjectPlan = (roadmapId: string): Promise<SubjectPlan | null> => request(`/subjects/plans/${roadmapId}`, planAnswer).then((r) => r.plan);
-export const retryPersonalPart = (roadmapId: string, headers: Record<string, string>): Promise<{ job_id: string }> =>
-  request(`/subjects/plans/${roadmapId}/personal`, subjectBuilt, { method: "POST", headers }).then((r) => ({ job_id: r.job_id ?? "" }));
+/** "Continue" and "Try again": plan what is left of a roadmap built subject by subject. `light`: go on without the stronger model. */
+export const continueBuild = (roadmapId: string, headers: Record<string, string>, light = false): Promise<{ job_id: string }> =>
+  request(`/subjects/plans/${roadmapId}/continue`, subjectBuilt, { method: "POST", body: { light }, headers }).then((r) => ({ job_id: r.job_id ?? "" }));
+export const stopBuild = (roadmapId: string): Promise<SubjectBuilt> => request(`/subjects/plans/${roadmapId}/stop`, subjectBuilt, { method: "POST" });
+/** The notes of one stage; `job_id` null = there is nothing to write. */
+export const writeStageNotes = (roadmapId: string, stageId: string, headers: Record<string, string>): Promise<SubjectBuilt> =>
+  request(`/subjects/plans/${roadmapId}/stages/${encodeURIComponent(stageId)}/notes`, subjectBuilt, { method: "POST", headers });

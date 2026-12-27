@@ -2,10 +2,11 @@
 /**
  * RoadmapScreen.tsx - the roadmap page: header, Graph / Path tabs, node panel. Graph is the desktop default, Path is the phone default.
  * Data: GET /roadmaps/{id} (concepts, edges) and GET /roadmaps/{id}/path (resources per concept); with the subject form switched on, also
- * GET /subjects/plans/{id} (prepared or not, why topics moved up, subjects still to come).
+ * GET /subjects/plans/{id} (how far the build is, why topics moved up). A roadmap of several subjects is sent on to the stage screens (/c/{id}).
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { GraphView } from "./graph/GraphView";
 import { ModulePanel } from "./ModulePanel";
 import { NodePanel } from "./NodePanel";
@@ -18,8 +19,10 @@ import { SamplesBack } from "./SamplesBack";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
 import { moduleStates } from "@/lib/modules";
-import { ApiError, getPath, getRoadmap, getSubjectPlan } from "@/lib/api";
+import { ApiError, getPath, getRoadmap } from "@/lib/api";
 import { useHealth } from "@/lib/health";
+import { isBuilding, stagesOf } from "@/lib/subjects";
+import { useSubjectPlan } from "@/lib/useSubjectPlan";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 
 type Tab = "graph" | "path";
@@ -33,8 +36,10 @@ export function RoadmapScreen({ id }: { id: string }) {
   const path = useQuery({ queryKey: ["path", id], queryFn: () => getPath(id) });
   const signedIn = useAuth((s) => s.status === "signedIn");
   const subjectsOn = useHealth().data?.subjects === true;
-  const plan = useQuery({ queryKey: ["plan", id], queryFn: () => getSubjectPlan(id), retry: false, enabled: subjectsOn && signedIn && roadmap.data?.is_sample === false }).data ?? null;
-  const qc = useQueryClient();
+  const { plan, refresh } = useSubjectPlan(id, subjectsOn && signedIn && roadmap.data?.is_sample === false);
+  const router = useRouter();
+  const several = !!plan && stagesOf(plan).length > 1;
+  useEffect(() => { if (several) router.replace(`/c/${id}`); }, [several, router, id]);
   const shown: Tab = tab ?? (phone ? "path" : "graph");
   const steps = useMemo(() => path.data?.steps ?? [], [path.data]);
   const [prepareId, setPrepareId] = useState<string | null>(null);
@@ -42,7 +47,7 @@ export function RoadmapScreen({ id }: { id: string }) {
   const prepareModule = useCallback((moduleId: string) => { setSelected(null); setPrepareId(moduleId); }, []);
 
   if (roadmap.isError) return <p role="alert" className="m-6 rounded-lg border border-line bg-panel p-4">{roadmap.error instanceof ApiError && roadmap.error.status === 404 ? "This roadmap does not exist (or is not yours)." : roadmap.error.message}</p>;
-  if (!roadmap.data || phone === null) return <p role="status" className="m-6 text-muted">Loading roadmap…</p>;
+  if (!roadmap.data || phone === null || several) return <p role="status" className="m-6 text-muted">Loading roadmap…</p>;
 
   const r = roadmap.data;
   const concept = r.concepts.find((c) => c.slug === selected);
@@ -53,9 +58,11 @@ export function RoadmapScreen({ id }: { id: string }) {
   const conceptModule = concept ? states.find((m) => m.moduleId === concept.module_id && !m.prepared) : undefined;
   // Work in progress, or work that stopped, comes from the server, so it is found after closing the tab. A stopped module job is old news once the module is prepared.
   const latest = r.latest_job;
-  // A personal part that failed is said (with its "Try again") by the plan notes, not by a second job box.
-  const inNotes = latest?.kind === "build_stages" && plan?.personal.state === "failed";
+  // A build and its failures are said by the plan notes (with "Continue" and "Stop"), not by a second job box.
+  const inNotes = !!plan && (latest?.kind === "build_stages" || latest?.kind === "write_notes");
   const job = latest && !inNotes && latest.status !== "done" && !(latest.status === "failed" && latest.module_id && states.some((m) => m.moduleId === latest.module_id && m.prepared)) ? latest : null;
+  const notes = plan && <PlanNotes roadmapId={r.id} plan={plan} titles={Object.fromEntries(r.concepts.map((c) => [c.id, c.title]))} onStarted={refresh} />;
+  if (plan && r.concepts.length === 0) return <div className="mx-auto max-w-xl px-4 py-8"><h1 className="mb-5 text-2xl font-normal tracking-[-0.03em]">{r.title}</h1>{notes}{!isBuilding(plan) && !plan.can_continue && <p className="mt-3 text-muted">This roadmap has no topics.</p>}</div>;
   if (job && job.kind === "generate" && r.concepts.length === 0) return <div className="mx-auto max-w-xl px-4 py-8"><h1 className="mb-5 text-2xl font-normal tracking-[-0.03em]">{r.title}</h1><RoadmapJob roadmap={r} job={job} full /></div>;
   const tabClass = (t: Tab) => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-white font-medium text-ink" : "text-muted hover:bg-panel2"}`;
 
@@ -70,8 +77,7 @@ export function RoadmapScreen({ id }: { id: string }) {
         <p className={`ml-auto min-w-0 truncate text-xs text-muted sm:text-sm ${r.is_sample ? "max-sm:hidden" : ""}`}>{r.is_sample ? "Sample (read-only) · " : ""}{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
       </div>
       {job && <div className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-line bg-panel2 px-4 py-2"><RoadmapJob key={job.id} roadmap={r} job={job} /></div>}
-      {plan && <PlanNotes roadmapId={r.id} plan={plan} titles={Object.fromEntries(r.concepts.map((c) => [c.id, c.title]))}
-        onStarted={() => { void qc.invalidateQueries({ queryKey: ["plan", id] }); void qc.invalidateQueries({ queryKey: ["roadmap", id] }); void qc.invalidateQueries({ queryKey: ["roadmaps"] }); }} />}
+      {notes}
       {r.is_sample && signedOut && (
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it. To build your own roadmap, <AccessLink />.</p>
       )}
