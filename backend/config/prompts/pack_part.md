@@ -6,8 +6,10 @@ I am preparing for interviews with a study roadmap. Write the study notes for pa
 {{words}}
 ## Topics of this part
 {{topics}}
+
 ## Already covered before this part
 {{before}}
+
 ## Rules
 1. Write every topic listed above, using exactly its id. Do not add, merge, split or rename topics.
 2. Real links only. Every video and page must be one you are sure exists. Never guess an address or a video id.
