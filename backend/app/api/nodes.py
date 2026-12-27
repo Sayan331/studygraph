@@ -47,6 +47,8 @@ async def regenerate_node(
     roadmap_id, module_id, has_video = where
     if has_video:
         raise HTTPException(status_code=409, detail="This concept already has a video; only concepts without one can be regenerated.")
+    if await repo.is_prepared_by_core(session, concept_id=concept_id):
+        raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "regenerate_node")

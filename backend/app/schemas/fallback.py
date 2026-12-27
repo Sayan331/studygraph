@@ -20,7 +20,7 @@ class FallbackItem(BaseModel):
     domain: str = ""                      # article only: the site (e.g. "medium.com"), shown separately from the title
     section: str = ""                     # article: which part to read, from the snippet and title (may be empty)
     summary: str = ""                     # article: our own 1-2 sentences; note: the note itself
-    source: Literal["web_search", "studygraph"] = "web_search"
+    source: Literal["web_search", "studygraph", "prepared"] = "web_search"       # prepared: from a subject core
 
 
 class ArticlePick(BaseModel):

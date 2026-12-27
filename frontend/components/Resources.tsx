@@ -1,8 +1,8 @@
 /**
  * Resources.tsx - what a concept offers to learn from: video segments (link to the exact second), articles, or a StudyGraph note.
  * Why: the node panel and the Path view show the same thing the same way. Articles and notes are clearly labelled so nobody mistakes a
- * generated note for a source; only http(s) links are rendered as links. On a curated roadmap the note sits beside the videos as "In short",
- * with a plain document icon; it is always shown and never called StudyGraph's.
+ * generated note for a source; only http(s) links are rendered as links. On a curated roadmap, and for a step of a prepared subject, the note
+ * sits beside the videos as "In short", with a plain document icon; it is always shown and never called StudyGraph's.
  */
 import { ExternalLink, File, FileText, Play, Sparkles } from "lucide-react";
 import { clock, safeHref, youtubeUrl } from "@/lib/format";
@@ -56,8 +56,8 @@ export function Resources({ step, compact = false, curated = false }: { step: Pa
           </li>
         ) : (
           <li key={`note-${f.title}`} className="flex items-start gap-3 rounded-xl border border-dashed border-line-strong p-3">
-            <span className={`${chip} border border-dashed border-line-strong text-muted`}>{curated ? <File size={12} aria-hidden /> : <Sparkles size={12} aria-hidden />}Note</span>
-            {curated ? <div className="min-w-0 text-sm leading-snug"><b>In short</b><WrittenText blocks={noteBlocks(f.summary)} /></div> : (
+            <span className={`${chip} border border-dashed border-line-strong text-muted`}>{curated || f.source === "prepared" ? <File size={12} aria-hidden /> : <Sparkles size={12} aria-hidden />}Note</span>
+            {curated || f.source === "prepared" ? <div className="min-w-0 text-sm leading-snug"><b>In short</b><WrittenText blocks={noteBlocks(f.summary)} /></div> : (
             <span className="min-w-0 text-sm leading-snug"><b>Written by StudyGraph</b> (not from a source)
               {!compact ? <><br /><span className="text-muted">{f.summary}</span></> : <><br /><span className="text-muted">No video found yet.</span></>}</span>)}
           </li>

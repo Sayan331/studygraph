@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.curated import PracticeItem, Source
 from app.schemas.graph import Depth
-from app.schemas.path import VideoInfo
+from app.schemas.path import CuratedSegment, VideoInfo
 from app.schemas.progress import ProgressSummary
 from app.schemas.roadmaps import RoadmapView
 
@@ -70,16 +70,6 @@ class CuratedOverview(BaseModel):
     time: StudyTime = Field(default_factory=StudyTime)
     interview_time: StudyTime = Field(default_factory=StudyTime)
     progress: ProgressSummary = Field(default_factory=ProgressSummary)
-
-
-class CuratedSegment(BaseModel):
-    youtube_id: str
-    start_s: int
-    end_s: int
-    role: Literal["primary", "follow_up"]
-    ref: str
-    summary: str
-    whole: bool = False            # True = the whole video, so no start and end are shown
 
 
 class CuratedExtra(BaseModel):

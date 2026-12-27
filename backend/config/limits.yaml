@@ -176,6 +176,12 @@ projects:                         # interview questions about a learner's own pr
   max_questions_per_chain: 15     # "Generate more" stops here
   similar_question: 0.92          # a new question this close in meaning to an existing one is dropped
 
+cores:                            # prepared subjects; copying them into roadmaps is behind SUBJECT_CORES
+  unsure_similarity: 0.83         # measured on 40 name pairs (27 Dec): no wrong question at 0.82 or above; abbreviations must be in accepted_names
+  overlap_similarity: 0.79        # the same number the final editor uses for repeats; every closer pair is decided by hand before publishing
+  check_months_stable: 12
+  check_months_fast: 6
+
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address
   read_per_user: 120              # reads and small writes of a signed-in learner (the page polls a few times a minute); an anonymous reader of the sample counts by address

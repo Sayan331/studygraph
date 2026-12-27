@@ -61,7 +61,7 @@ class DbReviewStore:
     async def load_path(self, roadmap_id, user_id):
         from uuid import UUID as _U
         async with self.factory() as session:
-            return await path_repo.load_path(session, _U(roadmap_id), user_id)
+            return await path_repo.load_path(session, _U(roadmap_id), user_id, skip_prepared=True)
 
     async def load_context(self, roadmap_id, user_id):
         async with self.factory() as session:

@@ -49,6 +49,7 @@ def api(monkeypatch):
         monkeypatch.setattr(module.repo, "has_active_job", lambda s, r: _async(state.active))
         monkeypatch.setattr(module.repo, "create_fill_job", create)
     monkeypatch.setattr(roadmaps.repo, "module_exists", lambda s, r, u, m: _async(state.module_ok))
+    monkeypatch.setattr(roadmaps.repo, "is_prepared_by_core", lambda s, **ids: _async(False))
     monkeypatch.setattr(nodes.repo, "concept_location", lambda s, c, u: _async(state.where))
     monkeypatch.setattr(nodes.repo, "roadmap_of_concept", lambda s, c: _async(uuid4()))          # which roadmap the concept is in (access is faked by act_as_owner)
     monkeypatch.setattr(roadmaps, "run_fill_job", task)

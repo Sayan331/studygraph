@@ -83,7 +83,9 @@ export const segment = z.object({
 });
 export type Segment = z.infer<typeof segment>;
 
-export const fallbackItem = z.object({ kind: z.enum(["article", "note"]), title: z.string(), url: z.string(), domain: z.string().default(""), section: z.string(), summary: z.string() });
+export const fallbackItem = z.object({ kind: z.enum(["article", "note"]), title: z.string(), url: z.string(), domain: z.string().default(""), section: z.string(), summary: z.string(),
+  source: z.string().optional(),         // "prepared" = part of a prepared subject, written with it
+});
 export type FallbackItem = z.infer<typeof fallbackItem>;
 
 export const pathStep = z.object({

@@ -228,6 +228,9 @@ def world(monkeypatch):
                 return (r.id, r.module, False)
         return None
 
+    async def not_prepared(s, **ids):
+        return False
+
     async def roadmap_of_concept(s, cid):
         return next((r.id for r in w.by_id.values() if r.concept == cid), None)
 
@@ -336,7 +339,7 @@ def world(monkeypatch):
     for mod, name, fn in [
         (repo, "roadmap_access", roadmap_access), (repo, "load_roadmap", load_roadmap), (path_repo, "load_path", load_path),
         (curated_view_repo, "load_overview", load_overview), (curated_view_repo, "load_stage", load_stage),
-        (repo, "module_exists", module_exists), (repo, "module_ids", module_ids), (repo, "concept_location", concept_location),
+        (repo, "module_exists", module_exists), (repo, "is_prepared_by_core", not_prepared), (repo, "module_ids", module_ids), (repo, "concept_location", concept_location),
         (repo, "roadmap_of_concept", roadmap_of_concept), (repo, "get_job", get_job),
         (repo, "load_resume_state", load_resume_state), (repo, "has_active_job", no), (repo, "has_saved_work", no), (repo, "create_resolve_job", new_job),
         (repo, "create_build_job", new_job), (repo, "create_fill_job", new_job), (repo, "create_job", new_job),

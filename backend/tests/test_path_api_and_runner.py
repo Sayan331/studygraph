@@ -36,6 +36,9 @@ def api(monkeypatch):
     async def fake_session():
         yield FakeSession()
 
+    async def not_prepared(session, **ids):
+        return False
+
     async def module_exists(session, rid, uid, mid):
         return state.module_ok
 
@@ -58,6 +61,7 @@ def api(monkeypatch):
     app.dependency_overrides[get_session] = fake_session
     act_as_owner(app, monkeypatch)
     monkeypatch.setattr(roadmaps.repo, "module_exists", module_exists)
+    monkeypatch.setattr(roadmaps.repo, "is_prepared_by_core", not_prepared)
     monkeypatch.setattr(roadmaps.repo, "has_active_job", has_active_job)
     monkeypatch.setattr(roadmaps.repo, "create_build_job", create_build_job)
     monkeypatch.setattr(roadmaps, "run_build_path_job", task)

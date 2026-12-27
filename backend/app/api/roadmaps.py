@@ -175,6 +175,8 @@ async def resolve_module(
     await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.is_prepared_by_core(session, module_id=body.module_id):
+        raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "resolve_module")
@@ -205,6 +207,8 @@ async def start_build_path(
     await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.is_prepared_by_core(session, module_id=body.module_id):
+        raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "build_path")
@@ -251,6 +255,8 @@ async def prepare_estimate(
     await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.is_prepared_by_core(session, module_id=module_id):
+        raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
     numbers = await prepare_numbers(session, str(roadmap_id), str(module_id), user_id)
     return estimate_prepare(limits=get_limits(), **numbers)
 
@@ -273,6 +279,8 @@ async def prepare_module(
     await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.is_prepared_by_core(session, module_id=body.module_id):
+        raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "run_roadmap")
@@ -301,6 +309,8 @@ async def start_fill_gaps(
     await require_writable(session, roadmap_id, user_id)
     if not await repo.module_exists(session, roadmap_id, user_id, body.module_id):
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
+    if await repo.is_prepared_by_core(session, module_id=body.module_id):
+        raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
     if await repo.has_active_job(session, roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "fill_gaps")

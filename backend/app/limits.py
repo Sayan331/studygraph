@@ -191,6 +191,14 @@ class ProjectLimits(BaseModel):
     similar_question: float = Field(gt=0, le=1)
 
 
+class CoreLimits(BaseModel):
+    """Subject cores: prepared subjects that are copied into roadmaps. See app/db/core_repo.py."""
+    unsure_similarity: float = Field(gt=0, le=1)          # a subject name this close to an accepted name is asked about
+    overlap_similarity: float = Field(gt=0, le=1)         # topics of two cores this close must be decided before publishing
+    check_months_stable: int = Field(ge=1, le=60)         # when a published core should be looked at again
+    check_months_fast: int = Field(ge=1, le=60)
+
+
 class RateLimits(BaseModel):
     """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
@@ -228,6 +236,7 @@ class Limits(BaseModel):
     study_time: StudyTimeLimits
     planner: PlannerLimits
     projects: ProjectLimits
+    cores: CoreLimits
     rate_limits: RateLimits
     per_user: PerUserLimits
 

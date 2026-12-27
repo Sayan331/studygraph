@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # on yet". My data and deleting do not depend on it. Restart the API after changing it.
     projects_enabled: bool = False
 
+    # Subject cores (prepared subjects copied into a roadmap with no model call). OFF = nothing can be copied. Making, publishing and
+    # withdrawing a core is done by scripts/subject_core.py on the owner's PC and does not depend on this. Restart the API after changing it.
+    subject_cores: bool = False
+
     @field_validator("database_url")
     @classmethod
     def use_async_driver(cls, value: str) -> str:

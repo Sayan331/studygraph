@@ -75,6 +75,9 @@ def api(monkeypatch):
     act_as_owner(app, monkeypatch)
     st = type("S", (), {"exists": True, "active": False, "jobs": [], "tasks": [], "targets": [], "numbers": dict(steps=4, resolved=0, built=0, roadmap_credits_used=3, cycle_credits_used=12)})()
 
+    async def not_prepared(session, **ids):
+        return False
+
     async def module_exists(session, rid, uid, mid):
         return st.exists
 
@@ -93,6 +96,7 @@ def api(monkeypatch):
         st.tasks.append(kw)
 
     monkeypatch.setattr(roadmaps.repo, "module_exists", module_exists)
+    monkeypatch.setattr(roadmaps.repo, "is_prepared_by_core", not_prepared)
     monkeypatch.setattr(roadmaps.repo, "has_active_job", has_active_job)
     monkeypatch.setattr(roadmaps.repo, "create_fill_job", create_fill_job)
     monkeypatch.setattr(roadmaps, "prepare_numbers", numbers)

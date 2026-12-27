@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.algorithms.set_cover import shown_after_search
 from app.algorithms.timing import study_time
 from app.db import progress_repo
+from app.db.repo import prepared_sql
 from app.schemas.fallback import FallbackItem
 from app.schemas.graph import Depth
 from app.schemas.mapping import Segment
-from app.schemas.path import PathSegment, PathStepView, PathView, VideoInfo
+from app.schemas.path import CuratedSegment, PathSegment, PathStepView, PathView, VideoInfo
 from app.schemas.profile import LearnerProfile
 
 
@@ -54,8 +55,9 @@ class SavedStep:
 
 
 def split_stored(items: list[dict]) -> tuple[list[dict], list[FallbackItem]]:
-    """A stored list holds video segments (no `kind`, as written by the resolver and path builder) and, since the gap filler, article/note fallback items."""
-    videos = [i for i in items if i.get("kind", "video") == "video"]
+    """A stored list holds video segments (no `kind`, as written by the resolver and path builder; "curated_video" for the videos of a subject
+    core, which a person chose) and, since the gap filler, article/note fallback items."""
+    videos = [i for i in items if i.get("kind", "video") in ("video", "curated_video")]
     return videos, [FallbackItem.model_validate(i) for i in items if i.get("kind") in ("article", "note")]
 
 
@@ -72,9 +74,9 @@ async def load_module_input(session: AsyncSession, roadmap_id: str, user_id: str
     if head is None:
         return None
     rows = (await session.execute(
-        text("""select p.concept_id, p.position, p.segments, p.gap, c.slug, c.title, c.level, c.description, c.est_minutes
-                from path_steps p join concepts c on c.id = p.concept_id
-                where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid) order by p.position"""),
+        text(f"""select p.concept_id, p.position, p.segments, p.gap, c.slug, c.title, c.level, c.description, c.est_minutes
+                 from path_steps p join concepts c on c.id = p.concept_id
+                 where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid) and not {prepared_sql()} order by p.position"""),
         {"r": roadmap_id, "m": module_id})).mappings().all()
     steps = []
     for row in rows:
@@ -123,29 +125,44 @@ async def show_found(session: AsyncSession, roadmap_id: str, concept_ids: set[st
             {"s": json.dumps(shown), "gap": gap, "r": roadmap_id, "c": row["concept_id"]})
 
 
-async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None, module_id: UUID | None = None) -> PathView | None:
+def _shown_segment(item: dict) -> PathSegment | CuratedSegment:
+    """A core's video was chosen by a person: it has no score or coverage, and none is invented."""
+    if item.get("kind") != "curated_video":
+        return PathSegment.model_validate(item)
+    return CuratedSegment(youtube_id=item["youtube_id"], start_s=item["start_s"], end_s=item["end_s"], role=item["role"],
+                          ref=f"{item['youtube_id']}:{item['start_s']}-{item['end_s']}", summary=item["summary"], whole=item.get("whole", False))
+
+
+async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None, module_id: UUID | None = None,
+                    *, skip_prepared: bool = False) -> PathView | None:
     """The whole path (or one module's) in study order, for the roadmap's owner or, for the public sample, for anybody (`user_id` None = anonymous).
-    None if the roadmap does not exist, is someone else's, or is curated (served by its own screens). The `done` flags are always the VIEWER's own."""
+    None if the roadmap does not exist, is someone else's, or is curated (served by its own screens). The `done` flags are always the VIEWER's own.
+    `skip_prepared` leaves out steps copied from a subject core (the reviewer does not judge or change them)."""
     owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and (user_id = cast(:u as uuid) or is_sample) and origin <> 'curated' and title <> ''"),
                                    {"r": str(roadmap_id), "u": user_id})).first()
     if owner is None:
         return None
     rows = (await session.execute(
-        text("""select p.position, p.gap, p.why_next, p.chosen_segments, (p.built_at is not null) as built,
+        text(f"""select p.position, p.gap, p.why_next, p.chosen_segments, (p.built_at is not null) as built,
                        c.id as concept_id, c.slug, c.title, c.module_id, c.level, c.est_minutes,
                        jsonb_array_length(c.interview_questions) as questions,
                        exists (select 1 from progress g where g.user_id = cast(:u as uuid) and g.concept_id = c.id
                                                              and g.status = 'done' and g.segment_ref = '') as done
                 from path_steps p join concepts c on c.id = p.concept_id
                 where p.roadmap_id = cast(:r as uuid) and (cast(:m as uuid) is null or c.module_id = cast(:m as uuid))
+                  and (not cast(:skip as boolean) or not {prepared_sql()})
                 order by p.position"""),
-        {"r": str(roadmap_id), "m": str(module_id) if module_id else None, "u": user_id})).mappings().all()
+        {"r": str(roadmap_id), "m": str(module_id) if module_id else None, "u": user_id, "skip": skip_prepared})).mappings().all()
     split = [split_stored(_json(row["chosen_segments"])) for row in rows]
-    parsed = [[PathSegment.model_validate(item) for item in vids] for vids, _ in split]
-    videos = await load_videos(session, sorted({s.youtube_id for segs in parsed for s in segs}))
+    parsed = [[_shown_segment(item) for item in vids] for vids, _ in split]
+    videos = await load_videos(session, sorted({s.youtube_id for segs in parsed for s in segs if isinstance(s, PathSegment)}))
+    for vids, _ in split:                    # a core's videos carry their own title and channel: they are not in the shared video table
+        videos.update({i["youtube_id"]: VideoInfo(youtube_id=i["youtube_id"], title=i["title"], channel_title=i.get("channel", ""),
+                                                  duration_s=i.get("duration_s")) for i in vids if i.get("kind") == "curated_video"})
     steps = []
     for row, segs, (_, fallback) in zip(rows, parsed, split):
-        shown, vetoed = [s for s in segs if not s.veto_reason], [s for s in segs if s.veto_reason]
+        vetoed = [s for s in segs if isinstance(s, PathSegment) and s.veto_reason]
+        shown = [s for s in segs if s not in vetoed]
         watch = round(sum(s.end_s - s.start_s for s in shown) / 60, 1)
         time = study_time(level=row["level"], built=row["built"], watch_minutes=watch, questions=row["questions"],
                           note_words=sum(len(f.summary.split()) for f in fallback if f.kind == "note"),

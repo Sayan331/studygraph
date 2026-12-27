@@ -535,6 +535,23 @@ async def interrupt_unfinished_jobs(session: AsyncSession) -> int:
     return result.rowcount or 0
 
 
+# A step copied from a subject core (db/core_repo.py) holds only this marker in `segments`: it is prepared, so no job searches for it again.
+def prepared_sql(alias: str = "p") -> str:
+    return f"{alias}.segments @> jsonb_build_array(jsonb_build_object('kind', 'core'))"
+
+
+PREPARED_ALREADY = "This is already prepared."
+
+
+async def is_prepared_by_core(session: AsyncSession, *, module_id: UUID | None = None, concept_id: UUID | None = None) -> bool:
+    """Whether this module (or concept) was copied, ready to study, from a subject core."""
+    row = (await session.execute(
+        text(f"""select 1 from path_steps p join concepts c on c.id = p.concept_id
+                 where {prepared_sql()} and (c.module_id = cast(:m as uuid) or c.id = cast(:c as uuid)) limit 1"""),
+        {"m": str(module_id) if module_id else None, "c": str(concept_id) if concept_id else None})).first()
+    return row is not None
+
+
 async def module_exists(session: AsyncSession, roadmap_id: UUID, user_id: str, module_id: UUID) -> bool:
     row = (await session.execute(
         text("""select 1 from modules m join roadmaps r on r.id = m.roadmap_id
@@ -552,8 +569,9 @@ async def load_module_rows(session: AsyncSession, roadmap_id: str, user_id: str,
     if head is None:
         return None
     concepts = (await session.execute(
-        text("""select id, slug, title, level, description, why_it_matters, relates_to_summary, key_terms, est_minutes
-                from concepts where roadmap_id = cast(:r as uuid) and module_id = cast(:m as uuid) order by slug"""),
+        text(f"""select id, slug, title, level, description, why_it_matters, relates_to_summary, key_terms, est_minutes
+                 from concepts c where roadmap_id = cast(:r as uuid) and module_id = cast(:m as uuid)
+                   and not exists (select 1 from path_steps p where p.concept_id = c.id and {prepared_sql()}) order by slug"""),
         {"r": roadmap_id, "m": module_id})).mappings().all()
     return {"topics": list(head["topics"]), "intake": _json(head["intake"]) or {}, "concepts": [dict(c) for c in concepts]}
 
@@ -561,9 +579,9 @@ async def load_module_rows(session: AsyncSession, roadmap_id: str, user_id: str,
 async def load_plan_rows(session: AsyncSession, roadmap_id: str, user_id: str) -> list[dict]:
     """Every concept of the user's roadmap in module order, with whether its step is built and whether it has a video."""
     rows = await session.execute(
-        text("""select m.id as module_id, c.id, c.slug, c.title, c.level, c.description, c.why_it_matters, c.relates_to_summary, c.key_terms,
+        text(f"""select m.id as module_id, c.id, c.slug, c.title, c.level, c.description, c.why_it_matters, c.relates_to_summary, c.key_terms,
                        c.est_minutes, (p.built_at is not null) as built,
-                       coalesce(not p.gap and jsonb_array_length(p.segments) > 0, false) as has_video
+                       coalesce((not p.gap and jsonb_array_length(p.segments) > 0) or {prepared_sql()}, false) as has_video
                 from roadmaps r join modules m on m.roadmap_id = r.id join concepts c on c.module_id = m.id
                      left join path_steps p on p.concept_id = c.id
                 where r.id = cast(:r as uuid) and r.user_id = cast(:u as uuid)
@@ -580,9 +598,9 @@ async def transcripts_fetched_today(session: AsyncSession, user_id: str) -> int:
 async def gap_concept_ids(session: AsyncSession, roadmap_id: str, module_id: str, include_filled: bool = False) -> set[str]:
     """Concepts of a module with no video segment. Unless `include_filled`, only those the gap filler has not given a fallback yet."""
     rows = await session.execute(
-        text("""select p.concept_id from path_steps p join concepts c on c.id = p.concept_id
-                where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid) and p.gap
-                  and (:filled or jsonb_array_length(p.segments) = 0)"""),
+        text(f"""select p.concept_id from path_steps p join concepts c on c.id = p.concept_id
+                 where p.roadmap_id = cast(:r as uuid) and c.module_id = cast(:m as uuid) and p.gap
+                   and (:filled or jsonb_array_length(p.segments) = 0) and not {prepared_sql()}"""),
         {"r": roadmap_id, "m": module_id, "filled": include_filled})
     return {str(r[0]) for r in rows}
 

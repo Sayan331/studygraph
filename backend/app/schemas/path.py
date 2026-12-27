@@ -28,6 +28,17 @@ class PathSegment(Segment):
     veto_reason: str = ""                           # set only on vetoed segments
 
 
+class CuratedSegment(BaseModel):
+    """A stretch a person chose (a curated roadmap or a subject core). It was not judged by a model, so it has no score."""
+    youtube_id: str
+    start_s: int
+    end_s: int
+    role: Role
+    ref: str
+    summary: str
+    whole: bool = False            # True = the whole video, so no start and end are shown
+
+
 class VideoInfo(BaseModel):
     youtube_id: str
     title: str
@@ -52,7 +63,7 @@ class PathStepView(BaseModel):
     time_is_estimate: bool = False                  # True = not prepared yet: a planning allowance
     time_label: str = ""                            # e.g. "16 min" or "about 42 min (estimate)"
     time_note: str = ""                             # what the number is made of, one sentence
-    segments: list[PathSegment]                     # shown to the learner, primary first
+    segments: list[PathSegment | CuratedSegment]    # shown to the learner, primary first
     fallback: list[FallbackItem] = Field(default_factory=list)   # article links / a labelled note, only for steps with no video
     vetoed_segments: list[PathSegment] = Field(default_factory=list)   # removed by the educator, with the reason
     videos: dict[str, VideoInfo] = Field(default_factory=dict)         # title/channel for the videos used above
