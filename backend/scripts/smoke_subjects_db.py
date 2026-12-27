@@ -4,7 +4,7 @@ smoke_subjects_db.py - the subject form's SQL on a real Postgres, on a LOCAL cop
 Why this file exists: the route tests use an in-memory stand-in for the database. This shows that the real statements fit the real tables: a
 prepared subject is copied, the personal part moves topics up and adds its own module, the screens' queries read it, "My data" lists the form and
 deleting removes it. Then a roadmap of two planned subjects is written stage by stage, read by the stage screens, counted by the quotas,
-stopped and deleted. It refuses to run unless DATABASE_URL points at this PC. No model, no YouTube, no web search.
+stopped and deleted. Last, a roadmap whose notes come from the learner's chat is written through the prompt pack's SQL. It refuses to run unless DATABASE_URL points at this PC. No model, no YouTube, no web search.
 
 Run from backend/:  set DATABASE_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/copy  then  python -m scripts.smoke_subjects_db
 (exit 1 if a check fails, 2 if it did not run)
@@ -14,11 +14,13 @@ import sys
 from datetime import datetime, timezone
 from uuid import UUID
 
-from app.algorithms import personal
-from app.db import core_repo, erase_repo, path_repo, quota_repo, repo, stage_view_repo, stages_repo, subjects_repo
+from app.algorithms import pack, personal
+from app.algorithms.curated_check import VideoFacts
+from app.db import core_repo, erase_repo, pack_repo, path_repo, progress_repo, quota_repo, repo, stage_view_repo, stages_repo, subjects_repo
 from app.db.session import engine
 from app.llm import gateway
 from app.schemas.graph import ConceptDetail, ConceptOutline
+from app.schemas.pack import PackTopic
 from app.schemas.subjects import ExtraNote, TopicNote
 from app.settings import get_settings
 from scripts.rollback_only import rollback_only
@@ -206,6 +208,81 @@ async def staged(factory) -> None:
                     union all select 1 from concepts where roadmap_id = cast(:r as uuid)""", **rid), [])
 
 
+def answered(note: str, video: bool = True) -> pack.Content:
+    """What the pack stores for one good topic (a made-up video and page)."""
+    topic = PackTopic.model_validate({
+        "id": "alpha.alpha-1", "note": note, "why_it_matters": "Why.",
+        "questions": [{"question": "One?", "strong_answer_includes": ["a"]}, {"question": "Two?", "strong_answer_includes": ["b"]}],
+        "practice": [{"type": "exercise", "title": "Try it", "instructions": "Do it.", "minutes": 30}],
+        "videos": [{"youtube_id": "abcdefghijk", "title": "Made up", "channel": "A", "covers": "The idea."}] if video else [],
+        "page": {"url": "https://docs.example.org/a", "title": "A page", "summary": "What it gives."}})
+    segments, problems, _ = pack.check_videos(topic, {"abcdefghijk": VideoFacts(title="Made up", channel="Real", duration_s=600)})
+    assert not problems, problems
+    return pack.content(topic, segments)
+
+
+async def packed(factory) -> None:
+    """A roadmap whose notes come from the learner's chat: listed in study order, written, read by the screens, closed to jobs, and deleted."""
+    user = str((await rows(factory, "select user_id from roadmaps order by created_at limit 1"))[0][0])
+    other = "00000000-0000-4000-8000-000000000000"
+    async with factory() as session, session.begin():
+        roadmap = await stages_repo.create_roadmap(session, user, title="Alpha", topics=["Alpha"],
+                                                   intake_json='{"topics": ["Alpha"], "weekly_hours": 6}', planner="architect")
+        await stages_repo.add_stage(session, roadmap, slug="alpha", title="Alpha", position=1, level="beginner", reason="asked", plan={})
+        await stages_repo.write_stage(session, roadmap, "alpha", outline("alpha"), ["alpha-1", "alpha-2", "alpha-3"], {"alpha-1": ("must", 1)}, [])
+        await stages_repo.set_stage(session, roadmap, "alpha", state="ready", patch={"outline": {}})
+        await subjects_repo.save_analysis(session, roadmap, {"scope": "some", "subjects": [], "writer": "chat"})
+        await stages_repo.set_status(session, roadmap)
+
+    async with factory() as session:
+        topics = (await pack_repo.load_topics(session, roadmap))["alpha"]
+        same("the planned topics in study order, with what each comes after", [(t.id, t.written, [n for n, _ in t.needs]) for t in topics],
+             [("alpha.alpha-1", False, []), ("alpha.alpha-2", False, ["alpha.alpha-1"]), ("alpha.alpha-3", False, [])])
+        view = await repo.load_roadmap(session, roadmap, user)
+        one, two = view.modules[0].id, view.modules[1].id
+        same("no job may work on any of them, written or not", (await repo.is_prepared_by_core(session, module_id=one),
+             await repo.is_prepared_by_core(session, module_id=two), await repo.is_prepared_by_core(session, concept_id=UUID(topics[2].concept_id))),
+             (True, True, True))
+
+    async with factory() as session, session.begin():
+        same("a stranger cannot lock it for writing", await pack_repo.lock_roadmap(session, roadmap, other), False)
+        same("its owner can", await pack_repo.lock_roadmap(session, roadmap, user), True)
+        await pack_repo.save_topic(session, roadmap, topics[0].concept_id, answered("First text."))
+        await pack_repo.save_topic(session, roadmap, topics[1].concept_id, answered("Second text.", video=False))
+        await progress_repo.set_done(session, roadmap, UUID(topics[0].concept_id), user, True)
+
+    async with factory() as session:
+        stage = await stage_view_repo.load_stage(session, roadmap, "alpha", user)
+        first, second = stage.steps[0], stage.steps[1]
+        same("the screens read the note, the video and the page", (stage.roadmap.concepts[0].description, first.built, first.gap,
+             [(v.youtube_id, v.whole, v.end_s) for v in first.segments], first.videos["abcdefghijk"].channel_title,
+             [(f.kind, f.source, f.url) for f in first.fallback]),
+             ("First text.", True, False, [("abcdefghijk", True, 600)], "Real", [("article", "chat", "https://docs.example.org/a")]))
+        same("and the practice and questions", (stage.extras["alpha.alpha-1"].practice[0].title,
+             len(stage.roadmap.concepts[0].interview_questions)), ("Try it", 2))
+        same("a topic without a video is a gap with its page", (second.built, second.gap, len(second.segments), len(second.fallback)),
+             (True, True, 0, 1))
+        same("written topics are counted", await stages_repo.stage_counts(session, roadmap), {"alpha": (3, 2, 90)})
+        module = str(stage.roadmap.modules[0].id)
+        rows_for_models = await repo.load_module_rows(session, str(roadmap), user, module)
+        same("written topics are never read into a model request", [c["slug"] for c in rows_for_models["concepts"]], [])
+        path_input = await path_repo.load_module_input(session, str(roadmap), user, module)
+        same("nor picked up to build a path", [s.slug for s in path_input.steps], [])
+
+    async with factory() as session, session.begin():
+        await pack_repo.save_topic(session, roadmap, topics[0].concept_id, answered("A better text.", video=False))
+    async with factory() as session:
+        stage = await stage_view_repo.load_stage(session, roadmap, "alpha", user)
+        same("a second upload replaces the content and keeps the tick",
+             (stage.roadmap.concepts[0].description, len(stage.steps[0].segments), stage.steps[0].done), ("A better text.", 0, True))
+
+    async with factory() as session, session.begin():
+        await erase_repo.erase_roadmap(session, user, roadmap, 30)
+    async with factory() as session, session.begin():
+        same("deleted: it cannot be locked for writing", await pack_repo.lock_roadmap(session, roadmap, user), False)
+        same("deleted: nothing to write into", await pack_repo.load_topics(session, roadmap), {})
+
+
 async def run() -> int:
     url = engine.url
     if url.host not in LOCAL:
@@ -217,6 +294,8 @@ async def run() -> int:
         await scenario(factory)
     async with rollback_only(engine) as factory:
         await staged(factory)
+    async with rollback_only(engine) as factory:
+        await packed(factory)
     await engine.dispose()
     print(f"\n{'ALL CHECKS PASSED' if not FAILURES else f'{len(FAILURES)} CHECKS FAILED: {FAILURES}'} (rolled back)")
     return 1 if FAILURES else 0
