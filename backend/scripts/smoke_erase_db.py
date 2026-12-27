@@ -408,8 +408,13 @@ async def main() -> int:
         await everything(factory, owner, stranger, ids)
         async with factory() as session:
             print("\n-- the undo")
+            container = str(uuid4())
+            await session.execute(text("""insert into roadmaps (id, user_id, title, topics, status, origin)
+                                          values (cast(:r as uuid), cast(:u as uuid), 'hotel', '{}', 'draft', 'project')"""), {"r": container, "u": owner})
             for statement in undo_statements(sql):
                 await session.execute(text(statement))
+            check("the undo keeps a project's row, as a roadmap with no modules",
+                  await scalar(session, "select origin from roadmaps where id = cast(:r as uuid)", r=container) == "generated")
             after = await columns(session)
             check("the undo gives back exactly the tables and columns from before 014", after == original, sorted(after ^ original))
 
