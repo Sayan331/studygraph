@@ -7,6 +7,7 @@ Why this file exists:
 - Everything a run produces goes into a folder OUTSIDE the repository (answers, logs, plans, packets, verdicts). Only the tools are code.
 
 Run from backend/, in this order (FOLDER is any folder outside the repository):
+    python -m scripts.frozen_eval sites                       the sites that will be blocked: check them by eye before freezing
     python -m scripts.frozen_eval freeze  --folder FOLDER     records the commit, the files and the settings (once)
     python -m scripts.frozen_eval run     --folder FOLDER     makes runs until something stops it; the same command continues
     python -m scripts.frozen_eval status  --folder FOLDER     where every run stands
@@ -14,7 +15,7 @@ Run from backend/, in this order (FOLDER is any folder outside the repository):
     python -m scripts.frozen_eval score   --folder FOLDER     after both judges' replies are in FOLDER/judging/answers/judge-a and judge-b
 
 `run` spends real quota: free-tier model requests and at most 100 web-search credits. It never touches the database or transcripts.
-The reference lists and their sources are read by code only: no command prints their contents.
+The reference lists are read by code only: no command prints their contents. `sites` prints nothing but the names of the blocked sites.
 """
 import argparse
 import asyncio
@@ -338,9 +339,14 @@ def outside_repo(text: str) -> Path:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Compare the old and the new planner under a rule fixed beforehand.")
-    parser.add_argument("command", choices=["freeze", "run", "status", "packets", "score"])
-    parser.add_argument("--folder", required=True, help="where everything a run produces is kept (outside the repository)")
+    parser.add_argument("command", choices=["sites", "freeze", "run", "status", "packets", "score"])
+    parser.add_argument("--folder", help="where everything a run produces is kept (outside the repository)")
     args = parser.parse_args(argv)
+    if args.command == "sites":
+        print("\n".join(sorted(load_sites(GOLD_DIR))))
+        return
+    if not args.folder:
+        parser.error(f"{args.command} needs --folder")
     folder = outside_repo(args.folder)
     if args.command == "freeze":
         record = freeze(folder)

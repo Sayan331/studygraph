@@ -402,6 +402,14 @@ def test_nothing_goes_on_after_the_commit_a_prompt_or_a_setting_changes(tmp_path
         tool.check_frozen(out, root=root, gold_dir=gold)
 
 
+def test_the_blocked_sites_can_be_checked_by_eye(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(tool, "GOLD_DIR", gold_folder(tmp_path / "gold"))
+    tool.main(["sites"])
+    assert capsys.readouterr().out == "answers.example\n"
+    with pytest.raises(SystemExit):
+        tool.main(["run"])
+
+
 def test_the_output_folder_must_be_outside_the_repository(tmp_path, capsys):
     with pytest.raises(SystemExit, match="outside the repository"):
         tool.main(["status", "--folder", str(tool.ROOT / "evals" / "results")])
