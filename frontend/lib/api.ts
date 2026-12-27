@@ -9,7 +9,7 @@ import type { ZodType } from "zod";
 import { curatedOverview, stageView, type CuratedOverview, type StageView } from "./curated";
 import { API_URL } from "./config";
 import { accessToken } from "./supabase";
-import { jobStatus, keyTestResult, me, modelsView, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
+import { erased, jobStatus, keyTestResult, me, modelsView, myData, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Erased, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type MyData, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "GET" | "POST" | "PUT"; body?: unknown; headers?: Record<string, string> };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; headers?: Record<string, string> };
 
 let unauthorizedHandler: (() => void) | null = null;
 /** The auth store registers what to do on a 401 (kept here so api.ts does not import the store, which imports api.ts). */
@@ -112,3 +112,8 @@ export const listRoadmaps = (): Promise<RoadmapList> => request("/roadmaps", roa
 /** Tick or untick one concept; the answer has the roadmap's new totals. */
 export const setProgress = (roadmapId: string, conceptId: string, done: boolean): Promise<ProgressSaved> =>
   request(`/roadmaps/${roadmapId}/progress/${conceptId}`, progressSaved, { method: "PUT", body: { done } });
+
+/** What the server stores for the signed-in learner, and the two ways to delete it. */
+export const getMyData = (): Promise<MyData> => request("/me/data", myData);
+export const deleteRoadmapContent = (id: string): Promise<Erased> => request(`/roadmaps/${id}/content`, erased, { method: "DELETE" });
+export const deleteEverything = (): Promise<Erased> => request("/me/data", erased, { method: "DELETE" });

@@ -117,3 +117,14 @@ export const roadmapListItem = z.object({
 export type RoadmapListItem = z.infer<typeof roadmapListItem>;
 export const roadmapList = z.object({ roadmaps: z.array(roadmapListItem) });
 export type RoadmapList = z.infer<typeof roadmapList>;
+
+/** What the server holds for one roadmap, for the "My data" page. `kept` is set on a public or curated roadmap: it cannot be deleted. */
+export const storedRoadmap = z.object({
+  id: z.string(), title: z.string(), created_at: z.string(), kept: z.enum(["", "public", "curated"]),
+  modules: z.number(), concepts: z.number(), ticks: z.number(), jobs: z.number(), study_profile: z.boolean(), resources: z.boolean(),
+});
+export type StoredRoadmap = z.infer<typeof storedRoadmap>;
+export const myData = z.object({ can_delete: z.boolean(), roadmaps: z.array(storedRoadmap), other_ticks: z.number(), deleted: z.number() });
+export type MyData = z.infer<typeof myData>;
+export const erased = z.object({ roadmaps: z.number() });
+export type Erased = z.infer<typeof erased>;
