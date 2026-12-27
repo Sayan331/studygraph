@@ -163,6 +163,8 @@ CLASS_OF = {
     ("GET", "/subjects/plans/{roadmap_id}"): "read", ("POST", "/subjects/find"): "job", ("POST", "/subjects/match"): "job",
     ("POST", "/subjects/build"): "job", ("POST", "/subjects/plans/{roadmap_id}/continue"): "job",
     ("POST", "/subjects/plans/{roadmap_id}/stop"): "job", ("POST", "/subjects/plans/{roadmap_id}/stages/{stage}/notes"): "job",
+    ("GET", "/subjects/plans/{roadmap_id}/pack"): "read", ("GET", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"): "read",
+    ("POST", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"): "job",
 }
 
 

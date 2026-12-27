@@ -212,6 +212,7 @@
  },
  "plan_queued": {
   "scope": "some",
+  "writer": "studygraph",
   "subjects": [
    {
     "name": "Alpha",
@@ -349,6 +350,7 @@
  },
  "plan_paused": {
   "scope": "some",
+  "writer": "studygraph",
   "subjects": [
    {
     "name": "Alpha",
@@ -500,6 +502,7 @@
  },
  "plan": {
   "scope": "some",
+  "writer": "studygraph",
   "subjects": [
    {
     "name": "Alpha",
@@ -657,6 +660,7 @@
  },
  "plan_failed": {
   "scope": "some",
+  "writer": "studygraph",
   "subjects": [
    {
     "name": "Alpha",

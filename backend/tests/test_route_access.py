@@ -22,9 +22,10 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from app.algorithms import pack as pack_rules
 from app.api import deps, jobs, keys, nodes, projects, roadmaps, subjects
 from app.auth import AuthUser, JwksCache
-from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, project_repo, quota_repo, repo, stage_view_repo, subjects_repo
+from app.db import curated_view_repo, erase_repo, pack_repo, path_repo, progress_repo, project_repo, quota_repo, repo, stage_view_repo, subjects_repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.main import app
@@ -123,6 +124,9 @@ ROUTES = {
     ("POST", "/subjects/plans/{roadmap_id}/continue"): ("write", None, KEY_HEADER),
     ("POST", "/subjects/plans/{roadmap_id}/stop"): ("write", None, {}),
     ("POST", "/subjects/plans/{roadmap_id}/stages/{stage}/notes"): ("write", None, KEY_HEADER),
+    ("GET", "/subjects/plans/{roadmap_id}/pack"): ("own", None, {}),
+    ("GET", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"): ("own", None, {}),
+    ("POST", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"): ("write", lambda r: {"topics": []}, {}),
 }
 
 
@@ -345,9 +349,13 @@ def world(monkeypatch):
     async def load_built(s, rid, uid):
         if uid != OWNER or w.of(rid) is not PRIVATE:
             return None
-        return {"analysis": {"scope": "some", "subjects": []}, "intake": {}, "plan": {}, "status": "ready", "job": None,
+        chat = getattr(w, "chat", False)                # only the prompt pack's routes are asked about a roadmap the learner's chat writes
+        return {"analysis": {"scope": "some", "subjects": []} | ({"writer": "chat"} if chat else {}), "intake": {}, "plan": {}, "status": "ready", "job": None,
                 "stages": [{"slug": "rag", "title": "RAG", "state": "ready", "level": None, "basic": False,
                             "plan": {"outline": {}, "core": {"subject": "rag", "version": 1}, "personal": {"state": "failed"}}}]}
+
+    async def one_pack_topic(s, rid):
+        return {"rag": [pack_rules.Topic(id="rag.one", concept_id=str(uuid4()), title="One", level="core")]}
 
     async def one_stage_counts(s, rid):
         return {"rag": (2, 0, 60)}
@@ -398,6 +406,7 @@ def world(monkeypatch):
         (subjects.stages_repo, "stop_jobs", one_stopped), (subjects.stages_repo, "set_stage", noop), (subjects.stages_repo, "set_status", noop),
         (subjects.stages_repo, "create_notes_job", new_job), (subjects.stages_repo, "create_roadmap", new_roadmap),
         (subjects.stages_repo, "add_stage", noop), (subjects, "run_build_job", task("build")), (subjects, "run_notes_job", task("notes")),
+        (pack_repo, "load_topics", one_pack_topic),
         (roadmaps, "prepare_numbers", prepare_numbers), (roadmaps, "estimate_prepare", estimate),
         (roadmaps.profiler, "ask_questions", ask_questions), (keys, "complete", complete),
         (roadmaps, "run_resolve_job", task("resolve")), (roadmaps, "run_build_path_job", task("build_path")),
@@ -414,7 +423,7 @@ WHO = {"anon": None, "uninvited": NEWBIE, "stranger": STRANGER, "owner": OWNER}
 
 
 def call(client: TestClient, method: str, template: str, target: Roadmap, extra_headers: dict, body):
-    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one", stage="rag", project_id=target.project,
+    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one", stage="rag", part=1, project_id=target.project,
                            question_id=target.question)
     if template == "/projects/repos":
         path += "?username=asha"
@@ -437,6 +446,7 @@ def test_access_matrix(world, route, who, target):
     if kind in ("public", "signed_in", "invited", "own", "own_work") and target == "sample":
         pytest.skip("no roadmap involved: the private case is the whole test")
     world.identity = WHO[who]
+    world.chat = "/pack" in template
     roadmap = PRIVATE if target == "private" else SAMPLE
     response = call(TestClient(app), method, template, roadmap, headers, body)
     expected = EXPECT[kind][who][0 if target == "private" else 1]

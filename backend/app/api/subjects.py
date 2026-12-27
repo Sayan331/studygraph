@@ -48,6 +48,7 @@ NOTHING_TO_CONTINUE = "There is nothing left to build in this roadmap."
 NO_STAGE = "This roadmap has no such subject."
 NOT_PLANNED_YET = "This subject is not planned yet."
 BUSY = "Another job for this roadmap is still running."
+CHAT_WRITES = "Your own chat writes the notes of this subject. Open the prompt pack."
 MOST_SUBJECTS_STORED = 20
 BUILD_RUNNING = ("queued", "running")
 
@@ -283,6 +284,8 @@ async def build_subjects(
         row["stage"] = slug
 
     analysis = {"scope": body.scope, "subjects": rows}
+    if body.writer == "chat" and any(core is None for _, core in chosen):          # prepared subjects alone need no writer
+        analysis["writer"] = "chat"
     if texts:
         analysis["texts"] = [{"reason_from": t.reason_from, "text": t.text, "project": t.project} for t in texts]
     await subjects_repo.save_analysis(session, roadmap_id, analysis)
@@ -376,7 +379,7 @@ async def get_plan(
     intake = built["intake"]
     days = intake.get("deadline_days")
     plan = Plan(
-        scope=analysis["scope"], subjects=subjects, personal=together, module_id=module_id, prepared_concepts=prepared_concepts,
+        scope=analysis["scope"], writer=analysis.get("writer", "studygraph"), subjects=subjects, personal=together, module_id=module_id, prepared_concepts=prepared_concepts,
         notes={concept: [TopicNote.model_validate(n) for n in entries] for concept, entries in notes.items()},
         job=BuildJob(id=job["id"], status=job["status"]) if job else None,
         writing={j["stage_slug"]: j["id"] for j in active if j["kind"] == "write_notes" and j["stage_slug"]},
@@ -459,6 +462,8 @@ async def write_stage_notes(
     topics, written, _ = (await stages_repo.stage_counts(session, roadmap_id)).get(stage, (0, 0, 0))
     if "outline" not in row["plan"] or written >= topics:
         return SubjectBuilt(roadmap_id=roadmap_id)
+    if built["analysis"].get("writer") == "chat":
+        raise HTTPException(status_code=409, detail=CHAT_WRITES)
     for job in await stages_repo.active_jobs(session, roadmap_id):
         if job["kind"] == "write_notes" and job["stage_slug"] == stage:
             return SubjectBuilt(roadmap_id=roadmap_id, job_id=job["id"])

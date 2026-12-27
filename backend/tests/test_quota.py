@@ -206,6 +206,7 @@ def test_work_routes_table_covers_every_route_that_makes_a_job():
     """A new POST route that creates a job must be added to WORK_ROUTES (or be deliberately LLM-only, listed here)."""
     llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason"),
                             ("POST", "/subjects/find"), ("POST", "/subjects/match"),          # at most a model call: no job, nothing stored
+                            ("POST", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"),     # takes a pasted answer: no job, no model call
                             ("POST", "/subjects/plans/{roadmap_id}/stop")}                   # stops jobs, starts none
     from tests.test_route_access import ROUTES
     posts = {(m, p) for (m, p) in ROUTES if m == "POST"}

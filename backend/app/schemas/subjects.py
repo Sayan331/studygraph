@@ -23,6 +23,7 @@ from app.schemas.profile import Goal, Level
 
 ReasonFrom = Literal["asked", "added", "in_words", "role", "background", "job_description", "project", "usual"]
 Scope = Literal["complete", "some"]
+Writer = Literal["studygraph", "chat"]     # who writes a planned subject's notes: StudyGraph with the learner's key, or their own chat
 _Name = Annotated[str, StringConstraints(max_length=200)]
 
 
@@ -127,6 +128,7 @@ class BuildSubjects(BaseModel):
     form: PlanForm
     scope: Scope                           # "complete" = every subject listed; "some" = the ticked ones
     subjects: list[ChosenSubject] = Field(min_length=1, max_length=20)
+    writer: Writer = "studygraph"
 
 
 class SubjectBuilt(BaseModel):
@@ -196,6 +198,7 @@ class BuildJob(BaseModel):
 
 class Plan(BaseModel):
     scope: Scope
+    writer: Writer = "studygraph"
     subjects: list[PlanSubject]            # the stages in their order, then the subjects not chosen
     personal: PersonalState = Field(default_factory=PersonalState)        # all stages together
     module_id: UUID | None = None                          # the first module "For your job and projects"

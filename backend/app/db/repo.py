@@ -539,19 +539,26 @@ async def interrupt_unfinished_jobs(session: AsyncSession) -> int:
     return result.rowcount or 0
 
 
-# A step copied from a subject core (db/core_repo.py) holds only this marker in `segments`: it is prepared, so no job searches for it again.
+# A step copied from a subject core (db/core_repo.py) or written from the learner's own chat (db/pack_repo.py) holds only a marker in `segments`:
+# it is prepared, so no job searches for it again, and no job reads its text into a model request.
 def prepared_sql(alias: str = "p") -> str:
-    return f"{alias}.segments @> jsonb_build_array(jsonb_build_object('kind', 'core'))"
+    return (f"({alias}.segments @> jsonb_build_array(jsonb_build_object('kind', 'core'))"
+            f" or {alias}.segments @> jsonb_build_array(jsonb_build_object('kind', 'pack')))")
 
 
 PREPARED_ALREADY = "This is already prepared."
 
 
 async def is_prepared_by_core(session: AsyncSession, *, module_id: UUID | None = None, concept_id: UUID | None = None) -> bool:
-    """Whether this module (or concept) was copied, ready to study, from a subject core."""
+    """Whether no job may work on this module (or concept): it came ready from a subject core, or it belongs to a planned subject whose notes
+    and videos the learner's own chat writes."""
     row = (await session.execute(
-        text(f"""select 1 from path_steps p join concepts c on c.id = p.concept_id
-                 where {prepared_sql()} and (c.module_id = cast(:m as uuid) or c.id = cast(:c as uuid)) limit 1"""),
+        text(f"""select 1 from concepts c
+                 join modules m on m.id = c.module_id join roadmaps r on r.id = c.roadmap_id
+                 left join roadmap_stages s on s.roadmap_id = c.roadmap_id and s.slug = m.stage_slug
+                 left join path_steps p on p.concept_id = c.id
+                 where (c.module_id = cast(:m as uuid) or c.id = cast(:c as uuid))
+                       and ({prepared_sql()} or (r.analysis->>'writer' = 'chat' and jsonb_exists(s.plan, 'outline'))) limit 1"""),
         {"m": str(module_id) if module_id else None, "c": str(concept_id) if concept_id else None})).first()
     return row is not None
 

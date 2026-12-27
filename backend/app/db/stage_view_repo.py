@@ -113,7 +113,7 @@ async def load_stage(session: AsyncSession, roadmap_id: UUID, stage_id: str, use
 
     concepts = (await session.execute(
         text("""select id, slug, title, module_id, level, description, why_it_matters, relates_to_summary, key_terms,
-                       interview_questions, est_minutes, market_weight, priority, interview_first
+                       interview_questions, est_minutes, market_weight, priority, interview_first, practice
                 from concepts where roadmap_id = cast(:r as uuid) and removed_at is null and module_id = any(cast(:mods as uuid[]))
                 order by slug"""), ids)).mappings().all()
     shown = {c["module_id"] for c in concepts}
@@ -148,8 +148,9 @@ async def load_stage(session: AsyncSession, roadmap_id: UUID, stage_id: str, use
         id=roadmap_id, title=head["title"], topics=list(head["topics"]), status="ready", learner_profile=None, is_sample=False,
         progress=await progress_repo.load_summary(session, roadmap_id, user_id), latest_job=latest,
         modules=[ModuleView(id=m["id"], title=m["title"], position=m["position"]) for m in all_modules.values() if m["id"] in shown],
-        concepts=[ConceptView(**{**{k: v for k, v in c.items() if k not in ("priority", "interview_first")},
+        concepts=[ConceptView(**{**{k: v for k, v in c.items() if k not in ("priority", "interview_first", "practice")},
                                  "interview_questions": _json(c["interview_questions"]), "key_terms": list(c["key_terms"])}) for c in concepts],
         edges=inside, study_order=[v.concept_slug for v in steps])
-    extras = {c["slug"]: ConceptExtra(priority=c["priority"], interview_first=c["interview_first"]) for c in concepts}
+    extras = {c["slug"]: ConceptExtra(priority=c["priority"], interview_first=c["interview_first"], practice=_json(c["practice"]) or [])
+              for c in concepts}
     return StageView(stage_id=stage_id, title=stages[stage_id], roadmap=roadmap, steps=steps, outside=outside, extras=extras)
