@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.segment_judge import title_key
-from app.db import quota_repo, repo
+from app.db import project_repo, quota_repo, repo
 
 # The roadmap's rows are removed from these, in this order (rows that point at others first).
 ROADMAP_TABLES = ("project_questions", "projects", "progress", "concept_candidates", "path_steps", "concept_edges", "concepts", "modules",
@@ -54,7 +54,7 @@ async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, 
     """(one row per roadmap of this learner that still has content, their ticks on other people's roadmaps, how many roadmaps were deleted)."""
     u = {"u": user_id}
     rows = (await session.execute(
-        text("""select r.id, r.title, r.created_at, r.is_sample, r.origin = 'curated' as curated,
+        text("""select r.id, r.title, r.created_at, r.is_sample, r.origin = 'curated' as curated, r.origin = 'project' as is_project,
                        (select count(*) from modules m where m.roadmap_id = r.id) as modules,
                        (select count(*) from concepts c where c.roadmap_id = r.id) as concepts,
                        (select count(*) from progress g where g.roadmap_id = r.id and g.user_id = cast(:u as uuid) and g.status = 'done'
@@ -68,7 +68,8 @@ async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, 
         text("""select count(*) from progress g join roadmaps r on r.id = g.roadmap_id
                 where g.user_id = cast(:u as uuid) and g.status = 'done' and g.segment_ref = '' and r.user_id <> cast(:u as uuid)"""), u)).scalar()
     deleted = (await session.execute(text("select count(*) from roadmaps where user_id = cast(:u as uuid) and title = ''"), u)).scalar()
-    return [dict(r) for r in rows], int(other_ticks), int(deleted)
+    projects = await project_repo.listing(session, user_id) if await is_ready(session) else []     # the table exists only after 014
+    return [dict(r) | {"projects": [p for p in projects if p["roadmap_id"] == r["id"]]} for r in rows], int(other_ticks), int(deleted)
 
 
 # ---------------------------------------------------------------- deleting

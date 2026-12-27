@@ -141,7 +141,7 @@ async def update_job(
         sets.append("stage = :stage"); params["stage"] = stage
     if counts is not _UNSET:
         sets.append("""counts = cast(:counts as jsonb) || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(jobs.counts) as e
-                       where e.key in ('credits_used', 'module_id', 'concept_id') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
+                       where e.key in ('credits_used', 'module_id', 'concept_id', 'project_id') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
     if error is not _UNSET:
         sets.append("error = :error"); params["error"] = error
     if sets:
@@ -330,6 +330,7 @@ class RoadmapAccess:
     is_owner: bool
     is_sample: bool
     is_curated: bool = False
+    is_project: bool = False             # the row that only holds a project added on its own
 
 
 async def roadmap_access(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> RoadmapAccess | None:
@@ -337,12 +338,12 @@ async def roadmap_access(session: AsyncSession, roadmap_id: UUID, user_id: str |
     cannot tell them apart). The public sample gives access to everybody. `user_id` None = anonymous. A roadmap whose content was deleted has
     no title, and counts as not existing."""
     row = (await session.execute(
-        text("""select (user_id = cast(:u as uuid)) as owner, is_sample, origin = 'curated' as curated from roadmaps
+        text("""select (user_id = cast(:u as uuid)) as owner, is_sample, origin = 'curated' as curated, origin = 'project' as project from roadmaps
                 where id = cast(:r as uuid) and title <> ''"""),
         {"r": str(roadmap_id), "u": user_id})).first()
     if row is None or not (row[0] or row[1]):
         return None
-    return RoadmapAccess(is_owner=bool(row[0]), is_sample=bool(row[1]), is_curated=bool(row[2]))
+    return RoadmapAccess(is_owner=bool(row[0]), is_sample=bool(row[1]), is_curated=bool(row[2]), is_project=bool(row[3]))
 
 
 async def roadmap_of_concept(session: AsyncSession, concept_id: UUID) -> UUID | None:
@@ -358,7 +359,7 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str |
     rid = {"rid": str(roadmap_id), "uid": viewer_id}
     head = (await session.execute(
         text("""select id, title, topics, status, is_sample from roadmaps
-                where id = cast(:rid as uuid) and (user_id = cast(:uid as uuid) or is_sample) and origin <> 'curated' and title <> ''"""), rid)).mappings().first()
+                where id = cast(:rid as uuid) and (user_id = cast(:uid as uuid) or is_sample) and origin = 'generated' and title <> ''"""), rid)).mappings().first()
     if head is None:
         return None
     profile_row = None if head["is_sample"] else (await session.execute(

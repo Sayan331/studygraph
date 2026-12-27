@@ -119,6 +119,14 @@ def test_just_before_midnight_the_wait_is_short_and_never_zero():
     assert r.retry_after_seconds == 30 and "in under an hour" in r.message
 
 
+def test_project_questions_have_their_own_daily_limit():
+    r = quota.decide("project_questions", usage(question_jobs_today=30), LIMITS, NOON)
+    assert r and "30 project question jobs" in r.message
+    assert quota.decide("project_questions", usage(question_jobs_today=29, jobs_today=8, roadmaps_today=3), LIMITS, NOON) is None
+    assert quota.decide("build_path", usage(question_jobs_today=30), LIMITS, NOON) is None
+    assert quota.decide("project_questions", usage(running_jobs=1), LIMITS, NOON)          # one job at a time, projects included
+
+
 def test_unknown_kind_is_a_programming_error():
     with pytest.raises(ValueError):
         quota.decide("mystery", usage(), LIMITS, NOON)
@@ -164,6 +172,9 @@ WORK_ROUTES = [
     ("POST", f"/roadmaps/{PRIVATE.id}/fill_gaps", {"module_id": str(PRIVATE.module)}, "fill_gaps"),
     ("POST", f"/nodes/{PRIVATE.concept}/regenerate", None, "regenerate_node"),
     ("POST", f"/jobs/{PRIVATE.job}/retry", None, "retry"),
+    ("POST", "/projects", {"kind": "repo", "repo": "asha/notes"}, "project_questions"),
+    ("POST", f"/projects/{PRIVATE.project}/continue", None, "project_questions"),
+    ("POST", f"/projects/{PRIVATE.project}/questions", {"chain": "scale"}, "project_questions"),
 ]
 
 
@@ -190,8 +201,9 @@ def test_each_work_route_admits_with_its_kind_and_a_refusal_starts_nothing(world
 
 def test_work_routes_table_covers_every_route_that_makes_a_job():
     """A new POST route that creates a job must be added to WORK_ROUTES (or be deliberately LLM-only, listed here)."""
-    llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile")}
+    llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason")}
     from tests.test_route_access import ROUTES
     posts = {(m, p) for (m, p) in ROUTES if m == "POST"}
-    templated = {(m, p.replace(str(PRIVATE.id), "{roadmap_id}").replace(str(PRIVATE.concept), "{concept_id}").replace(str(PRIVATE.job), "{job_id}")) for m, p, _, _ in WORK_ROUTES}
+    templated = {(m, p.replace(str(PRIVATE.id), "{roadmap_id}").replace(str(PRIVATE.concept), "{concept_id}").replace(str(PRIVATE.job), "{job_id}")
+                  .replace(str(PRIVATE.project), "{project_id}")) for m, p, _, _ in WORK_ROUTES}
     assert posts - llm_only_or_not_work == templated

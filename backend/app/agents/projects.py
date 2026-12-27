@@ -17,7 +17,7 @@ from app.llm.structured import generate_structured
 from app.schemas.projects import (Finding, FindingsAnswer, QuestionAnswer, QuestionsAnswer, ReasonCheckAnswer, RewriteAnswer)
 from app.algorithms import chains
 
-_OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:files|file|note|decisions|chain|findings|project_files|my_part|answers|already_asked|question|found|"
+_OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:files|file|note|decisions|chain|findings|my_part|already_asked|question|found|"
                        r"old_answer|reason)\b)")
 
 
@@ -38,9 +38,13 @@ class Model:
         return result.value
 
 
-def findings_message(sources: dict[str, str], note: str) -> str:
+def files_block(sources: dict[str, str]) -> str:
     blocks = "\n".join(inside("file", text, f' path="{path.replace(chr(34), "")}"') for path, text in sources.items())
-    return f"<files>\n{blocks}\n</files>" + (("\n" + inside("note", note)) if note.strip() else "")
+    return f"<files>\n{blocks}\n</files>"
+
+
+def findings_message(sources: dict[str, str], note: str) -> str:
+    return files_block(sources) + (("\n" + inside("note", note)) if note.strip() else "")
 
 
 async def find(model: Model, sources: dict[str, str], note: str) -> FindingsAnswer:
@@ -62,14 +66,13 @@ def _finding_line(f: Finding) -> str:
     return json.dumps(entry, ensure_ascii=False)
 
 
-async def write_chain(model: Model, chain: str, findings: list[Finding], *, files: list[str], own_words: str, described: bool,
-                      already_asked: list[str], count: int) -> list[QuestionAnswer]:
-    """Questions of one kind. `own_words` is the learner's note ("my part"), or their answers for a project without code."""
+async def write_chain(model: Model, chain: str, findings: list[Finding], *, sources: dict[str, str], note: str, already_asked: list[str],
+                      count: int) -> list[QuestionAnswer]:
+    """Questions of one kind, written with the files in view. For a project without code the "files" are the learner's own answers."""
     parts = [inside("chain", f"{chains.TITLES[chain]} ({chain}). Questions wanted: {count}."),
-             inside("findings", "\n".join(map(_finding_line, findings))),
-             inside("project_files", "\n".join(files))]
-    if own_words.strip():
-        parts.append(inside("answers" if described else "my_part", own_words))
+             inside("findings", "\n".join(map(_finding_line, findings))), files_block(sources)]
+    if note.strip():
+        parts.append(inside("my_part", note))
     if already_asked:
         parts.append(inside("already_asked", "\n".join(already_asked)))
     answer = await model.ask(QuestionsAnswer, "project_questions", "\n".join(parts), 8000)

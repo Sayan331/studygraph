@@ -8,7 +8,8 @@ Why this file exists:
   "count, then insert the job" one after the other, so both cannot pass the check on the same free place. (Other learners are not slowed down.)
 - A roadmap that FAILED and has no modules (the provider was overloaded before anything was built) is not counted as one of the day's roadmaps;
   the separate "generate jobs a day" count still bounds how often that can happen.
-- A curated roadmap (imported from a file by hand) is not counted either: nothing was generated for it.
+- A curated roadmap (imported from a file by hand) is not counted either: nothing was generated for it. Nor is the row that holds a project.
+- Reading a project and writing questions has its own daily count: it spends none of the shared paid quotas.
 - "Today" is the UTC day (00:00 UTC = 05:30 IST). Every date and time is computed by Postgres from now(), never by the caller.
 """
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ class Usage:
     youtube_searches_today: int = 0
     credits_this_cycle: int = 0
     generates_today: int = 0
+    question_jobs_today: int = 0
 
 
 async def lock_user(session: AsyncSession, user_id: str) -> None:
@@ -55,16 +57,17 @@ async def usage_of(session: AsyncSession, user_id: str, cycle_start: datetime, s
                        from jobs where user_id = cast(:u as uuid) and created_at >= least((select day_start from d), :cycle_start))
             select
               (select count(*) from roadmaps r, d where r.user_id = cast(:u as uuid) and r.created_at >= d.day_start
-                                and r.origin <> 'curated'
+                                and r.origin = 'generated'
                                 and not (r.status = 'failed' and not exists (select 1 from modules m where m.roadmap_id = r.id))),
-              (select count(*) from j, d where j.created_at >= d.day_start and j.kind <> 'generate'),
+              (select count(*) from j, d where j.created_at >= d.day_start and j.kind not in ('generate', 'project_questions')),
               (select count(*) from jobs where user_id = cast(:u as uuid) and status in ('queued', 'running')
                                            and updated_at > now() - make_interval(mins => :stuck)),
               (select coalesce(sum(transcripts), 0) from j, d where j.created_at >= d.day_start and j.kind = any(:kinds)),
               (select coalesce(sum(web), 0)         from j, d where j.created_at >= d.day_start and j.kind = any(:kinds)),
               (select coalesce(sum(searches), 0)    from j, d where j.created_at >= d.day_start and j.kind = any(:kinds)),
               (select coalesce(sum(credits), 0)     from j where j.created_at >= :cycle_start and j.kind = any(:kinds)),
-              (select count(*) from j, d where j.created_at >= d.day_start and j.kind = 'generate')
+              (select count(*) from j, d where j.created_at >= d.day_start and j.kind = 'generate'),
+              (select count(*) from j, d where j.created_at >= d.day_start and j.kind = 'project_questions')
         """),
         {"u": user_id, "cycle_start": cycle_start, "stuck": stuck_after_minutes, "kinds": list(SPENDING_KINDS)})).one()
     return Usage(*(int(v) for v in row))

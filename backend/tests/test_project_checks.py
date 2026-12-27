@@ -84,7 +84,34 @@ def test_what_the_files_show_and_general_statements_stay(sentence):
 def test_a_claim_the_learner_wrote_themselves_stays():
     known = claims.known_from(["I measured it and search took 40 ms.", "I chose it for its size."])
     text = "I measured it at 40 ms. I chose it for its size."
-    assert claims.clean(text, known) == (text, False)
+    assert claims.clean(text, known, reason="I chose it for its size.") == (text, False)
+
+
+STATED = "We use FAISS because it runs in the same process and needs no server."
+
+
+@pytest.mark.parametrize("sentence", [
+    "I chose it because it was the fastest.", "I used FAISS because everyone uses it.", "We picked it to save money on hosting.",
+    "I went with FAISS since the documentation is excellent.",
+])
+def test_a_stated_reason_cannot_be_swapped_for_another(sentence):
+    assert claims.clean(sentence, KNOWN, reason=STATED) == ("", True)
+
+
+@pytest.mark.parametrize("sentence", [
+    "I chose FAISS because it needs no server.", "I used it because it runs inside the same process.",
+])
+def test_the_stated_reason_may_be_said_in_other_words(sentence):
+    assert claims.clean(sentence, KNOWN, reason=STATED) == (sentence, False)
+    assert claims.clean(sentence, KNOWN) == ("", True)          # without a stated reason it would be invented
+
+
+@pytest.mark.parametrize("question", [
+    "What would happen with ten times more notes?", "What breaks if a thousand people ask at once?", "Suppose you had 1000000 rows: what changes?",
+])
+def test_a_question_may_suppose_a_bigger_load_but_not_invent_a_result(question):
+    assert claims.clean(question, KNOWN, asking=True) == (question, False)
+    assert claims.clean("How did you get to 99% accuracy?", KNOWN, asking=True)[1] is True
 
 
 def test_links_are_taken_out_of_model_text():

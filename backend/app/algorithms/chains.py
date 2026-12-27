@@ -59,8 +59,8 @@ async def drafts(chain: str, written: list[QuestionAnswer], findings: list[Findi
             break
         finding = by_id.get(item.about.strip())
         label = label_for(chain, finding)
-        said_why = label == "repo_says"
-        question, changed = claims.clean(item.question, known, reason_known=said_why)
+        reason = finding.reason.quote if label == "repo_says" else ""
+        question, changed = claims.clean(item.question, known, reason=reason, asking=True)
         if changed or len(question) < 8 or _plain(question) in seen:
             dropped += 1
             continue
@@ -71,9 +71,9 @@ async def drafts(chain: str, written: list[QuestionAnswer], findings: list[Findi
                 continue
             vectors.append(vector)
         seen.add(_plain(question))
-        answer = claims.clean(item.answer, known, reason_known=said_why)[0]
+        answer = claims.clean(item.answer, known, reason=reason)[0]
         out.append(Draft(question=question[:400], answer=answer[:2500] if len(answer) >= 20 else NO_ANSWER,
-                         interviewer_checks=claims.clean(item.interviewer_checks, known, reason_known=said_why)[0][:400],
-                         common_mistake=claims.clean(item.common_mistake, known, reason_known=said_why)[0][:400],
+                         interviewer_checks=claims.clean(item.interviewer_checks, known, reason=reason)[0][:400],
+                         common_mistake=claims.clean(item.common_mistake, known, reason=reason)[0][:400],
                          label=label, finding=finding))
     return out, dropped

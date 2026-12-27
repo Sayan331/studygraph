@@ -35,6 +35,7 @@ SPENDS: dict[str, tuple[bool, bool, bool]] = {
     "fill_gaps": (True, True, True),
     "regenerate_node": (True, True, True),
     "run_roadmap": (True, True, True),
+    "project_questions": (False, False, False),     # the learner's own model key, and GitHub's free requests
 }
 COUNTS_AS_JOB = {"resolve_module", "build_path", "fill_gaps", "run_roadmap", "regenerate_node"}
 COUNTS_AS_GENERATE = {"roadmap", "retry"}       # both start a "generate" job: the first attempt and every retry share one daily cap
@@ -77,6 +78,8 @@ def decide(kind: str, usage: Usage, limits: Limits, now: datetime) -> Refusal | 
                        f"The limit resets {_in(tomorrow)}.", tomorrow)
     if kind in COUNTS_AS_JOB and usage.jobs_today >= q.jobs_per_day:
         return Refusal(f"You have already started {q.jobs_per_day} jobs today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
+    if kind == "project_questions" and usage.question_jobs_today >= q.question_jobs_per_day:
+        return Refusal(f"You have already started {q.question_jobs_per_day} project question jobs today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
     credits, web, searches = SPENDS[kind]
     if credits and usage.credits_this_cycle >= q.supadata_credits_per_cycle:
         reset = next_cycle_reset(now.astimezone(timezone.utc).date(), limits.supadata.credit_reset_day)

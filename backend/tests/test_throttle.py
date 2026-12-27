@@ -157,6 +157,9 @@ CLASS_OF = {
     ("POST", "/roadmaps/{roadmap_id}/resolve"): "job", ("POST", "/roadmaps/{roadmap_id}/path"): "job", ("POST", "/roadmaps/{roadmap_id}/run"): "job",
     ("POST", "/roadmaps/{roadmap_id}/prepare"): "job", ("POST", "/roadmaps/{roadmap_id}/fill_gaps"): "job",
     ("POST", "/nodes/{concept_id}/regenerate"): "job", ("POST", "/jobs/{job_id}/retry"): "job",
+    ("GET", "/projects"): "read", ("GET", "/projects/{project_id}"): "read",
+    ("GET", "/projects/repos"): "job", ("POST", "/projects"): "job", ("POST", "/projects/{project_id}/continue"): "job",
+    ("POST", "/projects/{project_id}/questions"): "job", ("POST", "/projects/{project_id}/questions/{question_id}/reason"): "job",
 }
 
 

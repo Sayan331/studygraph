@@ -87,6 +87,19 @@ def _replace_value(match: re.Match) -> str:
     return whole[: match.start("value") - start] + SECRET_MARK + whole[match.end("value") - start:]
 
 
+# ---------------------------------------------------------------- text a reader cannot see
+
+# Zero-width and direction-changing characters, and the "tag" characters: all invisible on screen, and a way to hide words from the person.
+_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
+_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+
+
+def strip_hidden(text: str, *, markdown: bool) -> str:
+    """Without invisible characters and, in a Markdown file, without HTML comments (GitHub does not show them). Line breaks stay."""
+    text = _INVISIBLE.sub("", text)
+    return _COMMENT.sub(lambda m: "\n" * m.group().count("\n"), text) if markdown else text
+
+
 # ---------------------------------------------------------------- contact details
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")

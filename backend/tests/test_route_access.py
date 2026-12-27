@@ -22,9 +22,9 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from app.api import deps, jobs, keys, nodes, roadmaps
+from app.api import deps, jobs, keys, nodes, projects, roadmaps
 from app.auth import AuthUser, JwksCache
-from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, quota_repo, repo
+from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, project_repo, quota_repo, repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.main import app
@@ -32,6 +32,7 @@ from app.schemas.curated_view import CuratedOverview, StageView
 from app.schemas.jobs import JobStatus
 from app.schemas.path import PathView
 from app.schemas.progress import ProgressSaved, RoadmapListItem, summarize
+from app.schemas.projects import Finding, ProjectFindings, ReadSummary
 from app.schemas.roadmaps import PrepareEstimate, RoadmapView
 from tests.authkit import ISSUER, Clock, Server, claims, make_key, sign
 
@@ -46,6 +47,7 @@ class Roadmap:
     def __init__(self, sample: bool):
         self.id, self.module, self.concept, self.job = uuid4(), uuid4(), uuid4(), uuid4()
         self.sample = sample
+        self.project, self.question = uuid4(), uuid4()          # one project of the OWNER (there is no public project)
 
 
 PRIVATE, SAMPLE = Roadmap(False), Roadmap(True)
@@ -61,6 +63,8 @@ PRIVATE, SAMPLE = Roadmap(False), Roadmap(True)
 #   write     : private: anon 401, stranger 404, owner ok | sample: anon 401, everyone else 403
 #   job       : anon 401, stranger 404, owner ok (jobs belong to their owner)
 #   job_retry : like job, but a job of the sample is refused with 403 even for its owner
+#   own       : a project has no public version: anon 401, anyone else 404, owner ok. No invitation needed to read your own.
+#   own_work  : starts work on your own project: anon 401, not invited 403, a stranger 404, owner ok
 #   erase     : anon 401 | private: stranger 404, owner ok | the public roadmap: 403 for everyone signed in, its owner too. No invitation needed.
 EXPECT = {
     "public":    {"anon": ("ok", "ok"), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
@@ -71,6 +75,8 @@ EXPECT = {
     "write":     {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 403), "owner": ("ok", 403)},
     "job":       {"anon": (401, 401), "uninvited": (404, 404), "stranger": (404, 404), "owner": ("ok", "ok")},
     "job_retry": {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 404), "owner": ("ok", 403)},
+    "own":       {"anon": (401, 401), "uninvited": (404, 404), "stranger": (404, 404), "owner": ("ok", "ok")},
+    "own_work":  {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 404), "owner": ("ok", "ok")},
     "erase":     {"anon": (401, 401), "uninvited": (404, 403), "stranger": (404, 403), "owner": ("ok", 403)},
 }
 
@@ -101,6 +107,13 @@ ROUTES = {
     ("POST", "/nodes/{concept_id}/regenerate"): ("write", None, KEY_HEADER),
     ("GET", "/jobs/{job_id}"): ("job", None, {}),
     ("POST", "/jobs/{job_id}/retry"): ("job_retry", None, KEY_HEADER),
+    ("GET", "/projects"): ("signed_in", None, {}),
+    ("GET", "/projects/repos"): ("invited", None, {}),
+    ("POST", "/projects"): ("invited", lambda r: {"kind": "repo", "repo": "asha/notes"}, KEY_HEADER),
+    ("GET", "/projects/{project_id}"): ("own", None, {}),
+    ("POST", "/projects/{project_id}/continue"): ("own_work", None, KEY_HEADER),
+    ("POST", "/projects/{project_id}/questions"): ("own_work", lambda r: {"chain": "scale"}, KEY_HEADER),
+    ("POST", "/projects/{project_id}/questions/{question_id}/reason"): ("own_work", lambda r: {"reason": "It was simple."}, KEY_HEADER),
 }
 
 
@@ -277,6 +290,42 @@ def world(monkeypatch):
     async def forget(s, uid):
         w.forgotten.append(uid)
 
+    async def load_project(s, pid, uid):
+        if uid != OWNER or pid != PRIVATE.project:
+            return None
+        summary = ReadSummary()
+        finding = Finding(id="d1", kind="decision", name="A list", file="a.py", start=1, end=1, quote="items = []")
+        return {"id": pid, "roadmap_id": PRIVATE.id, "kind": "repo", "name": "asha/notes", "repo_url": "https://github.com/asha/notes",
+                "commit_sha": "abc", "my_part": "", "answers": {}, "findings": ProjectFindings(findings=[finding], read=summary)}
+
+    async def project_questions(s, pid):
+        return [{"id": PRIVATE.question, "chain": "decisions", "position": 1, "question": "Why a list?", "answer": "a", "checks": "",
+                 "mistake": "", "label": "seen_in_code", "links": [], "my_reason": ""}]
+
+    async def no_job(*a, **k):
+        return None
+
+    async def none_kept(*a, **k):
+        return []
+
+    async def nothing_stored(*a, **k):
+        return 0
+
+    async def create_project(*a, **k):
+        return uuid4(), uuid4()
+
+    async def rewrite(*a, **k):
+        return "I used a list because it was simple to read."
+
+    class FakeGitHub:
+        async def list_repos(self, user):
+            return []
+
+        async def close(self):
+            pass
+
+    app.dependency_overrides[projects.github_client] = FakeGitHub
+
     def task(name):
         async def run(**kwargs):
             w.tasks.append({"task": name, **kwargs})
@@ -291,6 +340,10 @@ def world(monkeypatch):
         (repo, "create_build_job", new_job), (repo, "create_fill_job", new_job), (repo, "create_job", new_job),
         (repo, "create_roadmap_and_job", create_roadmap_and_job), (repo, "set_roadmap_status", noop),
         (progress_repo, "set_done", set_done), (progress_repo, "list_roadmaps", list_roadmaps),
+        (project_repo, "load", load_project), (project_repo, "questions", project_questions), (project_repo, "latest_job", no_job),
+        (project_repo, "listing", none_kept), (project_repo, "count_standalone", nothing_stored), (project_repo, "create_project", create_project),
+        (project_repo, "create_job", new_job), (project_repo, "set_reason", noop), (projects, "run_project_job", task("project")),
+        (projects.agent, "rewrite", rewrite),
         (erase_repo, "is_ready", yes), (erase_repo, "stored", stored), (quota_repo, "lock_user", noop),
         (erase_repo, "_lock_deletable", lock_deletable), (erase_repo, "_require_idle", noop), (erase_repo, "_erase", erase),
         (erase_repo, "_forget_person", forget),
@@ -310,7 +363,10 @@ WHO = {"anon": None, "uninvited": NEWBIE, "stranger": STRANGER, "owner": OWNER}
 
 
 def call(client: TestClient, method: str, template: str, target: Roadmap, extra_headers: dict, body):
-    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one")
+    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one", project_id=target.project,
+                           question_id=target.question)
+    if template == "/projects/repos":
+        path += "?username=asha"
     if template == "/roadmaps/{roadmap_id}/prepare_estimate":
         path += f"?module_id={target.module}"
     return client.request(method, path, json=body(target) if body else None, headers=extra_headers)
@@ -327,7 +383,7 @@ CASES = [(route, who, target) for route in ROUTES for who in WHO for target in (
 def test_access_matrix(world, route, who, target):
     method, template = route
     kind, body, headers = ROUTES[route]
-    if kind in ("public", "signed_in", "invited") and target == "sample":
+    if kind in ("public", "signed_in", "invited", "own", "own_work") and target == "sample":
         pytest.skip("no roadmap involved: the private case is the whole test")
     world.identity = WHO[who]
     roadmap = PRIVATE if target == "private" else SAMPLE

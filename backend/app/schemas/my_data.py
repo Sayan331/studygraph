@@ -8,6 +8,17 @@ from uuid import UUID
 from pydantic import BaseModel
 
 
+class StoredProject(BaseModel):
+    """One project kept under a row: its short quotes (`findings`), its questions and answers, and the reasons the learner typed."""
+
+    id: UUID
+    name: str
+    kind: Literal["repo", "description"]
+    findings: int
+    questions: int
+    reasons: int
+
+
 class StoredRoadmap(BaseModel):
     """One roadmap that still has content. `kept` is empty when it may be deleted; otherwise why it may not."""
 
@@ -21,6 +32,8 @@ class StoredRoadmap(BaseModel):
     jobs: int
     study_profile: bool
     resources: bool               # videos or articles are attached
+    is_project: bool = False      # the row only holds a project added on its own
+    projects: list[StoredProject] = []
 
 
 class MyData(BaseModel):

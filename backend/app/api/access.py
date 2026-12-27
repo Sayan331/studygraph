@@ -24,7 +24,7 @@ CURATED_READ_ONLY = "This roadmap is read-only: nothing is prepared or searched 
 async def require_writable(session: AsyncSession, roadmap_id: UUID, user_id: str) -> None:
     """Returns if `user_id` may change this roadmap; raises 404 (not theirs / missing) or 403 (the sample, or a curated roadmap)."""
     access = await repo.roadmap_access(session, roadmap_id, user_id)
-    if access is None:
+    if access is None or access.is_project:                                 # a project's own row is not a roadmap
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     if access.is_curated:                                                   # before the sample: a public curated roadmap is not "the sample"
         raise HTTPException(status_code=403, detail=CURATED_READ_ONLY)

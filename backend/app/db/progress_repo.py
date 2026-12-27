@@ -79,7 +79,7 @@ async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapList
                 left join lateral (select id, kind, status, stage, counts->>'module_id' as module_id, counts->>'concept_id' as concept_id, updated_at
                                    from jobs where jobs.roadmap_id = r.id and jobs.user_id = cast(:u as uuid)
                                    order by created_at desc, id desc limit 1) j on true
-                where (r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated') and r.title <> '')
+                where (r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated') and r.title <> '' and r.origin <> 'project')
                       or (r.is_sample and exists (select 1 from progress t join concepts c on c.id = t.concept_id and c.removed_at is null
                                                   where t.roadmap_id = r.id and t.user_id = cast(:u as uuid) and t.status = 'done'
                                                         and t.segment_ref = ''))

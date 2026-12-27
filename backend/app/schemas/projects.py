@@ -84,6 +84,7 @@ class Finding(Passage):
 class ReadSummary(BaseModel):
     """What was read, kept with the findings so that a later step needs no second reading."""
     files: list[str] = Field(default_factory=list)
+    blobs: dict[str, str] = Field(default_factory=dict)     # path -> GitHub's id of the file at that commit, to read it again
     secrets: list[dict] = Field(default_factory=list)        # [{"file": "...", "line": 3}]: never the value
     dropped_quotes: int = 0
     has_tests: bool = False
