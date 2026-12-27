@@ -50,6 +50,9 @@ export function moreCost(p: Pick<ProjectView, "kind" | "more_calls" | "more_gith
   return `This makes ${calls} and reads ${p.more_github_requests} file${p.more_github_requests === 1 ? "" : "s"} from GitHub again, as they were the first time.`;
 }
 
+/** Who receives the text: the company whose key is set in Settings (the key and the provider travel in the same request). */
+const COMPANY: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI" };
+
 /** What happens to the text, said beside the button that sends it. */
 export function sentNotice(kind: ProjectView["kind"], provider: string): string[] {
   const what = kind === "repo"
@@ -60,7 +63,7 @@ export function sentNotice(kind: ProjectView["kind"], provider: string): string[
     "Keys, passwords, emails and phone numbers that we recognise are removed first. A check like this can miss something.",
     provider === "gemini"
       ? "The text is sent to Google with your key. On a free key, Google may use and read it."
-      : "The text is sent to your AI provider with your key.",
+      : `The text is sent to ${COMPANY[provider] ?? "your AI provider"} with your key.`,
     kind === "repo" ? "About 8 model calls, and up to 43 of the 60 requests GitHub allows this server each hour." : "About 8 model calls.",
   ];
 }

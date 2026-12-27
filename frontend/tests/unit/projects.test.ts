@@ -27,6 +27,8 @@ describe("projects", () => {
     expect(moreCost({ kind: "description", more_calls: 1, more_github_requests: 0 })).toBe("This makes 1 model call with your key.");
     expect(sentNotice("repo", "gemini").join(" ")).toMatch(/Google may use and read it/);
     expect(sentNotice("description", "anthropic").join(" ")).not.toMatch(/Google|GitHub/);
+    expect(sentNotice("description", "anthropic").join(" ")).toMatch(/sent to Anthropic with your key/);
+    expect(sentNotice("repo", "openai").join(" ")).toMatch(/sent to OpenAI with your key/);
   });
   it("knows when a job is still working and which step it is on", () => {
     expect(isWorking({ job: null })).toBe(false);
