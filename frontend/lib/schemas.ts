@@ -122,9 +122,45 @@ export type RoadmapList = z.infer<typeof roadmapList>;
 export const storedRoadmap = z.object({
   id: z.string(), title: z.string(), created_at: z.string(), kept: z.enum(["", "public", "curated"]),
   modules: z.number(), concepts: z.number(), ticks: z.number(), jobs: z.number(), study_profile: z.boolean(), resources: z.boolean(),
+  is_project: z.boolean().default(false),       // the row only holds a project added on its own
+  projects: z.array(z.object({ id: z.string(), name: z.string(), kind: z.enum(["repo", "description"]), findings: z.number(), questions: z.number(), reasons: z.number() })).default([]),
 });
 export type StoredRoadmap = z.infer<typeof storedRoadmap>;
 export const myData = z.object({ can_delete: z.boolean(), roadmaps: z.array(storedRoadmap), other_ticks: z.number(), deleted: z.number() });
 export type MyData = z.infer<typeof myData>;
 export const erased = z.object({ roadmaps: z.number() });
 export type Erased = z.infer<typeof erased>;
+
+// ---------------------------------------------------------------- projects (GET/POST /projects...)
+
+export const repoList = z.object({
+  repos: z.array(z.object({ name: z.string(), full_name: z.string(), description: z.string(), language: z.string(), fork: z.boolean(), pushed_at: z.string() })),
+});
+export type RepoChoice = z.infer<typeof repoList>["repos"][number];
+
+export const projectList = z.object({
+  max_projects: z.number(),
+  projects: z.array(z.object({ id: z.string(), name: z.string(), kind: z.enum(["repo", "description"]), repo_url: z.string().nullable(), questions: z.number(), created_at: z.string() })),
+});
+export type ProjectList = z.infer<typeof projectList>;
+
+export const projectCreated = z.object({ project_id: z.string(), job_id: z.string() });
+export type ProjectCreated = z.infer<typeof projectCreated>;
+
+const link = z.object({ text: z.string(), url: z.string().nullable().default(null) });
+export const projectLabel = z.enum(["repo_says", "seen_in_code", "no_reason"]);
+export const projectQuestion = z.object({
+  id: z.string(), question: z.string(), answer: z.string(), interviewer_checks: z.string(), common_mistake: z.string(),
+  label: projectLabel.nullable(), links: z.array(link), my_reason: z.string().nullable(), can_give_reason: z.boolean(),
+});
+export type ProjectQuestion = z.infer<typeof projectQuestion>;
+
+export const projectView = z.object({
+  id: z.string(), name: z.string(), kind: z.enum(["repo", "description"]), repo_url: z.string().nullable(), commit: z.string().nullable(), my_part: z.string(),
+  job: z.object({ id: z.string(), status: z.enum(["queued", "running", "needs_key", "done", "failed"]), stage: z.string(), error: z.string().nullable() }).nullable(),
+  files_read: z.array(z.string()), secrets: z.array(z.object({ file: z.string(), line: z.number() })), dropped_quotes: z.number(),
+  findings: z.array(z.object({ id: z.string(), kind: z.enum(["technology", "concept", "decision"]), name: z.string(), quote: z.string(), link, reason_quote: z.string(), reason_link: link.nullable() })),
+  chains: z.array(z.object({ id: z.string(), title: z.string(), questions: z.array(projectQuestion), more_allowed: z.boolean() })),
+  complete: z.boolean(), more_calls: z.number(), more_github_requests: z.number(),
+});
+export type ProjectView = z.infer<typeof projectView>;

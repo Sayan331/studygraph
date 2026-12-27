@@ -11,7 +11,7 @@ const DIR = process.env.MY_DATA_SHOTS ?? "../test-output/my-data";
 const SIZES = { laptop: { width: 1366, height: 768 }, phone: { width: 390, height: 844 } };
 
 const roadmap = (id: string, title: string, over: Partial<StoredRoadmap> = {}): StoredRoadmap => ({
-  id, title, created_at: "2026-12-20T10:00:00Z", kept: "", modules: 7, concepts: 31, ticks: 4, jobs: 3, study_profile: true, resources: true, ...over,
+  id, title, created_at: "2026-12-20T10:00:00Z", kept: "", modules: 7, concepts: 31, ticks: 4, jobs: 3, study_profile: true, resources: true, is_project: false, projects: [], ...over,
 });
 const RAG = roadmap("aaaaaaaa-0000-4000-8000-000000000001", "Retrieval-augmented generation");
 const FAILED = roadmap("aaaaaaaa-0000-4000-8000-000000000002", "machine learning and AI", { modules: 0, concepts: 0, ticks: 0, jobs: 1, study_profile: false, resources: false });
@@ -68,7 +68,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(card(page, protectedOne.title).getByRole("button")).toHaveCount(0);
     }
     await expect(page.getByText("You also have 3 ticks on public roadmaps.")).toBeVisible();
-    await expect(page.getByText("1 roadmap already deleted.")).toBeVisible();
+    await expect(page.getByText("1 roadmap or project already deleted.")).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `${size}-1-my-data`, true);
 

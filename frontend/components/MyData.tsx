@@ -28,7 +28,7 @@ function Confirm({ target, onClose, onDeleted }: { target: Target; onClose: () =
     onSuccess: () => {
       // Whatever this browser still remembers of the roadmaps must go too, or a page opened next would show deleted content.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "my-data" && q.queryKey[0] !== "models" });
-      onDeleted(target.everything ? "Everything that could be deleted has been deleted." : "The roadmap's content has been deleted.");
+      onDeleted(target.everything ? "Everything that could be deleted has been deleted." : target.roadmap.is_project ? "The project has been deleted." : "The roadmap's content has been deleted.");
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["my-data"] }),
   });
@@ -36,14 +36,16 @@ function Confirm({ target, onClose, onDeleted }: { target: Target; onClose: () =
   return (
     <dialog ref={box} aria-labelledby="confirm-title" onClose={onClose} onCancel={(e) => { if (run.isPending) e.preventDefault(); }}
       className="m-auto max-h-[85dvh] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl border border-line-strong bg-panel p-6 text-white backdrop:bg-black/70">
-      <h2 id="confirm-title" className="text-2xl font-normal tracking-[-0.03em]">{target.everything ? "Delete everything?" : "Delete this roadmap's content?"}</h2>
+      <h2 id="confirm-title" className="text-2xl font-normal tracking-[-0.03em]">{target.everything ? "Delete everything?" : target.roadmap.is_project ? "Delete this project?" : "Delete this roadmap's content?"}</h2>
       {!target.everything && <p className="mt-2 font-medium first-letter:uppercase">{target.roadmap.title}</p>}
       <p className="mt-3 text-bad">This cannot be undone.</p>
       <h3 className="mt-4 text-sm font-medium">Removed</h3>
       <p className="mt-1 text-sm text-muted">
         {target.everything
-          ? "Every roadmap of yours that is not public: titles, what you typed, study profiles, modules, concepts, learning paths and chosen videos. All your ticks, also the ones on public roadmaps."
-          : "Its title, what you typed, the study profile, modules, concepts, learning path, chosen videos and your ticks on it."}
+          ? "Every roadmap and project of yours that is not public: titles, what you typed, study profiles, modules, concepts, learning paths, chosen videos, quotes, questions and answers. All your ticks, also the ones on public roadmaps."
+          : target.roadmap.is_project
+            ? "Its name, what you typed about it, what was found with the quotes, and all its questions and answers."
+            : "Its title, what you typed, the study profile, modules, concepts, learning path, chosen videos and your ticks on it."}
       </p>
       <h3 className="mt-4 text-sm font-medium">Kept</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">{kept.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -73,8 +75,9 @@ function StoredCard({ r, canDelete, onDelete }: { r: StoredRoadmap; canDelete: b
       <h3 className="text-xl font-medium leading-snug tracking-[-0.02em] first-letter:uppercase">{r.title}</h3>
       {date && <p className="mt-1 text-xs text-muted">Created <time dateTime={r.created_at}>{date}</time></p>}
       <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted">{storedLines(r).map((line) => <li key={line}>{line}</li>)}</ul>
+      {r.is_project && r.projects[0] && <p className="mt-3 text-sm"><Link href={`/projects/${r.projects[0].id}`} className="underline">Open the project</Link> to see the quotes and answers.</p>}
       {r.kept === ""
-        ? <button type="button" className={`${danger} mt-4`} disabled={!canDelete} onClick={onDelete}>Delete this roadmap&apos;s content</button>
+        ? <button type="button" className={`${danger} mt-4`} disabled={!canDelete} onClick={onDelete}>{r.is_project ? "Delete this project" : "Delete this roadmap's content"}</button>
         : <p className="mt-4 text-sm text-accent-text">{protectedNote(r.kept)}</p>}
     </li>
   );
@@ -94,27 +97,38 @@ export function MyData() {
   const { roadmaps, can_delete: canDelete, other_ticks: otherTicks, deleted } = q.data;
   const ask = (t: Target) => { setMessage(""); setTarget(t); };
   const anything = otherTicks > 0 || roadmaps.some((r) => r.kept === "" || r.ticks > 0);
+  const own = roadmaps.filter((r) => !r.is_project);
+  const projects = roadmaps.filter((r) => r.is_project);
+  const cards = (list: StoredRoadmap[], label: string) => (
+    <ul className="mt-3 space-y-4" aria-label={label}>
+      {list.map((r) => <StoredCard key={r.id} r={r} canDelete={canDelete} onDelete={() => ask({ everything: false, roadmap: r })} />)}
+    </ul>
+  );
   return (
     <div className="space-y-8">
       <p role="status" className={message ? "rounded-lg border border-ok/60 p-3 text-sm" : "sr-only"}>{message}</p>
       {!canDelete && <p className="rounded-lg border border-warn/50 bg-warn/10 p-3 text-sm">Deleting is not switched on yet on this server.</p>}
       <section aria-labelledby="h-stored">
         <h2 id="h-stored" className="text-xl font-normal tracking-[-0.025em]">Your roadmaps</h2>
-        {roadmaps.length === 0
+        {own.length === 0
           ? <p className="mt-3 text-muted">No roadmap of yours is stored. <Link href="/new" className="underline">Build one</Link>.</p>
-          : <ul className="mt-3 space-y-4" aria-label="Stored roadmaps">
-              {roadmaps.map((r) => <StoredCard key={r.id} r={r} canDelete={canDelete} onDelete={() => ask({ everything: false, roadmap: r })} />)}
-            </ul>}
+          : cards(own, "Stored roadmaps")}
         {otherTicks > 0 && <p className="mt-3 text-sm text-muted">{otherTicksLine(otherTicks)}</p>}
         {deleted > 0 && <p className="mt-3 text-sm text-muted">{deletedLine(deleted)}</p>}
       </section>
+      {projects.length > 0 && (
+        <section aria-labelledby="h-projects">
+          <h2 id="h-projects" className="text-xl font-normal tracking-[-0.025em]">Your projects</h2>
+          {cards(projects, "Stored projects")}
+        </section>
+      )}
       <section aria-labelledby="h-key" className="text-sm text-muted">
         <h2 id="h-key" className="text-xl font-normal tracking-[-0.025em] text-white">On this device</h2>
         <p className="mt-2">Your API key is kept only in this browser. Deleting here does not touch it; remove it in <Link href="/settings" className="underline">Settings</Link>.</p>
       </section>
       <section aria-labelledby="h-all" className="card border-bad/40 p-5">
         <h2 id="h-all" className="text-xl font-normal tracking-[-0.025em]">Delete everything</h2>
-        <p className="mt-2 text-sm text-muted">Empties all your roadmaps and removes your ticks and study profiles. Public and curated roadmaps are left alone. Empty rows with dates and counts are kept, and so are database backups made by hand.</p>
+        <p className="mt-2 text-sm text-muted">Empties all your roadmaps and projects and removes your ticks and study profiles. Public and curated roadmaps are left alone. Empty rows with dates and counts are kept, and so are database backups made by hand.</p>
         <button type="button" className={`${danger} mt-4`} disabled={!canDelete || !anything} onClick={() => ask({ everything: true })}>Delete everything</button>
       </section>
       {target && <Confirm target={target} onClose={() => setTarget(null)} onDeleted={(text) => { setMessage(text); setTarget(null); }} />}

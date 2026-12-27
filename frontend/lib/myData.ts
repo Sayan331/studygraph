@@ -9,12 +9,23 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n ==
 
 /** What is stored for one roadmap, one line per kind of thing. */
 export function storedLines(r: StoredRoadmap): string[] {
+  if (r.is_project) return [...r.projects.flatMap(projectLines), ...(r.jobs > 0 ? [`${count(r.jobs, "job record")} (what ran, when, and what it used)`] : [])];
   const lines = [r.kept === "curated" ? "Its title and topics" : "Its title, topics and what you typed to make it"];
   if (r.study_profile) lines.push("Your study profile for it (level and goal)");
   if (r.concepts > 0) lines.push(`${count(r.modules, "module")} with ${count(r.concepts, "concept")}`);
   if (r.resources) lines.push("Videos and articles chosen for its concepts");
   if (r.ticks > 0) lines.push(count(r.ticks, "tick"));
   if (r.jobs > 0) lines.push(`${count(r.jobs, "job record")} (what ran, when, and what it used)`);
+  return [...lines, ...r.projects.flatMap(projectLines)];
+}
+
+/** What a project adds: no file is kept, only the short quotes, the questions and what the learner typed. */
+function projectLines(p: StoredRoadmap["projects"][number]): string[] {
+  const from = p.kind === "repo" ? "its files (no file itself is kept)" : "your answers";
+  const lines = [p.kind === "repo" ? "The repository's name and what you typed about your part" : "The project's name and your answers about it"];
+  if (p.findings > 0) lines.push(`${count(p.findings, "short quote")} from ${from}`);
+  if (p.questions > 0) lines.push(`${count(p.questions, "question")} with answers`);
+  if (p.reasons > 0) lines.push(count(p.reasons, "reason you typed", "reasons you typed"));
   return lines;
 }
 
@@ -39,4 +50,4 @@ export const KEPT_EVERYTHING = [
 export const otherTicksLine = (n: number): string =>
   `You also have ${count(n, "tick")} on public roadmaps. "Delete everything" removes ${n === 1 ? "it" : "them"}; the roadmaps stay.`;
 
-export const deletedLine = (n: number): string => `${count(n, "roadmap")} already deleted. Only the dates and counts remain.`;
+export const deletedLine = (n: number): string => `${count(n, "roadmap or project", "roadmaps and projects")} already deleted. Only the dates and counts remain.`;

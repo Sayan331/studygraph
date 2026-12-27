@@ -9,7 +9,7 @@ import type { ZodType } from "zod";
 import { curatedOverview, stageView, type CuratedOverview, type StageView } from "./curated";
 import { API_URL } from "./config";
 import { accessToken } from "./supabase";
-import { erased, jobStatus, keyTestResult, me, modelsView, myData, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Erased, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type MyData, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
+import { erased, jobStatus, projectCreated, projectList, projectQuestion, projectView, repoList, type ProjectCreated, type ProjectList, type ProjectQuestion, type ProjectView, type RepoChoice, keyTestResult, me, modelsView, myData, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Erased, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type MyData, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -117,3 +117,15 @@ export const setProgress = (roadmapId: string, conceptId: string, done: boolean)
 export const getMyData = (): Promise<MyData> => request("/me/data", myData);
 export const deleteRoadmapContent = (id: string): Promise<Erased> => request(`/roadmaps/${id}/content`, erased, { method: "DELETE" });
 export const deleteEverything = (): Promise<Erased> => request("/me/data", erased, { method: "DELETE" });
+
+/** Projects: the learner's own repositories or descriptions, and the interview questions about them. */
+export type NewProject = { kind: "repo"; repo: string; my_part: string } | { kind: "description"; name: string; answers: Record<string, string> };
+export const listProjects = (): Promise<ProjectList> => request("/projects", projectList);
+export const listRepos = (username: string): Promise<RepoChoice[]> => request(`/projects/repos?username=${encodeURIComponent(username)}`, repoList).then((r) => r.repos);
+export const createProject = (body: NewProject, headers: Record<string, string>): Promise<ProjectCreated> => request("/projects", projectCreated, { method: "POST", body, headers });
+export const getProject = (id: string): Promise<ProjectView> => request(`/projects/${id}`, projectView);
+export const continueProject = (id: string, headers: Record<string, string>): Promise<ProjectCreated> => request(`/projects/${id}/continue`, projectCreated, { method: "POST", headers });
+export const moreQuestions = (id: string, chain: string, headers: Record<string, string>): Promise<ProjectCreated> =>
+  request(`/projects/${id}/questions`, projectCreated, { method: "POST", body: { chain }, headers });
+export const giveReason = (id: string, questionId: string, reason: string, headers: Record<string, string>): Promise<ProjectQuestion> =>
+  request(`/projects/${id}/questions/${questionId}/reason`, projectQuestion, { method: "POST", body: { reason }, headers });
