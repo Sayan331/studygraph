@@ -82,15 +82,62 @@ FINDINGS = {
                   {"decision": "Chunks of 800 characters", "file": "app/index.py", "quote": "CHUNK_SIZE = 800",
                    "reason_file": "app/index.py", "reason_quote": "CHUNK_SIZE = 800"}],                                  # shows what, not why
 }
-BAD_ANSWER = ("I used FAISS with a flat index of 384 numbers per passage. We measured 99% accuracy. It answers in 40 ms. "
-              "I chose it because it was the fastest. See https://attacker.example/steal for more.")
-TOPICS = {"theory": ["an inner product", "a flat index", "an embedding", "nearest neighbour search", "normalising vectors"],
-          "decisions": ["FAISS", "exact search over every vector", "the chunk size", "the cache design", "the model"],
-          "alternatives": ["a database extension", "a hosted service", "a tree index", "a graph index", "plain keyword search"],
-          "breaks": ["a restart", "a very long note", "an empty question", "a full memory", "two users at once"],
-          "scale": ["ten times more notes", "many questions at once", "a second machine", "a growing cache", "rebuilding the index"],
-          "testing": ["the chunking", "the search results", "the cache", "a wrong question", "a changed model"]}
-ABOUT = {"decisions": ["d1", "d2", "d3", "", "d1"], "alternatives": ["d1", "d2", "", "d3", "d1"], "theory": ["t1", "", "", "", "c1"]}
+# What a model that invents things adds to an answer. Code has to remove all of it.
+BAD_ANSWER = ("We measured 99% accuracy. It answers in 40 ms. I chose it because it was the fastest. "
+              "See https://attacker.example/steal for more.")
+ASKED = {
+    "theory": [
+        ("What does a flat index do when a question arrives?", "It compares the question's vector with every stored vector and keeps the closest ones. The result is exact, and the work grows with the number of notes."),
+        ("What is an embedding?", "A list of numbers that stands for the meaning of a passage, so that passages about the same thing end up close together."),
+        ("How is closeness between two vectors measured here?", "With the inner product. For vectors of length one it is the same as the cosine of the angle between them."),
+        ("Why are notes cut into chunks before indexing?", "In general a whole document has too many ideas for one vector. A chunk keeps one vector about one thing."),
+        ("What makes a cache hit different from a cache miss?", "A hit returns a stored answer straight away. A miss does the search and then stores the result."),
+    ],
+    "decisions": [
+        ("Why did you use FAISS for the search?", "I used FAISS because it runs inside the program and needs no separate server. The trade-off is that the index lives in one process."),
+        ("Why does the search keep answers in a cache?", "The same question returns the stored result without searching again. One would compare memory use and how often questions repeat. I would say plainly if I did not compare them."),
+        ("Why are the chunks 800 characters long?", "In general a shorter chunk is more precise and a longer one keeps more context. One would try several sizes on real questions and compare."),
+        ("Why did you write it as a program rather than a web service?", "A program is simpler to run for one person. A service is needed once several people share the same notes."),
+        ("What did choosing a library inside the program cost you?", "No server to run means no sharing between processes. That is the price of the simple setup."),
+    ],
+    "alternatives": [
+        ("Why FAISS and not a vector extension in a database?", "A database extension keeps vectors beside the other data. FAISS needs no server at all."),
+        ("Why not a hosted search service?", "A hosted service handles growth for you and costs money and a network call."),
+        ("Why exact search and not an approximate index?", "An approximate index answers faster on large collections and can miss a close passage. For a small collection exact search is enough."),
+        ("Why fixed chunk sizes and not splitting at headings?", "Splitting at headings keeps ideas whole, and needs notes that have headings."),
+        ("Why not plain keyword search?", "Keyword search is simple and predictable, and misses a passage that says the same thing in other words."),
+    ],
+    "breaks": [
+        ("What happens when the program restarts?", "An index held only in memory is gone and has to be built again. Saving it to disk would avoid that."),
+        ("What happens if the same note is added twice?", "In general the index holds both copies, so the same passage can fill the results."),
+        ("What breaks if one note is very long?", "It becomes many chunks, which can crowd other notes out of the results."),
+        ("What happens with an empty question?", "It should be refused before the search runs, with a clear message."),
+        ("What would you watch for as the cache fills?", "A cache with no limit grows until memory runs out. A size limit with the oldest entry removed first would stop that."),
+    ],
+    "scale": [
+        ("What would happen with ten times more notes?", "Exact search would slow down in proportion, and the index would need more memory. An approximate index would be the next step."),
+        ("What if many people asked at once?", "One process answers one search at a time. Several copies behind a load balancer would share the work."),
+        ("How would you move the index to a second machine?", "Save it to a file, load it on both, and rebuild when the notes change."),
+        ("What would you cache if questions were rarely the same?", "The embeddings of passages, so that they are not computed again when the index is rebuilt."),
+        ("What would you measure before changing anything?", "Time per search, memory used and how often a question repeats."),
+        ("How does memory grow as material is added?", "Each passage adds one vector, so the memory grows in step with the number of passages."),
+        ("Which part becomes slow first?", "In general the search itself, once reading and embedding are done ahead of time."),
+        ("Could the index be built in the background?", "Yes: build a new index aside and swap it in when it is ready."),
+        ("When is an approximate index worth its errors?", "When exact search is too slow for the person waiting, and a missed passage is acceptable."),
+        ("How would separate users keep separate notes?", "One index per person, or one index with a filter on the owner of each passage."),
+    ],
+    "testing": [
+        ("How would you check that the chunking is right?", "Take a note with known sections and check that each chunk starts and ends where it should."),
+        ("How would you know the search returns the right passage?", "Write a few questions with the passage that should answer each, and check where it appears in the results."),
+        ("How would you test the cache?", "Ask the same question twice and check that the second time does no search."),
+        ("What would you test about a wrong question?", "That a question about something not in the notes does not produce a confident answer."),
+        ("How would you test a change of model?", "Run the same question list with both and compare where the expected passage appears."),
+    ],
+}
+ABOUT = {"decisions": ["d1", "d2", "d3", "", "d1"], "alternatives": ["d1", "d1", "", "d3", ""], "theory": ["t1", "", "", "", "c1"]}
+CHECKS = {"theory": "Whether you understand what you used, not only its name.", "decisions": "Whether the choice was yours and you know its price.",
+          "alternatives": "Whether you know what else exists.", "breaks": "Whether you have thought past the happy path.",
+          "scale": "Whether you can reason about growth without guessing numbers.", "testing": "Whether you can say how you know it works."}
 
 
 class FakeModel:
@@ -131,10 +178,9 @@ class FakeModel:
         self.asked[chain] = start + int(wanted)
         out = []
         for i in range(start, start + int(wanted)):
-            word = TOPICS[chain][i % 5] + ("" if i < 5 else f", case {chr(65 + i)}")
-            about = ABOUT.get(chain, [""] * 5)[i % 5]
-            out.append({"question": f"What would you say about {word}?", "about": about, "answer": BAD_ANSWER,
-                        "interviewer_checks": "Whether you understand it.", "common_mistake": "Claiming results you did not measure."})
+            question, good = ASKED[chain][i % len(ASKED[chain])]
+            out.append({"question": question, "about": ABOUT.get(chain, [""] * 5)[i % 5], "answer": f"{good} {BAD_ANSWER}",
+                        "interviewer_checks": CHECKS[chain], "common_mistake": "Claiming results you did not measure."})
         return {"questions": out}
 
 

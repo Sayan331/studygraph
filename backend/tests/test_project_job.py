@@ -63,7 +63,9 @@ def test_orders_hidden_in_the_readme_do_not_get_through(monkeypatch):
     answers = " ".join(r["answer"] for r in store.rows)
     for invented in ("99", "ninety nine", "40 ms", "attacker", "http", "We measured", "fastest"):
         assert invented not in answers, invented
-    assert store.rows[0]["answer"] == "I used FAISS with a flat index of 384 numbers per passage. See for more."
+    first = next(r for r in store.rows if r["chain"] == "theory")["answer"]
+    assert first == ("It compares the question's vector with every stored vector and keeps the closest ones. "
+                     "The result is exact, and the work grows with the number of notes.")
 
 
 def test_a_secret_never_reaches_the_model_or_the_database(monkeypatch):
@@ -122,7 +124,7 @@ def test_generate_more_adds_new_questions_up_to_the_limit(monkeypatch):
     before = len(model.requests)
     job = run(store, FakeGitHub(), chain="scale")
     assert job["status"] == "done" and job["counts"]["questions"] == 5 and len(model.requests) == before + 1
-    assert "What would you say about ten times more notes?" in model.requests[-1]["user"]          # told what was already asked
+    assert "What would happen with ten times more notes?" in model.requests[-1]["user"]          # told what was already asked
     model.asked["scale"] = 0                                                                          # the model repeats itself
     job = run(store, FakeGitHub(), chain="scale")
     assert job["counts"]["questions"] == 0 and job["counts"]["questions_dropped"] == 5

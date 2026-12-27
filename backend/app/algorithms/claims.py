@@ -106,8 +106,8 @@ def allowed(sentence: str, known: Known, *, reason: str = "", asking: bool = Fal
 
 
 def clean(text: str, known: Known, *, reason: str = "", asking: bool = False) -> tuple[str, bool]:
-    """(the text without the sentences that claim too much and without links, whether a sentence was removed)."""
-    text = _URL.sub("", _MARKDOWN_LINK.sub(r"\1", text))
+    """(the text without the sentences that claim too much or carry a web address, whether a sentence was removed)."""
+    text = _MARKDOWN_LINK.sub(r"\1", text)                  # [words](address) keeps its words
     sentences = [s.strip() for s in _SENTENCE.split(text) if s.strip()]
-    kept = [s for s in sentences if allowed(s, known, reason=reason, asking=asking)]
+    kept = [s for s in sentences if not _URL.search(s) and allowed(s, known, reason=reason, asking=asking)]
     return " ".join(" ".join(kept).split()), len(kept) != len(sentences)

@@ -114,8 +114,9 @@ def test_a_question_may_suppose_a_bigger_load_but_not_invent_a_result(question):
     assert claims.clean("How did you get to 99% accuracy?", KNOWN, asking=True)[1] is True
 
 
-def test_links_are_taken_out_of_model_text():
-    assert claims.clean("See [the docs](https://evil.test/x) or https://evil.test/y now.", KNOWN)[0] == "See the docs or now."
+def test_a_link_keeps_its_words_and_a_web_address_takes_its_sentence_with_it():
+    assert claims.clean("See [the docs](https://evil.test/x) now.", KNOWN) == ("See the docs now.", False)
+    assert claims.clean("It is exact. Read https://evil.test/y first.", KNOWN) == ("It is exact.", True)
 
 
 def drafted(*args, **kwargs):
