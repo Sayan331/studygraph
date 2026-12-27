@@ -6,12 +6,15 @@ Why this file exists:
   answer back. The rules are in app/algorithms/pack.py; this file only reads the request, asks YouTube and the page links, and saves.
 - The answer is untrusted: its size is limited while it is still arriving, it is never sent to a model, and no database transaction is held open
   while YouTube and other sites are asked.
+- Two daily limits (config/limits.yaml, `pack`) are counted in the database before anything outside is asked: answers per learner, and YouTube
+  checks for the whole site, so that pasted answers cannot use up the quota the rest of the site needs.
 
 Things a beginner may find surprising:
 - The body of an upload is the pasted text itself, not JSON around it (a file is read in the browser and sent the same way).
 - Between reading and saving, the roadmap may be deleted: the row is locked and looked at again before anything is written.
 """
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,6 +24,7 @@ from app.algorithms import pack
 from app.algorithms import stages as stage_rules
 from app.algorithms.curated_check import LinkResult, VideoFacts
 from app.api import subjects
+from app import quota
 from app.api.access import require_writable
 from app.api.deps import current_user_id, invited_user_id
 from app.api.throttle import rate_limit
@@ -40,6 +44,9 @@ NOT_TEXT = "That is not a text file. Upload the answer as plain text or JSON."
 EMPTY = "Paste the answer first."
 NO_VIDEO_CHECK = "The videos could not be checked just now, so nothing was added. Try again later."
 GONE = "Roadmap not found."
+OWN_LIMIT = "You have had {limit} answers checked today, which is the daily limit."
+SITE_LIMIT = "StudyGraph has used today's video checks for chat answers, for everyone."
+KEPT = " Nothing was added now, and what you saved before is kept. The limit resets {when}."
 
 router = APIRouter(prefix="/subjects/plans/{roadmap_id}/pack", tags=["subjects"], dependencies=[Depends(subjects.switched_on)])
 
@@ -83,7 +90,24 @@ def unknown_line(count: int) -> str:
 
 
 def _ref(topic: pack.Topic) -> PackTopicRef:
-    return PackTopicRef(id=topic.id, title=topic.title, done=topic.written)
+    return PackTopicRef(id=topic.id, title=topic.title, done=topic.written, video=bool(topic.videos))
+
+
+async def _count(session: AsyncSession, roadmap_id: UUID, user_id: str, asks_youtube: bool) -> None:
+    """Take one of today's places for this answer, or refuse it (429) before YouTube or any page is asked."""
+    limits = get_limits().pack
+    await pack_repo.lock_day(session, user_id)
+    uploads, checks = await pack_repo.used_today(session, user_id)
+    full = None
+    if uploads >= limits.uploads_per_user_per_day:
+        full = OWN_LIMIT.format(limit=limits.uploads_per_user_per_day)
+    elif asks_youtube and checks >= limits.youtube_checks_per_day:
+        full = SITE_LIMIT
+    if full:
+        wait = quota.seconds_to_utc_midnight(datetime.now(timezone.utc))
+        raise quota.refusal_error(quota.Refusal(full + KEPT.format(when=quota._in(wait)), wait))
+    if not await pack_repo.count_upload(session, roadmap_id, user_id, int(asks_youtube)):
+        raise HTTPException(status_code=404, detail=GONE)
 
 
 def _part(topics: dict[str, list[pack.Topic]], stage: str, number: int) -> tuple[list[list[pack.Topic]], list[pack.Topic]]:
@@ -180,30 +204,33 @@ async def upload(
     topics = await pack_repo.load_topics(session, roadmap_id)
     _, mine = _part(topics, stage, part)
     known = {t.id: t for stage_topics in topics.values() for t in stage_topics}
-    await session.commit()                              # nothing is held open while YouTube and the pages are asked
 
     read = pack.read_answer(text, set(known), limits.max_topics_per_upload)
     problems = dict(read.problems)
     ready = {}
     for topic_id, topic in read.topics.items():
-        if why := pack.page_problem(topic.page.url):
+        if why := pack.page_problem(topic.page.url) or pack.link_problem(topic):
             problems[topic_id] = [why]
         else:
             ready[topic_id] = topic
     ids = pack.video_ids(ready.values())
+    await _count(session, roadmap_id, user_id, asks_youtube=bool(ids))
+    await session.commit()                              # nothing is held open while YouTube and the pages are asked
+
     facts = await videos(ids) if ids else {}
     urls = list(dict.fromkeys(t.page.url for t in ready.values()))
     answers = await links(urls) if urls else {}
 
-    good, hints = {}, {}
+    good, hints, left_out = {}, {}, {}
     for topic_id, topic in ready.items():
-        segments, wrong, notes = pack.check_videos(topic, facts)
+        segments, without, notes = pack.check_videos(topic, facts)
         refused, hint = pack.link_verdict(answers.get(topic.page.url, LinkResult(error="timeout")))
-        wrong += [refused] if refused else []
-        if wrong:
-            problems[topic_id] = wrong
+        if refused:
+            problems[topic_id] = [refused]
             continue
-        good[topic_id] = pack.content(topic, segments)
+        good[topic_id] = (topic, segments)
+        if without:
+            left_out[topic_id] = without
         if notes or hint:
             hints[topic_id] = notes + ([hint] if hint else [])
 
@@ -212,18 +239,21 @@ async def upload(
         if not await pack_repo.lock_roadmap(session, roadmap_id, user_id):
             raise HTTPException(status_code=404, detail=GONE)
         now = {t.id: t for stage_topics in (await pack_repo.load_topics(session, roadmap_id)).values() for t in stage_topics}
-        for topic_id, content in good.items():
+        for topic_id, (topic, segments) in good.items():
             if topic_id in now:
-                await pack_repo.save_topic(session, roadmap_id, now[topic_id].concept_id, content)
+                if topic_id in left_out:
+                    segments = pack.keep_stored(segments, now[topic_id].videos)
+                await pack_repo.save_topic(session, roadmap_id, now[topic_id].concept_id, pack.content(topic, segments))
                 saved.append(topic_id)
         await session.commit()
 
     order = [i for i in known if i in problems]
     listed = [PackProblem(id=i, title=known[i].title, messages=problems[i]) for i in order]
     missing = [] if read.general else [_ref(t) for t in mine if t.id not in saved and t.id not in problems and not t.written]
+    without = [PackProblem(id=i, title=known[i].title, messages=left_out[i]) for i in known if i in left_out and i in saved]
     return PackResult(
         added=[PackTopicRef(id=i, title=known[i].title, done=True) for i in known if i in saved],
-        problems=listed,
+        problems=listed, videos_left_out=without,
         hints=[PackProblem(id=i, title=known[i].title, messages=hints[i]) for i in known if i in hints and i in saved],
         general=read.general + ([unknown_line(len(read.unknown))] if read.unknown else []),
-        fix_message=pack.fix_message(listed, read.general, read.unknown, missing))
+        fix_message=pack.fix_message(listed, read.general, read.unknown, missing, without))

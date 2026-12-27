@@ -173,6 +173,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await part.getByRole("button", { name: /^Part 1/ }).click();
     const prompt = part.getByRole("textbox", { name: "Prompt for part 1" });
     await expect(prompt).toHaveValue(fixture.prompt.prompt);
+    await expect(part.getByText("Turn on web search in your chat first, so it can find videos.")).toBeVisible();
     await part.getByRole("button", { name: "Copy prompt" }).click();
     await expect(part.getByText("Copied.")).toBeVisible();
     expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n")).toBe(fixture.prompt.prompt);
@@ -181,8 +182,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await part.getByRole("textbox", { name: "2. Paste your chat's answer" }).fill(ANSWER);
     await part.getByRole("button", { name: "Check and add" }).click();
     const outcome = part.getByTestId("pack-result");
-    await expect(outcome).toContainText("2 topics added. 1 topic needs fixing.");
+    await expect(outcome).toContainText("2 topics added. 1 topic needs fixing. 1 of those added had a video left out.");
+    await expect(outcome.getByRole("heading", { name: "Added, but a video was left out" })).toBeVisible();
     await expect(outcome).toContainText("YouTube has no video with the id zzzzzzzzzzz");
+    await expect(outcome).toContainText("it holds HTML");
+    await expect(part.getByText("No videos in this part yet")).toHaveCount(0);
     await expect(outcome).toContainText("1 of its ids is not a topic of this roadmap.");
     await expect(outcome.getByRole("textbox", { name: "Paste this back into your chat" })).toHaveValue(result.fix_message);
     await expect(part).toContainText("8 topics · 2 of 8 with notes");
@@ -239,9 +243,35 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 }
 
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`a part with notes and no video at all says so, ${size}`, async ({ page }) => {
+    const bare: PackView = { ...after, stages: after.stages.map((s) => ({ ...s, parts: s.parts.map((p) => ({ ...p, topics: p.topics.map((t) => ({ ...t, video: false })) })) })) };
+    const server = await open(page, viewport, `/c/${R}/pack`);
+    await page.route((url) => url.port === "8000" && url.pathname === `/subjects/plans/${R}/pack`, (route) => route.fulfill({ json: bare }));
+    await page.reload();
+    await expect(firstPart(page)).toContainText("No videos in this part yet: turn on web search in your chat and send the prompt again.", { timeout: 20000 });
+    await expect(page.getByText("No videos in this part yet")).toHaveCount(1);      // parts without notes say nothing
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, `${size}-09-no-videos`, false);
+    expect(server.errors).toEqual([]);
+  });
+}
+
+test("a learner at a daily limit is told so and keeps what was pasted", async ({ page }) => {
+  const detail = "You have had 50 answers checked today, which is the daily limit. Nothing was added now, and what you saved before is kept. The limit resets in about 3 hours.";
+  const server = await open(page, SIZES.phone, `/c/${R}/pack`, { refuse: { status: 429, detail } });
+  const part = firstPart(page);
+  await part.getByRole("button", { name: /^Part 1/ }).click({ timeout: 20000 });
+  await part.getByRole("textbox", { name: "2. Paste your chat's answer" }).fill(ANSWER);
+  await part.getByRole("button", { name: "Check and add" }).click();
+  await expect(part.getByRole("alert")).toContainText(detail);
+  await expect(part.getByRole("textbox", { name: "2. Paste your chat's answer" })).toHaveValue(ANSWER);
+  expect(server.errors).toEqual([]);
+});
+
 test("hostile text in a result is shown as text", async ({ page }) => {
   const bad = "<img src=x onerror=alert(1)>";
-  const hostile: PackResult = { added: [], hints: [], general: [], fix_message: `Fix ${bad}`, problems: [{ id: "python.python-c0", title: bad, messages: [`${bad} is not allowed`] }] };
+  const hostile: PackResult = { added: [], videos_left_out: [], hints: [], general: [], fix_message: `Fix ${bad}`, problems: [{ id: "python.python-c0", title: bad, messages: [`${bad} is not allowed`] }] };
   const server = await open(page, SIZES.phone, `/c/${R}/pack`, { result: hostile });
   const part = firstPart(page);
   await part.getByRole("button", { name: /^Part 1/ }).click({ timeout: 20000 });

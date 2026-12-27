@@ -135,8 +135,8 @@ async def update_job(
     learner stopped) as it is.
 
     `counts` replaces the row's counts EXCEPT what was written on the row while the job ran: the credit figures (only another purchase or
-    refund may change them), the video rating results, and which module or concept the job is for. So a job that ends, fails or is retried
-    cannot lose or double them."""
+    refund may change them), the video rating results, the day's prompt pack uploads (db/pack_repo.py), and which module or concept the job is
+    for. So a job that ends, fails or is retried cannot lose or double them."""
     sets, params = [], {"id": str(job_id)}
     if status is not _UNSET:
         sets.append("status = :status"); params["status"] = status
@@ -144,7 +144,7 @@ async def update_job(
         sets.append("stage = :stage"); params["stage"] = stage
     if counts is not _UNSET:
         sets.append("""counts = cast(:counts as jsonb) || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(jobs.counts) as e
-                       where e.key in ('credits_used', 'module_id', 'concept_id', 'project_id', 'stage_slug') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
+                       where e.key in ('credits_used', 'module_id', 'concept_id', 'project_id', 'stage_slug') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module') or starts_with(e.key, 'pack_')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
     if error is not _UNSET:
         sets.append("error = :error"); params["error"] = error
     if sets:

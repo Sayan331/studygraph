@@ -227,6 +227,8 @@ class PackLimits(BaseModel):
     link_timeout_s: int = Field(ge=1, le=60)                # one page link
     links_total_timeout_s: int = Field(ge=1, le=300)        # all the links of one upload together
     max_redirects: int = Field(ge=0, le=10)
+    uploads_per_user_per_day: int = Field(ge=1, le=1000)
+    youtube_checks_per_day: int = Field(ge=1, le=5000)      # each check is 1 YouTube quota unit
 
 
 class RateLimits(BaseModel):

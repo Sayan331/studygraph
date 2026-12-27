@@ -7,7 +7,8 @@ Why this file exists:
   prompt templates in config/prompts.)
 
 Things a beginner may find surprising:
-- A topic is all or nothing: one wrong video keeps the whole topic out, and the "fix this" message names it. The other topics still go in.
+- A video that does not pass (not on YouTube, another title, made-up times) is left out and the topic still goes in; the "fix this" message asks
+  for it again. An unsafe link, HTML or a wrong shape keeps the whole topic out.
 - A video's title and channel are taken from YouTube, never from the answer. The answer's title is only used to notice a wrong id: chats often
   give a real id that belongs to another video.
 - A video's times must be chapter marks its creator set. A video without chapters is watched whole, whatever the answer says.
@@ -16,7 +17,7 @@ import json
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from pydantic import ValidationError
 
@@ -26,7 +27,7 @@ from app.algorithms.stages import LEVEL_ANSWER
 from app.llm.prompts import load_prompt
 from app.schemas.curated import PracticeItem
 from app.schemas.graph import InterviewQuestion
-from app.schemas.pack import FORMAT, PackProblem, PackTopic, PackTopicRef
+from app.schemas.pack import FORMAT, PackProblem, PackTopic, PackTopicRef, PackVideo
 
 EXAMPLE_ID = "copy-an-id-from-the-list"
 MAX_JSON_TRIES = 100
@@ -53,6 +54,7 @@ class Topic:
     priority: str = "good"
     written: bool = False
     needs: list[tuple[str, str]] = field(default_factory=list)      # (slug, title) of what is learned before it
+    videos: list[dict] = field(default_factory=list)                # the videos it has now, as stored
     notes: list[dict] = field(default_factory=list)                 # why it is on the list, from the learner's own words (concepts.seen_in)
 
 
@@ -99,8 +101,8 @@ def _example() -> str:
         "questions": [{"question": "An interview question?", "strong_answer_includes": ["a point", "another point"]},
                       {"question": "A second question?", "strong_answer_includes": ["a point", "another point"]}],
         "practice": [{"type": "exercise", "title": "A short title", "instructions": "What to do, step by step.", "minutes": 30}],
-        "videos": [{"youtube_id": "XXXXXXXXXXX", "title": "The video's exact title", "channel": "The channel's name", "start_s": None,
-                    "end_s": None, "covers": "What this video teaches about the topic."}],
+        "videos": [{"link": "https://www.youtube.com/watch?v=XXXXXXXXXXX", "title": "The video's exact title", "channel": "The channel's name",
+                    "start_s": None, "end_s": None, "covers": "What this video teaches about the topic."}],
         "page": {"url": "https://example.org/page", "title": "The page's title", "summary": "What the page gives you."}}
     return json.dumps({"format": FORMAT, "topics": [topic]}, indent=1)
 
@@ -276,8 +278,68 @@ def read_answer(text: str, known: set[str], most: int) -> Read:
 
 # ---------------------------------------------------------------- videos and pages
 
+_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_VIDEO_PATHS = ("embed", "shorts", "live")
+
+
+def _unsafe(url: str) -> str | None:
+    """Why this address may not be taken at all: "scheme" (not https), "address" (not a public web address), "broken" (not an address)."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return "broken"
+    if not url.startswith("https://"):
+        return "scheme"
+    if not curated.openable(url) or any(c.isspace() for c in url) or parsed.username or parsed.password or port not in (None, 443):
+        return "address"
+    return None
+
+
+def link_problem(topic: PackTopic) -> str | None:
+    """Why a video link of this topic is unsafe (the topic is then refused), or None. Text that is no address at all ("none found") is not
+    unsafe: that video is just left out."""
+    for video in topic.videos:
+        link = video.link
+        if not link:
+            continue
+        try:
+            scheme = urlparse(link).scheme
+        except ValueError:
+            return "a video link is not a web address"
+        if scheme and _unsafe(link):
+            return "a video link must be an https address" if _unsafe(link) == "scheme" else "a video link is not a public web address"
+    return None
+
+
+def _linked_id(link: str) -> str | None:
+    """The 11-character id in a YouTube address, or None if the address is not one video's."""
+    if _unsafe(link) or not curated._matches(curated._host(link), curated.YOUTUBE_HOSTS):
+        return None
+    parsed = urlparse(link)
+    steps = [p for p in parsed.path.split("/") if p]
+    if curated._matches(curated._host(link), ("youtu.be",)):
+        found = steps[0] if len(steps) == 1 else ""
+    elif steps == ["watch"]:
+        found = parse_qs(parsed.query).get("v", [""])[0]
+    else:
+        found = steps[1] if len(steps) == 2 and steps[0] in _VIDEO_PATHS else ""
+    return found if _VIDEO_ID.fullmatch(found) else None
+
+
+def video_id(video: PackVideo) -> tuple[str | None, str]:
+    """(the video's id, "") or (None, why there is none). The link and the id may both be given; then they must be the same video."""
+    linked = _linked_id(video.link) if video.link else None
+    if video.link and linked is None:
+        return None, f"\"{video.link[:100]}\" is not the link of a YouTube video"
+    if linked and video.youtube_id and linked != video.youtube_id:
+        return None, f"the link and the youtube_id are two different videos ({linked} and {video.youtube_id})"
+    found = linked or video.youtube_id
+    return (found, "") if found else (None, f"\"{video.title[:100]}\" has no link")
+
+
 def video_ids(topics: Iterable[PackTopic]) -> list[str]:
-    return list(dict.fromkeys(v.youtube_id for t in topics for v in t.videos))
+    return list(dict.fromkeys(vid for t in topics for v in t.videos if (vid := video_id(v)[0])))
 
 
 def _overlaps(a: dict, b: dict) -> bool:
@@ -285,69 +347,75 @@ def _overlaps(a: dict, b: dict) -> bool:
 
 
 def check_videos(topic: PackTopic, facts: dict[str, curated.VideoFacts]) -> tuple[list[dict], list[str], list[str]]:
-    """(the video entries to store, why the topic cannot be added, things worth a look). `facts`: what YouTube says, by id."""
-    segments, problems, hints = [], [], []
+    """(the video entries to store, why a video was left out, things worth a look). `facts`: what YouTube says, by id."""
+    segments, left_out, hints = [], [], []
     for video in topic.videos:
-        vid, known = video.youtube_id, facts.get(video.youtube_id)
+        vid, why = video_id(video)
+        if vid is None:
+            left_out.append(why)
+            continue
+        known = facts.get(vid)
         if known is None:
-            problems.append(f"YouTube has no video with the id {vid} (mistyped, private or made up)")
+            left_out.append(f"YouTube has no video with the id {vid} (mistyped, private or made up)")
             continue
         if (known.privacy != "public" or known.upload_status in ("rejected", "failed", "deleted")
                 or known.live in ("live", "upcoming") or known.duration_s <= 0):
-            problems.append(f"video {vid} cannot be watched (not public, removed or a live stream)")
+            left_out.append(f"video {vid} cannot be watched (not public, removed or a live stream)")
             continue
         if known.blocked_in_india:
-            problems.append(f"video {vid} is blocked in India")
+            left_out.append(f"video {vid} is blocked in India")
             continue
         if not curated._same(video.title, known.title) and not curated._near(video.title, known.title):
-            problems.append(f"video {vid} is a different video: YouTube's title is \"{known.title}\", not \"{video.title}\"")
+            left_out.append(f"video {vid} is a different video: YouTube's title is \"{known.title}\", not \"{video.title}\"")
             continue
-        start, end, whole = 0, known.duration_s, True
+        start, end, whole, notes = 0, known.duration_s, True, []
         if (video.start_s is None) != (video.end_s is None):
-            problems.append(f"video {vid} has only one of start_s and end_s: give both, or neither")
+            left_out.append(f"video {vid} has only one of start_s and end_s: give both, or neither")
             continue
         if video.start_s is not None and video.end_s is not None:
             if video.start_s >= video.end_s or video.end_s > known.duration_s + curated.CHAPTER_TOLERANCE:
-                problems.append(f"video {vid}: the times {video.start_s} to {video.end_s} do not fit a video of {known.duration_s} seconds")
+                left_out.append(f"video {vid}: the times {video.start_s} to {video.end_s} do not fit a video of {known.duration_s} seconds")
                 continue
             if not known.chapters:
-                hints.append(f"video {vid} has no chapter marks, so the whole video is used")
+                notes.append(f"video {vid} has no chapter marks, so the whole video is used")
             else:
                 starts = [second for second, _ in known.chapters]
                 ends = starts[1:] + [known.duration_s]
                 if (min(abs(video.start_s - s) for s in starts) > curated.CHAPTER_TOLERANCE
                         or min(abs(video.end_s - e) for e in ends) > curated.CHAPTER_TOLERANCE):
-                    problems.append(f"video {vid}: the times match no chapter mark. Use these (seconds), or null for the whole video: "
+                    left_out.append(f"video {vid}: the times match no chapter mark. Use these (seconds), or null for the whole video: "
                                     + curated._marks(known))
                     continue
                 start, end, whole = video.start_s, min(video.end_s, known.duration_s), False
-        if known.age_restricted:
-            hints.append(f"video {vid} is age-restricted: YouTube asks you to sign in")
-        if known.views is not None and known.views < curated.LOW_VIEWS:
-            hints.append(f"video {vid} has only {known.views:,} views: look at it before you rely on it")
-        if end - start > curated.LONG_SECONDS:
-            hints.append(f"video {vid} takes over an hour to watch")
         segment = {"kind": "curated_video", "youtube_id": vid, "title": known.title, "channel": known.channel, "duration_s": known.duration_s,
                    "role": "follow_up" if segments else "primary", "start_s": start, "end_s": end, "whole": whole, "depth": "working",
                    "summary": video.covers, "timestamps_checked": not whole}
         if any(_overlaps(segment, other) for other in segments):
-            problems.append(f"video {vid} is listed twice for this topic")
+            left_out.append(f"video {vid} is listed twice for this topic")
             continue
+        if known.age_restricted:
+            notes.append(f"video {vid} is age-restricted: YouTube asks you to sign in")
+        if known.views is not None and known.views < curated.LOW_VIEWS:
+            notes.append(f"video {vid} has only {known.views:,} views: look at it before you rely on it")
+        if end - start > curated.LONG_SECONDS:
+            notes.append(f"video {vid} takes over an hour to watch")
+        hints += notes
         segments.append(segment)
-    return segments, problems, hints
+    return segments, left_out, hints
+
+
+def keep_stored(new: list[dict], stored: Sequence[dict], most: int = 2) -> list[dict]:
+    """For an upload whose video was left out: the good new ones, then those the topic already had, so a bad answer takes nothing away."""
+    have = {v["youtube_id"] for v in new}
+    kept = [*new, *(v for v in stored if v["youtube_id"] not in have)][:most]
+    return [v | {"role": "follow_up" if i else "primary"} for i, v in enumerate(kept)]
 
 
 def page_problem(url: str) -> str | None:
     """Why this address may not even be opened, or None."""
-    try:
-        parsed = urlparse(url)
-        port = parsed.port
-    except ValueError:
-        return "the page's address is not a web address"
-    if not url.startswith("https://"):
-        return "the page must be an https address"
-    if not curated.openable(url) or any(c.isspace() for c in url) or parsed.username or parsed.password or port not in (None, 443):
-        return "the page's address is not a public web address"
+    if unsafe := _unsafe(url):
+        return {"broken": "the page's address is not a web address", "scheme": "the page must be an https address",
+                "address": "the page's address is not a public web address"}[unsafe]
     if curated._matches(curated._host(url), curated.YOUTUBE_HOSTS):
         return "the page is a video: give a page to read"
     return None
@@ -394,7 +462,8 @@ def content(topic: PackTopic, videos: list[dict]) -> Content:
 
 # ---------------------------------------------------------------- the "fix this" message
 
-def fix_message(problems: Sequence[PackProblem], general: Sequence[str], unknown: Sequence[str], missing: Sequence[PackTopicRef]) -> str:
+def fix_message(problems: Sequence[PackProblem], general: Sequence[str], unknown: Sequence[str], missing: Sequence[PackTopicRef],
+                left_out: Sequence[PackProblem] = ()) -> str:
     """What to paste back into the chat; "" when nothing is wrong."""
     lines: list[str] = []
     lines += [f"- The answer as a whole: {why}. Send it again as one complete JSON object." for why in general]
@@ -405,6 +474,11 @@ def fix_message(problems: Sequence[PackProblem], general: Sequence[str], unknown
         lines.append(f"- These ids are not in my list, so use exactly the ids I gave: {', '.join(unknown[:8])}")
     if missing:
         lines.append("- These topics were missing: " + ", ".join(f"{t.id} ({t.title})" for t in missing))
+    if left_out:
+        lines.append('- These topics were added, but without a video that did not pass the check. Send each one again, complete: search the web '
+                     'for another video and open it, keep the videos that had no problem, or write "videos": [] if you find none.')
+        for topic in left_out:
+            lines.append(f"    - {topic.id}" + (f" ({topic.title})" if topic.title else "") + ": " + "; ".join(topic.messages))
     if not lines:
         return ""
     return _fill(load_prompt("pack_fix"), {"problems": "\n".join(lines) + "\n"})

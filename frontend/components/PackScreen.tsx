@@ -10,12 +10,12 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { RequireAuth } from "./RequireAuth";
 import { getPack, getPackPrompt, sendPack } from "@/lib/api";
-import { partDone, resultLine, stageLine, type PackPart, type PackProblem, type PackResult } from "@/lib/pack";
+import { noVideos, partDone, resultLine, stageLine, type PackPart, type PackProblem, type PackResult } from "@/lib/pack";
 import { STATE_WORDS } from "@/lib/subjects";
 
 const box = "mt-1 w-full rounded-lg border border-line bg-panel2 px-3 py-2 font-mono text-xs leading-relaxed";
 
-function Copy({ text, label, from }: { text: string; label: string; from: React.RefObject<HTMLTextAreaElement | null> }) {
+function Copy({ text, label, from, tip }: { text: string; label: string; from: React.RefObject<HTMLTextAreaElement | null>; tip?: string }) {
   const [said, setSaid] = useState("");
   async function copy() {
     try {
@@ -29,6 +29,7 @@ function Copy({ text, label, from }: { text: string; label: string; from: React.
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button type="button" onClick={() => void copy()} className="btn-secondary btn-sm">{label}</button>
+      {tip && <span className="text-sm text-muted">{tip}</span>}
       <span role="status" className="text-sm text-muted">{said}</span>
     </span>
   );
@@ -56,6 +57,7 @@ function Outcome({ result }: { result: PackResult }) {
       <p role="status" className="font-medium">{resultLine(result)}</p>
       {result.general.length > 0 && <ul className="mt-1 text-sm text-bad">{result.general.map((g) => <li key={g} className="break-words">The answer: {g}.</li>)}</ul>}
       <Problems title="Not added" items={result.problems} />
+      <Problems title="Added, but a video was left out" items={result.videos_left_out} />
       <Problems title="Added, but worth a look" items={result.hints} />
       {result.fix_message && (
         <div className="mt-3">
@@ -100,7 +102,8 @@ function Part({ roadmapId, stage, part, maxBytes }: { roadmapId: string; stage: 
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left">
         <Icon size={18} className="shrink-0" aria-hidden />
         <span className="min-w-0 flex-1"><span className="font-medium">Part {part.number}</span>
-          <span className="block text-xs text-muted">{part.topics.length} topics · {done} of {part.topics.length} with notes</span></span>
+          <span className="block text-xs text-muted">{part.topics.length} topics · {done} of {part.topics.length} with notes</span>
+          {noVideos(part) && <span className="mt-1 block text-sm text-muted">No videos in this part yet: turn on web search in your chat and send the prompt again.</span>}</span>
         {done === part.topics.length && <Check size={18} className="shrink-0 text-ok" aria-label="all have notes" />}
       </button>
       {open && (
@@ -114,7 +117,7 @@ function Part({ roadmapId, stage, part, maxBytes }: { roadmapId: string; stage: 
           {prompt.data && (
             <>
               <textarea ref={shown} readOnly rows={10} aria-label={`Prompt for part ${part.number}`} className={box} value={prompt.data.prompt} />
-              <div className="mt-2"><Copy text={prompt.data.prompt} label="Copy prompt" from={shown} /></div>
+              <div className="mt-2"><Copy text={prompt.data.prompt} label="Copy prompt" from={shown} tip="Turn on web search in your chat first, so it can find videos." /></div>
             </>
           )}
           <h3 className="mt-4 text-sm font-medium"><label htmlFor={`answer-${id}`}>2. Paste your chat&apos;s answer</label></h3>

@@ -14,42 +14,50 @@
        {
         "id": "python.python-c0",
         "title": "Decorators",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c1",
         "title": "Generators",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c2",
         "title": "Context managers",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c3",
         "title": "Python basics 1",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c4",
         "title": "Python basics 2",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c5",
         "title": "Python basics 3",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c6",
         "title": "Python basics 4",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c7",
         "title": "Python basics 5",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -59,42 +67,50 @@
        {
         "id": "python.python-c8",
         "title": "Python basics 6",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c9",
         "title": "Python basics 7",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c10",
         "title": "Python basics 8",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c11",
         "title": "Python basics 9",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c12",
         "title": "Python basics 10",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c13",
         "title": "Python basics 11",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c14",
         "title": "Python basics 12",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c15",
         "title": "Python basics 13",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -104,42 +120,50 @@
        {
         "id": "python.python-c16",
         "title": "Python basics 14",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c17",
         "title": "Python basics 15",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c18",
         "title": "Python basics 16",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c19",
         "title": "Python basics 17",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c20",
         "title": "Python basics 18",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c21",
         "title": "Python basics 19",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c22",
         "title": "Python basics 20",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c23",
         "title": "Python basics 21",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -149,12 +173,14 @@
        {
         "id": "python.python-c24",
         "title": "Python basics 22",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c25",
         "title": "Python basics 23",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      }
@@ -173,42 +199,50 @@
        {
         "id": "databases.databases-c0",
         "title": "Indexing",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c1",
         "title": "Transactions",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c2",
         "title": "Joins",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c3",
         "title": "Databases basics 1",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c4",
         "title": "Databases basics 2",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c5",
         "title": "Databases basics 3",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c6",
         "title": "Databases basics 4",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c7",
         "title": "Databases basics 5",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -218,42 +252,50 @@
        {
         "id": "databases.databases-c8",
         "title": "Databases basics 6",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c9",
         "title": "Databases basics 7",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c10",
         "title": "Databases basics 8",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c11",
         "title": "Databases basics 9",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c12",
         "title": "Databases basics 10",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c13",
         "title": "Databases basics 11",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c14",
         "title": "Databases basics 12",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c15",
         "title": "Databases basics 13",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -263,42 +305,50 @@
        {
         "id": "databases.databases-c16",
         "title": "Databases basics 14",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c17",
         "title": "Databases basics 15",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c18",
         "title": "Databases basics 16",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c19",
         "title": "Databases basics 17",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c20",
         "title": "Databases basics 18",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c21",
         "title": "Databases basics 19",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c22",
         "title": "Databases basics 20",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c23",
         "title": "Databases basics 21",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -308,12 +358,14 @@
        {
         "id": "databases.databases-c24",
         "title": "Databases basics 22",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c25",
         "title": "Databases basics 23",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      }
@@ -327,25 +379,36 @@
   "stage": "python",
   "part": 1,
   "parts": 4,
-  "prompt": "I am preparing for interviews with a study roadmap. Write the study notes for part 1 of 4 of the subject \"Python\".\n\n## About me\n- My level in this subject: Beginner: I know the basics.\n- My goal: placement interviews\n\n## Topics of this part\n1. id: python.python-c0\n   title: Decorators\n   depth: core; must-know\n2. id: python.python-c1\n   title: Generators\n   depth: core; must-know\n   learned after: Decorators\n3. id: python.python-c2\n   title: Context managers\n   depth: core; must-know\n4. id: python.python-c3\n   title: Python basics 1\n   depth: core; must-know\n5. id: python.python-c4\n   title: Python basics 2\n   depth: core; must-know\n6. id: python.python-c5\n   title: Python basics 3\n   depth: core; must-know\n7. id: python.python-c6\n   title: Python basics 4\n   depth: core; must-know\n8. id: python.python-c7\n   title: Python basics 5\n   depth: core; must-know\n\n## Already covered before this part\nNothing: this is the start.\n\n## Rules\n1. Write every topic listed above, using exactly its id. Do not add, merge, split or rename topics.\n2. Real links only. Every video and page must be one you are sure exists. Never guess an address or a video id.\n3. Videos: 1 or 2 free, public YouTube videos that clearly teach the topic. Give the real 11-character id, the exact title and the channel name.\n4. Video times: use only chapter times set by the video's creator (\"start_s\" and \"end_s\" in seconds, matching the chapter marks), or set both to null for the whole video. Never estimate a time.\n5. If you do not know a good real video, write \"videos\": [] for that topic. That is better than a doubtful one.\n6. Page: one free page to read (official documentation or a well-known reference), an https address, not a video.\n7. Do not invent facts, numbers, names or events. If you are not sure, say less.\n8. Plain text only: no HTML, no Markdown, no links inside the texts.\n9. Lengths: \"note\" 60 to 150 words; \"why_it_matters\" 1 or 2 sentences; 2 or 3 interview questions, each with 2 to 5 points a strong answer includes; 1 or 2 practice items (\"type\" is quick_check, exercise, task or project; \"minutes\" from 5 to 600).\n10. Answer with ONE JSON object and nothing else: no explanation before or after it, no comments, no trailing commas. If you cannot fit every topic in one answer, send the complete topics you can and I will ask for the rest.\n\n## The exact JSON\nThis shows the shape only, with made-up values. Never copy its ids or links.\n\n{\n \"format\": \"studygraph-pack-v1\",\n \"topics\": [\n  {\n   \"id\": \"copy-an-id-from-the-list\",\n   \"note\": \"A short, plain explanation of the topic.\",\n   \"why_it_matters\": \"One or two sentences.\",\n   \"questions\": [\n    {\n     \"question\": \"An interview question?\",\n     \"strong_answer_includes\": [\n      \"a point\",\n      \"another point\"\n     ]\n    },\n    {\n     \"question\": \"A second question?\",\n     \"strong_answer_includes\": [\n      \"a point\",\n      \"another point\"\n     ]\n    }\n   ],\n   \"practice\": [\n    {\n     \"type\": \"exercise\",\n     \"title\": \"A short title\",\n     \"instructions\": \"What to do, step by step.\",\n     \"minutes\": 30\n    }\n   ],\n   \"videos\": [\n    {\n     \"youtube_id\": \"XXXXXXXXXXX\",\n     \"title\": \"The video's exact title\",\n     \"channel\": \"The channel's name\",\n     \"start_s\": null,\n     \"end_s\": null,\n     \"covers\": \"What this video teaches about the topic.\"\n    }\n   ],\n   \"page\": {\n    \"url\": \"https://example.org/page\",\n    \"title\": \"The page's title\",\n    \"summary\": \"What the page gives you.\"\n   }\n  }\n ]\n}\n"
+  "prompt": "I am preparing for interviews with a study roadmap. Write the study notes for part 1 of 4 of the subject \"Python\".\n\n## About me\n- My level in this subject: Beginner: I know the basics.\n- My goal: placement interviews\n\n## Topics of this part\n1. id: python.python-c0\n   title: Decorators\n   depth: core; must-know\n2. id: python.python-c1\n   title: Generators\n   depth: core; must-know\n   learned after: Decorators\n3. id: python.python-c2\n   title: Context managers\n   depth: core; must-know\n4. id: python.python-c3\n   title: Python basics 1\n   depth: core; must-know\n5. id: python.python-c4\n   title: Python basics 2\n   depth: core; must-know\n6. id: python.python-c5\n   title: Python basics 3\n   depth: core; must-know\n7. id: python.python-c6\n   title: Python basics 4\n   depth: core; must-know\n8. id: python.python-c7\n   title: Python basics 5\n   depth: core; must-know\n\n## Already covered before this part\nNothing: this is the start.\n\n## Rules\n1. Write every topic listed above, using exactly its id. Do not add, merge, split or rename topics.\n2. Real links only. Every video and page must be one you are sure exists. Never invent or guess an address, a video or a video title.\n3. Videos: for each topic, search the web for 1 or 2 free, public YouTube videos that clearly teach it. Open or confirm each one, then copy its exact link, its exact title and the channel name.\n4. Video times: use only chapter times set by the video's creator (\"start_s\" and \"end_s\" in seconds, matching the chapter marks), or set both to null for the whole video. Never estimate a time.\n5. If you cannot search the web, or you find no suitable video, write \"videos\": [] for that topic. That is better than a doubtful one.\n6. Page: one free page to read (official documentation or a well-known reference), an https address, not a video.\n7. Do not invent facts, numbers, names or events. If you are not sure, say less.\n8. Plain text only: no HTML, no Markdown, no links inside the texts, and no citation or source marks anywhere in the JSON.\n9. Lengths: \"note\" 60 to 150 words; \"why_it_matters\" 1 or 2 sentences; 2 or 3 interview questions, each with 2 to 5 points a strong answer includes; 1 or 2 practice items (\"type\" is quick_check, exercise, task or project; \"minutes\" from 5 to 600).\n10. Answer with ONE JSON object and nothing else: no explanation before or after it, no comments, no trailing commas. If you cannot fit every topic in one answer, send the complete topics you can and I will ask for the rest.\n\n## The exact JSON\nThis shows the shape only, with made-up values. Never copy its ids or links.\n\n{\n \"format\": \"studygraph-pack-v1\",\n \"topics\": [\n  {\n   \"id\": \"copy-an-id-from-the-list\",\n   \"note\": \"A short, plain explanation of the topic.\",\n   \"why_it_matters\": \"One or two sentences.\",\n   \"questions\": [\n    {\n     \"question\": \"An interview question?\",\n     \"strong_answer_includes\": [\n      \"a point\",\n      \"another point\"\n     ]\n    },\n    {\n     \"question\": \"A second question?\",\n     \"strong_answer_includes\": [\n      \"a point\",\n      \"another point\"\n     ]\n    }\n   ],\n   \"practice\": [\n    {\n     \"type\": \"exercise\",\n     \"title\": \"A short title\",\n     \"instructions\": \"What to do, step by step.\",\n     \"minutes\": 30\n    }\n   ],\n   \"videos\": [\n    {\n     \"link\": \"https://www.youtube.com/watch?v=XXXXXXXXXXX\",\n     \"title\": \"The video's exact title\",\n     \"channel\": \"The channel's name\",\n     \"start_s\": null,\n     \"end_s\": null,\n     \"covers\": \"What this video teaches about the topic.\"\n    }\n   ],\n   \"page\": {\n    \"url\": \"https://example.org/page\",\n    \"title\": \"The page's title\",\n    \"summary\": \"What the page gives you.\"\n   }\n  }\n ]\n}\n"
  },
  "result": {
   "added": [
    {
     "id": "python.python-c0",
     "title": "Decorators",
-    "done": true
+    "done": true,
+    "video": false
    },
    {
     "id": "python.python-c1",
     "title": "Generators",
-    "done": true
+    "done": true,
+    "video": false
    }
   ],
   "problems": [
    {
     "id": "python.python-c2",
     "title": "Context managers",
+    "messages": [
+     "it holds HTML: write plain text, and name a tag without its angle brackets"
+    ]
+   }
+  ],
+  "videos_left_out": [
+   {
+    "id": "python.python-c1",
+    "title": "Generators",
     "messages": [
      "YouTube has no video with the id zzzzzzzzzzz (mistyped, private or made up)"
     ]
@@ -355,7 +418,7 @@
   "general": [
    "1 of its ids is not a topic of this roadmap"
   ],
-  "fix_message": "Some of your last answer could not be added. Please fix it.\n\n- python.python-c2 (Context managers):\n    - YouTube has no video with the id zzzzzzzzzzz (mistyped, private or made up)\n- These ids are not in my list, so use exactly the ids I gave: python.invented\n- These topics were missing: python.python-c3 (Python basics 1), python.python-c4 (Python basics 2), python.python-c5 (Python basics 3), python.python-c6 (Python basics 4), python.python-c7 (Python basics 5)\n\nReply with ONE JSON object in the same format as before ({\"format\": \"studygraph-pack-v1\", \"topics\": [...]}), holding only the topics named above, each one complete. No other text. The same rules apply: real links only, never a guessed video id, \"videos\": [] if you know no good one.\n"
+  "fix_message": "Some of your last answer could not be added. Please fix it.\n\n- python.python-c2 (Context managers):\n    - it holds HTML: write plain text, and name a tag without its angle brackets\n- These ids are not in my list, so use exactly the ids I gave: python.invented\n- These topics were missing: python.python-c3 (Python basics 1), python.python-c4 (Python basics 2), python.python-c5 (Python basics 3), python.python-c6 (Python basics 4), python.python-c7 (Python basics 5)\n- These topics were added, but without a video that did not pass the check. Send each one again, complete: search the web for another video and open it, keep the videos that had no problem, or write \"videos\": [] if you find none.\n    - python.python-c1 (Generators): YouTube has no video with the id zzzzzzzzzzz (mistyped, private or made up)\n\nReply with ONE JSON object in the same format as before ({\"format\": \"studygraph-pack-v1\", \"topics\": [...]}), holding only the topics named above, each one complete. No other text. The same rules apply: real links only, search the web and open each video before you give its link, never invent or guess one, \"videos\": [] if you find no good one.\n"
  },
  "after": {
   "stages": [
@@ -372,42 +435,50 @@
        {
         "id": "python.python-c0",
         "title": "Decorators",
-        "done": true
+        "done": true,
+        "video": true
        },
        {
         "id": "python.python-c1",
         "title": "Generators",
-        "done": true
+        "done": true,
+        "video": false
        },
        {
         "id": "python.python-c2",
         "title": "Context managers",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c3",
         "title": "Python basics 1",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c4",
         "title": "Python basics 2",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c5",
         "title": "Python basics 3",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c6",
         "title": "Python basics 4",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c7",
         "title": "Python basics 5",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -417,42 +488,50 @@
        {
         "id": "python.python-c8",
         "title": "Python basics 6",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c9",
         "title": "Python basics 7",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c10",
         "title": "Python basics 8",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c11",
         "title": "Python basics 9",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c12",
         "title": "Python basics 10",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c13",
         "title": "Python basics 11",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c14",
         "title": "Python basics 12",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c15",
         "title": "Python basics 13",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -462,42 +541,50 @@
        {
         "id": "python.python-c16",
         "title": "Python basics 14",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c17",
         "title": "Python basics 15",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c18",
         "title": "Python basics 16",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c19",
         "title": "Python basics 17",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c20",
         "title": "Python basics 18",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c21",
         "title": "Python basics 19",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c22",
         "title": "Python basics 20",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c23",
         "title": "Python basics 21",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -507,12 +594,14 @@
        {
         "id": "python.python-c24",
         "title": "Python basics 22",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "python.python-c25",
         "title": "Python basics 23",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      }
@@ -531,42 +620,50 @@
        {
         "id": "databases.databases-c0",
         "title": "Indexing",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c1",
         "title": "Transactions",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c2",
         "title": "Joins",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c3",
         "title": "Databases basics 1",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c4",
         "title": "Databases basics 2",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c5",
         "title": "Databases basics 3",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c6",
         "title": "Databases basics 4",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c7",
         "title": "Databases basics 5",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -576,42 +673,50 @@
        {
         "id": "databases.databases-c8",
         "title": "Databases basics 6",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c9",
         "title": "Databases basics 7",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c10",
         "title": "Databases basics 8",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c11",
         "title": "Databases basics 9",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c12",
         "title": "Databases basics 10",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c13",
         "title": "Databases basics 11",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c14",
         "title": "Databases basics 12",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c15",
         "title": "Databases basics 13",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -621,42 +726,50 @@
        {
         "id": "databases.databases-c16",
         "title": "Databases basics 14",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c17",
         "title": "Databases basics 15",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c18",
         "title": "Databases basics 16",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c19",
         "title": "Databases basics 17",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c20",
         "title": "Databases basics 18",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c21",
         "title": "Databases basics 19",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c22",
         "title": "Databases basics 20",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c23",
         "title": "Databases basics 21",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      },
@@ -666,12 +779,14 @@
        {
         "id": "databases.databases-c24",
         "title": "Databases basics 22",
-        "done": false
+        "done": false,
+        "video": false
        },
        {
         "id": "databases.databases-c25",
         "title": "Databases basics 23",
-        "done": false
+        "done": false,
+        "video": false
        }
       ]
      }

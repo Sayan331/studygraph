@@ -43,10 +43,13 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, outside, m
     stage = before["stages"][0]["stage"]
     prompt = read(f"/{stage}/1")
     first, second, third = (t["id"] for t in part[:3])
-    wrong = topic(third, videos=[{"youtube_id": "zzzzzzzzzzz", "title": "A video", "channel": "", "start_s": None, "end_s": None, "covers": "The idea."}])
-    result = send(store, answer(topic(first), topic(second), wrong, topic("python.invented")), stage=stage)
+    no_video = topic(second, videos=[{"link": "https://www.youtube.com/watch?v=zzzzzzzzzzz", "title": "A video", "channel": "", "start_s": None,
+                                      "end_s": None, "covers": "The idea."}])
+    wrong = topic(third, note="Use <b>bold</b> here.")
+    result = send(store, answer(topic(first), no_video, wrong, topic("python.invented")), stage=stage)
     assert result.status_code == 200, result.text
     assert [t["id"] for t in result.json()["added"]] == [first, second] and result.json()["fix_message"]
+    assert [p["id"] for p in result.json()["videos_left_out"]] == [second] and [p["id"] for p in result.json()["problems"]] == [third]
     plan = client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
     plan["job"]["id"] = "c0000000-0000-4000-8000-0000000000aa"                                    # the store numbers jobs at random
     if plan["personal"]["job_id"]:

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { partDone, resultLine, stageLine } from "@/lib/pack";
+import { noVideos, partDone, resultLine, stageLine } from "@/lib/pack";
 import { fromChat } from "@/lib/subjects";
 
-const topic = (done: boolean) => ({ id: String(Math.random()), title: "t", done });
+const topic = (done: boolean, video = false) => ({ id: String(Math.random()), title: "t", done, video });
 const parts = (n: number) => Array.from({ length: n }, (_, i) => ({ number: i + 1, topics: [] }));
 
 describe("the prompt pack's sentences", () => {
@@ -14,8 +14,17 @@ describe("the prompt pack's sentences", () => {
   });
 
   it("says what an answer did", () => {
-    expect(resultLine({ added: [], problems: [] })).toBe("Nothing was added.");
-    expect(resultLine({ added: [topic(true), topic(true)], problems: [{ id: "a", title: "A", messages: ["x"] }] })).toBe("2 topics added. 1 topic needs fixing.");
+    const bad = { id: "a", title: "A", messages: ["x"] };
+    expect(resultLine({ added: [], problems: [], videos_left_out: [] })).toBe("Nothing was added.");
+    expect(resultLine({ added: [topic(true), topic(true)], problems: [bad], videos_left_out: [] })).toBe("2 topics added. 1 topic needs fixing.");
+    expect(resultLine({ added: [topic(true), topic(true)], problems: [], videos_left_out: [bad] })).toBe("2 topics added. 1 of those added had a video left out.");
+  });
+
+  it("says when a part with notes has no video at all", () => {
+    const part = (...topics: ReturnType<typeof topic>[]) => ({ number: 1, topics });
+    expect(noVideos(part(topic(false), topic(false)))).toBe(false);
+    expect(noVideos(part(topic(true), topic(false)))).toBe(true);
+    expect(noVideos(part(topic(true), topic(true, true)))).toBe(false);
   });
 });
 

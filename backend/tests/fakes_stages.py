@@ -376,7 +376,7 @@ def install(monkeypatch, store: Store, settings) -> None:
         if only_active and job["status"] not in ("queued", "running"):
             return
         if counts is not None:
-            job["counts"] = {k: v for k, v in counts.items()} | {k: v for k, v in job["counts"].items() if k == "stage_slug"}
+            job["counts"] = {k: v for k, v in counts.items()} | {k: v for k, v in job["counts"].items() if k == "stage_slug" or k.startswith("pack_")}
         job.update(changes)
 
     @fake(repo, "save_learner_profile")

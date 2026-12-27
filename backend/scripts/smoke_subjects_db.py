@@ -316,11 +316,42 @@ async def packed(factory) -> None:
     same("it cannot be made public", (refused, [r[0] for r in await rows(
         factory, "select is_sample from roadmaps where id = cast(:r as uuid)", r=str(roadmap))]), (True, [False]))
 
+    await limited(factory, user, roadmap, topics[0].id)
+
     async with factory() as session, session.begin():
         await erase_repo.erase_roadmap(session, user, roadmap, 30)
     async with factory() as session, session.begin():
+        same("deleting does not reset the daily counts", await pack_repo.used_today(session, user), (3, 2))
         same("deleted: it cannot be locked for writing", await pack_repo.lock_roadmap(session, roadmap, user), False)
         same("deleted: nothing to write into", await pack_repo.load_topics(session, roadmap), {})
+
+
+async def limited(factory, user: str, roadmap: UUID, written: str) -> None:
+    """The prompt pack's daily limits: counted on the roadmap's job row, kept when the job rewrites its numbers."""
+    other = "00000000-0000-4000-8000-000000000000"
+    async with factory() as session, session.begin():
+        job = await subjects_repo.create_job(session, roadmap, user)
+        await repo.update_job(session, job, status="running", stage="planning")
+        finished = await subjects_repo.create_job(session, roadmap, user)
+        await repo.update_job(session, finished, status="done", counts={"stages_planned": 1})
+
+    async with factory() as session, session.begin():
+        await pack_repo.lock_day(session, user)
+        same("nothing counted yet", await pack_repo.used_today(session, user), (0, 0))
+        same("an answer is counted", [await pack_repo.count_upload(session, roadmap, user, n) for n in (1, 0, 1)], [True, True, True])
+        same("answers, and those that asked YouTube", await pack_repo.used_today(session, user), (3, 2))
+        same("YouTube checks are counted for everyone, answers per learner", await pack_repo.used_today(session, other), (0, 2))
+        same("a stranger cannot count on this roadmap", await pack_repo.count_upload(session, roadmap, other, 1), False)
+    held = await rows(factory, "select status, (select count(*) from jsonb_object_keys(counts) k where starts_with(k, 'pack_')) from jobs "
+                               "where id in (cast(:a as uuid), cast(:b as uuid)) order by status", a=str(job), b=str(finished))
+    same("counted on a finished job, not the running one", [tuple(r) for r in held], [("done", 2), ("running", 0)])
+    async with factory() as session, session.begin():
+        await repo.update_job(session, finished, counts={"stages_planned": 2})
+        same("a job that rewrites its numbers keeps them", await pack_repo.used_today(session, user), (3, 2))
+        await repo.update_job(session, job, status="done")
+    async with factory() as session:
+        same("a topic's stored videos are read back", [(t.id == written, [v["youtube_id"] for v in t.videos])
+             for t in (await pack_repo.load_topics(session, roadmap))["alpha"]][:2], [(True, []), (False, [])])
 
 
 async def run() -> int:

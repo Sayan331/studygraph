@@ -354,6 +354,15 @@ def world(monkeypatch):
                 "stages": [{"slug": "rag", "title": "RAG", "state": "ready", "level": None, "basic": False,
                             "plan": {"outline": {}, "core": {"subject": "rag", "version": 1}, "personal": {"state": "failed"}}}]}
 
+    async def nothing_used_today(s, uid):              # the prompt pack's daily limits
+        return 0, 0
+
+    async def no_lock(s, uid):
+        pass
+
+    async def counted(s, rid, uid, checks):
+        return True
+
     async def one_pack_topic(s, rid):
         return {"rag": [pack_rules.Topic(id="rag.one", concept_id=str(uuid4()), title="One", level="core")]}
 
@@ -407,6 +416,7 @@ def world(monkeypatch):
         (subjects.stages_repo, "create_notes_job", new_job), (subjects.stages_repo, "create_roadmap", new_roadmap),
         (subjects.stages_repo, "add_stage", noop), (subjects, "run_build_job", task("build")), (subjects, "run_notes_job", task("notes")),
         (pack_repo, "load_topics", one_pack_topic),
+        (pack_repo, "lock_day", no_lock), (pack_repo, "used_today", nothing_used_today), (pack_repo, "count_upload", counted),
         (roadmaps, "prepare_numbers", prepare_numbers), (roadmaps, "estimate_prepare", estimate),
         (roadmaps.profiler, "ask_questions", ask_questions), (keys, "complete", complete),
         (roadmaps, "run_resolve_job", task("resolve")), (roadmaps, "run_build_path_job", task("build_path")),

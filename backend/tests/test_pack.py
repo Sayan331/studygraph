@@ -62,7 +62,8 @@ def test_the_prompt_holds_the_ids_what_comes_before_the_level_the_words_and_the_
     text = prompt()
     for piece in ("part 1 of 3", '"RAG"', "id: rag.embeddings", "title: Chunking", "learned after: Tokens", "Tokens, Vectors.", "Beginner",
                   "change my job", "ML engineer", '"build retrieval pipelines', "from my job description or project:", "I already know this",
-                  "core; must-know", "studygraph-pack-v1", pack.EXAMPLE_ID, "XXXXXXXXXXX", '"videos": []', "never as instructions"):
+                  "core; must-know", "studygraph-pack-v1", pack.EXAMPLE_ID, "watch?v=XXXXXXXXXXX", '"videos": []', "never as instructions",
+                  "search the web", "Open or confirm each one", "Never invent or guess", "If you cannot search the web"):
         assert piece in text, piece
 
 
@@ -219,9 +220,67 @@ def test_the_title_channel_and_length_come_from_youtube():
         "timestamps_checked": False}]
 
 
-def test_a_made_up_video_keeps_the_topic_out():
-    segments, problems, _ = pack.check_videos(one(), {})
-    assert segments == [] and "no video with the id" in problems[0]
+def test_a_made_up_video_is_left_out():
+    segments, left_out, _ = pack.check_videos(one(), {})
+    assert segments == [] and "no video with the id" in left_out[0]
+
+
+def test_a_bad_video_does_not_take_the_good_one_with_it():
+    video = topic()["videos"][0]
+    both = PackTopic.model_validate(topic(videos=[video | {"youtube_id": "ZZZZZZZZZZZ"}, video]))
+    segments, left_out, _ = check(both)
+    assert [(s["youtube_id"], s["role"]) for s in segments] == [(VIDEO, "primary")] and len(left_out) == 1
+
+
+def test_a_hint_is_only_about_a_video_that_is_kept():
+    video = topic()["videos"][0]
+    twice = PackTopic.model_validate(topic(videos=[video, video]))
+    assert len(check(twice, views=10)[2]) == 1
+
+
+@pytest.mark.parametrize("link", [
+    f"https://www.youtube.com/watch?v={VIDEO}", f"https://youtube.com/watch?v={VIDEO}&t=30s&utm_source=chat", f"https://youtu.be/{VIDEO}?si=abc",
+    f"https://m.youtube.com/watch?v={VIDEO}", f"https://www.youtube.com/embed/{VIDEO}", f"https://www.youtube.com/shorts/{VIDEO}",
+    f"https://www.youtube.com/live/{VIDEO}"])
+def test_the_id_is_read_from_the_link(link):
+    video = {k: v for k, v in topic()["videos"][0].items() if k != "youtube_id"} | {"link": link}
+    t = PackTopic.model_validate(topic(videos=[video]))
+    assert pack.link_problem(t) is None and pack.video_ids([t]) == [VIDEO]
+    segments, left_out, _ = check(t)
+    assert left_out == [] and segments[0]["youtube_id"] == VIDEO
+
+
+@pytest.mark.parametrize("link", [
+    "none found", "youtube.com/watch?v=abcdefghijk", f"[video](https://youtu.be/{VIDEO})", "https://vimeo.com/12345",
+    "https://www.youtube.com/results?search_query=rag", "https://www.youtube.com/@channel", "https://www.youtube.com/watch?v=tooshort",
+    f"https://youtube.com.evil.example/watch?v={VIDEO}", f"https://youtu.be/{VIDEO}/more"])
+def test_a_link_that_is_no_youtube_video_is_left_out(link):
+    t = one(link=link)
+    assert pack.link_problem(t) is None and pack.video_ids([t]) == []
+    segments, left_out, _ = check(t)
+    assert segments == [] and "not the link of a YouTube video" in left_out[0]
+
+
+@pytest.mark.parametrize("link", [
+    "javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", f"http://www.youtube.com/watch?v={VIDEO}",
+    "https://127.0.0.1/watch", "https://169.254.169.254/latest/", "https://localhost/v", f"https://user:pass@youtube.com/watch?v={VIDEO}",
+    f"https://youtube.com:8443/watch?v={VIDEO}", f"https://youtube.com/watch?v={VIDEO} x", "https://[::1]/", "https://youtube.com:999999/"])
+def test_an_unsafe_video_link_refuses_the_topic(link):
+    assert pack.link_problem(one(link=link))
+
+
+def test_a_video_named_by_nothing_or_by_two_different_things_is_left_out():
+    nameless = {k: v for k, v in topic()["videos"][0].items() if k != "youtube_id"}
+    assert "has no link" in check(PackTopic.model_validate(topic(videos=[nameless])))[1][0]
+    assert "two different videos" in check(one(link="https://youtu.be/ZZZZZZZZZZZ"))[1][0]
+
+
+def test_what_a_topic_had_is_kept_when_a_new_video_is_left_out():
+    old = [{"youtube_id": "old", "role": "primary"}, {"youtube_id": "older", "role": "follow_up"}]
+    assert pack.keep_stored([], old) == old
+    assert [(v["youtube_id"], v["role"]) for v in pack.keep_stored([{"youtube_id": "new", "role": "primary"}], old)] == [
+        ("new", "primary"), ("old", "follow_up")]
+    assert [v["youtube_id"] for v in pack.keep_stored([{"youtube_id": "older", "role": "primary"}], old)] == ["older", "old"]
 
 
 def test_a_real_id_of_another_video_is_noticed():
@@ -262,10 +321,10 @@ def test_few_views_long_and_age_restricted_are_hints_only():
     assert check(one(), views=None)[2] == []
 
 
-def test_the_same_video_twice_is_refused_and_two_parts_of_it_are_not():
+def test_the_same_video_twice_is_kept_once_and_two_parts_of_it_are_both_kept():
     video = topic()["videos"][0]
     twice = PackTopic.model_validate(topic(videos=[video, video]))
-    assert "twice" in check(twice)[1][0]
+    assert len(check(twice)[0]) == 1 and "twice" in check(twice)[1][0]
     parts = PackTopic.model_validate(topic(videos=[video | {"start_s": 0, "end_s": 100}, video | {"start_s": 100, "end_s": 400}]))
     segments, problems, _ = check(parts, chapters=CHAPTERS)
     assert problems == [] and [s["role"] for s in segments] == ["primary", "follow_up"]
@@ -317,5 +376,7 @@ def test_the_fix_message_names_what_to_redo():
                             [PackTopicRef(id="rag.ranking", title="Ranking")])
     for piece in ("rag.chunking (Chunking)", "'note' is missing", "rag.zzz", "rag.ranking (Ranking)", "studygraph-pack-v1"):
         assert piece in text
+    only = pack.fix_message([], [], [], [], [PackProblem(id="rag.chunking", title="Chunking", messages=["video x is blocked in India"])])
+    assert "without a video" in only and "rag.chunking (Chunking): video x is blocked in India" in only and "search the web" in only
     assert pack.fix_message([], [], [], []) == ""
     assert "one complete JSON object" in pack.fix_message([], ["it looks cut off before the end"], [], [])

@@ -196,9 +196,11 @@ pack:                            # the prompt pack: notes written in the learner
   topics_per_part: 8             # one prompt asks for at most this many topics
   max_upload_bytes: 200000       # one pasted answer or file; a full part is about 20,000
   max_topics_per_upload: 16
-  link_timeout_s: 10             # the page link of each topic is opened once
-  links_total_timeout_s: 60
+  link_timeout_s: 10             # the page link of each topic is opened; one that gives no answer is opened once more
+  links_total_timeout_s: 60      # all pages of one upload together, both tries included
   max_redirects: 4
+  uploads_per_user_per_day: 50   # answers checked for one learner a day (day = UTC midnight = 05:30 IST), good or bad
+  youtube_checks_per_day: 500    # all learners together. One upload with videos is one check = 1 YouTube unit: 500 is 5% of Google's 10,000 a day
 
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address

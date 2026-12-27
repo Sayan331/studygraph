@@ -9,6 +9,8 @@ Why this file exists:
 
 Things a beginner may find surprising:
 - A second upload REPLACES what a topic holds. Ticks are rows of `progress` keyed by the concept, which keeps its id, so they stay.
+- The daily limits need no new table: each upload adds 1 to a number on the roadmap's own job row ("pack_uploads:<day>", and "pack_youtube:<day>"
+  when YouTube is asked). Job rows are never deleted and keep their numbers when a roadmap is erased, so deleting does not reset a limit.
 - No function here commits: the caller puts each action in one transaction.
 """
 import json
@@ -18,6 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.algorithms.pack import Content, Topic
+from app.db import quota_repo
 
 MARKER = json.dumps([{"kind": "pack"}])
 
@@ -30,7 +33,7 @@ async def load_topics(session: AsyncSession, roadmap_id: UUID) -> dict[str, list
     """{stage: its topics in study order} for every subject that was planned (a prepared one has its content already)."""
     r = {"r": str(roadmap_id)}
     rows = (await session.execute(
-        text("""select c.id, c.slug, c.title, c.level, c.priority, c.description <> '' as written, c.seen_in, m.stage_slug
+        text("""select c.id, c.slug, c.title, c.level, c.priority, c.description <> '' as written, c.seen_in, m.stage_slug, p.chosen_segments
                 from concepts c join modules m on m.id = c.module_id
                 join roadmap_stages s on s.roadmap_id = c.roadmap_id and s.slug = m.stage_slug
                 left join path_steps p on p.concept_id = c.id and p.roadmap_id = c.roadmap_id
@@ -47,8 +50,45 @@ async def load_topics(session: AsyncSession, roadmap_id: UUID) -> dict[str, list
     for row in rows:
         out.setdefault(row["stage_slug"], []).append(Topic(
             id=row["slug"], concept_id=str(row["id"]), title=row["title"], level=row["level"], priority=row["priority"] or "good",
-            written=row["written"], needs=needs.get(str(row["id"]), []), notes=_json(row["seen_in"]) or []))
+            written=row["written"], needs=needs.get(str(row["id"]), []), notes=_json(row["seen_in"]) or [],
+            videos=[v for v in _json(row["chosen_segments"]) or [] if v.get("kind") == "curated_video"]))
     return out
+
+
+async def lock_day(session: AsyncSession, user_id: str) -> None:
+    """Held until the transaction ends, so that "count, then add one" cannot be passed twice: this learner's lock, then the site's."""
+    await quota_repo.lock_user(session, user_id)
+    await session.execute(text("select pg_advisory_xact_lock(hashtext('pack:youtube'))"))
+
+
+# today's two keys on `jobs.counts`; the day is the database's, like every other quota
+_TODAY = """with k as (select 'pack_uploads:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD') as up,
+                          'pack_youtube:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD') as yt)"""
+
+
+async def used_today(session: AsyncSession, user_id: str) -> tuple[int, int]:
+    """(answers this learner had checked today, YouTube checks all learners' answers made today)."""
+    row = (await session.execute(
+        text(f"""{_TODAY}
+                 select (select coalesce(sum((j.counts->>k.up)::int), 0) from jobs j, k
+                          where j.user_id = cast(:u as uuid) and jsonb_exists(j.counts, k.up)),
+                        (select coalesce(sum((j.counts->>k.yt)::int), 0) from jobs j, k where jsonb_exists(j.counts, k.yt))"""),
+        {"u": user_id})).one()
+    return int(row[0]), int(row[1])
+
+
+async def count_upload(session: AsyncSession, roadmap_id: UUID, user_id: str, youtube_checks: int) -> bool:
+    """Add one upload (and its YouTube checks) to a job row of this roadmap, a finished one if there is one. False if it has none."""
+    row = await session.execute(
+        text(f"""{_TODAY}
+                 update jobs set counts = jobs.counts || jsonb_build_object(
+                        k.up, coalesce((jobs.counts->>k.up)::int, 0) + 1, k.yt, coalesce((jobs.counts->>k.yt)::int, 0) + :n)
+                 from k
+                 where jobs.id = (select id from jobs where roadmap_id = cast(:r as uuid) and user_id = cast(:u as uuid)
+                                  order by status in ('queued', 'running'), created_at desc limit 1)
+                 returning jobs.id"""),
+        {"r": str(roadmap_id), "u": user_id, "n": youtube_checks})
+    return row.first() is not None
 
 
 async def lock_roadmap(session: AsyncSession, roadmap_id: UUID, user_id: str) -> bool:

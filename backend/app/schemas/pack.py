@@ -7,7 +7,8 @@ Why this file exists:
 
 Things a beginner may find surprising:
 - `extra="ignore"`: a field the chat added by itself is dropped, not stored and not an error.
-- An empty `videos` list is allowed and means "no video found". A video that does not exist is not.
+- An empty `videos` list is allowed and means "no video found". A video that turns out not to exist is left out, and the topic still goes in.
+- A video is named by its link (or, as before, by its 11-character id): neither is required here, a video without both is simply left out.
 """
 from typing import Annotated, Literal
 
@@ -39,8 +40,9 @@ class PackPractice(_Item):
 
 
 class PackVideo(_Item):
-    youtube_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{11}$")]
-    title: _text(200)                                       # only to check that the id is the video that was meant; YouTube's title is kept
+    link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""    # the video's YouTube address: the id is read from it
+    youtube_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{11}$")] | None = None
+    title: _text(200)                                       # only to check that it is the video that was meant; YouTube's title is kept
     channel: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""   # not needed: YouTube's is kept
     start_s: int | None = Field(default=None, ge=0, le=86_400)
     end_s: int | None = Field(default=None, ge=0, le=86_400)
@@ -69,6 +71,7 @@ class PackTopicRef(BaseModel):
     id: str
     title: str
     done: bool = False                                      # it has notes already
+    video: bool = False                                     # it has at least one video
 
 
 class PackPart(BaseModel):
@@ -107,6 +110,7 @@ class PackProblem(BaseModel):
 class PackResult(BaseModel):
     added: list[PackTopicRef] = Field(default_factory=list)
     problems: list[PackProblem] = Field(default_factory=list)      # topics that were NOT added, and why
+    videos_left_out: list[PackProblem] = Field(default_factory=list)   # added, but without a video that did not pass the check
     hints: list[PackProblem] = Field(default_factory=list)         # added, but worth a look
     general: list[str] = Field(default_factory=list)               # trouble with the answer as a whole
     fix_message: str = ""                                          # to paste back into the chat; "" = nothing to fix

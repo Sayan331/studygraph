@@ -15,9 +15,9 @@ from app.algorithms import pack
 from app.algorithms.curated_check import LinkResult, VideoFacts
 from app.api import pack as api
 from app.api import throttle
-from app.db import pack_repo
+from app.db import pack_repo, repo
 from app.ingestion.embedder import FakeEmbedder
-from app.limits import RateLimits
+from app.limits import RateLimits, get_limits
 from app.llm import gateway
 from app.main import app
 from app.pipeline import stages_runner
@@ -26,6 +26,7 @@ from tests.fakes_stages import FakeModel, FakeSession, Store, install
 
 KEY = {"X-LLM-Key": "sk-test-secret-123"}
 GOOD_VIDEO = "abcdefghijk"
+BAD_VIDEO = "ZZZZZZZZZZZ"                               # YouTube has no such video
 
 
 class Outside:
@@ -63,7 +64,7 @@ def install_pack(monkeypatch, s: Store) -> None:
             out[slug] = [pack.Topic(
                 id=c["slug"], concept_id=str(c["id"]), title=c["title"], level=c["level"], priority=c["priority"], written=bool(c["description"]),
                 needs=[(by_id[a]["slug"], by_id[a]["title"]) for a, b, k in s.edges if b == c["id"] and k == "prerequisite"],
-                notes=c["seen_in"]) for c in rows]
+                notes=c["seen_in"], videos=[v for v in c.get("shown") or [] if v["kind"] == "curated_video"]) for c in rows]
         return out
 
     async def lock_roadmap(_s, rid, _user):
@@ -74,6 +75,25 @@ def install_pack(monkeypatch, s: Store) -> None:
         row.update(description=content.description, why_it_matters=content.why, questions=content.questions, practice=content.practice,
                    shown=content.shown, gap=content.gap, prepared=False)
 
+    async def lock_day(_s, _user):
+        pass
+
+    def today(name) -> int:                              # kept on the job rows, as in the real table
+        return sum(j["counts"].get(f"pack_{name}:{s.day}", 0) for j in s.jobs)
+
+    async def used_today(_s, _user):
+        return today("uploads"), today("youtube")
+
+    async def count_upload(_s, _rid, _user, checks):
+        job = s.jobs[-1]
+        for name, more in (("uploads", 1), ("youtube", checks)):
+            job["counts"] = job["counts"] | {f"pack_{name}:{s.day}": job["counts"].get(f"pack_{name}:{s.day}", 0) + more}
+        return True
+
+    s.day = "2026-12-28"
+    monkeypatch.setattr(pack_repo, "lock_day", lock_day)
+    monkeypatch.setattr(pack_repo, "used_today", used_today)
+    monkeypatch.setattr(pack_repo, "count_upload", count_upload)
     monkeypatch.setattr(pack_repo, "load_topics", load_topics)
     monkeypatch.setattr(pack_repo, "lock_roadmap", lock_roadmap)
     monkeypatch.setattr(pack_repo, "save_topic", save_topic)
@@ -229,11 +249,11 @@ def test_the_rest_comes_with_a_message_to_paste_back(chat, outside):
     part = ids(chat)
     outside.pages[f"https://docs.example.org/{part[2]}"] = LinkResult(status=404)
     outside.pages[f"https://docs.example.org/{part[3]}"] = LinkResult(status=403)
-    body = send(chat, answer(topic(part[0]), topic(part[1], videos=[topic("x")["videos"][0] | {"youtube_id": "ZZZZZZZZZZZ"}]), topic(part[2]),
-                             topic(part[3]), topic("databases.invented"))).json()
+    body = send(chat, answer(topic(part[0]), topic(part[1], note="<b>bold</b>"), topic(part[2]), topic(part[3]),
+                             topic("databases.invented"))).json()
     assert [t["id"] for t in body["added"]] == [part[0], part[3]] == written(chat)
-    assert [p["id"] for p in body["problems"]] == [part[1], part[2]]
-    assert "no video with the id ZZZZZZZZZZZ" in body["problems"][0]["messages"][0] and "404" in body["problems"][1]["messages"][0]
+    assert [p["id"] for p in body["problems"]] == [part[1], part[2]] and body["videos_left_out"] == []
+    assert "HTML" in body["problems"][0]["messages"][0] and "404" in body["problems"][1]["messages"][0]
     assert body["hints"][0]["id"] == part[3] and "open it yourself" in body["hints"][0]["messages"][0]
     for piece in (part[1], part[2], "databases.invented", part[4], part[7]):       # redo these; these were missing
         assert piece in body["fix_message"]
@@ -409,3 +429,111 @@ def test_a_save_that_fails_half_way_is_never_committed(chat, writes):
     with pytest.raises(RuntimeError):
         send(chat, answer(*[topic(i) for i in part[:3]]))
     assert writes == ["commit", "commit", "save", "save"]                          # nothing closed the writing transaction
+
+
+# ---------------------------------------------------------------- a bad video does not refuse a good topic
+
+def video(vid=GOOD_VIDEO, **more) -> dict:
+    return {"link": f"https://www.youtube.com/watch?v={vid}", "title": "Embeddings explained", "start_s": None, "end_s": None,
+            "covers": "The idea."} | more
+
+
+def shown(store, n=0) -> list[str]:
+    return [v.get("youtube_id", v["kind"]) for v in store.concepts[n]["shown"]]
+
+
+def test_a_topic_with_one_good_and_one_bad_video_keeps_the_good_one(chat, outside):
+    first = ids(chat)[0]
+    body = send(chat, answer(topic(first, videos=[video(BAD_VIDEO), video()]))).json()
+    assert [t["id"] for t in body["added"]] == [first] and body["problems"] == []
+    assert [p["id"] for p in body["videos_left_out"]] == [first] and BAD_VIDEO in body["videos_left_out"][0]["messages"][0]
+    assert first in body["fix_message"] and BAD_VIDEO in body["fix_message"] and "without a video" in body["fix_message"]
+    assert shown(chat) == [GOOD_VIDEO, "article"] and chat.concepts[0]["gap"] is False
+    assert outside.asked_videos == [[BAD_VIDEO, GOOD_VIDEO]]
+
+
+def test_a_topic_with_only_a_bad_video_goes_in_without_one(chat):
+    first = ids(chat)[0]
+    body = send(chat, answer(topic(first, videos=[video(BAD_VIDEO)]))).json()
+    assert [t["id"] for t in body["added"]] == [first] == written(chat) and body["problems"] == []
+    assert shown(chat) == ["article"] and chat.concepts[0]["gap"] is True
+    assert view(chat)["stages"][0]["parts"][0]["topics"][0] == {"id": first, "title": chat.concepts[0]["title"], "done": True, "video": False}
+
+
+def test_pasting_the_fix_adds_the_video_to_the_same_rows(chat):
+    first = ids(chat)[0]
+    send(chat, answer(topic(first, videos=[video(BAD_VIDEO)])))
+    ids_before = [c["id"] for c in chat.concepts]
+    body = send(chat, answer(topic(first, videos=[video()]))).json()
+    assert body["videos_left_out"] == [] and f"- {first}" not in body["fix_message"]
+    assert shown(chat) == [GOOD_VIDEO, "article"] and view(chat)["stages"][0]["parts"][0]["topics"][0]["video"] is True
+    assert [c["id"] for c in chat.concepts] == ids_before                          # ticks are filed under these
+
+
+def test_a_bad_video_in_a_second_answer_takes_no_saved_video_away(chat):
+    first = ids(chat)[0]
+    send(chat, answer(topic(first)))
+    body = send(chat, answer(topic(first, note="Better.", videos=[video(BAD_VIDEO)]))).json()
+    assert body["videos_left_out"] and chat.concepts[0]["description"] == "Better." and shown(chat) == [GOOD_VIDEO, "article"]
+
+
+@pytest.mark.parametrize("link", ["javascript:alert(1)", "http://www.youtube.com/watch?v=abcdefghijk", "https://169.254.169.254/latest/"])
+def test_an_unsafe_video_link_still_refuses_the_topic(chat, outside, link):
+    part = ids(chat)
+    body = send(chat, answer(topic(part[0], videos=[video(), video(link=link)]), topic(part[1], videos=[]))).json()
+    assert [t["id"] for t in body["added"]] == [part[1]] == written(chat)
+    assert [p["id"] for p in body["problems"]] == [part[0]] and "video link" in body["problems"][0]["messages"][0]
+    assert outside.asked_videos == [] and outside.asked_pages == [f"https://docs.example.org/{part[1]}"]   # nothing asked for the refused one
+
+
+# ---------------------------------------------------------------- the daily limits
+
+def cap(monkeypatch, **numbers) -> None:
+    for name, value in numbers.items():
+        monkeypatch.setattr(get_limits().pack, name, value)
+
+
+def test_the_limits_are_fifty_answers_each_and_five_hundred_checks_for_all():
+    assert (get_limits().pack.uploads_per_user_per_day, get_limits().pack.youtube_checks_per_day) == (50, 500)
+
+
+def test_a_learners_daily_limit(chat, outside, monkeypatch):
+    cap(monkeypatch, uploads_per_user_per_day=2)
+    first, second = ids(chat)[:2]
+    assert [send(chat, answer(topic(first))).status_code, send(chat, "not json").status_code] == [200, 200]    # a bad answer counts too
+    before = [dict(c) for c in chat.concepts]
+    refused = send(chat, answer(topic(second)))
+    assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
+    assert "2 answers" in refused.json()["detail"] and "what you saved before is kept" in refused.json()["detail"]
+    assert chat.concepts == before and written(chat) == [first] and len(outside.asked_videos) == 1
+    assert view(chat)["stages"][0]["written"] == 1                                 # reading still works
+
+
+def test_the_sites_daily_limit_of_video_checks(chat, outside, monkeypatch):
+    cap(monkeypatch, youtube_checks_per_day=1)
+    first, second, third = ids(chat)[:3]
+    assert send(chat, answer(topic(first))).status_code == 200
+    refused = send(chat, answer(topic(second)))
+    assert refused.status_code == 429 and "video checks" in refused.json()["detail"] and written(chat) == [first]
+    assert len(outside.asked_videos) == 1 and len(outside.asked_pages) == 1        # nothing was asked for the refused one
+    assert send(chat, answer(topic(third, videos=[]))).status_code == 200          # an answer without videos needs no check
+
+
+def test_the_counts_stay_when_a_job_rewrites_its_numbers_and_start_again_next_day(chat, monkeypatch):
+    cap(monkeypatch, uploads_per_user_per_day=1)
+    text = answer(topic(ids(chat)[0]))
+    assert send(chat, text).status_code == 200
+
+    async def finish():                                                            # what a running job does when it ends
+        await repo.update_job(None, chat.jobs[-1]["id"], counts={"stages_planned": 1})
+
+    asyncio.run(finish())
+    assert send(chat, text).status_code == 429
+    chat.day = "2026-12-29"
+    assert send(chat, text).status_code == 200
+
+
+def test_a_refused_file_does_not_use_up_a_place(chat, monkeypatch):
+    cap(monkeypatch, uploads_per_user_per_day=1)
+    assert [send(chat, b"").status_code, send(chat, b"x" * 200_001).status_code] == [400, 413]
+    assert send(chat, answer(topic(ids(chat)[0]))).status_code == 200
