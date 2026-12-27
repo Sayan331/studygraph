@@ -1,8 +1,9 @@
 """
 link_check.py - opens each web address once and reports how the site answered (the page itself is not read).
 
-Why this file exists: a curated roadmap must not send learners to pages that do not exist. A few links at a time, one request each, with a plain
-User-Agent that says nothing about who is running it. A link that gave no answer at all (a timeout, a dropped connection, a name that did not
+Why this file exists: a curated roadmap must not send learners to pages that do not exist. A few links at a time, one request each, with a
+User-Agent that says honestly which app is asking and where to read about it (never a browser's name, never a person's email). Some sites,
+Wikipedia among them, refuse a checker that does not say who it is. A link that gave no answer at all (a timeout, a dropped connection, a name that did not
 resolve) is asked once more, alone and with more time: with hundreds of links one of them often fails for a moment. A link that answered, even
 with an error status, is not asked again. Judging the answers is done in app/algorithms/curated_check.py.
 """
@@ -13,7 +14,8 @@ import httpx
 
 from app.algorithms.curated_check import LinkResult, openable
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; link-check/1.0)", "Accept": "text/html,*/*"}
+USER_AGENT = "StudyGraph-link-check/1.0 (+https://studygraph.sayansadhukhan.dev)"
+HEADERS = {"User-Agent": USER_AGENT, "Accept": "text/html,*/*"}
 RETRY_PAUSE_S = 3.0             # before the second try of a link that did not answer
 RETRY_TIMEOUT_S = 45.0
 
