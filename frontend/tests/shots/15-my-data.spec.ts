@@ -21,7 +21,7 @@ const ALL: MyData = { can_delete: true, roadmaps: [RAG, FAILED, CURATED, SAMPLE]
 
 type Server = { data: MyData; deletes: { path: string; token: string | undefined }[]; reads: number; refuse?: { status: number; detail: string } };
 
-async function open(page: Page, viewport: { width: number; height: number }, data: MyData = ALL): Promise<Server> {
+async function open(page: Page, viewport: { width: number; height: number }, data: MyData = ALL, projects = false): Promise<Server> {
   const server: Server = { data: structuredClone(data), deletes: [], reads: 0 };
   await signedIn(page);
   await page.route((url) => url.port === "8000", (route) => {
@@ -41,7 +41,7 @@ async function open(page: Page, viewport: { width: number; height: number }, dat
     if (p === "/me") return route.fulfill({ json: { email: "ada@example.com", email_verified: true, invited: true } });
     if (p === "/roadmaps") return route.fulfill({ json: { roadmaps: [] } });
     if (p === "/models") return route.abort();
-    if (p === "/health") return route.fulfill({ json: { status: "ok" } });
+    if (p === "/health") return route.fulfill({ json: { status: "ok", projects } });
     return route.abort();
   });
   await page.setViewportSize(viewport);
@@ -68,7 +68,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(card(page, protectedOne.title).getByRole("button")).toHaveCount(0);
     }
     await expect(page.getByText("You also have 3 ticks on public roadmaps.")).toBeVisible();
-    await expect(page.getByText("1 roadmap or project already deleted.")).toBeVisible();
+    await expect(page.getByText("1 roadmap already deleted.")).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `${size}-1-my-data`, true);
 
@@ -142,6 +142,49 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(server.reads).toBeGreaterThan(1);                                      // the list was read again, not guessed
   });
 }
+
+/** Everything a reader of the page can see or be read: the text of the whole body, an open box included. */
+const words = (page: Page) => page.locator("body").innerText();
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`while Projects is off, My data and both boxes do not speak of projects, ${size}`, async ({ page }) => {
+    await open(page, viewport);
+    await page.waitForLoadState("networkidle");
+    expect(await words(page)).not.toMatch(/project/i);
+    await card(page, RAG.title).getByRole("button", { name: "Delete this roadmap's content" }).click();
+    await expect(box(page)).toContainText("This cannot be undone.");
+    expect(await words(page)).not.toMatch(/project/i);
+    await box(page).getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Delete everything", exact: true }).click();
+    await expect(box(page)).toContainText("Every roadmap of yours that is not public");
+    expect(await words(page)).not.toMatch(/project/i);
+    await box(page).getByLabel("Type DELETE to confirm").fill("DELETE");
+    await box(page).getByRole("button", { name: "Yes, delete everything" }).click();
+    await expect(page.getByText("Everything that could be deleted has been deleted.")).toBeVisible();
+    await expect(page.getByText("3 roadmaps already deleted.")).toBeVisible();
+    expect(await words(page)).not.toMatch(/project/i);
+    await shot(page, `${size}-7-projects-off`, true);
+  });
+}
+
+test("while Projects is on, the page and the box name projects too", async ({ page }) => {
+  await open(page, SIZES.laptop, ALL, true);
+  await expect(page.getByText("Empties all your roadmaps and projects")).toBeVisible();
+  await expect(page.getByText("1 roadmap or project already deleted.")).toBeVisible();
+  await page.getByRole("button", { name: "Delete everything", exact: true }).click();
+  await expect(box(page)).toContainText("Every roadmap and project of yours that is not public");
+});
+
+test("a project stored before Projects was switched off is still listed and named", async ({ page }) => {
+  const project = roadmap("aaaaaaaa-0000-4000-8000-000000000005", "notes-search", {
+    is_project: true, modules: 0, concepts: 0, ticks: 0, study_profile: false, resources: false,
+    projects: [{ id: "p1", name: "notes-search", kind: "repo", findings: 2, questions: 3, reasons: 0 }],
+  });
+  await open(page, SIZES.laptop, { ...ALL, roadmaps: [RAG, project] });
+  await expect(page.getByRole("list", { name: "Stored projects" })).toContainText("notes-search");
+  await page.getByRole("button", { name: "Delete everything", exact: true }).click();
+  await expect(box(page)).toContainText("Every roadmap and project of yours that is not public");
+});
 
 test("before the server can delete, the buttons are off and say so", async ({ page }) => {
   await open(page, SIZES.laptop, { ...ALL, can_delete: false });

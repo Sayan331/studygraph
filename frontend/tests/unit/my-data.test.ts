@@ -44,8 +44,10 @@ describe("my data", () => {
   it("counts ticks on public roadmaps and roadmaps already deleted", () => {
     expect(otherTicksLine(1)).toContain("1 tick on public roadmaps");
     expect(otherTicksLine(4)).toContain("removes them");
-    expect(deletedLine(1)).toBe("1 roadmap or project already deleted. Only the dates and counts remain.");
-    expect(deletedLine(2)).toBe("2 roadmaps and projects already deleted. Only the dates and counts remain.");
+    expect(deletedLine(1, true)).toBe("1 roadmap or project already deleted. Only the dates and counts remain.");
+    expect(deletedLine(2, true)).toBe("2 roadmaps and projects already deleted. Only the dates and counts remain.");
+    expect(deletedLine(1, false)).toBe("1 roadmap already deleted. Only the dates and counts remain.");
+    expect(deletedLine(2, false)).toBe("2 roadmaps already deleted. Only the dates and counts remain.");
   });
   it("accepts the server's answer and refuses an unknown protection value", () => {
     expect(myData.parse({ can_delete: true, roadmaps: [full], other_ticks: 0, deleted: 0 }).roadmaps).toHaveLength(1);

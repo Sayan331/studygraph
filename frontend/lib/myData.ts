@@ -50,4 +50,5 @@ export const KEPT_EVERYTHING = [
 export const otherTicksLine = (n: number): string =>
   `You also have ${count(n, "tick")} on public roadmaps. "Delete everything" removes ${n === 1 ? "it" : "them"}; the roadmaps stay.`;
 
-export const deletedLine = (n: number): string => `${count(n, "roadmap or project", "roadmaps and projects")} already deleted. Only the dates and counts remain.`;
+export const deletedLine = (n: number, withProjects: boolean): string =>
+  `${withProjects ? count(n, "roadmap or project", "roadmaps and projects") : count(n, "roadmap")} already deleted. Only the dates and counts remain.`;
