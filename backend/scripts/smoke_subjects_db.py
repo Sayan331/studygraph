@@ -4,7 +4,8 @@ smoke_subjects_db.py - the subject form's SQL on a real Postgres, on a LOCAL cop
 Why this file exists: the route tests use an in-memory stand-in for the database. This shows that the real statements fit the real tables: a
 prepared subject is copied, the personal part moves topics up and adds its own module, the screens' queries read it, "My data" lists the form and
 deleting removes it. Then a roadmap of two planned subjects is written stage by stage, read by the stage screens, counted by the quotas,
-stopped and deleted. Last, a roadmap whose notes come from the learner's chat is written through the prompt pack's SQL. It refuses to run unless DATABASE_URL points at this PC. No model, no YouTube, no web search.
+stopped and deleted. Last, a roadmap whose notes come from the learner's chat is written through the prompt pack's SQL: who may reach it, a save that fails half way, the
+public flag refused, and what each job reads from it. It refuses to run unless DATABASE_URL points at this PC. No model, no YouTube, no web search.
 
 Run from backend/:  set DATABASE_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/copy  then  python -m scripts.smoke_subjects_db
 (exit 1 if a check fails, 2 if it did not run)
@@ -14,11 +15,14 @@ import sys
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import text
+
 from app.algorithms import pack, personal
 from app.algorithms.curated_check import VideoFacts
-from app.db import core_repo, erase_repo, pack_repo, path_repo, progress_repo, quota_repo, repo, stage_view_repo, stages_repo, subjects_repo
+from app.db import core_repo, curated_repo, erase_repo, pack_repo, path_repo, progress_repo, quota_repo, repo, stage_view_repo, stages_repo, subjects_repo
 from app.db.session import engine
 from app.llm import gateway
+from app.pipeline.resolve_store import DbResolveStore
 from app.schemas.graph import ConceptDetail, ConceptOutline
 from app.schemas.pack import PackTopic
 from app.schemas.subjects import ExtraNote, TopicNote
@@ -60,10 +64,14 @@ async def scenario(factory) -> None:
         await subjects_repo.add_note(session, topics[0]["id"], {"kind": "known", "reason_from": "known", "quote": "Quorble"})
         await subjects_repo.add_note(session, topics[0]["id"], {"kind": "known", "reason_from": "known", "quote": "Quorble"})
         await subjects_repo.set_personal(session, roadmap, "ztest-alpha", {"state": "done", "raised": 1, "added": 2})
+        await session.execute(text("update concepts set practice = cast(:p as jsonb) where id = cast(:c as uuid)"),
+                              {"p": '[{"type": "exercise", "title": "Try it", "instructions": "Do it.", "minutes": 30}]', "c": str(topics[0]["id"])})
 
     async with factory() as session:
         view = await repo.load_roadmap(session, roadmap, user)
         path = await path_repo.load_path(session, roadmap, user)
+        same("the ordinary roadmap page is sent each topic's practice",
+             {c.slug: [p.title for p in c.practice] for c in view.concepts if c.practice}, {"ztest-alpha.one": ["Try it"]})
         same("the added topics are a module of their own, last", [m.title for m in view.modules][-1], subjects_repo.EXTRAS_TITLE)
         same("positions stay 1 to 5, what 'three' needs stays before it, added topics last",
               ([s.position for s in path.steps], [s.concept_slug for s in path.steps]),
@@ -260,6 +268,7 @@ async def packed(factory) -> None:
              ("First text.", True, False, [("abcdefghijk", True, 600)], "Real", [("article", "chat", "https://docs.example.org/a")]))
         same("and the practice and questions", (stage.extras["alpha.alpha-1"].practice[0].title,
              len(stage.roadmap.concepts[0].interview_questions)), ("Try it", 2))
+        same("the stage screens send practice once, beside the roadmap", [c.practice for c in stage.roadmap.concepts], [[], [], []])
         same("a topic without a video is a gap with its page", (second.built, second.gap, len(second.segments), len(second.fallback)),
              (True, True, 0, 1))
         same("written topics are counted", await stages_repo.stage_counts(session, roadmap), {"alpha": (3, 2, 90)})
@@ -268,6 +277,15 @@ async def packed(factory) -> None:
         same("written topics are never read into a model request", [c["slug"] for c in rows_for_models["concepts"]], [])
         path_input = await path_repo.load_module_input(session, str(roadmap), user, module)
         same("nor picked up to build a path", [s.slug for s in path_input.steps], [])
+        work = await DbResolveStore(factory).load_work(str(roadmap), user, module)
+        same("a video job is given no topic of it, written or not", [w.concept.slug for w in work.concepts], [])
+        gaps = await repo.gap_concept_ids(session, str(roadmap), module, True)
+        same("the gap filler never takes a written topic", gaps & {topics[0].concept_id, topics[1].concept_id}, set())
+        reviewed = await path_repo.load_path(session, roadmap, user, skip_prepared=True)
+        same("the reviewer is not shown a written topic", [s.concept_slug for s in reviewed.steps], ["alpha.alpha-3"])
+        same("a stranger has no access, no screen and no form", (await repo.roadmap_access(session, roadmap, other),
+             await stage_view_repo.load_stage(session, roadmap, "alpha", other), await stage_view_repo.load_overview(session, roadmap, other),
+             await subjects_repo.load_built(session, roadmap, other)), (None, None, None, None))
 
     async with factory() as session, session.begin():
         await pack_repo.save_topic(session, roadmap, topics[0].concept_id, answered("A better text.", video=False))
@@ -275,6 +293,28 @@ async def packed(factory) -> None:
         stage = await stage_view_repo.load_stage(session, roadmap, "alpha", user)
         same("a second upload replaces the content and keeps the tick",
              (stage.roadmap.concepts[0].description, len(stage.steps[0].segments), stage.steps[0].done), ("A better text.", 0, True))
+
+    try:
+        async with factory() as session, session.begin():
+            await pack_repo.save_topic(session, roadmap, topics[0].concept_id, answered("Half a save."))
+            await pack_repo.save_topic(session, roadmap, topics[2].concept_id, answered("Half a save."))
+            raise RuntimeError("the database went away")
+    except RuntimeError:
+        pass
+    async with factory() as session:
+        stage = await stage_view_repo.load_stage(session, roadmap, "alpha", user)
+        same("a save that fails half way changes nothing",
+             ([c.description for c in stage.roadmap.concepts], len(stage.steps[0].segments), stage.steps[0].done, stage.steps[2].built),
+             (["A better text.", "Second text.", ""], 0, True, False))
+
+    async with factory() as session, session.begin():
+        try:
+            await curated_repo.set_public(session, str(roadmap), True)
+            refused = False
+        except curated_repo.ImportRefused:
+            refused = True
+    same("it cannot be made public", (refused, [r[0] for r in await rows(
+        factory, "select is_sample from roadmaps where id = cast(:r as uuid)", r=str(roadmap))]), (True, [False]))
 
     async with factory() as session, session.begin():
         await erase_repo.erase_roadmap(session, user, roadmap, 30)

@@ -49,7 +49,7 @@ const PROGRESS = { done: 0, total: 6, percent: 0, done_concept_ids: [] as string
 
 type Server = {
   posts: { path: string; body: any; key: string | undefined }[]; errors: string[]; found: typeof fixture.found; on: boolean;
-  plan: SubjectPlan; unwritten: Record<string, number>; notesError: Record<string, string>;
+  plan: SubjectPlan; unwritten: Record<string, number>; notesError: Record<string, string>; practice: boolean;
 };
 
 const planned = (s: Server) => s.plan.subjects.filter((x) => x.state !== "not_chosen");
@@ -91,6 +91,12 @@ function stageView(s: Server, stage: string): StageView {
   };
 }
 
+/** Practice of one prepared topic, as the roadmap of a single prepared subject carries it. The second address is hostile on purpose. */
+const PRACTICE = [
+  { type: "exercise" as const, title: "Sort four snippets", instructions: "<img src=x onerror=alert(1)> List the terms.", minutes: 15, url: "https://example.org/sheet" },
+  { type: "quick_check" as const, title: "Say it aloud", instructions: "Explain it in one minute.", minutes: 5, url: "javascript:alert(1)" },
+];
+
 /** The whole roadmap as GET /roadmaps/{id} gives it: the single-subject screen and the "Prepare" card read it. */
 function whole(s: Server) {
   const ready = planned(s).filter((x) => x.state === "ready");
@@ -98,15 +104,16 @@ function whole(s: Server) {
   return {
     id: R, title: "Zeta Alpha", topics: ["Alpha"], status: "ready", learner_profile: null, is_sample: false, latest_job: null,
     modules: ready.flatMap((x) => MODULES[x.stage as keyof typeof MODULES].map((m, i) => ({ id: m.id, title: m.title, position: i + 1 }))),
-    concepts: topics.map(({ stage, t }) => concept(s, stage, t)), edges: [], study_order: topics.map(({ t }) => t.slug),
+    concepts: topics.map(({ stage, t }) => ({ ...concept(s, stage, t), practice: s.practice && t.id === "c-quorble" ? PRACTICE : [] })),
+    edges: [], study_order: topics.map(({ t }) => t.slug),
   };
 }
 
-type Options = Partial<Pick<Server, "found" | "plan" | "on" | "unwritten" | "notesError">> & { key?: boolean };
+type Options = Partial<Pick<Server, "found" | "plan" | "on" | "unwritten" | "notesError" | "practice">> & { key?: boolean };
 
 async function open(page: Page, viewport: { width: number; height: number }, path: string, options: Options = {}): Promise<Server> {
   const server: Server = { posts: [], errors: [], found: options.found ?? fixture.found, plan: options.plan ?? plans.done, on: options.on ?? true,
-    unwritten: { ...options.unwritten }, notesError: { ...options.notesError } };
+    unwritten: { ...options.unwritten }, notesError: { ...options.notesError }, practice: options.practice ?? false };
   page.on("pageerror", (e) => server.errors.push(e.message));
   page.on("dialog", (d) => { server.errors.push(`a script ran: ${d.message()}`); void d.dismiss(); });
   await signedIn(page);
@@ -344,6 +351,25 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     server.plan = oneSubject(plans.done);
     await notes.getByRole("button", { name: "Continue" }).click();
     await expect.poll(() => server.posts.map((p) => p.path)).toEqual([`/subjects/plans/${R}/continue`]);
+    expect(server.errors).toEqual([]);
+  });
+
+  test(`a single prepared subject shows its practice on the roadmap page, ${size}`, async ({ page }) => {
+    const server = await open(page, viewport, `/r/${R}`, { plan: oneSubject(plans.done), practice: true });
+    await page.getByRole("tab", { name: "Path" }).click({ timeout: 20000 });
+    const list = page.getByRole("tabpanel");
+    await expect(list.getByText("Practice (2)")).toHaveCount(1);                    // only the topic that has some
+    await list.getByText("Practice (2)").click();
+    await expect(list.getByText("<img src=x onerror=alert(1)> List the terms.")).toBeVisible();
+    await expect(list.getByRole("link", { name: "Open the page" })).toHaveCount(1);  // the javascript: address is not a link
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, `${size}-16-practice-path`, false);
+    await list.getByRole("button", { name: "Show Quorble in the graph" }).click();
+    const panel = page.getByRole("complementary", { name: "Details: Quorble" });
+    if (size === "phone") await panel.getByRole("button", { name: "Show more" }).click();   // the phone sheet opens small
+    await expect(panel.getByRole("heading", { name: "Practice" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Open the page" })).toHaveCount(1);
+    await shot(page, `${size}-17-practice-graph`, false);
     expect(server.errors).toEqual([]);
   });
 

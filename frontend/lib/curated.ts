@@ -9,16 +9,12 @@
 import { z } from "zod";
 import { percentOf } from "./progress";
 import { STATE_WORDS, stageState } from "./subjects";
-import { pathStep, progressSummary, roadmapView, type PathStep, type ProgressSummary, type RoadmapView } from "./schemas";
+import { pathStep, practiceItem, progressSummary, roadmapView, type PathStep, type ProgressSummary, type RoadmapView } from "./schemas";
 
 export const studyTime = z.object({ video_minutes: z.number(), practice_minutes: z.number(), articles: z.number() });
 export type StudyTime = z.infer<typeof studyTime>;
 
-export const practiceItem = z.object({
-  type: z.enum(["quick_check", "exercise", "task", "project"]), title: z.string(), instructions: z.string(), minutes: z.number(),
-  url: z.string().nullable().optional(), expected_result: z.string().nullable().optional(), hint: z.string().nullable().optional(),
-});
-export type PracticeItem = z.infer<typeof practiceItem>;
+export { practiceItem, type PracticeItem } from "./schemas";
 
 export const curatedOverview = z.object({
   id: z.string(), title: z.string(), topics: z.array(z.string()), is_sample: z.boolean().default(false),

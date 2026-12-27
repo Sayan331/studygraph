@@ -373,7 +373,7 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str |
         text("select id, title, position from modules where roadmap_id = cast(:rid as uuid) order by position"), rid)).mappings().all()
     concepts = (await session.execute(
         text("""select id, slug, title, module_id, level, description, why_it_matters, relates_to_summary, key_terms,
-                       interview_questions, est_minutes, market_weight
+                       interview_questions, est_minutes, market_weight, practice
                 from concepts where roadmap_id = cast(:rid as uuid) order by slug"""), rid)).mappings().all()
     edges = (await session.execute(
         text("""select s.slug as source, t.slug as target, e.kind
@@ -389,7 +389,7 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str |
         learner_profile=LearnerProfile.model_validate(profile_json) if profile_json else None,
         modules=[ModuleView(**m) for m in modules],
         concepts=[ConceptView(**{**c, "interview_questions": _json(c["interview_questions"]),
-                                 "key_terms": list(c["key_terms"])}) for c in concepts],
+                                 "key_terms": list(c["key_terms"]), "practice": _json(c["practice"]) or []}) for c in concepts],
         edges=[EdgeView(**e) for e in edges],
         study_order=[s[0] for s in steps],
         progress=await progress_repo.load_summary(session, roadmap_id, viewer_id),

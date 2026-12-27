@@ -41,6 +41,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   // `curated.generated`: one module of a roadmap built from the subject form. It is viewed like a curated one, but its text and videos are generated.
   const file = curated !== undefined && !curated.generated;
   const chat = curated?.chat ?? false;                       // the learner's own chat writes it: no job searches or rewrites
+  const practice = (curated ? curated.extra?.practice : concept.practice) ?? [];
 
   const inView = (slug: string) => !curated || curated.shown.has(slug);       // a link the view does not hold is one of `away`
   const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inView).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
@@ -80,11 +81,11 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
           )}
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs, curated?.away.needs)}
           <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks, curated?.away.unlocks)}
-          {file ? <ConceptWork concept={concept} practice={curated.extra?.practice ?? []} tag="h3" /> : (<>
-          {(curated?.extra?.practice.length ?? 0) > 0 && (
+          {file ? <ConceptWork concept={concept} practice={practice} tag="h3" /> : (<>
+          {practice.length > 0 && (
             <>
               <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Practice</h3>
-              <ul className="mt-2 space-y-2">{curated!.extra!.practice.map((p, i) => <Practice key={i} item={p} />)}</ul>
+              <ul className="mt-2 space-y-2">{practice.map((p, i) => <Practice key={i} item={p} />)}</ul>
             </>
           )}
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>

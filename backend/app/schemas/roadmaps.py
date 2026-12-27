@@ -11,6 +11,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.curated import PracticeItem
 from app.schemas.graph import Depth, EdgeKind, InterviewQuestion
 from app.schemas.jobs import LatestJob
 from app.schemas.profile import LearnerProfile
@@ -43,6 +44,7 @@ class ConceptView(BaseModel):
     interview_questions: list[InterviewQuestion]
     est_minutes: int | None
     market_weight: float
+    practice: list[PracticeItem] = Field(default_factory=list)   # things to do; the stage screens send theirs beside the roadmap instead
 
 
 class EdgeView(BaseModel):

@@ -51,10 +51,18 @@ export type LatestJob = z.infer<typeof latestJob>;
 
 export const interviewQuestion = z.object({ question: z.string(), follow_ups: z.array(z.string()), strong_answer_includes: z.array(z.string()) });
 
+/** One thing to do for a concept: a quick check, an exercise, a task or a project. */
+export const practiceItem = z.object({
+  type: z.enum(["quick_check", "exercise", "task", "project"]), title: z.string(), instructions: z.string(), minutes: z.number(),
+  url: z.string().nullable().optional(), expected_result: z.string().nullable().optional(), hint: z.string().nullable().optional(),
+});
+export type PracticeItem = z.infer<typeof practiceItem>;
+
 export const concept = z.object({
   id: z.string(), slug: z.string(), title: z.string(), module_id: z.string(), level: z.enum(["foundation", "core", "advanced"]),
   description: z.string(), why_it_matters: z.string(), relates_to_summary: z.string(), key_terms: z.array(z.string()),
   interview_questions: z.array(interviewQuestion), est_minutes: z.number().nullable(), market_weight: z.number().nullable().optional(),
+  practice: z.array(practiceItem).optional(),          // the ordinary roadmap page; the stage screens get theirs beside the roadmap
 });
 export type Concept = z.infer<typeof concept>;
 

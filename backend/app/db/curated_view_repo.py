@@ -119,7 +119,8 @@ async def load_stage(session: AsyncSession, roadmap_id: UUID, stage_id: str, vie
         id=roadmap_id, title=head["title"], topics=list(head["topics"]), status="ready", learner_profile=None,
         is_sample=bool(head["is_sample"]), progress=progress,
         modules=[ModuleView(id=m["id"], title=m["title"], position=m["position"]) for m in in_stage if m["id"] in shown],
-        concepts=[ConceptView(**{**c, "interview_questions": _json(c["interview_questions"]), "key_terms": list(c["key_terms"])}) for c in concepts],
+        concepts=[ConceptView(**{**{k: v for k, v in c.items() if k != "practice"},          # sent in `extras`
+                                 "interview_questions": _json(c["interview_questions"]), "key_terms": list(c["key_terms"])}) for c in concepts],
         edges=inside_edges, study_order=[v.concept_slug for v in views])
     extras = {c["slug"]: ConceptExtra(priority=c["priority"], interview_first=c["interview_first"], practice=_json(c["practice"]) or [])
               for c in concepts}

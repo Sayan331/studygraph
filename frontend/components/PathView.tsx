@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Practice, summaryClass } from "./curated/Practice";
 import { ModulePrepare } from "./ModulePrepare";
 import { StepCard } from "./StepCard";
 import { moduleStates } from "@/lib/modules";
@@ -26,6 +27,7 @@ export function PathView({ roadmap, steps, selected, onShowInGraph, plan }: Prop
   const signedOut = useAuth((s) => s.status === "signedOut");
   const pathname = usePathname();
   const done = doneIdSet(roadmap.progress);              // concept ids; the server's answer, or the optimistic guess while a save is in flight
+  const practice = new Map(roadmap.concepts.map((c) => [c.id, c.practice ?? []]));
 
   const states = moduleStates(roadmap, steps);
   const modules = [...roadmap.modules].sort((a, b) => a.position - b.position);
@@ -68,12 +70,21 @@ export function PathView({ roadmap, steps, selected, onShowInGraph, plan }: Prop
             )}
             {waiting ? <ModulePrepare roadmapId={roadmap.id} moduleId={m.id} title={m.title} concepts={state.concepts} readOnly={roadmap.is_sample} /> : (
             <ol className="space-y-3">
-              {inModule.map((s) => (
-                <StepCard key={s.concept_id} step={s} color={moduleColor(mi)} selected={selected === s.concept_slug} signedIn={signedIn} signInHref={signedOut ? signInPath(pathname) : undefined}
-                  done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={onShowInGraph}>
-                  {(plan?.notes[s.concept_id] ?? []).map((n) => <p key={n.kind} className="mt-2 break-words text-[13px] text-accent-text">{noteLine(n)}</p>)}
-                </StepCard>
-              ))}
+              {inModule.map((s) => {
+                const todo = practice.get(s.concept_id) ?? [];
+                return (
+                  <StepCard key={s.concept_id} step={s} color={moduleColor(mi)} selected={selected === s.concept_slug} signedIn={signedIn} signInHref={signedOut ? signInPath(pathname) : undefined}
+                    done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={onShowInGraph}
+                    after={todo.length > 0 && (
+                      <details className="mt-3 text-sm">
+                        <summary className={summaryClass}>Practice ({todo.length})</summary>
+                        <ul className="mt-2 space-y-2">{todo.map((p, i) => <Practice key={i} item={p} />)}</ul>
+                      </details>
+                    )}>
+                    {(plan?.notes[s.concept_id] ?? []).map((n) => <p key={n.kind} className="mt-2 break-words text-[13px] text-accent-text">{noteLine(n)}</p>)}
+                  </StepCard>
+                );
+              })}
             </ol>)}
           </section>
         );
