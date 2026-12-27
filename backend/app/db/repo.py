@@ -58,7 +58,8 @@ async def create_roadmap_and_job(session: AsyncSession, user_id: str, intake: In
         text("""insert into roadmaps (id, user_id, title, topics, status, preferred_channels, intake)
                 values (cast(:id as uuid), cast(:uid as uuid), :title, cast(:topics as text[]), 'planning',
                         cast(:channels as text[]), cast(:intake as jsonb))"""),
-        {"id": str(roadmap_id), "uid": user_id, "title": ", ".join(intake.topics)[:200],
+        # trimmed before cutting, so the 200 characters kept can never be spaces only (an empty title means "content deleted")
+        {"id": str(roadmap_id), "uid": user_id, "title": ", ".join(t.strip() for t in intake.topics)[:200],
          "topics": intake.topics, "channels": intake.preferred_channels, "intake": intake.model_dump_json()},
     )
     job_id = await create_job(session, roadmap_id, user_id, job_id)

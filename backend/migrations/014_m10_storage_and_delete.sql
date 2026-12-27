@@ -4,7 +4,8 @@
 --    with its dates, because the daily limits are counted from roadmap and job rows.
 -- 2. `roadmap_stages` (one row per subject), `projects`, `project_questions` and `concepts.seen_in` (where a project uses a topic) are new storage.
 --    Nothing reads or writes them yet. No table holds whole files.
--- 3. `jobs.kind` gets four new job kinds.
+-- 3. `jobs.kind` gets four new job kinds, and `roadmaps.origin` the value 'project': the container of a project added on its own. The daily
+--    roadmap limit and "My roadmaps" must tell it from a roadmap, also after its content was deleted.
 -- 4. Guards in the database itself: a deleted roadmap stays empty (a job that was still running cannot write into it), and a public or curated
 --    roadmap can never be marked deleted.
 -- Access: the three new tables have row level security ON and NO policy, and the browser roles get no privilege.
@@ -21,6 +22,9 @@
 --   alter table public.concepts drop column seen_in;
 --   alter table public.roadmaps drop constraint roadmaps_erased_is_empty, drop constraint roadmaps_public_never_erased;
 --   alter table public.roadmaps drop column analysis, drop column erased_at;
+--   update public.roadmaps set origin = 'generated' where origin = 'project';     -- they stay, as roadmaps with no modules
+--   alter table public.roadmaps drop constraint roadmaps_origin_check;
+--   alter table public.roadmaps add constraint roadmaps_origin_check check (origin in ('generated', 'curated'));
 --   commit;
 -- Never edit this file after it has run.
 
@@ -39,6 +43,9 @@ alter table public.roadmaps add constraint roadmaps_erased_is_empty check (
                              and plan = '{}'::jsonb and review = '{}'::jsonb and analysis = '{}'::jsonb)));
 -- The public sample and curated roadmaps cannot be deleted, not even by their owner or by a mistake in the code.
 alter table public.roadmaps add constraint roadmaps_public_never_erased check (erased_at is null or (not is_sample and origin <> 'curated'));
+
+alter table public.roadmaps drop constraint roadmaps_origin_check;
+alter table public.roadmaps add constraint roadmaps_origin_check check (origin in ('generated', 'curated', 'project'));
 
 alter table public.concepts add column seen_in jsonb not null default '[]'::jsonb;
 

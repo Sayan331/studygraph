@@ -2,6 +2,7 @@
 test_erase.py - deleting stored content: the table inventory, who is refused, and what the API answers. No database: the SQL itself is proven on the
 real database server, rolled back, by `python -m scripts.smoke_erase_db`.
 """
+import asyncio
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.limits import get_limits
 from app.main import app
+from app.schemas.curated import RoadmapHeader
 from app.schemas.profile import Intake
 from app.settings import get_settings
 
@@ -51,6 +53,29 @@ def test_a_blank_topic_is_refused_because_an_empty_title_means_deleted():
         with pytest.raises(ValidationError):
             Intake(topics=topics)
     assert Intake(topics=["RAG"]).topics == ["RAG"]
+
+
+def test_the_title_of_a_new_roadmap_is_never_blank():
+    class Session:
+        def __init__(self):
+            self.titles = []
+
+        async def execute(self, statement, params=None):
+            if "title" in (params or {}):
+                self.titles.append(params["title"])
+
+    session = Session()
+    asyncio.run(repo.create_roadmap_and_job(session, USER, Intake(topics=[" " * 250 + "RAG", "  SQL "])))
+    assert session.titles == ["RAG, SQL"]
+
+
+def test_every_way_of_saving_a_title_refuses_an_empty_one():
+    """The importer's file is the other place a title comes from (a learner's intake is covered above and below)."""
+    header = {"format": "curated-roadmap-v1", "topics": [" ML "], "stages": [1], "modules": [1], "concepts": [1]}
+    for blank in ("", "   ", "\n\t"):
+        with pytest.raises(ValidationError):
+            RoadmapHeader(title=blank, **header)
+    assert RoadmapHeader(title="  ML  ", **header).title == "ML"
 
 
 def test_a_job_counts_as_running_for_as_long_here_as_for_the_quotas():
