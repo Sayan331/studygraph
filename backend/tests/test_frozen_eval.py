@@ -1,6 +1,6 @@
 """
 test_frozen_eval.py - the planner comparison, rehearsed with a fake model, a fake web search, made-up reference lists and made-up
-verdicts. No network, no database, no real reference list is read.
+verdicts. No network, no database, no real reference list is read. The frozen copy is a real Git worktree of a made-up repository.
 
 The runs go through the real planning job, the real gateway and both real planners; only the request to the provider is faked.
 """
@@ -20,7 +20,7 @@ from app.ingestion.websearch import SearchResult, TavilySearch
 from app.llm import gateway
 from app.llm.gateway import LLMError
 from app.pipeline import runner
-from app.settings import Settings
+from app.settings import Settings, get_settings
 from scripts import frozen_eval as tool
 from scripts import frozen_eval_core as core
 from scripts import frozen_eval_run as run
@@ -64,6 +64,7 @@ class World:
         self.sent: list[tuple[str, str]] = []          # requests that reached the provider and were answered: (model, step)
         self.tried: list[tuple[str, str]] = []
         self.said: list[str] = []
+        self.guard = lambda: []
         self.state = run.read_json(folder / "state.json", {"tavily_used": 0, "runs": {}})
 
     async def send(self, **request):
@@ -78,7 +79,7 @@ class World:
 
     def arguments(self) -> dict:
         return {"sites": SITES, "send": self.send, "searcher": lambda _ledger: self.search, "settings": SETTINGS,
-                "embedder": FakeEmbedder(), "api_key": "not-a-key"}
+                "embedder": FakeEmbedder(), "api_key": "not-a-key", "guard": self.guard}
 
     def sit(self, run_id: str) -> tuple[str, str]:
         """One sitting of the last try of one run, outside the fixed order."""
@@ -360,46 +361,222 @@ def git(root, *args):
                    check=True, capture_output=True)
 
 
-def test_nothing_goes_on_after_the_commit_a_prompt_or_a_setting_changes(tmp_path, monkeypatch):
-    root, out = tmp_path / "repo", tmp_path / "out"
-    prompt = root / "backend" / "config" / "prompts" / "planner_areas.md"
-    prompt.parent.mkdir(parents=True)
-    prompt.write_bytes(b"Plan.\r\n")                        # line endings alone are no change
-    gold = gold_folder(root / "evals" / "gold")
-    git(root, "init", "-q")
-    with pytest.raises(SystemExit, match="Commit first"):
-        tool.freeze(out, root=root, gold_dir=gold)
+MODEL_FILE = "backend/.cache/fastembed/made-up/snapshots/one/model.onnx"
+PROMPT = "backend/config/prompts/planner_areas.md"
+
+
+def commit(root, message="more"):
     git(root, "add", "-A")
-    git(root, "commit", "-qm", "one")
+    git(root, "commit", "-qm", message, "--allow-empty")
+
+
+def repository(tmp_path, monkeypatch):
+    """A made-up main folder and a frozen copy of it, made the way the plan's steps make it. Returns (main, copy)."""
+    main, copy = tmp_path / "main", tmp_path / "copy"
+    files = {".gitignore": b"backend/.cache/\n.env\n.env.dev\n", PROMPT: b"Plan.\r\n", "backend/app/made_up.py": b"VALUE = 1\n",
+             "backend/requirements.lock": b"made-up==1.0\n", "notes.txt": b"Not part of the planner.\n"}
+    for name, content in files.items():
+        (main / name).parent.mkdir(parents=True, exist_ok=True)
+        (main / name).write_bytes(content)
+    gold_folder(main / "evals" / "gold")
+    git(main, "init", "-q")
+    git(main, "config", "core.autocrlf", "true")
+    commit(main, "one")
+    git(main, "worktree", "add", "--detach", str(copy))
+    (copy / MODEL_FILE).parent.mkdir(parents=True)
+    (copy / MODEL_FILE).write_bytes(b"weights")
+    monkeypatch.setattr(tool, "interpreter_folder", lambda: (copy / "backend" / ".venv").resolve())
+    return main, copy
+
+
+def frozen(tmp_path, monkeypatch):
+    """(main, copy, output folder, check): a frozen copy and the check that a run makes of it."""
+    main, copy = repository(tmp_path, monkeypatch)
+    out, gold = tmp_path / "out", copy / "evals" / "gold"
+    tool.freeze(out, root=copy, gold_dir=gold)
+    return main, copy, out, lambda: tool.guard(out, root=copy, gold_dir=gold)
+
+
+def test_the_record_is_made_only_in_a_proper_copy(tmp_path, monkeypatch):
+    main, copy = repository(tmp_path, monkeypatch)
+    out, gold = tmp_path / "out", copy / "evals" / "gold"
+
+    def refused(words, root=copy):
+        with pytest.raises(SystemExit, match=words):
+            tool.freeze(out, root=root, gold_dir=root / "evals" / "gold")
+        assert not (out / "frozen.json").exists()
+
+    refused("this is the main folder", root=main)
+    (copy / "backend" / ".env").write_text("X=1", encoding="utf-8")
+    refused("no settings file and no key")
+    (copy / "backend" / ".env").unlink()
+    git(copy, "checkout", "-q", "-b", "side")
+    refused("follows a branch")
+    git(copy, "checkout", "-q", "--detach")
+    with monkeypatch.context() as other:
+        other.setattr(tool, "interpreter_folder", lambda: (main / "backend" / ".venv").resolve())
+        refused("not the copy's own")
+    (copy / "notes.txt").write_text("changed", encoding="utf-8")
+    refused("Commit first")
+    git(copy, "checkout", "-q", "notes.txt")
+    (copy / MODEL_FILE).unlink()
+    refused("embedding model is not in the copy")
+    (copy / MODEL_FILE).write_bytes(b"weights")
+
     with pytest.raises(SystemExit, match="Nothing is frozen"):
-        tool.check_frozen(out, root=root, gold_dir=gold)
-    record = tool.freeze(out, root=root, gold_dir=gold)
+        tool.check_frozen(out, root=copy, gold_dir=gold)
+    record = tool.freeze(out, root=copy, gold_dir=gold)
+    assert record["commit"] == tool.git(main, "rev-parse", "HEAD")
     assert record["settings"]["prompts"]["new"] == ["planner_areas.md"] and record["settings"]["blocked_sites"] == 1
-    assert record["settings"]["models"]["strong"] == STRONG
+    assert record["settings"]["models"]["strong"] == STRONG and MODEL_FILE in record["files"]
+    assert record["packages"]["litellm"] and record["packages"]["python"] and len(record["packages"]) > 20      # all of them
     assert "answers.example" not in (out / "frozen.json").read_text(encoding="utf-8")
-    tool.check_frozen(out, root=root, gold_dir=gold)
+    tool.check_frozen(out, root=copy, gold_dir=gold)
     with pytest.raises(SystemExit, match="already exists"):
-        tool.freeze(out, root=root, gold_dir=gold)
+        tool.freeze(out, root=copy, gold_dir=gold)
 
-    prompt.write_bytes(b"Plan.\n")
-    tool.check_frozen(out, root=root, gold_dir=gold)
-    prompt.write_text("Plan more.", encoding="utf-8")
-    with pytest.raises(SystemExit, match="file changed: backend/config/prompts/planner_areas.md"):
-        tool.check_frozen(out, root=root, gold_dir=gold)
-    prompt.write_text("Plan.", encoding="utf-8")
-    (prompt.parent / "planner_extra.md").write_text("x", encoding="utf-8")
-    with pytest.raises(SystemExit, match="file added"):
-        tool.check_frozen(out, root=root, gold_dir=gold)
-    (prompt.parent / "planner_extra.md").unlink()
 
-    monkeypatch.setitem(gateway.TIMEOUTS, "strong", 1.0)
-    with pytest.raises(SystemExit, match="setting changed: model_timeouts"):
-        tool.check_frozen(out, root=root, gold_dir=gold)
-    monkeypatch.undo()
+def test_work_in_the_main_folder_is_not_seen_and_every_change_in_the_copy_is(tmp_path, monkeypatch):
+    main, copy, out, check = frozen(tmp_path, monkeypatch)
+    assert check() == []
 
-    git(root, "commit", "-qm", "two", "--allow-empty")
-    with pytest.raises(SystemExit, match="commit"):
-        tool.check_frozen(out, root=root, gold_dir=gold)
+    (main / "backend" / "app" / "made_up.py").write_text("VALUE = 2\n", encoding="utf-8")
+    (main / "backend" / "requirements.lock").write_text("made-up==2.0\n", encoding="utf-8")
+    (main / "backend" / "migration.sql").write_text("create table made_up ();", encoding="utf-8")
+    commit(main)
+    (main / "backend" / ".env").write_text("DATABASE_URL=changed", encoding="utf-8")
+    assert check() == []
+
+    def seen(*words):
+        found = "; ".join(check())
+        assert all(word in found for word in words), found
+        git(copy, "checkout", "-q", "--force", "--detach", first)
+        git(copy, "clean", "-qfd")
+        (copy / MODEL_FILE).write_bytes(b"weights")
+        (copy / "backend" / ".env").unlink(missing_ok=True)
+        assert check() == []
+
+    first = tool.git(copy, "rev-parse", "HEAD")
+    (copy / PROMPT).write_bytes(b"Plan.\n")                  # even other line endings: nothing in the copy is to be written
+    seen("not committed in the copy")
+    (copy / PROMPT).write_text("Plan more.", encoding="utf-8")
+    seen(f"file changed: {PROMPT}")
+    (copy / "backend" / "config" / "prompts" / "planner_extra.md").write_text("x", encoding="utf-8")
+    seen("file added: backend/config/prompts/planner_extra.md")
+    (copy / "backend" / "app" / "made_up.py").unlink()
+    seen("file removed: backend/app/made_up.py")
+    (copy / "notes.txt").write_text("changed", encoding="utf-8")         # not a planner file, but the copy is no longer the commit
+    seen("not committed in the copy", "notes.txt")
+    commit(copy, "in the copy")
+    seen("commit ", "recorded " + first[:7])
+    (copy / MODEL_FILE).write_bytes(b"other weights")
+    seen(f"file changed: {MODEL_FILE}")
+    (copy / "backend" / ".env").write_text("X=1", encoding="utf-8")
+    seen("no settings file")
+
+    packages = tool.installed_packages()
+    for now, words in ((packages | {"httpx": "0.0.1"}, "package httpx: 0.0.1"), (packages | {"made-up": "1"}, "package made-up: 1"),
+                       ({k: v for k, v in packages.items() if k != "idna"}, "package idna: not installed")):
+        with monkeypatch.context() as other:
+            other.setattr(tool, "installed_packages", lambda now=now: now)
+            assert words in "; ".join(check())
+    with monkeypatch.context() as other:
+        other.setitem(gateway.TIMEOUTS, "strong", 1.0)
+        assert check() == ["setting changed: model_timeouts"]
+    (copy / "evals" / "gold" / "README.md").unlink()
+    assert check() == ["the copy cannot be checked (Refused)"]
+
+
+def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_in_the_copy_does(tmp_path, monkeypatch):
+    main, copy, out, check = frozen(tmp_path, monkeypatch)
+    for name in ("DATABASE_URL", "SUPABASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(tmp_path)                 # no settings file here, as in the copy: a planner that asked for one would fail
+    get_settings.cache_clear()
+    world = World(out)
+    world.guard = check
+
+    def meddle(_model, _step, number):
+        if number == 2:                          # while the first run is under way
+            (main / "backend" / "app" / "made_up.py").write_text("VALUE = 2\n", encoding="utf-8")
+            commit(main)
+        if number == 4:
+            (copy / PROMPT).write_text("Plan more.", encoding="utf-8")
+
+    world.fail = meddle
+    assert world.next() == core.PAUSED
+    assert len(world.tried) == 4                 # the commit stopped nothing; after the change nothing was sent
+    assert world.state["runs"]["os-old-1"]["tries"][-1]["reason"] == "changed"
+    assert any(PROMPT in line for line in world.said) and world.log("os-old-1")[-1]["refused"] == "changed"
+    assert world.next() == "changed" and len(world.tried) == 4
+
+    (copy / PROMPT).write_bytes(b"Plan.\r\n")
+
+    def go_on(_model, step, _number):
+        if step == "LearnerProfile":             # the second run begins: enough is shown
+            return daily()
+        commit(main)
+
+    world.fail = go_on
+    assert world.next() == core.PAUSED
+    first = world.state["runs"]["os-old-1"]["tries"]
+    assert [(t["status"], t["sittings"]) for t in first] == [(core.FINISHED, 2)]
+    assert world.state["runs"]["os-new-1"]["tries"][-1]["reason"] == "daily_limit"
+    assert [step for _, step in world.sent].count("LearnerProfile") == 1
+
+
+def test_a_change_during_the_last_request_or_before_a_search_is_not_accepted(tmp_path):
+    whole = World(tmp_path / "whole")
+    whole.sit("os-old-1")
+    last = len(whole.tried)
+
+    world = World(tmp_path / "last")
+    found: list[str] = []
+    world.guard = lambda: found
+    world.fail = lambda _model, _step, n: found.append("file changed: made up") if n == last else None
+    assert world.sit("os-old-1") == (core.PAUSED, "changed") and world.plan("os-old-1") is None
+    found.clear()
+    assert world.sit("os-old-1") == (core.FINISHED, "") and len(world.tried) == last       # nothing was asked twice
+
+    world = World(tmp_path / "search")
+    found = []
+    world.guard = lambda: found
+    world.fail = lambda _model, step, _n: found.append("changed") if step == "LearnerProfile" else None
+    assert world.sit("os-old-1") == (core.PAUSED, "changed")
+    assert world.search.queries == [] and world.state["tavily_used"] == 0
+
+
+def test_the_keys_are_read_where_they_are_and_the_run_gets_no_database(tmp_path, monkeypatch):
+    main = tmp_path / "main"
+    (main / "backend").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="GEMINI_API_KEY is not set"):
+        tool.read_keys(main)
+    (main / "backend" / ".env.dev").write_text("GEMINI_API_KEY='made-up-model-key'  \n", encoding="utf-8-sig")
+    with pytest.raises(SystemExit, match="TAVILY_API_KEY is not set") as refusal:
+        tool.read_keys(main)
+    assert "made-up" not in str(refusal.value)
+    (main / "backend" / ".env").write_text("DATABASE_URL=postgresql://real\nTAVILY_API_KEY=made-up-search-key # mine\n", encoding="utf-8")
+    assert tool.read_keys(main) == ("made-up-model-key", "made-up-search-key")
+    assert "GEMINI_API_KEY" not in os.environ or os.environ["GEMINI_API_KEY"] != "made-up-model-key"
+
+    class Embedder(FakeEmbedder):
+        def __init__(self, cache_dir):
+            super().__init__()
+            used["cache"] = cache_dir
+
+    used: dict = {}
+
+    async def run_next(folder, **kwargs):
+        used.update(kwargs)
+
+    monkeypatch.setattr(tool, "main_folder_of", lambda _root: main)
+    monkeypatch.setattr(tool, "run_next", run_next)
+    monkeypatch.setattr(tool, "set_up_log", lambda _folder, hidden: used.update(hidden=hidden))
+    monkeypatch.setattr("app.ingestion.embedder.FastEmbedder", Embedder)
+    asyncio.run(tool.run_command(tmp_path / "out"))
+    assert used["api_key"] == "made-up-model-key" and used["hidden"] == ["made-up-model-key", "made-up-search-key"]
+    assert used["settings"].tavily_api_key == "made-up-search-key" and "real" not in used["settings"].database_url
+    assert used["settings"].database_url.endswith("@127.0.0.1:1/unused") and used["cache"] == tool.ROOT / tool.EMBEDDER_CACHE
 
 
 def test_the_blocked_sites_can_be_checked_by_eye(tmp_path, capsys, monkeypatch):

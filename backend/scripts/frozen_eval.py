@@ -4,9 +4,12 @@ frozen_eval.py - the command for the planner comparison: freeze, run, look, buil
 Why this file exists:
 - The old planner stays the app's default until the new one passes a rule that was fixed before any run. This command makes that test
   repeatable: what is compared is recorded first, and nothing goes on if it changes.
+- The test takes days, and other work must go on meanwhile. So it runs from its own copy of the project (a Git "worktree"), fixed at one
+  commit, with its own Python packages. New commits, packages or database changes in the main folder do not reach that copy.
 - Everything a run produces goes into a folder OUTSIDE the repository (answers, logs, plans, packets, verdicts). Only the tools are code.
 
-Run from backend/, in this order (FOLDER is any folder outside the repository):
+Run from the COPY's backend/ with the copy's own Python (.venv\\Scripts\\python.exe), in this order. The steps that make the copy are in the
+planner design report. FOLDER is any folder outside both the copy and the main folder.
     python -m scripts.frozen_eval sites                       the sites that will be blocked: check them by eye before freezing
     python -m scripts.frozen_eval freeze  --folder FOLDER     records the commit, the files and the settings (once)
     python -m scripts.frozen_eval run     --folder FOLDER     makes runs until something stops it; the same command continues
@@ -15,6 +18,7 @@ Run from backend/, in this order (FOLDER is any folder outside the repository):
     python -m scripts.frozen_eval score   --folder FOLDER     after both judges' replies are in FOLDER/judging/answers/judge-a and judge-b
 
 `run` spends real quota: free-tier model requests and at most 100 web-search credits. It never touches the database or transcripts.
+The copy holds no settings file and no key: the two keys are read, for the length of the command, from the main folder's own files.
 The reference lists are read by code only: no command prints their contents. `sites` prints nothing but the names of the blocked sites.
 """
 import argparse
@@ -23,23 +27,40 @@ import csv
 import hashlib
 import json
 import logging
+import os
+import platform
 import random
+import re
 import subprocess
-from importlib.metadata import PackageNotFoundError, version
+import sys
+from functools import lru_cache
+from importlib.metadata import distributions
 from pathlib import Path
 
+if __name__ == "__main__":          # set before the model libraries are imported, because they read these while importing:
+    os.environ.update(LITELLM_MODE="PRODUCTION",                  # read no .env file on their own
+                      LITELLM_LOCAL_MODEL_COST_MAP="True",        # use the model data of the installed version, fetch none
+                      HF_HUB_OFFLINE="1")                         # use the embedding model's files as they are, fetch none
+
+from dotenv import dotenv_values
+
 from app.llm import gateway
+from app.settings import Settings
 from scripts import frozen_eval_core as core
 from scripts.eval_core import Gold, parse_gold
 from scripts.frozen_eval_run import DEADLINES, PROVIDER, intake_for, read_json, read_log, run_next, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
 GOLD_DIR = ROOT / "evals" / "gold"
+EMBEDDER_CACHE = "backend/.cache/fastembed"
+EMBEDDER_FILES = EMBEDDER_CACHE + "/**/snapshots/**/*"         # the local model's own files (not in Git)
 # Everything that decides what a planner does or how it is scored. Paths under the repository.
 FROZEN_FILES = ("backend/app/**/*.py", "backend/config/**/*.md", "backend/config/**/*.yaml", "backend/requirements.txt",
-                "backend/scripts/frozen_eval*.py", "backend/scripts/eval_core.py", "backend/scripts/devkey.py",
-                *(f"evals/gold/{s}.json" for s in core.SUBJECTS), "evals/gold/README.md")
-PACKAGES = ("litellm", "pydantic", "httpx", "fastembed", "onnxruntime")
+                "backend/requirements.lock", "backend/scripts/frozen_eval*.py", "backend/scripts/eval_core.py",
+                *(f"evals/gold/{s}.json" for s in core.SUBJECTS), "evals/gold/README.md", EMBEDDER_FILES)
+# The planner asks for these settings before it starts, but a run must never reach a database or a login service.
+NO_DATABASE, NO_SUPABASE = "postgresql://unused:unused@127.0.0.1:1/unused", "http://unused.invalid"
+BIG_FILE = 1_000_000
 
 
 class Refused(SystemExit):
@@ -48,6 +69,43 @@ class Refused(SystemExit):
 
 def git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+
+
+# ---------- the frozen copy ----------
+
+def main_folder_of(root: Path) -> Path:
+    """The folder a copy was made from: it holds the Git data both share. For the main folder, the folder itself."""
+    return Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve().parent
+
+
+def interpreter_folder() -> Path:
+    """Where the running Python and its packages live."""
+    return Path(sys.prefix).resolve()
+
+
+def copy_problems(root: Path) -> list[str]:
+    """Why `root` is not a proper frozen copy. Empty = it is."""
+    problems = []
+    if main_folder_of(root) == root.resolve():
+        problems.append("this is the main folder; the test runs from its own copy (git worktree add --detach ...)")
+    if subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root, capture_output=True).returncode == 0:
+        problems.append("the copy follows a branch; it must stay on one commit (git worktree add --detach ...)")
+    problems += [f"{name} exists: the copy must hold no settings file and no key"
+                 for name in (".env", "backend/.env", "backend/.env.dev") if (root / name).exists()]
+    if not interpreter_folder().is_relative_to(root.resolve()):
+        problems.append("this Python is not the copy's own: use backend\\.venv\\Scripts\\python.exe inside the copy")
+    return problems
+
+
+def read_keys(main: Path) -> tuple[str, str]:
+    """(model key, web-search key), read where they already are. Nothing else in those files is used, and nothing is copied."""
+    values = []
+    for file, name in (("backend/.env.dev", "GEMINI_API_KEY"), ("backend/.env", "TAVILY_API_KEY")):
+        value = (dotenv_values(main / file, interpolate=False, encoding="utf-8-sig").get(name) or "").strip()
+        if not value:
+            raise Refused(f"{name} is not set in {main / file}.")
+        values.append(value)
+    return values[0], values[1]
 
 
 def load_gold(subject: str, gold_dir: Path) -> list[Gold]:
@@ -70,21 +128,33 @@ def load_sites(gold_dir: Path) -> set[str]:
 
 # ---------- freeze ----------
 
+@lru_cache(maxsize=32)
+def _big_digest(path: Path, _size: int, _changed_at: int) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def digest(path: Path) -> str:
+    """The content of a file as one short value. A big file (the embedding model) is read again only when its size or time changes."""
+    info = path.stat()
+    if info.st_size > BIG_FILE:
+        return _big_digest(path, info.st_size, info.st_mtime_ns)
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()          # line endings aside
+
+
+def installed_packages() -> dict[str, str]:
+    """Every package this Python can see, with its version, and Python's own version."""
+    found = {re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower(): d.version for d in distributions()}
+    return dict(sorted(found.items())) | {"python": platform.python_version()}
+
+
 def fingerprint(root: Path, commit: str, sites: set[str]) -> dict:
-    """What is compared: the commit, the content of every file that matters, the package versions and the settings of the runs."""
-    files = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()   # line endings aside
+    """What is compared: the commit, the content of every file that matters, the installed packages and the settings of the runs."""
+    files = {path.relative_to(root).as_posix(): digest(path)
              for pattern in FROZEN_FILES for path in sorted(root.glob(pattern)) if path.is_file()}
-
-    def installed(name: str) -> str:
-        try:
-            return version(name)
-        except PackageNotFoundError:
-            return "not installed"
-
     models = gateway.load_models()[PROVIDER]
     prompts = [name.removeprefix("backend/config/prompts/") for name in files if name.startswith("backend/config/prompts/")]
     old = ("profiler.md", "market_analyst.md", "market_analyst_web.md", "architect_outline.md", "architect_details.md")
-    return {"commit": commit, "files": files, "packages": {name: installed(name) for name in PACKAGES}, "settings": {
+    return {"commit": commit, "files": files, "packages": installed_packages(), "settings": {
         "provider": PROVIDER,
         "models": {key: models.get(key) for key in ("cheap", "strong", "details_tier", "planner_tier")},
         "model_timeouts": gateway.TIMEOUTS, "retry_waits": gateway.BACKOFF_SECONDS, "job_seconds": DEADLINES,
@@ -102,7 +172,10 @@ def changes(frozen: dict, now: dict) -> list[str]:
     for name in sorted(set(frozen["files"]) | set(now["files"])):
         if frozen["files"].get(name) != now["files"].get(name):
             out.append(f"file {'added' if name not in frozen['files'] else 'removed' if name not in now['files'] else 'changed'}: {name}")
-    out += [f"package {k}: {now['packages'].get(k)}, recorded {v}" for k, v in frozen["packages"].items() if now["packages"].get(k) != v]
+    for name in sorted(set(frozen["packages"]) | set(now["packages"])):
+        was, is_ = frozen["packages"].get(name, "not installed"), now["packages"].get(name, "not installed")
+        if was != is_:
+            out.append(f"package {name}: {is_}, recorded {was}")
     current = json.loads(json.dumps(now["settings"]))                # as it would be read back from the record
     out += [f"setting changed: {k}" for k in sorted(set(frozen["settings"]) | set(current)) if frozen["settings"].get(k) != current.get(k)]
     return out
@@ -112,9 +185,14 @@ def freeze(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> dic
     target = folder / "frozen.json"
     if target.exists():
         raise Refused(f"{target} already exists. The record is made once.")
-    dirty = git(root, "status", "--porcelain", "--", "backend", "evals/gold")
+    problems = copy_problems(root)
+    if problems:
+        raise Refused("REFUSED:\n" + "\n".join(f"  {p}" for p in problems))
+    dirty = git(root, "status", "--porcelain")
     if dirty:
         raise Refused("Commit first: these differ from the last commit:\n" + dirty)
+    if not any(path.is_file() for path in root.glob(EMBEDDER_FILES)):
+        raise Refused(f"The embedding model is not in the copy: copy the main folder's {EMBEDDER_CACHE} into it first.")
     for subject in core.SUBJECTS:
         load_gold(subject, gold_dir)
     record = fingerprint(root, git(root, "rev-parse", "HEAD"), load_sites(gold_dir))
@@ -122,13 +200,27 @@ def freeze(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> dic
     return record
 
 
-def check_frozen(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> None:
+def differences(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> list[str]:
+    """Everything about the copy that is not as recorded, in words. Empty = nothing."""
     frozen = read_json(folder / "frozen.json")
     if frozen is None:
         raise Refused("Nothing is frozen yet: run 'freeze' first.")
-    found = changes(frozen, fingerprint(root, git(root, "rev-parse", "HEAD"), load_sites(gold_dir)))
+    return (copy_problems(root) + changes(frozen, fingerprint(root, git(root, "rev-parse", "HEAD"), load_sites(gold_dir)))
+            + [f"not committed in the copy: {line.strip()}" for line in git(root, "status", "--porcelain").splitlines()])
+
+
+def check_frozen(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> None:
+    found = differences(folder, root=root, gold_dir=gold_dir)
     if found:
         raise Refused("REFUSED: what is being compared has changed since it was recorded:\n" + "\n".join(f"  {c}" for c in found))
+
+
+def guard(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> list[str]:
+    """`differences` for a run that is under way: a copy that cannot be checked counts as changed, and nothing is raised."""
+    try:
+        return differences(folder, root=root, gold_dir=gold_dir)
+    except (Exception, Refused) as error:
+        return [f"the copy cannot be checked ({type(error).__name__})"]
 
 
 # ---------- packets ----------
@@ -312,27 +404,21 @@ def set_up_log(folder: Path, secrets_to_hide: list[str]) -> None:
 
 
 async def run_command(folder: Path) -> None:
+    from app.ingestion.embedder import FastEmbedder
     from app.ingestion.websearch import make_web_search
-    from app.pipeline.resolve_runner import get_embedder
-    from app.settings import get_settings
-    from scripts.devkey import _read_env_dev
 
-    settings = get_settings()
-    key = _read_env_dev().get("GEMINI_API_KEY", "")
-    if not key:
-        raise Refused("GEMINI_API_KEY is not set in backend/.env.dev (the free-tier development key).")
-    if not settings.tavily_api_key:
-        raise Refused("TAVILY_API_KEY is not set in backend/.env.")
-    embedder = get_embedder()
+    key, search_key = read_keys(main_folder_of(ROOT))
+    settings = Settings(_env_file=None, database_url=NO_DATABASE, supabase_url=NO_SUPABASE, tavily_api_key=search_key, serper_api_key="")
+    embedder = FastEmbedder(cache_dir=ROOT / EMBEDDER_CACHE)
     await embedder.embed(["gear", "chain"])                 # fails here, before any request, if the local model is missing
-    set_up_log(folder, [key, settings.tavily_api_key])
+    set_up_log(folder, [key, search_key])
     await run_next(folder, sites=load_sites(GOLD_DIR), send=gateway._request, settings=settings, embedder=embedder, api_key=key,
-                   searcher=lambda ledger: make_web_search(ledger, settings.tavily_api_key, settings.serper_api_key))
+                   searcher=lambda ledger: make_web_search(ledger, search_key, settings.serper_api_key), guard=lambda: guard(folder))
 
 
 def outside_repo(text: str) -> Path:
     folder = Path(text).resolve()
-    if folder == ROOT or ROOT in folder.parents:
+    if any(folder.is_relative_to(repo) for repo in (ROOT, main_folder_of(ROOT))):
         raise Refused("Choose a folder outside the repository: what a run produces is not code.")
     return folder
 

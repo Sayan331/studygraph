@@ -36,6 +36,7 @@ WHY_PAUSED = {
     "no_connection": "The provider could not be reached. Check the connection, then run the same command again.",
     "tavily_limit": f"The limit of {TAVILY_CAP} web-search credits is reached. The comparison cannot go on without a new decision.",
     "search_failed": "A web search failed. Run the same command again later.",
+    "changed": "REFUSED: the frozen copy is no longer as recorded. Put it back, then run the same command again.",
     "wrong_model": "A step asked for a model that the comparison does not allow. This is a fault: nothing more was sent.",
     "auth": "The provider rejected the key.",
     "connection": "The provider could not be reached. Check the connection, then run the same command again.",

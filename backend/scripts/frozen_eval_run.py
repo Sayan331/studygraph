@@ -8,6 +8,8 @@ Why this file exists:
 - Every model answer and search result is saved as it arrives. A run stopped at any point is made again from the top and is answered from
   the saved ones, so nothing is asked or paid twice, whatever stopped it.
 - The pages of the reference lists' sources are removed from search results before either planner sees them.
+- Before anything is sent, and before a finished plan is accepted, the frozen copy is checked again: a run of an hour must not go on if a
+  file under it changes.
 
 Things a beginner may find surprising:
 - A strong step must be answered by the strong model. When the app would give up on it and ask the light model instead, that request is
@@ -65,10 +67,11 @@ def read_log(folder: Path) -> list[dict]:
 
 
 class Sitting:
-    """One sitting of one try of one run. `send` makes a model request, `searcher(ledger)` gives the web search, `sites` are blocked."""
+    """One sitting of one try of one run. `send` makes a model request, `searcher(ledger)` gives the web search, `sites` are blocked,
+    `guard()` lists what has changed in the frozen copy (empty = nothing)."""
 
     def __init__(self, *, folder: Path, state: dict, save_state, run_id: str, record: dict, sites: set[str], send, searcher, settings,
-                 embedder, api_key: str) -> None:
+                 embedder, api_key: str, guard=lambda: []) -> None:
         self.folder, self.state, self.save_state, self.run_id, self.record = folder, state, save_state, run_id, record
         self.sites, self.send, self.searcher, self.settings, self.embedder, self.api_key = sites, send, searcher, settings, embedder, api_key
         self.subject, self.planner, _ = core.run_parts(run_id)
@@ -77,6 +80,7 @@ class Sitting:
         self.cache = read_json(folder / "answers.json", {"llm": {}, "search": {}})
         self.answered: dict[str, int] = {}         # how many answers each identical request has had in this sitting
         self.stop = ""                             # why nothing more may be sent
+        self.guard, self.changed = guard, []       # what was found changed in the frozen copy
         self.daily: set[str] = set()               # models whose free limit for today is reached
         self.strong_failure = ""
         self.job: dict = {}
@@ -99,6 +103,13 @@ class Sitting:
     def refuse(self, reason: str) -> LLMError:
         self.stop = self.stop or reason
         return LLMError(f"The comparison runner stopped the run ({self.stop}).", "stopped")     # a kind nothing retries or falls back from
+
+    def check_copy(self) -> None:
+        """Stop everything if the frozen copy is no longer as recorded."""
+        if not self.stop:
+            self.changed = self.guard()
+            if self.changed:
+                self.stop = "changed"
 
     # ---------- the model ----------
 
@@ -126,6 +137,7 @@ class Sitting:
         model, step = request["model"], _step.get()
         kind = step.split()[0]
         entry = {"step": step, "model": model}
+        self.check_copy()
         if not self.stop:
             if kind in core.STRONG_STEPS and model != self.strong:        # the app is about to fall back
                 self.stop = "no_connection" if self.strong_failure == "connection" else core.FELL_BACK
@@ -246,6 +258,7 @@ class Sitting:
             undo()
             self.record["seconds"] = self.elapsed()
             self.save_state()
+        self.check_copy()                                       # a change during the last request: the plan is not accepted yet
         error = self.job.get("error")
         status, reason = core.outcome(self.stop, self.job.get("status"), real_repo.split_error(error)[0] if error else None)
         if status == core.FINISHED:
@@ -274,6 +287,7 @@ class _Search:
 
     async def search(self, query: str, max_results: int) -> list[SearchResult]:
         s = self.sitting
+        s.check_copy()
         if s.stop:
             raise ProviderFailed("the run is stopped")
         if query in s.cache["search"]:
@@ -296,9 +310,10 @@ class _Search:
         return kept
 
 
-async def run_next(folder: Path, *, sites: set[str], send, searcher, settings, embedder, api_key: str, say=print) -> str:
-    """Make runs in the fixed order until all 12 are settled or something stops it. Returns "complete", "stuck" or the status that
-    stopped it."""
+async def run_next(folder: Path, *, sites: set[str], send, searcher, settings, embedder, api_key: str, guard=lambda: [],
+                   say=print) -> str:
+    """Make runs in the fixed order until all 12 are settled or something stops it. Returns "complete", "stuck", "changed" or the
+    status that stopped it."""
     state_file = folder / "state.json"
     state = read_json(state_file, {"tavily_used": 0, "runs": {}})
 
@@ -314,13 +329,20 @@ async def run_next(folder: Path, *, sites: set[str], send, searcher, settings, e
         if run_id.startswith("stuck:"):
             say(f"STOP: {run_id[6:]} fell back {core.MAX_TRIES} times. No further run is made until this is decided.")
             return "stuck"
+        changed = guard()
+        if changed:                                     # no new try is started in a copy that is not as recorded
+            say(core.WHY_PAUSED["changed"])
+            for line in changed:
+                say(f"  {line}")
+            return "changed"
         tries = state["runs"].setdefault(run_id, {"tries": []})["tries"]
         if record is None:
             record = {"n": len(tries) + 1, "seconds": 0.0, "sittings": 0}
             tries.append(record)
         say(f"{run_id}, try {record['n']}: " + ("continuing" if record["sittings"] else "starting"))
         sitting = Sitting(folder=folder / "runs" / run_id / f"try{record['n']}", state=state, save_state=save_state, run_id=run_id,
-                          record=record, sites=sites, send=send, searcher=searcher, settings=settings, embedder=embedder, api_key=api_key)
+                          record=record, sites=sites, send=send, searcher=searcher, settings=settings, embedder=embedder, api_key=api_key,
+                          guard=guard)
         status, reason = await sitting.run()
         say(f"{run_id}, try {record['n']}: {status}" + (f" ({reason})" if reason else "")
             + f", {record['seconds'] / 60:.1f} min in all, web-search credits used {state.get('tavily_used', 0)}/{core.TAVILY_CAP}")
@@ -328,6 +350,8 @@ async def run_next(folder: Path, *, sites: set[str], send, searcher, settings, e
             continue
         if status == core.PAUSED:
             say(core.WHY_PAUSED.get(reason, core.WHY_PAUSED["interrupted"]))
+            for line in sitting.changed:
+                say(f"  {line}")
         elif status == core.FELL_BACK:
             say("This try does not count. Run the same command again later for a new one.")
         else:
