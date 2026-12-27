@@ -1,6 +1,8 @@
 /**
  * 17-samples.spec.ts - the "Sample roadmaps" page: how every menu reaches it (signed out, signed in, laptop, phone), its two cards, the way back
- * from each sample roadmap, the home page's buttons, and the page while the curated roadmap is not public. API mocked, nothing reaches a server.
+ * from each sample roadmap, the home page's buttons, and the page while the curated roadmap is not public. Also the buttons on other screens that
+ * lead here (sign-in, empty "My roadmaps", invite-only card) and "Sign in" on the home page, which only a signed-out visitor is offered.
+ * API mocked, nothing reaches a server.
  * Pictures go to SAMPLE_SHOTS (default test-output/samples/). With CURATED_DATA set, saved signed-out answers of the server are drawn.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -152,6 +154,62 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(bottom).toHaveAttribute("href", "/samples");
     await bottom.click();
     await expect(title(page)).toBeVisible({ timeout: 30000 });
+  });
+}
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+  for (const who of ["signed out", "signed in"]) {
+    test(`the home page offers "Sign in" only to someone signed out, ${size}, ${who}`, async ({ page }) => {
+      const errors = await open(page, viewport, { signedInAs: who === "signed in" });
+      await page.goto("/");
+      const banner = page.locator("header").first();                                  // the home page's top bar sits inside <main>
+      const account = banner.getByLabel(/^Account menu for /);
+      // wait until the page knows who is here, or "no Sign in link" would pass simply because nothing is drawn yet
+      if (who === "signed in") await expect(account).toBeVisible();
+      else await expect(page.getByTestId("hero-actions").locator("..").getByRole("link", { name: "Sign in" })).toBeVisible();
+      if (size === "phone") {
+        await banner.getByText("Menu", { exact: true }).click();
+        await expect(banner.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Settings" })).toBeVisible();
+      }
+      await expect(banner.getByRole("link", { name: "Sign in" })).toHaveCount(who === "signed in" ? 0 : 1);
+      if (who === "signed out") await expect(banner.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+      await expect(account).toHaveCount(who === "signed in" ? 1 : 0);
+      await shot(page, `${size}-${who.replace(" ", "-")}-8-home-account`);
+      expect(await noSideScroll(page)).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  const toSamples = async (page: Page, name: string) => {
+    const link = page.getByRole("main").getByRole("link", { name: "See the sample roadmaps" });
+    await expect(link).toHaveAttribute("href", "/samples");
+    await expect(page.getByRole("main").getByRole("link", { name: /^Open the sample/ })).toHaveCount(0);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, `${size}-${name}`);
+    await link.click();
+    await expect(title(page)).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("main").getByRole("article")).toHaveCount(2);
+  };
+
+  test(`signed out, "My roadmaps" and "New roadmap" lead to sign-in, which offers the sample roadmaps, ${size}`, async ({ page }) => {
+    const errors = await open(page, viewport);
+    for (const from of ["/roadmaps", "/new"]) {
+      await page.goto(from);
+      await expect(page).toHaveURL(/\/sign-in\?next=/, { timeout: 30000 });
+      await toSamples(page, `signed-out-9-sign-in${from.replace("/", "-")}`);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test(`signed in, the empty "My roadmaps" and the invite-only card offer the sample roadmaps, ${size}`, async ({ page }) => {
+    const errors = await open(page, viewport, { signedInAs: true });
+    await page.goto("/roadmaps");
+    await expect(page.getByTestId("empty-roadmaps")).toBeVisible({ timeout: 30000 });
+    await toSamples(page, "signed-in-10-empty-roadmaps");
+    await page.goto("/new");
+    await expect(page.getByRole("heading", { name: "StudyGraph is invite-only for now" })).toBeVisible({ timeout: 30000 });
+    await toSamples(page, "signed-in-11-invite-only");
+    expect(errors).toEqual([]);
   });
 }
 

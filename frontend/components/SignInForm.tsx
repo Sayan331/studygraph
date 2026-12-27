@@ -1,7 +1,7 @@
 "use client";
 /**
  * SignInForm.tsx - the sign-in screen: "Continue with GitHub" and an email link (no password anywhere).
- * Why: StudyGraph keeps each learner's roadmaps and progress private, so a visitor must sign in first (the sample roadmap is the one public page).
+ * Why: StudyGraph keeps each learner's roadmaps and progress private, so a visitor must sign in first (the sample roadmaps are the public pages).
  * Both methods leave this site and come back to /auth/callback; the page to open afterwards is remembered first (lib/auth.ts), after a safety check.
  */
 import Link from "next/link";
@@ -13,7 +13,6 @@ import { signInMethods } from "@/lib/access";
 import { SIGN_IN_METHODS } from "@/lib/config";
 import { authConfigured } from "@/lib/supabase";
 import { AccessLink } from "./AccessLink";
-import { SAMPLE_ROADMAP_ID } from "./Header";
 
 const methods = signInMethods(SIGN_IN_METHODS);
 const input = "mt-1 w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base";
@@ -74,7 +73,7 @@ export function SignInForm() {
       </form>
       </>)}
       {error && <p role="alert" className="mt-4 text-sm text-bad">{error}</p>}
-      <p className="mt-6 text-xs text-muted">No password to remember. We only use your email address to recognise you. Just looking? <Link className="underline" href={`/r/${SAMPLE_ROADMAP_ID}`}>Open the sample roadmap</Link> without signing in.</p>
+      <p className="mt-6 text-xs text-muted">No password to remember. We only use your email address to recognise you. Just looking? <Link className="underline" href="/samples">See the sample roadmaps</Link> without signing in.</p>
       <p className="mt-2 text-xs text-muted">Signing in lets you tick off what you have learnt. Building your own roadmap is invite-only: <AccessLink />.</p>
     </div>
   );

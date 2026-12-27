@@ -33,7 +33,7 @@ test.describe("signed out", () => {
     await page.goto("/sign-in?next=%2Fnew");
     await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
     await expect(page.getByLabel("Email me a sign-in link")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open the sample roadmap" })).toHaveAttribute("href", `/r/${SAMPLE_ID}`);
+    await expect(page.getByRole("link", { name: "See the sample roadmaps" })).toHaveAttribute("href", "/samples");
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/08-sign-in-desktop.png` });
     await page.setViewportSize({ width: 390, height: 844 });

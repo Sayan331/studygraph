@@ -6,7 +6,6 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { SAMPLE_ROADMAP_ID } from "./Header";
 import { listRoadmaps } from "@/lib/api";
 import { isRunning, jobLine } from "@/lib/jobs";
 import { createdLabel, modulesLine, statusInfo, type Tone } from "@/lib/myRoadmaps";
@@ -51,10 +50,10 @@ export function MyRoadmaps() {
   if (list.length === 0) return (
     <div className="card p-8 text-center" data-testid="empty-roadmaps">
       <h2 className="text-2xl font-normal tracking-[-0.03em]">No roadmaps yet</h2>
-      <p className="mx-auto mt-2 max-w-md text-muted">Give StudyGraph a topic and it plans the concepts and finds the video minutes for each one. Want to look around first? The sample is a finished roadmap.</p>
+      <p className="mx-auto mt-2 max-w-md text-muted">Give StudyGraph a topic and it plans the concepts and finds the video minutes for each one. Want to look around first? The samples are finished roadmaps.</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Link href="/new" className="btn-primary">Build your roadmap</Link>
-        <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className="btn-secondary">Open the sample</Link>
+        <Link href="/samples" className="btn-secondary">See the sample roadmaps</Link>
       </div>
     </div>
   );

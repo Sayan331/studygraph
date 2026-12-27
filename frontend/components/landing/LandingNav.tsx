@@ -3,7 +3,7 @@
  * move into a small menu.
  */
 import Link from "next/link";
-import { UserMenu } from "../UserMenu";
+import { MenuSignIn, UserMenu } from "../UserMenu";
 
 const link = "rounded-full px-3 py-2 text-[15px] text-muted transition-colors hover:text-white";
 
@@ -28,7 +28,7 @@ export function LandingNav() {
               <Link className={link} href="/samples">Sample roadmaps</Link>
               <Link className={link} href="/roadmaps">My roadmaps</Link>
               <Link className={link} href="/settings">Settings</Link>
-              <Link className={link} href="/sign-in">Sign in</Link>
+              <MenuSignIn className={link} />
             </nav>
           </details>
           <UserMenu signInClass="hidden sm:inline-flex" />

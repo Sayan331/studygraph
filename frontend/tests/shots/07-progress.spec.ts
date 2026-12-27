@@ -151,7 +151,7 @@ test("My roadmaps with no roadmaps: an empty state pointing at Build your roadma
   const empty = page.getByTestId("empty-roadmaps");
   await expect(empty.getByRole("heading", { name: "No roadmaps yet" })).toBeVisible({ timeout: 15000 });
   await expect(empty.getByRole("link", { name: "Build your roadmap" })).toHaveAttribute("href", "/new");
-  await expect(empty.getByRole("link", { name: "Open the sample" })).toHaveAttribute("href", `/r/${SAMPLE_ID}`);
+  await expect(empty.getByRole("link", { name: "See the sample roadmaps" })).toHaveAttribute("href", "/samples");
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/07-my-roadmaps-empty-desktop.png` });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -13,6 +13,12 @@ import { initials, signInPath } from "@/lib/auth";
 import { signOut, useAuth } from "@/lib/authStore";
 import { useSettings } from "@/lib/settings";
 
+/** "Sign in" inside the home page's phone menu: only for someone signed out. Signed in, the account picture beside the menu is shown, as on a laptop. */
+export function MenuSignIn({ className }: { className: string }) {
+  const signedOut = useAuth((s) => s.status === "signedOut");
+  return signedOut ? <Link className={className} href="/sign-in">Sign in</Link> : null;
+}
+
 export function UserMenu({ signInClass = "" }: { signInClass?: string }) {
   const { status, user } = useAuth();
   const pathname = usePathname();
