@@ -9,6 +9,8 @@ Why this file exists:
   The page itself is never read.
 
 Things a beginner may find surprising:
+- Python's own "is this address public?" is not trusted alone: 3.12.1 says yes to some internal ones (`fec0::1`, `::127.0.0.1`, `192.0.0.192`), and
+  the answer differs between patch versions. The ranges are written out here.
 - The request is sent to the IP number, with the name in the `Host` header and in `sni_hostname`, so the certificate is still checked for the name.
 - `trust_env=False`: a proxy set on the machine would resolve the name itself and undo the check.
 """
@@ -26,6 +28,10 @@ from app.ingestion.link_check import HEADERS
 
 Resolver = Callable[[str], Awaitable[list[str]]]
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_V6_INTERNET = ipaddress.ip_network("2000::/3")          # the only IPv6 space given out for the public internet
+# Refused whatever Python says: protocol assignments (one cloud answers private questions at 192.0.0.192), an old relay range, another cloud's
+# platform address, and an IPv6 range kept for examples.
+_NEVER = tuple(ipaddress.ip_network(n) for n in ("192.0.0.0/24", "192.88.99.0/24", "168.63.129.16/32", "3fff::/20"))
 
 
 async def resolve(host: str) -> list[str]:
@@ -46,7 +52,9 @@ def is_public(address: str) -> bool:
             inner = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
         if inner is not None:
             ip = inner
-    return ip.is_global and not ip.is_multicast
+        elif ip not in _V6_INTERNET:
+            return False
+    return ip.is_global and not ip.is_multicast and not any(ip in net for net in _NEVER)
 
 
 def _bad_certificate(error: BaseException) -> bool:
@@ -71,8 +79,8 @@ def _allowed(url: str) -> bool:
 
 async def check_one(url: str, client: httpx.AsyncClient, *, resolver: Resolver = resolve, max_redirects: int = 4,
                     timeout: float = 10.0) -> LinkResult:
-    """How the address answered. `error`: "not_https", "not_public", "no_site", "bad_certificate", "too_many_redirects", "timeout" or another
-    short word."""
+    """How the address answered. `error`: "not_https", "not_public", "no_site", "bad_certificate", "too_many_redirects", "bad_redirect",
+    "timeout" or another short word. Only the status line and headers are received: the page is never downloaded."""
     for _ in range(max_redirects + 1):
         if not url.startswith("https://"):
             return LinkResult(error="not_https")
@@ -97,7 +105,9 @@ async def check_one(url: str, client: httpx.AsyncClient, *, resolver: Resolver =
                 status, location = response.status_code, response.headers.get("location")
         except httpx.TimeoutException:
             return LinkResult(error="timeout")
-        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+        except (httpx.InvalidURL, UnicodeError):     # the first address was checked already: this is a redirect to javascript:, data: or nonsense
+            return LinkResult(error="bad_redirect")
+        except httpx.HTTPError as exc:
             return LinkResult(error="bad_certificate" if _bad_certificate(exc) else type(exc).__name__)
         if status in (301, 302, 303, 307, 308) and location:
             try:
@@ -109,13 +119,20 @@ async def check_one(url: str, client: httpx.AsyncClient, *, resolver: Resolver =
     return LinkResult(error="too_many_redirects")
 
 
+def new_client(**more) -> httpx.AsyncClient:
+    """`trust_env=False`: see above. No connection is kept for a second request: connections are filed under the IP number, so a kept one, its
+    certificate checked for one name, could be used for another name at the same address. An unread page closes the connection anyway; this makes
+    that a rule instead of a side effect."""
+    return httpx.AsyncClient(trust_env=False, limits=httpx.Limits(max_keepalive_connections=0), **more)
+
+
 async def check_all(urls: list[str], *, max_redirects: int, timeout: float, total: float, at_once: int = 6,
                     client: httpx.AsyncClient | None = None, resolver: Resolver = resolve) -> dict[str, LinkResult]:
     """Every address, a few at a time, within `total` seconds together; one not reached in time counts as "timeout"."""
     gate = asyncio.Semaphore(at_once)
     results: dict[str, LinkResult] = {url: LinkResult(error="timeout") for url in urls}
     own = client is None
-    client = client or httpx.AsyncClient(trust_env=False)
+    client = client or new_client()
 
     async def one(url: str) -> None:
         async with gate:

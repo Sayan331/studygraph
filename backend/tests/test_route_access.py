@@ -650,6 +650,21 @@ def test_while_projects_is_off_every_project_route_says_so_and_does_nothing(worl
     assert world.tasks == []
 
 
+SUBJECT_ROUTES = [route for route in ROUTES if route[1].startswith("/subjects")]
+
+
+@pytest.mark.parametrize("route", SUBJECT_ROUTES, ids=[f"{m} {p}" for m, p in SUBJECT_ROUTES])
+@pytest.mark.parametrize("who", WHO)
+def test_while_the_subject_form_is_off_every_subject_and_pack_route_says_so_and_does_nothing(world, monkeypatch, route, who):
+    monkeypatch.setattr(get_settings(), "subjects_enabled", False)
+    method, template = route
+    _, body, headers = ROUTES[route]
+    world.identity, world.chat = WHO[who], True
+    response = call(TestClient(app), method, template, PRIVATE, headers, body)
+    assert response.status_code == 503 and response.json() == {"detail": subjects.NOT_READY}
+    assert world.tasks == []
+
+
 def test_while_projects_is_off_my_data_and_deleting_still_work_and_health_says_off(world, monkeypatch):
     monkeypatch.setattr(get_settings(), "projects_enabled", False)
     world.identity = OWNER

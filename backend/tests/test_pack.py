@@ -186,6 +186,21 @@ def test_extra_fields_are_dropped():
     assert set(got.topics["rag.embeddings"].model_dump()) == set(PackTopic.model_fields)
 
 
+def test_an_upload_cannot_give_a_practice_item_a_link():
+    practice = [topic()["practice"][0] | {"url": "javascript:alert(1)"}]
+    got = pack.content(read(answer(topic(practice=practice))).topics["rag.embeddings"], [])
+    assert got.practice[0]["url"] is None and "javascript" not in str(got)
+
+
+def test_very_long_fields_and_deep_nesting_inside_a_topic():
+    long = read(answer(topic(note="x" * 150_000)))
+    assert long.topics == {} and "longer than 1500" in long.problems["rag.embeddings"][0]
+    deep = "[" * 500 + "]" * 500
+    assert list(read(answer(topic(extra="@")).replace('"@"', deep)).topics) == ["rag.embeddings"]          # an extra field is dropped
+    deeper = read(answer(topic(extra="@")).replace('"@"', "[" * 50_000 + "]" * 50_000))
+    assert deeper.topics == {} and "nested" in deeper.general[0]
+
+
 # ---------------------------------------------------------------- videos
 
 def one(**video) -> PackTopic:
@@ -259,7 +274,8 @@ def test_the_same_video_twice_is_refused_and_two_parts_of_it_are_not():
 # ---------------------------------------------------------------- pages
 
 @pytest.mark.parametrize("url", [
-    "http://example.org/a", "javascript:alert(1)", "file:///etc/passwd", "https://localhost/a", "https://127.0.0.1/", "https://[::1]/",
+    "http://example.org/a", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "DATA:text/html;base64,PGI+", "vbscript:x",
+    "file:///etc/passwd", "https://localhost/a", "https://127.0.0.1/", "https://[::1]/",
     "https://2130706433/", "https://169.254.169.254/latest/meta-data/", "https://user:pass@example.org/", "https://example.org:8443/",
     "https://db.internal/", "https://example.org/a b", "https://www.youtube.com/watch?v=abcdefghijk", "https://youtu.be/abcdefghijk",
     "https://example.org:999999/"])
@@ -276,7 +292,8 @@ def test_ordinary_addresses(url):
 def test_how_the_page_answered():
     assert pack.link_verdict(LinkResult(status=200)) == (None, None)
     for gone in (LinkResult(status=404), LinkResult(status=410), LinkResult(error="no_site"), LinkResult(error="not_public"),
-                 LinkResult(error="not_https"), LinkResult(error="too_many_redirects"), LinkResult(error="bad_certificate")):
+                 LinkResult(error="not_https"), LinkResult(error="too_many_redirects"), LinkResult(error="bad_certificate"),
+                 LinkResult(error="bad_redirect")):
         assert pack.link_verdict(gone)[0]
     for unsure in (LinkResult(status=403), LinkResult(status=500), LinkResult(error="timeout")):
         problem, hint = pack.link_verdict(unsure)

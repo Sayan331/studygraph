@@ -14,8 +14,10 @@ from fastapi.testclient import TestClient
 from app.algorithms import pack
 from app.algorithms.curated_check import LinkResult, VideoFacts
 from app.api import pack as api
+from app.api import throttle
 from app.db import pack_repo
 from app.ingestion.embedder import FakeEmbedder
+from app.limits import RateLimits
 from app.llm import gateway
 from app.main import app
 from app.pipeline import stages_runner
@@ -352,3 +354,58 @@ def test_a_video_without_a_channel_name_is_accepted_and_gets_youtubes(chat):
 def test_invented_ids_are_counted_in_words(chat, unknown, said):
     response = send(chat, answer(*[topic(f"databases.invented-{n}") for n in range(unknown)]))
     assert response.json()["general"] == [said]
+
+
+# ---------------------------------------------------------------- limits and one transaction
+
+def test_a_body_that_is_too_large_is_never_parsed(chat, monkeypatch):
+    def parsed(*_a, **_k):
+        raise AssertionError("the answer was parsed")
+
+    monkeypatch.setattr(pack, "read_answer", parsed)
+    assert send(chat, b"x" * 200_001).status_code == 413
+
+
+def test_more_topics_than_one_answer_may_hold_open_nothing(chat, outside):
+    body = send(chat, answer(*[topic(f"databases.databases-c{n}") for n in range(17)])).json()
+    assert "at most 16" in body["general"][0] and outside.asked_videos == [] and outside.asked_pages == []
+
+
+def test_uploads_are_limited_per_user(chat, outside):
+    throttle.reset_registry(throttle.Registry(RateLimits(public_per_ip=100, read_per_user=100, job_per_user=2)))
+    text = answer(topic(ids(chat)[0]))
+    assert [send(chat, text).status_code for _ in range(4)] == [200, 200, 429, 429]
+    assert len(outside.asked_pages) == 2                                           # the refused ones opened nothing
+
+
+@pytest.fixture
+def writes(monkeypatch):
+    """What happens to the database, in order: "save" for a topic written, "commit" for a transaction closed."""
+    events: list[str] = []
+    real_save = pack_repo.save_topic
+
+    async def save(*args):
+        if events.count("save") == 2:
+            raise RuntimeError("the database went away")
+        events.append("save")
+        await real_save(*args)
+
+    async def commit(_self):
+        events.append("commit")
+
+    monkeypatch.setattr(pack_repo, "save_topic", save)
+    monkeypatch.setattr(FakeSession, "commit", commit)
+    return events
+
+
+def test_the_topics_of_one_upload_are_saved_in_one_transaction(chat, writes):
+    part = ids(chat)
+    assert send(chat, answer(topic(part[0]), topic(part[1]))).status_code == 200
+    assert writes == ["commit", "commit", "save", "save", "commit"]
+
+
+def test_a_save_that_fails_half_way_is_never_committed(chat, writes):
+    part = ids(chat)
+    with pytest.raises(RuntimeError):
+        send(chat, answer(*[topic(i) for i in part[:3]]))
+    assert writes == ["commit", "commit", "save", "save"]                          # nothing closed the writing transaction

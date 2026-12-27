@@ -361,6 +361,7 @@ def link_verdict(result: curated.LinkResult) -> tuple[str | None, str | None]:
         return f"the page does not exist (HTTP {result.status})", None
     refused = {"no_site": "the page's website does not exist", "not_public": "the page's address is not a public web address",
                "not_https": "the page leads to an address that is not https", "too_many_redirects": "the page redirects in a circle",
+               "bad_redirect": "the page redirects to something that is not a web address",
                "bad_certificate": "the page's security certificate is not valid"}
     if result.error in refused:
         return refused[result.error], None

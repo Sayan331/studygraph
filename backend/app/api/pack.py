@@ -174,6 +174,7 @@ async def upload(
     """Take one answer: the good topics are saved at once; for the rest there is a message to paste back into the chat."""
     await require_writable(session, roadmap_id, user_id)
     await _chat(session, roadmap_id, user_id)
+    await session.commit()                              # a slowly arriving body must not hold a database connection
     limits = get_limits().pack
     text = await _body(request, limits.max_upload_bytes)
     topics = await pack_repo.load_topics(session, roadmap_id)

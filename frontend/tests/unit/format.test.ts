@@ -12,6 +12,7 @@ describe("format", () => {
   it("only allows http(s) links", () => {
     expect(safeHref("https://x.org/a")).toBe("https://x.org/a");
     expect(safeHref("javascript:alert(1)")).toBeNull();
+    expect(safeHref("data:text/html,<script>alert(1)</script>")).toBeNull();
     expect(safeHref("")).toBeNull();
   });
 });
