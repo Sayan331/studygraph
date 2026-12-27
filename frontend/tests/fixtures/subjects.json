@@ -6,6 +6,7 @@
     "reason_from": "asked",
     "quote": "",
     "project": "",
+    "usual_for": "",
     "level": null,
     "core": {
      "kind": "none",
@@ -17,6 +18,7 @@
     "reason_from": "job_description",
     "quote": "REST APIs in Python",
     "project": "",
+    "usual_for": "",
     "level": "beginner",
     "core": {
      "kind": "none",
@@ -28,6 +30,7 @@
     "reason_from": "job_description",
     "quote": "retrieval pipelines",
     "project": "",
+    "usual_for": "",
     "level": null,
     "core": {
      "kind": "matched",
@@ -48,6 +51,7 @@
     "reason_from": "job_description",
     "quote": "Experience with retrieval",
     "project": "",
+    "usual_for": "",
     "level": null,
     "core": {
      "kind": "unsure",
@@ -68,6 +72,19 @@
     "reason_from": "job_description",
     "quote": "operating systems",
     "project": "",
+    "usual_for": "",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "System Design",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "backend engineer",
     "level": null,
     "core": {
      "kind": "none",
@@ -94,6 +111,100 @@
   "contacts_removed": true,
   "model_calls": 1
  },
+ "found_role": {
+  "subjects": [
+   {
+    "name": "JavaScript",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "full stack developer",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Data Structures and Algorithms",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "full stack developer",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Databases",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "full stack developer",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Web Development",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "full stack developer",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Computer Networks",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "full stack developer",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Operating Systems",
+    "reason_from": "usual",
+    "quote": "",
+    "project": "",
+    "usual_for": "full stack developer",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   }
+  ],
+  "calls": {
+   "planned": {
+    "light": 9,
+    "strong": 1
+   },
+   "prepared": {
+    "light": 2,
+    "strong": 0
+   }
+  },
+  "personal": true,
+  "left_out": {
+   "no_reason": 0,
+   "over_limit": 0,
+   "instructions": 0
+  },
+  "contacts_removed": false,
+  "model_calls": 1
+ },
  "built": {
   "roadmap_id": "b0000000-0000-4000-8000-000000000001",
   "job_id": "b0000000-0000-4000-8000-000000000002",
@@ -108,6 +219,7 @@
      "reason_from": "job_description",
      "quote": "retrieval pipelines",
      "project": "",
+     "usual_for": "",
      "level": null,
      "state": "built"
     },
@@ -116,6 +228,7 @@
      "reason_from": "job_description",
      "quote": "REST APIs in Python",
      "project": "",
+     "usual_for": "",
      "level": "beginner",
      "state": "later"
     },
@@ -124,6 +237,7 @@
      "reason_from": "asked",
      "quote": "",
      "project": "",
+     "usual_for": "",
      "level": null,
      "state": "not_chosen"
     }
@@ -181,6 +295,7 @@
      "reason_from": "job_description",
      "quote": "retrieval pipelines",
      "project": "",
+     "usual_for": "",
      "level": null,
      "state": "built"
     },
@@ -189,6 +304,7 @@
      "reason_from": "job_description",
      "quote": "REST APIs in Python",
      "project": "",
+     "usual_for": "",
      "level": "beginner",
      "state": "later"
     },
@@ -197,6 +313,7 @@
      "reason_from": "asked",
      "quote": "",
      "project": "",
+     "usual_for": "",
      "level": null,
      "state": "not_chosen"
     }

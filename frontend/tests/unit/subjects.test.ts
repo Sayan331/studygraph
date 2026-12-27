@@ -34,7 +34,14 @@ describe("the choice", () => {
   it("gives every subject its reason in the learner's own words", () => {
     expect(reasonLine(row("Python"))).toBe("From the job description: “REST APIs in Python”");
     expect(reasonLine(row("Databases"))).toBe("You asked for it");
-    expect(reasonLine({ reason_from: "project", quote: "a queue", project: "notes" })).toBe("From your project notes: “a queue”");
+    expect(reasonLine({ reason_from: "project", quote: "a queue", project: "notes", usual_for: "" })).toBe("From your project notes: “a queue”");
+  });
+  it("says usual for a role, never as a quote, and lists those after the quoted ones", () => {
+    expect(reasonLine(row("System Design"))).toBe("Usual for: backend engineer");
+    expect(rows.at(-1)!.name).toBe("System Design");
+    const role = foundSubjects.parse(fixture.found_role).subjects;
+    expect(role.map(reasonLine)).toEqual(Array(6).fill("Usual for: full stack developer"));
+    expect(role.map(reasonLine).join(" ")).not.toContain("“");
   });
   it("builds one: the only ticked one, or the one picked; a complete roadmap starts with the first", () => {
     const ticked = rows.map((r) => ({ ...r, ticked: r.name === "Python" }));
@@ -44,8 +51,8 @@ describe("the choice", () => {
     expect(buildNow(rows, "complete", "")?.name).toBe("Databases");
     expect(buildNow(rows, "complete", "Alpha")?.name).toBe("Alpha");
     expect(buildNow(ticked.map((r) => ({ ...r, ticked: r.name !== "Alphy" })), "some", "")).toBeNull();
-    expect(chosenRows(rows, "complete")).toHaveLength(5);
-    expect(countLine(rows, "complete", row("Python"))).toBe("5 subjects chosen. Building now: Python. The other 4 come later.");
+    expect(chosenRows(rows, "complete")).toHaveLength(6);
+    expect(countLine(rows, "complete", row("Python"))).toBe("6 subjects chosen. Building now: Python. The other 5 come later.");
     expect(countLine(ticked, "some", row("Python"))).toBe("1 subject: Python.");
   });
   it("says prepared and the calls from the server's numbers", () => {
@@ -57,8 +64,9 @@ describe("the choice", () => {
     expect(callsLine(row("Alpha"), { ...found, personal: false })).toBe("Prepared, so it is ready at once: no model calls.");
     expect(day("2026-12-27")).toBe("27 Dec 2026");
   });
-  it("says what was left out and removed", () => {
-    expect(leftOutLines(found)).toEqual(["1 suggestion was left out: nothing in your form supports it.", "Contact details and links were removed before anything was sent."]);
+  it("says what was removed, and nothing about a suggestion it dropped", () => {
+    expect(found.left_out.no_reason).toBe(1);
+    expect(leftOutLines(found)).toEqual(["Contact details and links were removed before anything was sent."]);
   });
 });
 

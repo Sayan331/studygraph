@@ -236,6 +236,23 @@ def test_each_subject_comes_with_the_learners_own_words(store, model):
     assert body["calls"]["planned"] == {"light": 9, "strong": 1} and body["calls"]["prepared"] == {"light": 2, "strong": 0}
 
 
+def test_a_role_alone_gives_the_subjects_usual_for_it(store, model):
+    model.answers["SubjectsAnswer"] = {"subjects": [found("SQL", "", usual_for="data analyst"), found("Excel", "", usual_for="data analyst")]}
+    body = find({"target_role": "Data analyst"}).json()
+    assert [(s["name"], s["reason_from"], s["usual_for"], s["quote"]) for s in body["subjects"]] == [
+        ("SQL", "usual", "data analyst", ""), ("Excel", "usual", "data analyst", "")]
+
+
+def test_a_usual_reason_is_kept_only_if_the_role_is_still_in_the_form(store, model):
+    rows = [{"name": "SQL", "reason_from": "usual", "usual_for": "data analyst", "ticked": True},
+            {"name": "Excel", "reason_from": "usual", "usual_for": "chief scientist", "quote": "made up"}]
+    assert build(rows, "SQL", form={"target_role": "data analyst"}).status_code == 202
+    assert [(s["reason_from"], s["usual_for"], s["quote"]) for s in store.analysis["subjects"]] == [
+        ("usual", "data analyst", ""), ("added", "", "")]
+    plan = client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
+    assert [(s["reason_from"], s["usual_for"]) for s in plan["subjects"]] == [("usual", "data analyst"), ("added", "")]
+
+
 @pytest.mark.parametrize("form", [{}, {"in_words": "   ", "job_description": "\n"}, {"goal": "curiosity", "weekly_hours": 4},
                                   {"known_topics": ["Indexes"]}])
 def test_an_empty_form_asks_nothing_of_the_model(store, model, form):
@@ -317,7 +334,7 @@ def test_adding_a_subject(store, model):
     def add(name, existing=()):
         return client().post("/subjects/match", json={"name": name, "existing": list(existing)}, headers=KEY)
     assert add("System Design").json() == {"duplicate_of": None, "subject": {
-        "name": "System Design", "reason_from": "added", "quote": "", "project": "", "level": None, "core": {"kind": "none", "options": []}}}
+        "name": "System Design", "reason_from": "added", "quote": "", "project": "", "usual_for": "", "level": None, "core": {"kind": "none", "options": []}}}
     assert add("os", ["Operating Systems"]).json()["duplicate_of"] == "Operating Systems"
     assert add("Alpha", ["Zeta Alpha"]).json()["duplicate_of"] == "Zeta Alpha"
     assert add("Alphy").json()["subject"]["core"]["kind"] == "unsure"

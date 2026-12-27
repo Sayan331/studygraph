@@ -108,31 +108,41 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(card(page, "Alphy").getByRole("radio", { name: "Plan it separately" })).toBeChecked();
     await expect(page.getByRole("combobox", { name: "Your level in Python" })).toHaveValue("beginner");
     await expect(page.getByText("one subject at a time")).toBeVisible();
+    await expect(card(page, "System Design")).toContainText("Usual for: backend engineer");
     await expect(page.getByText("Contact details and links were removed")).toBeVisible();
+    await expect(page.getByText("left out")).toHaveCount(0);
+    // first a plain list with levels and the question: no tick box and no "Add a subject" yet
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByLabel("Add a subject")).toHaveCount(0);
+    await shot(page, `${size}-2-subjects`);
     // nothing is chosen for the learner: no build until the question is answered and a subject ticked
     await expect(page.getByRole("button", { name: "Build", exact: true })).toBeDisabled();
+    await page.getByRole("radio", { name: "Complete roadmap" }).check();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByLabel("Add a subject")).toHaveCount(0);
     await page.getByRole("radio", { name: "Only some subjects" }).check();
+    await expect(page.getByRole("checkbox")).toHaveCount(6);
     await expect(page.getByText("Tick the subject you want built first.")).toBeVisible();
     await card(page, "Python").getByRole("checkbox").check();
     await expect(page.getByTestId("build-line")).toContainText("About 10 model calls, 1 on the slower model.");
     await page.getByRole("radio", { name: "Complete roadmap" }).check();
-    await expect(page.getByTestId("build-line")).toContainText("5 subjects chosen. Building now: Databases. The other 4 come later.");
+    await expect(page.getByTestId("build-line")).toContainText("6 subjects chosen. Building now: Databases. The other 5 come later.");
     await page.getByRole("radio", { name: "Only some subjects" }).check();
     await card(page, "Alpha").getByRole("checkbox").check();
 
     await page.getByLabel("Add a subject").fill("python");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("Already on the list as Python.")).toBeVisible();
-    await page.getByLabel("Add a subject").fill("System Design");
+    await page.getByLabel("Add a subject").fill("Git");
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(card(page, "System Design")).toContainText("You added it");
-    await expect(card(page, "System Design").getByRole("checkbox")).toBeChecked();
+    await expect(card(page, "Git")).toContainText("You added it");
+    await expect(card(page, "Git").getByRole("checkbox")).toBeChecked();
 
     await page.getByLabel("Build first").selectOption("Alpha");
     await expect(page.getByTestId("build-line")).toContainText("3 subjects chosen. Building now: Alpha. The other 2 come later.");
     await expect(page.getByTestId("build-line")).toContainText("Prepared, so it is ready at once. Then about 2 model calls");
     expect(await noSideScroll(page)).toBe(true);
-    await shot(page, `${size}-2-choose`);
+    await shot(page, `${size}-3-choice`);
 
     await page.reload();                                                           // nothing is asked of the model again
     await expect(page.getByRole("button", { name: "Build Alpha" })).toBeVisible({ timeout: 20000 });
@@ -141,8 +151,25 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.waitForURL(`**/r/${ids.roadmap}`);
     const sent = server.posts.find((p) => p.path === "/subjects/build")!.body;
     expect(sent).toMatchObject({ scope: "some", build: "Alpha", use_core: null });
-    expect(sent.subjects.filter((s: { ticked: boolean }) => s.ticked).map((s: { name: string }) => s.name)).toEqual(["Python", "Alpha", "System Design"]);
+    expect(sent.subjects.filter((s: { ticked: boolean }) => s.ticked).map((s: { name: string }) => s.name)).toEqual(["Python", "Alpha", "Git"]);
     expect(server.errors).toEqual([]);
+  });
+
+  test(`a role with no subjects gets the usual ones, ${size}`, async ({ page }) => {
+    const server = await open(page, viewport, "/new", { found: fixture.found_role });
+    await page.getByLabel("In your own words").fill("I want a full stack developer job", { timeout: 20000 });
+    await page.getByRole("button", { name: "Find my subjects" }).click();
+    await expect(card(page, "JavaScript")).toContainText("Usual for: full stack developer");
+    await expect(page.getByText("Usual for: full stack developer")).toHaveCount(6);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, `${size}-7-role-only`);
+    await page.getByRole("radio", { name: "Only some subjects" }).check();
+    await card(page, "JavaScript").getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Build JavaScript" }).click();
+    await page.waitForURL(`**/new?job=job-1&roadmap=${ids.roadmap}`);
+    const sent = server.posts.find((p) => p.path === "/subjects/build")!.body;
+    expect(sent.subjects[0]).toMatchObject({ name: "JavaScript", reason_from: "usual", usual_for: "full stack developer", quote: "" });
   });
 
   test(`a subject that is planned goes to the progress screen, ${size}`, async ({ page }) => {
@@ -172,9 +199,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(list.getByText("Added for you: “relational databases”")).toBeVisible();
     await expect(page.getByRole("group", { name: "Prepare module: For your job and projects" })).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
-    await shot(page, `${size}-3-roadmap-path`, false);
+    await shot(page, `${size}-4-roadmap-path`, false);
     await notes.getByText("Which topics, and why").click();
-    await shot(page, `${size}-4-roadmap-why`, false);
+    await shot(page, `${size}-5-roadmap-why`, false);
     await page.getByRole("tab", { name: "Graph" }).click();
     await page.waitForTimeout(800);
     expect(server.errors).toEqual([]);
@@ -185,7 +212,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const notes = page.getByTestId("plan-notes");
     await expect(notes).toContainText("Personal part not added yet. The roadmap works without it.", { timeout: 20000 });
     await expect(page.getByText("The job stopped.")).toHaveCount(0);                  // said once, not twice
-    await shot(page, `${size}-5-personal-failed`, false);
+    await shot(page, `${size}-6-personal-failed`, false);
     await notes.getByRole("button", { name: "Try again" }).click();
     await expect(notes).toContainText("1 topic added.");
     expect(server.posts).toMatchObject([{ path: `/subjects/plans/${ids.roadmap}/personal`, key: KEY }]);
@@ -217,6 +244,8 @@ test("hostile text is shown as text, and no subject found says so", async ({ pag
   await page.getByRole("button", { name: "Back to the form" }).click();
   await page.getByRole("button", { name: "Find my subjects" }).click();
   await expect(page.getByText("We found no subject in what you wrote.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Build", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Build/ })).toHaveCount(0);
+  await expect(page.getByLabel("Add a subject")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Back to the form" })).toBeVisible();
   expect(server.errors).toEqual([]);
 });

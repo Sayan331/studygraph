@@ -3,7 +3,7 @@ subjects.py - the subject form of "New roadmap": find the subjects a learner nee
 
 Why this file exists:
 - "Find" stores nothing: it cleans the form, asks the model once (only if there is free text to read) and keeps a suggestion only when code finds
-  its words in the form.
+  its words in the form, or (for "usual for" a role) the role's name.
 - "Build" makes ONE roadmap for ONE subject (several subjects together come later). A subject with a prepared core is copied; any other goes
   through the same planner as before.
 - Every route answers 503 while the server setting SUBJECTS_ENABLED is off (the default), and before the database has the tables (migration 014).
@@ -189,14 +189,18 @@ def _checked(chosen: ChosenSubject, texts: list[rules.Source]) -> dict | None:
     name = rules.valid_name(chosen.name)
     if name is None:
         return None
-    reason, quote, project = chosen.reason_from, "", ""
-    if reason not in ("asked", "added"):
+    reason, quote, project, usual_for = chosen.reason_from, "", "", ""
+    if reason == "usual":
+        usual_for = rules.role_named(chosen.usual_for, texts)
+        reason = "usual" if usual_for else "added"
+    elif reason not in ("asked", "added"):
         where = rules.find_quote(chosen.quote, texts)
         if where is None:
             reason = "added"
         else:
             reason, quote, project = where.reason_from, " ".join(chosen.quote.split())[:300], where.project
-    return {"name": name, "reason_from": reason, "quote": quote, "project": project, "level": chosen.level, "ticked": chosen.ticked}
+    return {"name": name, "reason_from": reason, "quote": quote, "project": project, "usual_for": usual_for, "level": chosen.level,
+            "ticked": chosen.ticked}
 
 
 @router.post("/build", status_code=202, response_model=SubjectBuilt, dependencies=[Depends(rate_limit("job"))])
@@ -294,7 +298,8 @@ async def get_plan(
     analysis = built["analysis"]
     subjects = [PlanSubject(state="built" if s["name"] == analysis["built"] else
                             "later" if analysis["scope"] == "complete" or s["ticked"] else "not_chosen",
-                            **{k: s[k] for k in ("name", "reason_from", "quote", "project", "level")}) for s in analysis["subjects"]]
+                            usual_for=s.get("usual_for", ""), **{k: s[k] for k in ("name", "reason_from", "quote", "project", "level")})
+                for s in analysis["subjects"]]
     plan = Plan(scope=analysis["scope"], subjects=subjects)
     stage = next((s for s in built["stages"] if s["slug"] == analysis.get("core")), None)
     if stage:

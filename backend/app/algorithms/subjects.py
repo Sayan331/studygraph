@@ -7,6 +7,8 @@ Why this file exists:
   taken out BEFORE anything is sent or stored.
 - The model may suggest subjects; code decides which to show. A suggestion needs words that can be found in the form, so an invented reason is
   dropped, and one subject under two names is shown once.
+- A form may name a job ("full stack developer") and not what to study for it. The model may then add what first-job interviews for that job
+  usually test. Code accepts such a subject only if the job's name is really in the form, shows it as "usual for", and lists it last.
 
 Things a beginner may find surprising:
 - Removing orders is a safety net of patterns. It cannot catch every wording. The real protection is that the model has no tools, its answer
@@ -151,8 +153,43 @@ def same_name(a: str, b: str) -> bool:
     return False
 
 
+# ---------------------------------------------------------------- "usual for" a role
+
+ROLE_FROM = ("role", "in_words", "job_description")     # where a person says which job they want; a background says what they did before
+ROLE_MAX, ROLE_WORDS = 100, 12
+
+
+def role_named(words: str, texts: list[Source]) -> str:
+    """The role as the form names it, or "" when those words are not there (or are a whole sentence, not a job's name)."""
+    role = valid_name(words, words=ROLE_WORDS, length=ROLE_MAX)
+    return role if role and find_quote(role, [t for t in texts if t.reason_from in ROLE_FROM]) else ""
+
+
+def _only_the_role(quote: str, role: str, name: str) -> bool:
+    """The "quote" is the job's name and says nothing about this subject: "full stack developer" offered as the reason for SQL."""
+    said, job = _plain(quote).strip(" \"'.,;:!?"), _plain(role)
+    return bool(said and job) and (said in job or job in said) and not set(_parts(name)) <= set(name_key(said).split())
+
+
+def reason_for(name: str, quote: str, usual_for: str, target_role: str, texts: list[Source]) -> tuple[Source | None, str]:
+    """(the text that holds the quote, ""), or (None, the role it is usual for), or (None, "") when there is no provable reason."""
+    role = role_named(usual_for, texts)
+    where = find_quote(quote, texts)
+    if where is None:
+        return None, role
+    if role:
+        return (None, role) if _only_the_role(quote, role, name) else (where, "")
+    typed = role_named(target_role, texts)               # the model quoted the role field without saying it is a role
+    if typed and _plain(quote) in _plain(typed) and _only_the_role(quote, typed, name):
+        return None, typed
+    return where, ""
+
+
+_ORDER = {"asked": 0, "usual": 2}                        # what the learner asked for, then what is quoted, then what is usual
+
+
 def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], *, most: int) -> tuple[list[Suggestion], int, int]:
-    """(the subjects to show: what the learner asked for first, then the model's; suggestions without a provable reason; dropped over the limit)."""
+    """(the subjects to show: asked for, then quoted, then usual for the role; suggestions without a provable reason; dropped over the limit)."""
     out: list[Suggestion] = []
 
     def known(name: str) -> int | None:
@@ -167,18 +204,25 @@ def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], 
         name = valid_name(entry.name)
         if name is None:
             continue
-        where = find_quote(entry.quote, texts)
+        where, role = reason_for(name, entry.quote, entry.usual_for, form.target_role, texts)
         at = known(name)
-        if where is None:
+        if where is None and not role:
             no_reason += at is None          # a name that is already listed needs no second reason
             continue
         level = entry.level.strip().lower()
         level = level if level in LEVELS and find_quote(entry.level_quote, texts) else None
-        if at is None:
+        if where is None:
+            new = Suggestion(name=name, reason_from="usual", usual_for=role, level=level)
+        else:
             quote = " ".join(entry.quote.split()).strip(" \"'")[:300]
-            out.append(Suggestion(name=name, reason_from=where.reason_from, quote=quote, project=where.project, level=level))
+            new = Suggestion(name=name, reason_from=where.reason_from, quote=quote, project=where.project, level=level)
+        if at is None:
+            out.append(new)
+        elif out[at].reason_from == "usual" and where is not None:          # their own words about it say more than "usual"
+            out[at] = new.model_copy(update={"level": level or out[at].level})
         elif out[at].level is None and level:
             out[at] = out[at].model_copy(update={"level": level})
+    out.sort(key=lambda s: _ORDER.get(s.reason_from, 1))     # stable: inside each group the model's order stays
     return out[:most], no_reason, max(0, len(out) - most)
 
 

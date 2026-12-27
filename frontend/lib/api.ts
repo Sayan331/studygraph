@@ -135,7 +135,7 @@ export const giveReason = (id: string, questionId: string, reason: string, heade
 export const findSubjects = (form: SubjectForm, headers: Record<string, string>): Promise<FoundSubjects> =>
   request("/subjects/find", foundSubjects, { method: "POST", body: { form: toPlanForm(form) }, headers });
 export const matchSubject = (name: string, existing: string[]): Promise<MatchedSubject> => request("/subjects/match", matchedSubject, { method: "POST", body: { name, existing } });
-export type BuildBody = { scope: "complete" | "some"; build: string; use_core: string | null; subjects: { name: string; reason_from: string; quote: string; project: string; level: string | null; ticked: boolean }[] };
+export type BuildBody = { scope: "complete" | "some"; build: string; use_core: string | null; subjects: { name: string; reason_from: string; quote: string; project: string; usual_for: string; level: string | null; ticked: boolean }[] };
 export const buildSubject = (form: SubjectForm, body: BuildBody, headers: Record<string, string>): Promise<SubjectBuilt> =>
   request("/subjects/build", subjectBuilt, { method: "POST", body: { form: toPlanForm(form), ...body }, headers });
 export const getSubjectPlan = (roadmapId: string): Promise<SubjectPlan | null> => request(`/subjects/plans/${roadmapId}`, planAnswer).then((r) => r.plan);

@@ -1,7 +1,7 @@
 /**
  * subjects.ts - the subject form of "New roadmap": what the server answers, and every word the screens say about it (pure, unit-tested).
- * Why: the screens must not invent anything. A reason is the learner's own words with where they were found, the number of model calls comes from
- * the server, and these functions only turn that into sentences.
+ * Why: the screens must not invent anything. A reason is the learner's own words with where they were found, or "Usual for" the job they named
+ * (never shown as a quote); the number of model calls comes from the server; these functions only turn that into sentences.
  */
 import { z } from "zod";
 import type { Goal } from "./schemas";
@@ -9,12 +9,13 @@ import type { Goal } from "./schemas";
 export const level = z.enum(["none", "beginner", "intermediate", "advanced"]);
 export type Level = z.infer<typeof level>;
 
-export const reasonFrom = z.enum(["asked", "added", "in_words", "role", "background", "job_description", "project"]);
+export const reasonFrom = z.enum(["asked", "added", "in_words", "role", "background", "job_description", "project", "usual"]);
 export type ReasonFrom = z.infer<typeof reasonFrom>;
 export const coreOption = z.object({ subject: z.string(), title: z.string(), version: z.number(), published_on: z.string(), covers: z.string(), not_covered: z.string() });
 export type CoreOption = z.infer<typeof coreOption>;
 export const suggestion = z.object({
-  name: z.string(), reason_from: reasonFrom, quote: z.string().default(""), project: z.string().default(""), level: level.nullable().default(null),
+  name: z.string(), reason_from: reasonFrom, quote: z.string().default(""), project: z.string().default(""), usual_for: z.string().default(""),
+  level: level.nullable().default(null),
   core: z.object({ kind: z.enum(["matched", "unsure", "none"]), options: z.array(coreOption) }),
 });
 export type Suggestion = z.infer<typeof suggestion>;
@@ -33,7 +34,7 @@ export const topicNote = z.object({ kind: z.enum(["raised", "extra", "known"]), 
 export type TopicNote = z.infer<typeof topicNote>;
 export const subjectPlan = z.object({
   scope: z.enum(["complete", "some"]),
-  subjects: z.array(z.object({ name: z.string(), reason_from: reasonFrom, quote: z.string(), project: z.string(), level: level.nullable(), state: z.enum(["built", "later", "not_chosen"]) })),
+  subjects: z.array(z.object({ name: z.string(), reason_from: reasonFrom, quote: z.string(), project: z.string(), usual_for: z.string().default(""), level: level.nullable(), state: z.enum(["built", "later", "not_chosen"]) })),
   prepared: z.object({ subject: z.string(), title: z.string(), version: z.number(), published_on: z.string() }).nullable(),
   personal: z.object({ state: z.enum(["none", "pending", "done", "failed"]), raised: z.number(), added: z.number(), job_id: z.string().nullable(), error: z.string().nullable() }),
   module_id: z.string().nullable(), notes: z.record(z.string(), z.array(topicNote)), prepared_concepts: z.array(z.string()),
@@ -76,7 +77,8 @@ export type Row = Suggestion & { ticked: boolean; useCore: string | null };
 export const toRow = (s: Suggestion): Row => ({ ...s, ticked: false, useCore: null });
 export type Scope = "complete" | "some";
 
-export function reasonLine(s: { reason_from: ReasonFrom; quote: string; project: string }): string {
+export function reasonLine(s: { reason_from: ReasonFrom; quote: string; project: string; usual_for: string }): string {
+  if (s.reason_from === "usual") return `Usual for: ${s.usual_for}`;
   if (s.reason_from === "asked") return "You asked for it";
   if (s.reason_from === "added") return "You added it";
   const from = { in_words: "In your words", role: "From the role", background: "From your background", job_description: "From the job description",
@@ -121,8 +123,7 @@ export const day = (iso: string): string => new Date(`${iso.slice(0, 10)}T00:00:
 
 export function leftOutLines(found: FoundSubjects): string[] {
   const out: string[] = [];
-  const { no_reason, over_limit, instructions } = found.left_out;
-  if (no_reason > 0) out.push(`${no_reason} suggestion${no_reason === 1 ? " was" : "s were"} left out: nothing in your form supports ${no_reason === 1 ? "it" : "them"}.`);
+  const { over_limit, instructions } = found.left_out;          // a suggestion without a reason is dropped without a word
   if (over_limit > 0) out.push(`${over_limit} more subject${over_limit === 1 ? " was" : "s were"} found than the list holds.`);
   if (instructions > 0) out.push("Some lines read like instructions to an AI. They were removed and nothing was done with them.");
   if (found.contacts_removed) out.push("Contact details and links were removed before anything was sent.");

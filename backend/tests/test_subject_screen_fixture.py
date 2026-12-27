@@ -29,10 +29,17 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatc
     model.answers["SubjectsAnswer"] = {"subjects": [
         found("Python", "REST APIs in Python", level="beginner", level_quote="my Python is basic"),
         found("Alpha", "retrieval pipelines"), found("Alphy", "Experience with retrieval"),
-        found("Operating Systems", "operating systems"), found("Astrology", "reads the stars")]}
+        found("Operating Systems", "operating systems"), found("Astrology", "reads the stars"),
+        found("System Design", "", usual_for="backend engineer")]}
     form = {"goal": "job_switch", "job_description": JOB + " Mail hr@example.com.", "in_words": "my Python is basic",
             "wanted": ["Databases"]}
     subjects_found = find(form).json()
+    jd_answer = model.answers["SubjectsAnswer"]
+    model.answers["SubjectsAnswer"] = {"subjects": [found(name, "", usual_for="full stack developer") for name in
+                                                    ("JavaScript", "Data Structures and Algorithms", "Databases", "Web Development",
+                                                     "Computer Networks", "Operating Systems")]}
+    found_role = find({"in_words": "I want a full stack developer job"}).json()
+    model.answers["SubjectsAnswer"] = jd_answer
 
     response = build([{"name": "Alpha", "reason_from": "job_description", "quote": "retrieval pipelines", "ticked": True},
                       {"name": "Python", "reason_from": "job_description", "quote": "REST APIs in Python", "level": "beginner", "ticked": True},
@@ -53,7 +60,7 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatc
     failed = json.loads(json.dumps(plan))
     failed["plan"]["personal"] = {"state": "failed", "raised": 0, "added": 0, "job_id": str(store.job), "error": "The model is busy."}
 
-    got = {"found": subjects_found, "built": response.json(), "plan": plan, "plan_failed": failed,
+    got = {"found": subjects_found, "found_role": found_role, "built": response.json(), "plan": plan, "plan_failed": failed,
            "ids": {"roadmap": str(store.roadmap), "raised": str(TOPICS[1]["id"]), "other": str(TOPICS[0]["id"]), "extra": str(fixed(20)),
                    "extra_module": str(fixed(30))}}
     if os.environ.get("WRITE_FIXTURES"):

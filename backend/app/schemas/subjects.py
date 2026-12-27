@@ -9,6 +9,8 @@ Why this file exists:
 
 Things a beginner may find surprising:
 - A "reason" is never the model's own sentence. It is the learner's words (`quote`), found again by code, plus where they were found (`reason_from`).
+- "usual" is the one other kind: the form names a job but not this subject. It carries the role (`usual_for`, also the learner's words) and never
+  a quote, so the screen cannot show it as something they wrote about the subject.
 """
 from datetime import date
 from typing import Annotated, Literal
@@ -19,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.schemas.graph import InterviewQuestion
 from app.schemas.profile import Goal, Level
 
-ReasonFrom = Literal["asked", "added", "in_words", "role", "background", "job_description", "project"]
+ReasonFrom = Literal["asked", "added", "in_words", "role", "background", "job_description", "project", "usual"]
 Scope = Literal["complete", "some"]
 _Name = Annotated[str, StringConstraints(max_length=200)]
 
@@ -66,6 +68,7 @@ class Suggestion(BaseModel):
     reason_from: ReasonFrom
     quote: str = ""                        # the learner's own words, or a line of their project
     project: str = ""                      # the project's name, when the reason is from a project
+    usual_for: str = ""                    # the role named in the form, when the reason is "usual"
     level: Level | None = None
     core: CoreChoice = Field(default_factory=CoreChoice)
 
@@ -114,6 +117,7 @@ class ChosenSubject(BaseModel):
     reason_from: ReasonFrom = "added"
     quote: str = Field(default="", max_length=300)
     project: str = Field(default="", max_length=200)
+    usual_for: str = Field(default="", max_length=100)
     level: Level | None = None
     ticked: bool = False
 
@@ -139,6 +143,7 @@ class PlanSubject(BaseModel):
     reason_from: ReasonFrom
     quote: str = ""
     project: str = ""
+    usual_for: str = ""
     level: Level | None = None
     state: Literal["built", "later", "not_chosen"]
 
@@ -184,6 +189,7 @@ class PlanAnswer(BaseModel):
 class FoundSubject(BaseModel):
     name: str = ""
     quote: str = Field(default="", description="Words copied exactly from the input that show why this subject is needed")
+    usual_for: str = Field(default="", description="Only without a quote: the words of the input that name the role this subject is usual for")
     level: str = Field(default="", description="none, beginner, intermediate or advanced; only if the input says so")
     level_quote: str = Field(default="", description="The exact words of the input that say the level")
 

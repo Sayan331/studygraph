@@ -127,6 +127,61 @@ def test_unusable_names(bad):
     assert rules.valid_name(bad) is None
 
 
+# ---------------------------------------------------------------- "usual for" a role
+
+def usual(name, role, **more):
+    return FoundSubject(name=name, usual_for=role, **more)
+
+
+def collected(form, entries, texts):
+    out, no_reason, _ = rules.collect(form, entries, texts, most=12)
+    return [(s.name, s.reason_from, s.usual_for, s.quote) for s in out], no_reason
+
+
+@pytest.mark.parametrize("kind", ["role", "in_words", "job_description"])
+def test_a_role_without_its_subjects_brings_the_usual_ones(kind):
+    texts = [rules.Source(kind, "full stack developer")]
+    out, no_reason = collected(PlanForm(), [usual("JavaScript", "Full Stack Developer"), usual("SQL", "full stack developer")], texts)
+    assert out == [("JavaScript", "usual", "Full Stack Developer", ""), ("SQL", "usual", "full stack developer", "")] and no_reason == 0
+
+
+@pytest.mark.parametrize("role,texts", [
+    ("data analyst", [rules.Source("in_words", "I want a good job")]),                         # invented
+    ("data analyst", [rules.Source("background", "I was a data analyst")]),                    # what they did before
+    ("data analyst", [rules.Source("project", "A dashboard for a data analyst", "dash")]),
+    ("", [rules.Source("role", "data analyst")]),
+    ("I want to get a job as a data analyst in a good company somewhere soon", [rules.Source(
+        "in_words", "I want to get a job as a data analyst in a good company somewhere soon")]),   # a sentence, not a job's name
+])
+def test_no_role_and_no_quote_is_no_subject(role, texts):
+    assert collected(PlanForm(), [usual("SQL", role)], texts) == ([], 1)
+
+
+def test_quoted_subjects_come_first_and_twelve_in_all():
+    texts = [rules.Source("role", "data analyst"), rules.Source("job_description", "Strong Excel and reporting.")]
+    entries = [usual(f"Usual {chr(65 + i)}", "data analyst") for i in range(12)] + [suggested("Excel", "Strong Excel")]
+    out, _, over = rules.collect(PlanForm(wanted=["Statistics"]), entries, texts, most=12)
+    assert [s.name for s in out[:3]] == ["Statistics", "Excel", "Usual A"] and len(out) == 12 and over == 2
+
+
+def test_their_own_words_replace_usual_for():
+    texts = [rules.Source("role", "data analyst"), rules.Source("in_words", "my SQL is weak")]
+    entries = [usual("SQL", "data analyst", level="beginner", level_quote="my SQL is weak"), suggested("SQL", "SQL is weak")]
+    out, _, _ = rules.collect(PlanForm(), entries, texts, most=12)
+    assert [(s.reason_from, s.quote, s.usual_for, s.level) for s in out] == [("in_words", "SQL is weak", "", "beginner")]
+
+
+def test_the_name_of_a_job_is_never_shown_as_a_quote_about_a_subject():
+    texts = [rules.Source("in_words", "I want a full stack developer job"), rules.Source("role", "Python developer")]
+    out, _ = collected(PlanForm(target_role="Python developer"), [
+        suggested("System Design", "full stack developer job", usual_for="full stack developer"),   # only the job's name
+        suggested("Git", "developer"),                                                               # the role field, not said to be a role
+        suggested("Python", "Python developer"),                                                     # it names the subject: a real quote
+    ], texts)
+    assert out == [("Python", "role", "", "Python developer"),
+                   ("System Design", "usual", "full stack developer", ""), ("Git", "usual", "Python developer", "")]
+
+
 # ---------------------------------------------------------------- numbers and the planner's input
 
 def test_calls_are_computed_by_code():

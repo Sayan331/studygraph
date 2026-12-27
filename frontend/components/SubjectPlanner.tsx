@@ -1,8 +1,8 @@
 "use client";
 /**
  * SubjectPlanner.tsx - "New roadmap" with the subject form switched on: the form, then the subjects found, then one of them is built.
- * Why: the learner says what they are preparing for; the server finds the subjects, each with the learner's own words as its reason; the learner
- * chooses, and only then is anything built. What was typed and found is kept in this tab (sessionStorage), so a refresh does not ask the model again.
+ * Why: the learner says what they are preparing for; the server finds the subjects, each with its reason; they are first shown as a plain list
+ * with one question. Tick boxes and "Add a subject" appear only for "Only some subjects". The learner chooses, and only then is anything built. What was typed and found is kept in this tab (sessionStorage), so a refresh does not ask the model again.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -88,7 +88,7 @@ export function SubjectPlanner() {
   const build = useMutation({
     mutationFn: (row: Row) => buildSubject(form, {
       scope: scope!, build: row.name, use_core: row.core.kind === "unsure" ? row.useCore : null,
-      subjects: rows.map((r) => ({ name: r.name, reason_from: r.reason_from, quote: r.quote, project: r.project, level: r.level, ticked: scope === "complete" || r.ticked })),
+      subjects: rows.map((r) => ({ name: r.name, reason_from: r.reason_from, quote: r.quote, project: r.project, usual_for: r.usual_for, level: r.level, ticked: scope === "complete" || r.ticked })),
     }, headers()),
     onSuccess: (r) => {
       sessionStorage.removeItem(STORE);
@@ -153,6 +153,7 @@ export function SubjectPlanner() {
     );
   }
 
+  const back = () => change({ found: null, rows: [], scope: null, pick: "" });
   const current = buildNow(rows, scope, pick);
   const chosen = chosenRows(rows, scope);
   const prepared = current ? preparedFor(current) : null;
@@ -160,7 +161,7 @@ export function SubjectPlanner() {
     <div>
       <h2 className="text-2xl font-normal tracking-[-0.03em]">What you need</h2>
       {leftOutLines(found).map((line) => <p key={line} className="mt-2 text-sm text-muted">{line}</p>)}
-      {rows.length === 0 ? <p role="status" className="mt-3 text-sm">We found no subject in what you wrote. Add one below, or go back and say more.</p> : (
+      {rows.length === 0 ? <p role="status" className="mt-3 text-sm">We found no subject in what you wrote. Go back and name the job you are preparing for, or type the subjects you want.</p> : (
         <>
           <fieldset className="mt-4">
             <legend className="text-sm font-medium">What should the roadmap cover?</legend>
@@ -178,10 +179,12 @@ export function SubjectPlanner() {
           return (
             <li key={r.name} className="rounded-2xl border border-line bg-panel p-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <label className="flex min-w-0 flex-1 basis-44 items-center gap-3 font-medium">
-                  <input type="checkbox" className="size-5 shrink-0" checked={scope === "complete" || r.ticked} disabled={scope === "complete"} onChange={(e) => setRow(r.name, { ticked: e.target.checked })} />
-                  <span className="break-words">{r.name}</span>
-                </label>
+                {scope === "some" ? (
+                  <label className="flex min-w-0 flex-1 basis-44 items-center gap-3 font-medium">
+                    <input type="checkbox" className="size-5 shrink-0" checked={r.ticked} onChange={(e) => setRow(r.name, { ticked: e.target.checked })} />
+                    <span className="break-words">{r.name}</span>
+                  </label>
+                ) : <span className="min-w-0 flex-1 basis-44 break-words font-medium">{r.name}</span>}
                 <select aria-label={`Your level in ${r.name}`} className="rounded-lg border border-line bg-panel2 px-2 py-1.5 text-sm" value={r.level ?? ""} onChange={(e) => setRow(r.name, { level: (e.target.value || null) as Level | null })}>
                   {LEVELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
@@ -204,18 +207,21 @@ export function SubjectPlanner() {
         })}
       </ul>
 
-      <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) add.mutate(); }}>
-        <label htmlFor="add" className="block text-sm font-medium">Add a subject</label>
-        <div className="mt-1 flex gap-2">
-          <input id="add" maxLength={60} className="w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base" value={adding} onChange={(e) => { setAdding(e.target.value); setNotice(""); }} />
-          <button type="submit" disabled={add.isPending || !adding.trim()} className="btn-secondary btn-sm shrink-0 disabled:opacity-40">Add</button>
-        </div>
-        {notice && <p role="status" className="mt-1 text-sm text-muted">{notice}</p>}
-        {add.isError && <p role="alert" className="mt-1 text-sm text-bad">{failure(add.error)}</p>}
-      </form>
+      {scope === "some" && (
+        <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) add.mutate(); }}>
+          <label htmlFor="add" className="block text-sm font-medium">Add a subject</label>
+          <div className="mt-1 flex gap-2">
+            <input id="add" maxLength={60} className="w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base" value={adding} onChange={(e) => { setAdding(e.target.value); setNotice(""); }} />
+            <button type="submit" disabled={add.isPending || !adding.trim()} className="btn-secondary btn-sm shrink-0 disabled:opacity-40">Add</button>
+          </div>
+          {notice && <p role="status" className="mt-1 text-sm text-muted">{notice}</p>}
+          {add.isError && <p role="alert" className="mt-1 text-sm text-bad">{failure(add.error)}</p>}
+        </form>
+      )}
 
       {projectsOn && <p className="mt-4 rounded-2xl border border-line p-4 text-sm"><Link href="/projects" className="underline hover:text-white">Interview questions about your projects</Link></p>}
 
+      {rows.length === 0 ? <button type="button" onClick={back} className="mt-6 btn-secondary">Back to the form</button> : (
       <div className="mt-6 rounded-2xl bg-panel2 p-4" data-testid="build-line">
         {chosen.length > 1 && (
           <label className="mb-3 block text-sm font-medium">Build first
@@ -234,10 +240,11 @@ export function SubjectPlanner() {
         <div className="mt-3 flex flex-wrap gap-3">
           <button type="button" disabled={!current || build.isPending} onClick={() => current && build.mutate(current)} className="inline-flex items-center gap-2 btn-primary disabled:opacity-40">
             {build.isPending && <Loader2 size={18} className="animate-spin" aria-hidden />}{current ? `Build ${current.name}` : "Build"}</button>
-          <button type="button" onClick={() => change({ found: null, rows: [], scope: null, pick: "" })} className="rounded-full px-3 py-2.5 text-muted underline">Back to the form</button>
+          <button type="button" onClick={back} className="rounded-full px-3 py-2.5 text-muted underline">Back to the form</button>
         </div>
         {build.isError && <p role="alert" className="mt-3 text-sm text-bad">{failure(build.error)}</p>}
       </div>
+      )}
     </div>
   );
 }
