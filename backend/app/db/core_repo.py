@@ -53,18 +53,27 @@ async def load_version(session: AsyncSession, subject: str, version: int) -> Pub
     return next((c for c in await stored_versions(session, subject) if c.version == version), None)
 
 
-async def find_core(session: AsyncSession, subject: str, embedder: Embedder) -> core_match.Match:
-    """Is this subject one with a prepared core? "matched": yes. "unsure": ask the learner; with no answer, plan it separately. Code decides,
-    with the free local embedding model; no language model is asked. Always "none" while the switch is off."""
-    if not get_settings().subject_cores:
-        return core_match.Match("none")
+async def find_cores(session: AsyncSession, subjects: list[str], embedder: Embedder) -> list[core_match.Match]:
+    """For each name: is it one with a prepared core? "matched": yes. "unsure": ask the learner; with no answer, plan it separately. Code
+    decides, with the free local embedding model; no language model is asked. Always "none" while the switch is off."""
+    nothing = [core_match.Match("none") for _ in subjects]
+    if not get_settings().subject_cores or not subjects:
+        return nothing
     cores = [(name, published.core.accepted_names) for name, published in (await current_cores(session)).items()]
     names = [name for _, accepted in cores for name in accepted]
     if not names:
-        return core_match.Match("none")
-    vectors = await embedder.embed([subject, *names])          # length 1, so the dot product is the cosine
-    closeness = {name: sum(a * b for a, b in zip(vectors[0], vector)) for name, vector in zip(names, vectors[1:])}
-    return core_match.match(subject, cores, closeness, unsure_at=get_limits().cores.unsure_similarity)
+        return nothing
+    vectors = await embedder.embed([*subjects, *names])          # length 1, so the dot product is the cosine
+    out = []
+    for subject, vector in zip(subjects, vectors):
+        closeness = {name: sum(a * b for a, b in zip(vector, other)) for name, other in zip(names, vectors[len(subjects):])}
+        out.append(core_match.match(subject, cores, closeness, unsure_at=get_limits().cores.unsure_similarity))
+    return out
+
+
+async def find_core(session: AsyncSession, subject: str, embedder: Embedder) -> core_match.Match:
+    """`find_cores` for one name."""
+    return (await find_cores(session, [subject], embedder))[0]
 
 
 # ---------------------------------------------------------------- publishing (only scripts/subject_core.py calls these)

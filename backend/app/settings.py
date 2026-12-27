@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     # withdrawing a core is done by scripts/subject_core.py on the owner's PC and does not depend on this. Restart the API after changing it.
     subject_cores: bool = False
 
+    # The subject form (M10 step 3): a goal and a job description become a list of subjects to choose from. OFF = "New roadmap" is the form
+    # it was, and every /subjects route answers "not switched on yet". Restart the API after changing it.
+    subjects_enabled: bool = False
+
     @field_validator("database_url")
     @classmethod
     def use_async_driver(cls, value: str) -> str:

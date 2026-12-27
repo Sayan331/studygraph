@@ -36,8 +36,9 @@ SPENDS: dict[str, tuple[bool, bool, bool]] = {
     "regenerate_node": (True, True, True),
     "run_roadmap": (True, True, True),
     "project_questions": (False, False, False),     # the learner's own model key, and GitHub's free requests
+    "build_stages": (False, False, False),          # the personal part of a prepared subject: the learner's own model key
 }
-COUNTS_AS_JOB = {"resolve_module", "build_path", "fill_gaps", "run_roadmap", "regenerate_node"}
+COUNTS_AS_JOB = {"resolve_module", "build_path", "fill_gaps", "run_roadmap", "regenerate_node", "build_stages"}
 COUNTS_AS_GENERATE = {"roadmap", "retry"}       # both start a "generate" job: the first attempt and every retry share one daily cap
 
 

@@ -182,6 +182,15 @@ cores:                            # prepared subjects; copying them into roadmap
   check_months_stable: 12
   check_months_fast: 6
 
+subjects:                        # the subject form (SUBJECTS_ENABLED)
+  max_subjects: 12                # shown on the choice screen; the design's limit per roadmap
+  max_raised: 10                  # topics of a prepared subject that a job or project may move up
+  max_added: 10                   # topics a job or project may add beside a prepared subject
+  calls:                          # ESTIMATES shown beside the Build button, from earlier runs; not measured for this form
+    old: {light: 9, strong: 1}    # planning one subject with today's planner, notes included
+    new: {light: 32, strong: 2}   # ... with the area planner (NEW_PLANNER)
+    personal: {light: 2, strong: 0}   # the personal part of a prepared subject: at most
+
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address
   read_per_user: 120              # reads and small writes of a signed-in learner (the page polls a few times a minute); an anonymous reader of the sample counts by address

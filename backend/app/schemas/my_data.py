@@ -34,6 +34,7 @@ class StoredRoadmap(BaseModel):
     resources: bool               # videos or articles are attached
     is_project: bool = False      # the row only holds a project added on its own
     projects: list[StoredProject] = []
+    form: bool = False            # the subjects chosen on the form, with the words quoted as their reasons
 
 
 class MyData(BaseModel):

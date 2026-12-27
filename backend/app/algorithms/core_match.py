@@ -23,6 +23,8 @@ _OTHER = re.compile(r"[^a-z0-9+#]+")                   # + and # stay: C++ and C
 def _singular(word: str) -> str:
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
+    if len(word) > 4 and word.endswith(("xes", "sses")):          # indexes, classes
+        return word[:-2]
     return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
 
 

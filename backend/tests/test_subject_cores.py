@@ -190,12 +190,14 @@ def _python_files(folder: str):
     return [p for p in (BACKEND / folder).rglob("*.py") if "__pycache__" not in p.parts]
 
 
-def test_only_the_script_can_publish_and_no_route_knows_cores():
+def test_only_the_script_can_publish_and_only_the_subject_form_copies():
     for path in _python_files("app"):
         source = path.read_text(encoding="utf-8")
-        if path.name != "core_repo.py":
-            assert not re.search(r"core_repo\.(publish|withdraw|copy_core)\b|insert into field_maps|update field_maps", source), path
-        if "api" in path.parts:
+        if path.name != "core_repo.py":                       # publishing and withdrawing have no caller inside the app
+            assert not re.search(r"core_repo\.(publish|withdraw)\b|insert into field_maps|update field_maps", source), path
+        if path.name not in ("core_repo.py", "subjects.py"):
+            assert "core_repo.copy_core" not in source, path
+        if "api" in path.parts and path.name != "subjects.py":
             assert "core_repo" not in source and "subject_core" not in source, path
     assert not [p for p in whole_app.openapi()["paths"] if "core" in p]
     callers = sorted(p.name for p in _python_files("scripts") if "core_repo.publish(" in p.read_text(encoding="utf-8"))

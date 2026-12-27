@@ -68,8 +68,13 @@ async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, 
         text("""select count(*) from progress g join roadmaps r on r.id = g.roadmap_id
                 where g.user_id = cast(:u as uuid) and g.status = 'done' and g.segment_ref = '' and r.user_id <> cast(:u as uuid)"""), u)).scalar()
     deleted = (await session.execute(text("select count(*) from roadmaps where user_id = cast(:u as uuid) and title = ''"), u)).scalar()
-    projects = await project_repo.listing(session, user_id) if await is_ready(session) else []     # the table exists only after 014
-    return [dict(r) | {"projects": [p for p in projects if p["roadmap_id"] == r["id"]]} for r in rows], int(other_ticks), int(deleted)
+    projects, forms = [], set()
+    if await is_ready(session):                                                    # this table and this column exist only after 014
+        projects = await project_repo.listing(session, user_id)
+        forms = set((await session.execute(
+            text("select id from roadmaps where user_id = cast(:u as uuid) and title <> '' and analysis <> '{}'::jsonb"), u)).scalars())
+    return ([dict(r) | {"projects": [p for p in projects if p["roadmap_id"] == r["id"]], "form": r["id"] in forms} for r in rows],
+            int(other_ticks), int(deleted))
 
 
 # ---------------------------------------------------------------- deleting

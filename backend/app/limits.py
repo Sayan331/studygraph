@@ -199,6 +199,25 @@ class CoreLimits(BaseModel):
     check_months_fast: int = Field(ge=1, le=60)
 
 
+class CallEstimate(BaseModel):
+    light: int = Field(ge=0, le=1_000)
+    strong: int = Field(ge=0, le=100)
+
+
+class CallEstimates(BaseModel):
+    old: CallEstimate
+    new: CallEstimate
+    personal: CallEstimate
+
+
+class SubjectLimits(BaseModel):
+    """The subject form. See app/algorithms/subjects.py and app/algorithms/personal.py."""
+    max_subjects: int = Field(ge=1, le=30)
+    max_raised: int = Field(ge=0, le=30)
+    max_added: int = Field(ge=0, le=30)
+    calls: CallEstimates                                    # estimates shown beside the Build button
+
+
 class RateLimits(BaseModel):
     """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
@@ -237,6 +256,7 @@ class Limits(BaseModel):
     planner: PlannerLimits
     projects: ProjectLimits
     cores: CoreLimits
+    subjects: SubjectLimits
     rate_limits: RateLimits
     per_user: PerUserLimits
 

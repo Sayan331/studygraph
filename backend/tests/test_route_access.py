@@ -22,9 +22,9 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from app.api import deps, jobs, keys, nodes, projects, roadmaps
+from app.api import deps, jobs, keys, nodes, projects, roadmaps, subjects
 from app.auth import AuthUser, JwksCache
-from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, project_repo, quota_repo, repo
+from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, project_repo, quota_repo, repo, subjects_repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.main import app
@@ -115,6 +115,12 @@ ROUTES = {
     ("POST", "/projects/{project_id}/continue"): ("own_work", None, KEY_HEADER),
     ("POST", "/projects/{project_id}/questions"): ("own_work", lambda r: {"chain": "scale"}, KEY_HEADER),
     ("POST", "/projects/{project_id}/questions/{question_id}/reason"): ("own_work", lambda r: {"reason": "It was simple."}, KEY_HEADER),
+    ("POST", "/subjects/find"): ("invited", lambda r: {"form": {"wanted": ["RAG"]}}, {}),
+    ("POST", "/subjects/match"): ("invited", lambda r: {"name": "RAG"}, {}),
+    ("POST", "/subjects/build"): ("invited", lambda r: {"form": {}, "scope": "some", "build": "RAG",
+                                                        "subjects": [{"name": "RAG", "ticked": True}]}, KEY_HEADER),
+    ("GET", "/subjects/plans/{roadmap_id}"): ("own", None, {}),
+    ("POST", "/subjects/plans/{roadmap_id}/personal"): ("write", None, KEY_HEADER),
 }
 
 
@@ -170,6 +176,8 @@ def world(monkeypatch):
     for name in ("APP_ENV", "ALLOW_DEV_BYPASS", "DEV_USER_ID"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(get_settings(), "projects_enabled", True)
+    monkeypatch.setattr(get_settings(), "subjects_enabled", True)
+    monkeypatch.setattr(get_settings(), "subject_cores", False)
     w = World()
 
     class FakeSession:
@@ -330,6 +338,19 @@ def world(monkeypatch):
             pass
 
     app.dependency_overrides[projects.github_client] = FakeGitHub
+    app.dependency_overrides[subjects.embedder] = lambda: None          # no core is looked up while SUBJECT_CORES is off
+
+    async def load_built(s, rid, uid):
+        if uid != OWNER or w.of(rid) is not PRIVATE:
+            return None
+        return {"analysis": {"scope": "some", "built": "RAG", "core": "rag", "subjects": []}, "intake": {}, "job": None,
+                "stages": [{"slug": "rag", "title": "RAG", "plan": {"core": {"subject": "rag", "version": 1}, "personal": {"state": "failed"}}}]}
+
+    async def notes_of(s, rid):
+        return {}, [], None
+
+    async def no_version(s, subject, version):
+        return None
 
     def task(name):
         async def run(**kwargs):
@@ -352,6 +373,9 @@ def world(monkeypatch):
         (erase_repo, "is_ready", yes), (erase_repo, "stored", stored), (quota_repo, "lock_user", noop),
         (erase_repo, "_lock_deletable", lock_deletable), (erase_repo, "_require_idle", noop), (erase_repo, "_erase", erase),
         (erase_repo, "_forget_person", forget),
+        (subjects_repo, "load_built", load_built), (subjects_repo, "save_analysis", noop), (subjects_repo, "create_job", new_job),
+        (subjects_repo, "set_personal", noop), (subjects_repo, "notes_of", notes_of), (subjects.core_repo, "load_version", no_version),
+        (subjects, "run_generate_job", task("subject")), (subjects, "run_personal_job", task("personal")),
         (roadmaps, "prepare_numbers", prepare_numbers), (roadmaps, "estimate_prepare", estimate),
         (roadmaps.profiler, "ask_questions", ask_questions), (keys, "complete", complete),
         (roadmaps, "run_resolve_job", task("resolve")), (roadmaps, "run_build_path_job", task("build_path")),

@@ -175,6 +175,8 @@ WORK_ROUTES = [
     ("POST", "/projects", {"kind": "repo", "repo": "asha/notes"}, "project_questions"),
     ("POST", f"/projects/{PRIVATE.project}/continue", None, "project_questions"),
     ("POST", f"/projects/{PRIVATE.project}/questions", {"chain": "scale"}, "project_questions"),
+    ("POST", "/subjects/build", {"form": {}, "scope": "some", "build": "RAG", "subjects": [{"name": "RAG", "ticked": True}]}, "roadmap"),
+    ("POST", f"/subjects/plans/{PRIVATE.id}/personal", None, "build_stages"),
 ]
 
 
@@ -201,7 +203,8 @@ def test_each_work_route_admits_with_its_kind_and_a_refusal_starts_nothing(world
 
 def test_work_routes_table_covers_every_route_that_makes_a_job():
     """A new POST route that creates a job must be added to WORK_ROUTES (or be deliberately LLM-only, listed here)."""
-    llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason")}
+    llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason"),
+                            ("POST", "/subjects/find"), ("POST", "/subjects/match")}          # at most a model call: no job, nothing stored
     from tests.test_route_access import ROUTES
     posts = {(m, p) for (m, p) in ROUTES if m == "POST"}
     templated = {(m, p.replace(str(PRIVATE.id), "{roadmap_id}").replace(str(PRIVATE.concept), "{concept_id}").replace(str(PRIVATE.job), "{job_id}")
