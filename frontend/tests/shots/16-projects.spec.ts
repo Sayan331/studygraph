@@ -241,7 +241,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   test(`the menu shows Projects only when the server has it switched on, ${size}`, async ({ page }) => {
     const menu = page.getByRole("navigation", { name: "Main" });
     await open(page, viewport, "/settings/data", { off: true });
-    await expect(menu.getByRole("link", { name: "Settings" })).toBeVisible({ timeout: 20000 });
+    await expect(menu.getByRole("link", { name: /^New/ })).toBeVisible({ timeout: 20000 });        // Settings is inside the phone's menu
     await page.waitForLoadState("networkidle");
     await expect(menu.getByRole("link", { name: "Projects" })).toHaveCount(0);
     const on = await page.context().newPage();

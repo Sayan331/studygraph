@@ -3,7 +3,6 @@
  * move into a small menu.
  */
 import Link from "next/link";
-import { SAMPLE_ROADMAP_ID } from "../Header";
 import { UserMenu } from "../UserMenu";
 
 const link = "rounded-full px-3 py-2 text-[15px] text-muted transition-colors hover:text-white";
@@ -16,7 +15,7 @@ export function LandingNav() {
         <nav aria-label="Main" className="mx-auto hidden items-center gap-2 md:flex">
           <a className={link} href="#how">How it works</a>
           <a className={link} href="#hood">Under the hood</a>
-          <Link className={link} href={`/r/${SAMPLE_ROADMAP_ID}`}>Sample roadmap</Link>
+          <Link className={link} href="/samples">Sample roadmaps</Link>
           <Link className={link} href="/roadmaps">My roadmaps</Link>
           <Link className={link} href="/settings">Settings</Link>
         </nav>
@@ -26,7 +25,7 @@ export function LandingNav() {
             <nav aria-label="Menu" className="card absolute right-0 mt-2 flex w-56 flex-col p-2">
               <a className={link} href="#how">How it works</a>
               <a className={link} href="#hood">Under the hood</a>
-              <Link className={link} href={`/r/${SAMPLE_ROADMAP_ID}`}>Sample roadmap</Link>
+              <Link className={link} href="/samples">Sample roadmaps</Link>
               <Link className={link} href="/roadmaps">My roadmaps</Link>
               <Link className={link} href="/settings">Settings</Link>
               <Link className={link} href="/sign-in">Sign in</Link>

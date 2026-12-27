@@ -1,9 +1,9 @@
 /**
- * Header.tsx - the top bar: product name, links to the screens (My roadmaps, New roadmap, Projects, the sample roadmap, Settings) and the account menu (Sign in / avatar).
- * Why: one navigation component for every screen. On a phone the Sample link is left out, Settings becomes a gear icon and Projects shows only when signed in (the links plus the account control do not fit in 360 px; the landing page and the empty "My roadmaps" page both link to the sample).
+ * Header.tsx - the top bar: product name, links to the screens (My roadmaps, New roadmap, Projects, Sample roadmaps, Settings) and the account menu (Sign in / avatar).
+ * Why: one navigation component for every screen. On a phone "Sample roadmaps" and Settings move into a small menu and Projects shows only when signed in (the links plus the account control do not fit in 360 px).
  */
-import { Settings } from "lucide-react";
 import Link from "next/link";
+import { HeaderMenu } from "./HeaderMenu";
 import { ProjectsLink } from "./ProjectsLink";
 import { UserMenu } from "./UserMenu";
 
@@ -19,8 +19,9 @@ export function Header() {
         <Link className="rounded-full px-1 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:px-3" href="/roadmaps"><span className="sm:hidden">Roadmaps</span><span className="hidden sm:inline">My roadmaps</span></Link>
         <Link className="rounded-full px-1 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:px-3" href="/new">New<span className="hidden sm:inline"> roadmap</span></Link>
         <ProjectsLink className="rounded-full px-1 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:px-3" />
-        <Link className="hidden rounded-full px-3 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:inline-block" href={`/r/${SAMPLE_ROADMAP_ID}`}>Sample roadmap</Link>
-        <Link className="rounded-full px-1 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:px-3" href="/settings" aria-label="Settings"><Settings size={18} aria-hidden className="sm:hidden" /><span className="hidden sm:inline">Settings</span></Link>
+        <Link className="hidden rounded-full px-3 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:inline-block" href="/samples">Sample roadmaps</Link>
+        <Link className="hidden rounded-full px-3 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white sm:inline-block" href="/settings">Settings</Link>
+        <HeaderMenu />
       </nav>
       <div className="ml-auto"><UserMenu /></div>
     </header>

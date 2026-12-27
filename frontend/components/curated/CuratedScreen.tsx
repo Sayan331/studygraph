@@ -16,6 +16,7 @@ import { GraphView } from "../graph/GraphView";
 import { NodePanel } from "../NodePanel";
 import { StepCard } from "../StepCard";
 import { AccessLink } from "../AccessLink";
+import { SamplesBack } from "../SamplesBack";
 import { RoadmapAbout, StageAbout } from "./About";
 import { CardGraph } from "./CardGraph";
 import { CardList } from "./CardList";
@@ -115,7 +116,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const levelTitle = theModule?.title ?? stage?.title ?? o.title;
   // the roadmap's title is shown once: as the heading on the front level, in the top bar below it
   const about = [o.is_sample ? "Public" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${o.stages.length} stages`].filter(Boolean).join(" · ");
-  const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
+  const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 basis-40 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
 
   return (
     <div className="flex h-[calc(100dvh-56px)] flex-col">
@@ -134,6 +135,12 @@ export function CuratedScreen({ id }: { id: string }) {
         <p className={`ml-auto min-w-0 truncate text-xs text-muted sm:text-sm ${level === "stages" && marked.size > 0 && !o.is_sample ? "max-sm:hidden" : ""}`}>{about}</p>
       </div>
       <nav aria-label="Where you are" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1 text-sm">
+        {o.is_sample && (
+          <>
+            <SamplesBack />
+            <ChevronRight size={14} aria-hidden className="shrink-0 text-muted" />
+          </>
+        )}
         {level === "stages" ? title : (
           <>
             <button type="button" className={`${crumb} shrink-0`} onClick={() => go({ stage: null, module: null, concept: null })}>All stages</button>

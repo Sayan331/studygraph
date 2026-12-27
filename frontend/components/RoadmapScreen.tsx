@@ -12,6 +12,7 @@ import Link from "next/link";
 import { AccessLink } from "./AccessLink";
 import { PathView } from "./PathView";
 import { RoadmapJob } from "./RoadmapJob";
+import { SamplesBack } from "./SamplesBack";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
 import { moduleStates } from "@/lib/modules";
@@ -52,11 +53,12 @@ export function RoadmapScreen({ id }: { id: string }) {
   return (
     <div className="flex h-[calc(100dvh-56px)] flex-col">
       <div className="flex items-center gap-3 border-b border-line bg-panel px-4 py-2">
+        {r.is_sample && <SamplesBack />}
         <div role="tablist" aria-label="View" className="flex gap-1">
           <button role="tab" type="button" aria-selected={shown === "graph"} className={tabClass("graph")} onClick={() => setTab("graph")}>Graph</button>
           <button role="tab" type="button" aria-selected={shown === "path"} className={tabClass("path")} onClick={() => setTab("path")}>Path</button>
         </div>
-        <p className="ml-auto truncate text-xs text-muted sm:text-sm">{r.is_sample ? "Sample (read-only) · " : ""}{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
+        <p className={`ml-auto min-w-0 truncate text-xs text-muted sm:text-sm ${r.is_sample ? "max-sm:hidden" : ""}`}>{r.is_sample ? "Sample (read-only) · " : ""}{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
       </div>
       {job && <div className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-line bg-panel2 px-4 py-2"><RoadmapJob key={job.id} roadmap={r} job={job} /></div>}
       {r.is_sample && signedOut && (
