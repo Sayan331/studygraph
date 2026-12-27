@@ -77,10 +77,12 @@ async def create_job(session: AsyncSession, roadmap_id: UUID, user_id: str, job_
     return job_id
 
 
-async def has_active_job(session: AsyncSession, roadmap_id: UUID) -> bool:
-    """True while a job of this roadmap is queued or running (a retry would run twice at once)."""
+async def has_active_job(session: AsyncSession, roadmap_id: UUID, *, besides_builds: bool = False) -> bool:
+    """True while a job of this roadmap is queued or running (a retry would run twice at once). `besides_builds`: a build that is still planning
+    later subjects does not count, so a finished stage can be studied and prepared meanwhile."""
+    other = " and kind <> 'build_stages'" if besides_builds else ""
     row = (await session.execute(
-        text("select 1 from jobs where roadmap_id = cast(:rid as uuid) and status in ('queued', 'running') limit 1"),
+        text(f"select 1 from jobs where roadmap_id = cast(:rid as uuid) and status in ('queued', 'running'){other} limit 1"),
         {"rid": str(roadmap_id)})).first()
     return row is not None
 
@@ -127,9 +129,10 @@ async def set_concept_priority(session: AsyncSession, roadmap_id: UUID, prioriti
 
 async def update_job(
     session: AsyncSession, job_id: UUID, *, status: str = _UNSET, stage: str | None = _UNSET,
-    counts: dict[str, int] = _UNSET, error: str | None = _UNSET,
+    counts: dict[str, int] = _UNSET, error: str | None = _UNSET, only_active: bool = False,
 ) -> None:
-    """Change only the fields that are given (updated_at is kept current by a trigger).
+    """Change only the fields that are given (updated_at is kept current by a trigger). `only_active`: leave a job that is already over (one the
+    learner stopped) as it is.
 
     `counts` replaces the row's counts EXCEPT what was written on the row while the job ran: the credit figures (only another purchase or
     refund may change them), the video rating results, and which module or concept the job is for. So a job that ends, fails or is retried
@@ -141,11 +144,12 @@ async def update_job(
         sets.append("stage = :stage"); params["stage"] = stage
     if counts is not _UNSET:
         sets.append("""counts = cast(:counts as jsonb) || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(jobs.counts) as e
-                       where e.key in ('credits_used', 'module_id', 'concept_id', 'project_id') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
+                       where e.key in ('credits_used', 'module_id', 'concept_id', 'project_id', 'stage_slug') or starts_with(e.key, 'credits_module') or starts_with(e.key, 'rating_module')), '{}'::jsonb)"""); params["counts"] = json.dumps(counts)
     if error is not _UNSET:
         sets.append("error = :error"); params["error"] = error
     if sets:
-        await session.execute(text(f"update jobs set {', '.join(sets)} where id = cast(:id as uuid)"), params)
+        active = " and status in ('queued', 'running')" if only_active else ""
+        await session.execute(text(f"update jobs set {', '.join(sets)} where id = cast(:id as uuid){active}"), params)
 
 
 async def record_job_rating(session: AsyncSession, job_id: UUID, module_id: str, outcome: dict) -> None:

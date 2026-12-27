@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from app.algorithms import personal, subjects as rules
+from app.algorithms import personal, stages, subjects as rules
 from app.limits import get_limits
 from app.schemas.subjects import ExtraTopic, FoundSubject, PersonalAnswer, PlanForm, RaisedTopic
 
@@ -195,11 +195,11 @@ def test_calls_are_computed_by_code():
 def test_the_intake_of_one_subject():
     form = PlanForm(goal="job_switch", target_role="Backend engineer", weekly_hours=6, deadline=date(2027, 1, 7), known_topics=["Indexes"],
                     job_description="must not reach the planner")
-    intake = rules.intake_for(form, "Databases", "beginner", date(2026, 12, 28))
+    intake = stages.stage_intake(stages.roadmap_intake(form, [("Databases", "beginner")], date(2026, 12, 28)), "Databases", "beginner")
     assert (intake.topics, intake.goal, intake.weekly_hours, intake.deadline_days) == (["Databases"], "job_switch", 6, 10)
     assert intake.answers[0].question == "What is your level in Databases?" and "Beginner" in intake.answers[0].answer
     assert "must not reach the planner" not in intake.model_dump_json()
-    assert rules.intake_for(form, "Databases", None, date(2027, 2, 1)).deadline_days is None
+    assert stages.roadmap_intake(form, [("Databases", None)], date(2027, 2, 1)).deadline_days is None
     assert rules.deadline_days(PlanForm(deadline=date(2040, 1, 1)), date(2026, 12, 28)) == 1000
 
 

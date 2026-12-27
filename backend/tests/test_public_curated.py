@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from app.api import access, deps, roadmaps
-from app.db import curated_repo, curated_view_repo, progress_repo, repo
+from app.db import curated_repo, curated_view_repo, progress_repo, repo, stage_view_repo
 from app.db.session import get_session
 from app.schemas.curated_view import CuratedOverview, StageView
 from app.schemas.path import PathView
@@ -65,6 +65,11 @@ def site(monkeypatch):
     app.dependency_overrides[get_session] = session
     app.dependency_overrides[deps.optional_user_id] = optional_user
     monkeypatch.setattr(curated_view_repo, "load_overview", load_overview)
+
+    async def none_built(session, roadmap_id, user_id):       # the other kind of stage roadmap: there is none here
+        return None
+
+    monkeypatch.setattr(stage_view_repo, "load_overview", none_built)
     monkeypatch.setattr(progress_repo, "set_done", set_done)
     client = TestClient(app)
 

@@ -121,7 +121,7 @@ def test_just_before_midnight_the_wait_is_short_and_never_zero():
 
 def test_project_questions_have_their_own_daily_limit():
     r = quota.decide("project_questions", usage(question_jobs_today=30), LIMITS, NOON)
-    assert r and "30 project question jobs" in r.message
+    assert r and "30 notes or project question jobs" in r.message
     assert quota.decide("project_questions", usage(question_jobs_today=29, jobs_today=8, roadmaps_today=3), LIMITS, NOON) is None
     assert quota.decide("build_path", usage(question_jobs_today=30), LIMITS, NOON) is None
     assert quota.decide("project_questions", usage(running_jobs=1), LIMITS, NOON)          # one job at a time, projects included
@@ -175,8 +175,9 @@ WORK_ROUTES = [
     ("POST", "/projects", {"kind": "repo", "repo": "asha/notes"}, "project_questions"),
     ("POST", f"/projects/{PRIVATE.project}/continue", None, "project_questions"),
     ("POST", f"/projects/{PRIVATE.project}/questions", {"chain": "scale"}, "project_questions"),
-    ("POST", "/subjects/build", {"form": {}, "scope": "some", "build": "RAG", "subjects": [{"name": "RAG", "ticked": True}]}, "roadmap"),
-    ("POST", f"/subjects/plans/{PRIVATE.id}/personal", None, "build_stages"),
+    ("POST", "/subjects/build", {"form": {}, "scope": "some", "subjects": [{"name": "RAG", "ticked": True}]}, "roadmap"),
+    ("POST", f"/subjects/plans/{PRIVATE.id}/continue", None, "build_stages"),
+    ("POST", f"/subjects/plans/{PRIVATE.id}/stages/rag/notes", None, "write_notes"),
 ]
 
 
@@ -204,9 +205,10 @@ def test_each_work_route_admits_with_its_kind_and_a_refusal_starts_nothing(world
 def test_work_routes_table_covers_every_route_that_makes_a_job():
     """A new POST route that creates a job must be added to WORK_ROUTES (or be deliberately LLM-only, listed here)."""
     llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason"),
-                            ("POST", "/subjects/find"), ("POST", "/subjects/match")}          # at most a model call: no job, nothing stored
+                            ("POST", "/subjects/find"), ("POST", "/subjects/match"),          # at most a model call: no job, nothing stored
+                            ("POST", "/subjects/plans/{roadmap_id}/stop")}                   # stops jobs, starts none
     from tests.test_route_access import ROUTES
     posts = {(m, p) for (m, p) in ROUTES if m == "POST"}
     templated = {(m, p.replace(str(PRIVATE.id), "{roadmap_id}").replace(str(PRIVATE.concept), "{concept_id}").replace(str(PRIVATE.job), "{job_id}")
-                  .replace(str(PRIVATE.project), "{project_id}")) for m, p, _, _ in WORK_ROUTES}
+                  .replace(str(PRIVATE.project), "{project_id}").replace("/stages/rag/", "/stages/{stage}/")) for m, p, _, _ in WORK_ROUTES}
     assert posts - llm_only_or_not_work == templated

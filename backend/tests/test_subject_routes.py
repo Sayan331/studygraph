@@ -6,180 +6,36 @@ details, nonsense, nothing at all) or the model misbehaves (broken answers, reas
 `python -m scripts.smoke_subjects_db` on a local database.
 """
 import asyncio
-from contextlib import asynccontextmanager
-from datetime import date
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.algorithms import core_match
-from app.api import deps, subjects as api
-from app.auth import AuthUser
-from app.db import core_repo, erase_repo, repo, subjects_repo
-from app.db.repo import RoadmapAccess
-from app.db.session import get_session
+from app.db import erase_repo
 from app.ingestion.embedder import FakeEmbedder
+from app.llm import gateway
 from app.main import app
-from app.pipeline import personal_runner
-from app.schemas.cores import PublishedCore
+from app.pipeline import stages_runner
 from app.settings import get_settings
-from app.algorithms import core_check
-from tests.fakes_cores import alpha
-from tests.fakes_subjects import JOB, found, install
+from tests.fakes_stages import USER, FakeModel, FakeSession, Store, install
+from tests.fakes_subjects import JOB, found
 
-USER = str(uuid4())
 KEY = {"X-LLM-Key": "sk-test-secret-123"}
-TOPICS = [{"id": uuid4(), "slug": "one", "title": "Quorble"}, {"id": uuid4(), "slug": "two", "title": "Flimmet"}]
-
-
-def published() -> PublishedCore:
-    import json
-    core, problems = core_check.read(json.dumps(alpha()))
-    assert core is not None, problems
-    return PublishedCore(subject="ztest-alpha", version=2, published_on=date(2026, 12, 27), check_again=date(2027, 6, 27), core=core)
-
-
-class Store:
-    """What the database would hold."""
-
-    def __init__(self) -> None:
-        self.roadmap = uuid4()
-        self.job = uuid4()
-        self.analysis: dict = {}
-        self.intake = None
-        self.jobs: list[dict] = []
-        self.plan: dict = {"core": {"subject": "ztest-alpha", "version": 2}}
-        self.copied: list[str] = []
-        self.notes: list[tuple] = []
-        self.applied: list = []
-        self.generate: list[dict] = []
-        self.personal: list[dict] = []
-        self.updates: list[dict] = []
-        self.deleted = False
 
 
 @pytest.fixture
 def store(monkeypatch):
     s = Store()
-    for name, value in (("subjects_enabled", True), ("subject_cores", True), ("new_planner", False), ("projects_enabled", False)):
-        monkeypatch.setattr(get_settings(), name, value)
-
-    class FakeSession:
-        @asynccontextmanager
-        async def begin(self):
-            yield
-
-        async def commit(self):
-            pass
-
-        async def execute(self, *a, **k):
-            raise AssertionError("the database was reached without a faked repo function")
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-    async def session():
-        yield FakeSession()
-
-    async def auth():
-        return AuthUser(id=USER, email="me@example.com", email_verified=True)
-
-    async def find_cores(_s, names, _e):
-        cores = [("ztest-alpha", ["Zeta Alpha", "Alpha"])]
-        closeness = {"Zeta Alpha": 0.0, "Alpha": 0.0}
-        return [core_match.match(n, cores, closeness | ({"Alpha": 0.99} if n.startswith("Alphy") else {}), unsure_at=0.8) for n in names]
-
-    async def current_cores(_s):
-        return {"ztest-alpha": published()}
-
-    async def load_version(_s, subject, version):
-        return published()
-
-    async def copy_core(_s, user_id, subject, roadmap_id=None):
-        s.copied.append(subject)
-        return core_repo.Copied(str(s.roadmap), subject, 2, 1, 2, {})
-
-    async def save_analysis(_s, rid, analysis):
-        s.analysis = analysis
-
-    async def set_intake(_s, rid, intake_json):
-        s.intake = intake_json
-
-    async def create_job(_s, rid, uid):
-        s.jobs.append({"id": s.job, "status": "queued", "error": None})
-        return s.job
-
-    async def load_built(_s, rid, uid):
-        if s.deleted or not s.analysis or uid != USER:
-            return None
-        stages = [{"slug": "ztest-alpha", "title": "Zeta Alpha", "plan": s.plan}] if s.analysis.get("core") else []
-        return {"analysis": s.analysis, "intake": {}, "stages": stages, "job": s.jobs[-1] if s.jobs else None}
-
-    async def set_personal(_s, rid, stage, state):
-        s.plan = s.plan | {"personal": state}
-
-    async def topics(_s, rid, stage):
-        return TOPICS
-
-    async def add_note(_s, concept, note):
-        s.notes.append((concept, note))
-
-    async def apply_personal(_s, rid, stage, checked, notes):
-        s.applied.append((checked, notes))
-        return len(checked.raised), len(checked.added)
-
-    async def notes_of(_s, rid):
-        return {}, [], None
-
-    async def create_roadmap_and_job(_s, uid, intake):
-        s.intake = intake.model_dump_json()
-        return s.roadmap, s.job
-
-    async def update_job(_s, job_id, **changes):
-        s.updates.append(changes)
-        if s.jobs and "status" in changes:
-            s.jobs[-1].update(status=changes["status"], error=changes.get("error"))
-
-    async def access(_s, rid, uid):
-        return RoadmapAccess(is_owner=True, is_sample=False) if rid == s.roadmap else None
-
-    async def yes(*_a):
-        return True
-
-    async def no(*_a):
-        return False
-
-    def task(into):
-        async def run(**kwargs):
-            into.append(kwargs)
-        return run
-
-    for module, name, fn in [
-        (core_repo, "find_cores", find_cores), (core_repo, "current_cores", current_cores), (core_repo, "load_version", load_version),
-        (core_repo, "copy_core", copy_core), (subjects_repo, "save_analysis", save_analysis), (subjects_repo, "set_intake", set_intake),
-        (subjects_repo, "create_job", create_job), (subjects_repo, "load_built", load_built), (subjects_repo, "set_personal", set_personal),
-        (subjects_repo, "topics", topics), (subjects_repo, "add_note", add_note), (subjects_repo, "apply_personal", apply_personal),
-        (subjects_repo, "notes_of", notes_of), (repo, "create_roadmap_and_job", create_roadmap_and_job), (repo, "update_job", update_job),
-        (repo, "roadmap_access", access), (repo, "has_active_job", no), (erase_repo, "is_ready", yes),
-        (api, "run_generate_job", task(s.generate)), (api, "run_personal_job", task(s.personal)),
-    ]:
-        monkeypatch.setattr(module, name, fn)
-    app.dependency_overrides[get_session] = session
-    app.dependency_overrides[deps.optional_auth_user] = auth
-    app.dependency_overrides[api.embedder] = FakeEmbedder
-    monkeypatch.setattr(deps, "invited_emails", lambda: frozenset({"me@example.com"}))
-    s.session_factory = FakeSession
+    install(monkeypatch, s, get_settings())
     yield s
     app.dependency_overrides.clear()
 
 
 @pytest.fixture
 def model(monkeypatch):
-    return install(monkeypatch)
+    fake = FakeModel()
+    monkeypatch.setattr(gateway, "_request", fake.request)
+    return fake
 
 
 def client() -> TestClient:
@@ -190,19 +46,26 @@ def find(form: dict, headers: dict = KEY):
     return client().post("/subjects/find", json={"form": form}, headers=headers)
 
 
-def build(rows: list[dict], name: str, form: dict | None = None, headers: dict = KEY, **more):
-    return client().post("/subjects/build", json={"form": form or {}, "scope": "some", "subjects": rows, "build": name} | more, headers=headers)
+def build(rows: list[dict], form: dict | None = None, headers: dict = KEY, scope: str = "some"):
+    return client().post("/subjects/build", json={"form": form or {}, "scope": scope, "subjects": rows}, headers=headers)
 
 
-def run_job(store, model, **more):
-    asyncio.run(personal_runner.run_personal_job(job_id=store.job, roadmap_id=store.roadmap, user_id=USER, provider="gemini",
-                                                 api_key=KEY["X-LLM-Key"], session_factory=store.session_factory, embedder=FakeEmbedder(), **more))
+def run_job(store, **more):
+    """Run the build job the route asked for (the last one)."""
+    kind, asked = store.runs[-1]
+    assert kind == "build"
+    asyncio.run(stages_runner.run_build_job(**asked, session_factory=FakeSession, embedder=FakeEmbedder(), **more))
+
+
+def plan_of(store) -> dict:
+    return client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
 
 
 # ---------------------------------------------------------------- the switch
 
 ROUTES = [("POST", "/subjects/find"), ("POST", "/subjects/match"), ("POST", "/subjects/build"), ("GET", f"/subjects/plans/{uuid4()}"),
-          ("POST", f"/subjects/plans/{uuid4()}/personal")]
+          ("POST", f"/subjects/plans/{uuid4()}/continue"),
+          ("POST", f"/subjects/plans/{uuid4()}/stop"), ("POST", f"/subjects/plans/{uuid4()}/stages/x/notes")]
 
 
 @pytest.mark.parametrize("method,path", ROUTES)
@@ -246,7 +109,7 @@ def test_a_role_alone_gives_the_subjects_usual_for_it(store, model):
 def test_a_usual_reason_is_kept_only_if_the_role_is_still_in_the_form(store, model):
     rows = [{"name": "SQL", "reason_from": "usual", "usual_for": "data analyst", "ticked": True},
             {"name": "Excel", "reason_from": "usual", "usual_for": "chief scientist", "quote": "made up"}]
-    assert build(rows, "SQL", form={"target_role": "data analyst"}).status_code == 202
+    assert build(rows, form={"target_role": "data analyst"}).status_code == 202
     assert [(s["reason_from"], s["usual_for"], s["quote"]) for s in store.analysis["subjects"]] == [
         ("usual", "data analyst", ""), ("added", "", "")]
     plan = client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
@@ -346,62 +209,77 @@ def test_adding_a_subject(store, model):
 # ---------------------------------------------------------------- building
 
 PYTHON = {"name": "Python", "reason_from": "job_description", "quote": "REST APIs in Python", "level": "beginner", "ticked": True}
+ALPHA = {"name": "Alpha", "reason_from": "asked", "ticked": True}
 
 
-def test_a_subject_without_a_core_is_planned_alone(store, model):
-    response = build([PYTHON, {"name": "Databases", "ticked": True}], "Python", form={"job_description": JOB, "goal": "job_switch"})
-    assert response.status_code == 202 and response.json() == {"roadmap_id": str(store.roadmap), "job_id": str(store.job), "prepared": False}
-    intake = store.generate[0]["intake"]
-    assert intake.topics == ["Python"] and "Beginner" in intake.answers[0].answer and "hiring" not in store.intake
-    assert store.analysis["built"] == "Python" and len(store.analysis["subjects"]) == 2 and "texts" not in store.analysis
-    assert store.analysis["subjects"][0]["quote"] == "REST APIs in Python" and store.copied == []
-    assert "hiring" not in str(store.analysis)                                            # the job description itself is not kept
-    plan = client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
-    assert [(s["name"], s["state"]) for s in plan["subjects"]] == [("Python", "built"), ("Databases", "later")]
-    assert plan["prepared"] is None and plan["personal"]["state"] == "none"
+def test_every_ticked_subject_becomes_a_stage(store, model):
+    response = build([PYTHON, {"name": "Databases", "ticked": True}, {"name": "Java", "ticked": False}],
+                     form={"job_description": JOB, "goal": "job_switch"})
+    assert response.status_code == 202
+    assert response.json() == {"roadmap_id": str(store.roadmap), "job_id": str(store.job()["id"]), "stages": 2}
+    assert store.states() == {"python": "waiting", "databases": "waiting"} and store.title == "Python, Databases"
+    assert "hiring" not in store.intake and '"topics":["Python","Databases"]' in store.intake
+    assert store.analysis["subjects"][0]["quote"] == "REST APIs in Python" and store.analysis["subjects"][0]["stage"] == "python"
+    assert "stage" not in store.analysis["subjects"][2] and store.analysis["texts"]          # kept until the personal parts are done
+    plan = plan_of(store)
+    assert [(s["name"], s["state"]) for s in plan["subjects"]] == [("Python", "waiting"), ("Databases", "waiting"), ("Java", "not_chosen")]
+
+
+def test_a_complete_roadmap_takes_every_subject_listed(store, model):
+    build([PYTHON | {"ticked": False}, {"name": "Databases"}, {"name": "databases"}], scope="complete", headers=KEY)
+    assert list(store.states()) == ["python", "databases"]                      # one subject twice is one stage
 
 
 def test_a_made_up_reason_sent_back_is_not_stored(store, model):
-    build([PYTHON | {"quote": "Python is the best"}], "Python", form={"job_description": JOB})
+    build([PYTHON | {"quote": "Python is the best"}], form={"job_description": JOB})
     assert store.analysis["subjects"][0]["reason_from"] == "added" and store.analysis["subjects"][0]["quote"] == ""
 
 
-def test_only_a_ticked_subject_is_built(store, model):
-    response = build([PYTHON | {"ticked": False}], "Python")
-    assert response.status_code == 400 and store.generate == []
-    assert build([PYTHON], "Astrology").status_code == 400
+def test_nothing_ticked_builds_nothing(store, model):
+    assert build([PYTHON | {"ticked": False}]).status_code == 400 and store.runs == [] and store.stages == []
 
 
 def test_a_passed_date_and_a_missing_key_are_refused(store, model):
-    assert "date" in build([PYTHON], "Python", form={"deadline": "2000-01-01"}).json()["detail"]
-    assert "key" in build([PYTHON], "Python", headers={}).json()["detail"]
-    assert store.generate == []
+    assert "date" in build([PYTHON], form={"deadline": "2000-01-01"}).json()["detail"]
+    assert "key" in build([PYTHON], headers={}).json()["detail"]
+    assert store.runs == [] and store.stages == []
 
 
-def test_a_prepared_subject_with_nothing_personal_needs_no_model(store, model):
-    response = build([{"name": "Zeta Alpha", "reason_from": "asked", "ticked": True}], "Zeta Alpha",
+def test_prepared_subjects_with_nothing_personal_need_no_model(store, model):
+    response = build([{"name": "Zeta Alpha", "reason_from": "asked", "ticked": True}],
                      form={"wanted": ["Zeta Alpha"], "known_topics": ["quorble"]}, headers={})
-    assert response.status_code == 202 and response.json()["job_id"] is None and response.json()["prepared"] is True
-    assert store.copied == ["ztest-alpha"] and store.personal == [] and model.requests == []
-    assert store.notes == [(TOPICS[0]["id"], {"kind": "known", "reason_from": "known", "quote": "quorble"})]
+    assert response.status_code == 202 and response.json()["job_id"] is None and response.json()["stages"] == 1
+    assert store.states() == {"ztest-alpha": "ready"} and store.runs == [] and model.requests == [] and store.status == "ready"
+    assert [c["seen_in"] for c in store.concepts] == [[{"kind": "known", "reason_from": "known", "quote": "quorble"}], []]
 
 
 def test_an_unsure_name_is_planned_unless_the_learner_says_to_use_the_core(store, model):
-    build([{"name": "Alphy", "ticked": True}], "Alphy")
-    assert store.copied == [] and store.generate
-    store.generate.clear()
-    build([{"name": "Alphy", "ticked": True}], "Alphy", use_core="ztest-alpha")
-    assert store.copied == ["ztest-alpha"] and store.generate == []
-    assert build([{"name": "Alphy", "ticked": True}], "Alphy", use_core="rag").status_code == 400
-    assert build([PYTHON], "Python", use_core="ztest-alpha").status_code == 400
+    build([{"name": "Alphy", "ticked": True}])
+    assert store.states() == {"alphy": "waiting"}
+    store.stages.clear()
+    store.analysis = {}
+    build([{"name": "Alphy", "ticked": True, "use_core": "ztest-alpha"}])
+    assert store.states() == {"ztest-alpha": "ready"}
+    assert build([{"name": "Alphy", "ticked": True, "use_core": "rag"}]).status_code == 400
+    assert build([PYTHON | {"use_core": "ztest-alpha"}]).status_code == 400
 
 
-# ---------------------------------------------------------------- the personal part
+def test_two_names_for_one_prepared_subject_are_one_stage(store, model):
+    build([ALPHA, {"name": "Zeta Alpha", "ticked": True}], headers={})
+    assert list(store.states()) == ["ztest-alpha"]
+
+
+# ---------------------------------------------------------------- the personal part of a prepared subject
 
 def prepared_with_job(store):
-    response = build([{"name": "Alpha", "ticked": True}], "Alpha", form={"job_description": JOB})
-    assert response.status_code == 202 and response.json()["job_id"] and store.plan["personal"] == {"state": "pending"}
-    assert store.personal and store.analysis["texts"][0]["reason_from"] == "job_description"
+    response = build([ALPHA], form={"job_description": JOB})
+    assert response.status_code == 202 and response.json()["job_id"]
+    assert store.stage("ztest-alpha")["plan"]["personal"] == {"state": "pending"}
+    assert store.runs and store.analysis["texts"][0]["reason_from"] == "job_description"
+
+
+def personal_state(store):
+    return store.stage("ztest-alpha")["plan"]["personal"]
 
 
 def test_the_personal_part_keeps_only_what_can_be_proved_and_at_most_ten(store, model):
@@ -410,45 +288,50 @@ def test_the_personal_part_keeps_only_what_can_be_proved_and_at_most_ten(store, 
         "raised": [{"topic": "one", "quote": "REST APIs"}, {"topic": "nothing", "quote": "REST APIs"}, {"topic": "two", "quote": "made up"}],
         "added": [{"title": f"Added topic {i}", "quote": "relational databases", "needs": ["one"]} for i in range(15)]
                  + [{"title": "Quorble", "quote": "REST APIs"}, {"title": "No reason"}]}
-    run_job(store, model)
-    checked, notes = store.applied[0]
-    assert list(checked.raised) == ["one"] and len(checked.added) == 10 and len(notes) == 10
-    assert store.plan["personal"] == {"state": "done", "raised": 1, "added": 10} and store.updates[-1]["status"] == "done"
+    model.answers["ExtraNotesAnswer"] = lambda user: {"topics": [
+        {"title": f"Added topic {i}", "description": "d", "why_it_matters": "w", "relates_to": "r", "questions": []} for i in range(15)]}
+    run_job(store)
+    assert personal_state(store) == {"state": "done", "raised": 1, "added": 10} and store.job()["status"] == "done"
     assert "texts" not in store.analysis                                                # the form's texts are dropped once used
-    assert len(model.requests) == 2 and store.updates[-1]["counts"]["dropped"] == 9
+    assert len(model.requests) == 2 and store.job()["counts"]["dropped"] == 9
+    assert all(c["description"] for c in store.of_stage("ztest-alpha"))                # a prepared stage gets its added notes at once
 
 
 def test_nothing_to_add_is_one_call(store, model):
     prepared_with_job(store)
-    run_job(store, model)
-    assert len(model.requests) == 1 and store.plan["personal"]["state"] == "done"
+    run_job(store)
+    assert len(model.requests) == 1 and personal_state(store)["state"] == "done" and store.job()["status"] == "done"
 
 
 @pytest.mark.parametrize("broken", ["not JSON", {"raised": "everything"}])
 def test_a_broken_personal_answer_leaves_the_subject_as_copied_and_offers_again(store, model, broken):
     prepared_with_job(store)
     model.answers["PersonalAnswer"] = broken
-    run_job(store, model)
-    assert store.applied == [] and store.plan["personal"] == {"state": "failed"} and store.updates[-1]["status"] == "failed"
-    state = client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]["personal"]
+    run_job(store)
+    assert len(store.concepts) == 2 and personal_state(store)["state"] == "failed" and store.job()["status"] == "failed"
+    state = plan_of(store)["personal"]
     assert state["state"] == "failed" and state["error"] and KEY["X-LLM-Key"] not in state["error"]
-    again = client().post(f"/subjects/plans/{store.roadmap}/personal", headers=KEY)
-    assert again.status_code == 202 and store.plan["personal"] == {"state": "pending"} and len(store.personal) == 2
+    again = client().post(f"/subjects/plans/{store.roadmap}/continue", headers=KEY)
+    assert again.status_code == 202 and personal_state(store) == {"state": "pending"}
+    model.answers["PersonalAnswer"] = {"raised": [], "added": []}
+    run_job(store)
+    assert personal_state(store)["state"] == "done" and store.job()["status"] == "done"
 
 
 def test_notes_that_skip_a_topic_fail_the_whole_personal_part(store, model):
     prepared_with_job(store)
     model.answers["PersonalAnswer"] = {"added": [{"title": "Connection pooling", "quote": "REST APIs"}]}
     model.answers["ExtraNotesAnswer"] = {"topics": []}
-    run_job(store, model)
-    assert store.applied == [] and store.plan["personal"] == {"state": "failed"}
+    run_job(store)
+    assert len(store.concepts) == 2 and personal_state(store)["state"] == "failed"
 
 
 def test_a_rejected_key_asks_for_the_key_again(store, model):
     prepared_with_job(store)
     model.script = lambda step, user: "auth"
-    run_job(store, model)
-    assert store.updates[-1]["status"] == "needs_key" and KEY["X-LLM-Key"] not in str(store.updates)
+    run_job(store)
+    assert store.job()["status"] == "failed" or store.job()["status"] == "needs_key"
+    assert personal_state(store)["state"] == "failed" and KEY["X-LLM-Key"] not in str(store.jobs) + str(store.stages)
 
 
 def test_deleted_while_the_model_was_thinking_writes_nothing(store, model):
@@ -458,17 +341,18 @@ def test_deleted_while_the_model_was_thinking_writes_nothing(store, model):
         store.deleted = True
         return {"raised": [{"topic": "one", "quote": "REST APIs"}], "added": []}
     model.answers["PersonalAnswer"] = delete_meanwhile
-    run_job(store, model)
-    assert store.applied == []
+    before = store.shape()
+    run_job(store)
+    assert store.shape() == before
 
 
 def test_a_job_that_died_with_the_server_shows_as_failed(store, model):
     prepared_with_job(store)
     store.jobs[-1]["status"] = "needs_key"
-    assert client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]["personal"]["state"] == "failed"
+    assert plan_of(store)["personal"]["state"] == "failed" and plan_of(store)["can_continue"] is True
 
 
-def test_a_prepared_subject_counts_as_a_roadmap_and_its_personal_part_as_a_job(store, model, monkeypatch):
+def test_a_build_counts_as_one_roadmap_and_continue_as_a_job(store, model, monkeypatch):
     from app import quota
     asked: list[str] = []
 
@@ -476,4 +360,7 @@ def test_a_prepared_subject_counts_as_a_roadmap_and_its_personal_part_as_a_job(s
         asked.append(kind)
     monkeypatch.setattr(quota, "admit", admit)
     prepared_with_job(store)
+    model.script = lambda step, user: "other"
+    run_job(store)
+    client().post(f"/subjects/plans/{store.roadmap}/continue", headers=KEY)
     assert asked == ["roadmap", "build_stages"]

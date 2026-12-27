@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.access import require_writable
 from app.api.deps import current_user_id, invited_user_id, optional_user_id
-from app.db import curated_view_repo, path_repo, progress_repo, repo
+from app.db import curated_view_repo, path_repo, progress_repo, repo, stage_view_repo
 from app.db.session import get_session
 from app.agents import profiler
 from app.llm.gateway import LLMError, load_models
@@ -136,8 +136,10 @@ async def get_stages(
     viewer_id: str | None = Depends(optional_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> CuratedOverview:
-    """A curated roadmap's stages and modules (no concept text), for its owner or, when it is a public sample, for anybody."""
-    overview = await curated_view_repo.load_overview(session, roadmap_id, viewer_id)
+    """Stages and modules (no concept text) of a curated roadmap, for its owner or, when it is a public sample, for anybody; or of the
+    viewer's own roadmap built subject by subject."""
+    overview = (await curated_view_repo.load_overview(session, roadmap_id, viewer_id)
+                or await stage_view_repo.load_overview(session, roadmap_id, viewer_id))
     if overview is None:
         raise _not_visible(viewer_id)
     return overview
@@ -150,8 +152,9 @@ async def get_stage(
     viewer_id: str | None = Depends(optional_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> StageView:
-    """One stage of a curated roadmap: modules, concepts, study steps, and the prerequisites that cross into other stages."""
-    stage = await curated_view_repo.load_stage(session, roadmap_id, stage_id, viewer_id)
+    """One stage: modules, concepts, study steps, and the prerequisites that cross into other stages."""
+    stage = (await curated_view_repo.load_stage(session, roadmap_id, stage_id, viewer_id)
+             or await stage_view_repo.load_stage(session, roadmap_id, stage_id, viewer_id))
     if stage is None:
         raise _not_visible(viewer_id)
     return stage
@@ -177,7 +180,7 @@ async def resolve_module(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.is_prepared_by_core(session, module_id=body.module_id):
         raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
-    if await repo.has_active_job(session, roadmap_id):
+    if await repo.has_active_job(session, roadmap_id, besides_builds=True):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "resolve_module")
     job_id = await repo.create_resolve_job(session, roadmap_id, user_id, module_id=body.module_id)
@@ -209,7 +212,7 @@ async def start_build_path(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.is_prepared_by_core(session, module_id=body.module_id):
         raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
-    if await repo.has_active_job(session, roadmap_id):
+    if await repo.has_active_job(session, roadmap_id, besides_builds=True):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "build_path")
     job_id = await repo.create_build_job(session, roadmap_id, user_id, module_id=body.module_id)
@@ -281,7 +284,7 @@ async def prepare_module(
         raise HTTPException(status_code=404, detail="Module not found in this roadmap.")
     if await repo.is_prepared_by_core(session, module_id=body.module_id):
         raise HTTPException(status_code=409, detail=repo.PREPARED_ALREADY)
-    if await repo.has_active_job(session, roadmap_id):
+    if await repo.has_active_job(session, roadmap_id, besides_builds=True):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "run_roadmap")
     job_id = await repo.create_fill_job(session, roadmap_id, user_id, kind="run_roadmap", module_id=body.module_id)

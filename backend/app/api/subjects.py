@@ -4,8 +4,9 @@ subjects.py - the subject form of "New roadmap": find the subjects a learner nee
 Why this file exists:
 - "Find" stores nothing: it cleans the form, asks the model once (only if there is free text to read) and keeps a suggestion only when code finds
   its words in the form, or (for "usual for" a role) the role's name.
-- "Build" makes ONE roadmap for ONE subject (several subjects together come later). A subject with a prepared core is copied; any other goes
-  through the same planner as before.
+- "Build" makes ONE roadmap with one stage per chosen subject. A subject with a prepared core is copied at once; the others are planned one
+  after the other by a background job (pipeline/stages_runner.py), which pauses at daily limits and can be stopped and continued.
+- The notes of a planned stage are written when it is first opened (pipeline/notes_runner.py).
 - Every route answers 503 while the server setting SUBJECTS_ENABLED is off (the default), and before the database has the tables (migration 014).
 """
 from datetime import date
@@ -17,21 +18,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import quota
 from app.agents import subjects as agent
-from app.algorithms import personal, subjects as rules
+from app.algorithms import personal, stages as stage_rules, subjects as rules
 from app.api.access import NOT_FOUND, require_writable
 from app.api.deps import current_user_id, invited_user_id
 from app.api.throttle import rate_limit
-from app.db import core_repo, erase_repo, project_repo, repo, subjects_repo
+from app.db import core_repo, erase_repo, project_repo, repo, stages_repo, subjects_repo
 from app.db.session import get_session
 from app.ingestion.embedder import Embedder
 from app.limits import get_limits
 from app.llm.gateway import LLMError, load_models
-from app.pipeline.personal_runner import run_personal_job
+from app.agents import area_planner
+from app.pipeline.notes_runner import run_notes_job
 from app.pipeline.resolve_runner import get_embedder
-from app.pipeline.runner import run_generate_job
-from app.schemas.subjects import (BuildSubjects, ChosenSubject, CoreChoice, CoreOption, FindSubjects, FoundSubjects, LeftOut, MatchedSubject,
-                                  MatchSubject, PersonalState, Plan, PlanAnswer, PlanForm, PlanSubject, Prepared, SubjectBuilt, Suggestion,
-                                  TopicNote)
+from app.pipeline.stages_runner import run_build_job
+from app.schemas.subjects import (BuildJob, BuildSubjects, ChosenSubject, ContinueBuild, CoreChoice, CoreOption, FindSubjects, FoundSubjects,
+                                  LeftOut, MatchedSubject, MatchSubject, PersonalState, Plan, PlanAnswer, PlanForm, PlanSubject, Prepared,
+                                  SharedTopic, SubjectBuilt, Suggestion, TopicNote)
 from app.settings import get_settings
 
 NOT_READY = "The subject form is not switched on yet on this server."
@@ -40,11 +42,14 @@ NO_KEY = "Add your model key in Settings first."
 BAD_NAME = "That does not look like a subject's name. Use a few words, such as Operating Systems."
 NO_PROJECTS = "Projects are not switched on on this server."
 DATE_PASSED = "The date you chose has passed. Pick a later one, or leave it empty."
-NOT_TICKED = "Tick the subject you want built first."
+NOT_TICKED = "Tick the subjects you want."
 NOT_OFFERED = "That prepared subject was not offered for this one."
-NOTHING_TO_RETRY = "There is nothing to add to this roadmap."
+NOTHING_TO_CONTINUE = "There is nothing left to build in this roadmap."
+NO_STAGE = "This roadmap has no such subject."
+NOT_PLANNED_YET = "This subject is not planned yet."
 BUSY = "Another job for this roadmap is still running."
 MOST_SUBJECTS_STORED = 20
+BUILD_RUNNING = ("queued", "running")
 
 
 def switched_on() -> None:
@@ -204,7 +209,7 @@ def _checked(chosen: ChosenSubject, texts: list[rules.Source]) -> dict | None:
 
 
 @router.post("/build", status_code=202, response_model=SubjectBuilt, dependencies=[Depends(rate_limit("job"))])
-async def build_subject(
+async def build_subjects(
     body: BuildSubjects,
     background: BackgroundTasks,
     x_llm_key: Annotated[str | None, Header(alias="X-LLM-Key")] = None,
@@ -213,73 +218,106 @@ async def build_subject(
     session: AsyncSession = Depends(ready),
     vectors: Embedder = Depends(embedder),
 ) -> SubjectBuilt:
-    """Make the roadmap of one chosen subject: copy the prepared core, or plan it. What was chosen is kept with the roadmap."""
+    """One roadmap with a stage for every chosen subject. Prepared subjects are copied now; the others are planned by a background job."""
     provider = _provider(x_llm_provider)
     form, texts, _, _ = await _read_form(session, body.form, user_id)
     today = date.today()
     if form.deadline and rules.deadline_days(form, today) is None:
         raise HTTPException(status_code=400, detail=DATE_PASSED)
-    rows = [row for row in (_checked(s, texts) for s in body.subjects[:MOST_SUBJECTS_STORED]) if row]
-    build = next((row for row in rows if rules.same_name(row["name"], body.build)), None)
-    if build is None or (body.scope == "some" and not build["ticked"]):
+    rows, asked = [], []
+    for subject in body.subjects[:MOST_SUBJECTS_STORED]:
+        row = _checked(subject, texts)
+        if row and not any(rules.same_name(row["name"], other["name"]) for other in rows):
+            rows.append(row)
+            asked.append(subject.use_core)
+    wanted = [(row, use) for row, use in zip(rows, asked) if body.scope == "complete" or row["ticked"]]
+    wanted = wanted[:get_limits().subjects.max_subjects]
+    if not wanted:
         raise HTTPException(status_code=400, detail=NOT_TICKED)
 
-    match = await core_repo.find_core(session, build["name"], vectors)
-    if body.use_core and body.use_core not in match.subjects:
-        raise HTTPException(status_code=400, detail=NOT_OFFERED)
-    core = match.subjects[0] if match.kind == "matched" else body.use_core
-    needs_model = core is None or bool(texts)
-    if needs_model and not x_llm_key:
+    chosen, cores = [], set()                # (row, the prepared subject to copy or None)
+    for row, use in wanted:
+        match = await core_repo.find_core(session, row["name"], vectors)
+        if use and use not in match.subjects:
+            raise HTTPException(status_code=400, detail=NOT_OFFERED)
+        core = match.subjects[0] if match.kind == "matched" else use
+        if core is None:
+            chosen.append((row, None))
+        elif core not in cores:              # two names for one prepared subject: it is added once
+            cores.add(core)
+            chosen.append((row, core))
+    needs_job = bool(texts) or any(core is None for _, core in chosen)
+    if needs_job and not x_llm_key:
         raise HTTPException(status_code=400, detail=NO_KEY)
-    analysis = {"scope": body.scope, "built": build["name"], "subjects": rows}
-    intake = rules.intake_for(form, build["name"], build["level"], today)
 
-    if core is None:
-        await quota.admit(session, user_id, "roadmap")
-        roadmap_id, job_id = await repo.create_roadmap_and_job(session, user_id, intake)
-        await subjects_repo.save_analysis(session, roadmap_id, analysis)
-        await session.commit()
-        background.add_task(run_generate_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, intake=intake, provider=provider,
-                            api_key=x_llm_key)
-        return SubjectBuilt(roadmap_id=roadmap_id, job_id=job_id)
+    await quota.admit(session, user_id, "roadmap")          # one roadmap of the day, however many subjects; also refuses while a job runs
+    intake = stage_rules.roadmap_intake(form, [(row["name"], row["level"]) for row, _ in chosen], today)
+    published = await core_repo.current_cores(session) if cores else {}
+    names = [published[core].core.title if core else row["name"] for row, core in chosen]
+    title = ", ".join(names) if len(names) <= 3 else f"{', '.join(names[:3])} and {len(names) - 3} more"
+    planner = area_planner.NAME if get_settings().new_planner else "architect"
+    roadmap_id = await stages_repo.create_roadmap(session, user_id, title=title, topics=names, intake_json=intake.model_dump_json(),
+                                                  planner=planner)
+    slugs = set(cores)
+    for number, (row, core) in enumerate(chosen):
+        personal_state = {"state": "pending"} if texts else None
+        if core is None:
+            slug = stage_rules.stage_slug(row["name"], slugs)
+            slugs.add(slug)
+            plan = {"subject": row["name"], "listed": number} | ({"personal": personal_state} if personal_state else {})
+            await stages_repo.add_stage(session, roadmap_id, slug=slug, title=row["name"], position=number + 1, level=row["level"],
+                                        reason=_reason(row), plan=plan)
+        else:
+            slug = core
+            try:
+                await core_repo.copy_core(session, user_id, core, roadmap_id)
+            except core_repo.CoreRefused as err:
+                raise HTTPException(status_code=409, detail=str(err)) from None
+            patch = {"listed": number, "subject": row["name"]} | ({"personal": personal_state} if personal_state else {})
+            await stages_repo.set_stage(session, roadmap_id, slug, patch=patch)
+            own = await subjects_repo.topics(session, roadmap_id, slug)
+            said = personal.known([(t["slug"], t["title"]) for t in own], form.known_topics)
+            for topic in own:
+                if topic["slug"] in said:
+                    await subjects_repo.add_note(session, topic["id"], {"kind": "known", "reason_from": "known", "quote": said[topic["slug"]]})
+        row["stage"] = slug
 
-    await quota.admit(session, user_id, "roadmap")
-    try:
-        copied = await core_repo.copy_core(session, user_id, core)
-    except core_repo.CoreRefused as err:
-        raise HTTPException(status_code=409, detail=str(err)) from None
-    roadmap_id = UUID(copied.roadmap_id)
-    await subjects_repo.set_intake(session, roadmap_id, intake.model_dump_json())
-    own = await subjects_repo.topics(session, roadmap_id, core)
-    said = personal.known([(t["slug"], t["title"]) for t in own], form.known_topics)
-    for topic in own:
-        if topic["slug"] in said:
-            await subjects_repo.add_note(session, topic["id"], {"kind": "known", "reason_from": "known", "quote": said[topic["slug"]]})
-    job_id = None
+    analysis = {"scope": body.scope, "subjects": rows}
     if texts:
-        await quota.admit(session, user_id, "build_stages")
-        job_id = await subjects_repo.create_job(session, roadmap_id, user_id)
         analysis["texts"] = [{"reason_from": t.reason_from, "text": t.text, "project": t.project} for t in texts]
-        await subjects_repo.set_personal(session, roadmap_id, core, {"state": "pending"})
-    analysis["core"] = core
     await subjects_repo.save_analysis(session, roadmap_id, analysis)
+    job_id = await subjects_repo.create_job(session, roadmap_id, user_id) if needs_job else None
+    await stages_repo.set_status(session, roadmap_id)
     await session.commit()
     if job_id:
-        background.add_task(run_personal_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key)
-    return SubjectBuilt(roadmap_id=roadmap_id, job_id=job_id, prepared=True)
+        background.add_task(run_build_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key)
+    return SubjectBuilt(roadmap_id=roadmap_id, job_id=job_id, stages=len(chosen))
 
 
-def _personal_state(stage: dict, job: dict | None) -> PersonalState:
+def _reason(row: dict) -> str:
+    return row["quote"] or (f"usual for {row['usual_for']}" if row["usual_for"] else "")
+
+
+def _personal_state(stage: dict, building: bool, job_id: UUID | None) -> PersonalState:
     stored = stage["plan"].get("personal")
     if not stored:
         return PersonalState()
-    state = PersonalState(state=stored["state"], raised=stored.get("raised", 0), added=stored.get("added", 0),
-                          job_id=job["id"] if job else None)
-    if state.state == "pending" and (job is None or job["status"] not in ("queued", "running")):
-        state.state = "failed"                                        # the job ended without saying so (a server restart)
-    if state.state == "failed" and job:
-        state.error = repo.split_error(job["error"])[1]
+    state = PersonalState(state=stored["state"], raised=stored.get("raised", 0), added=stored.get("added", 0), job_id=job_id,
+                          error=stored.get("error") or None)
+    if state.state == "pending" and not building and stage["state"] == "ready":
+        state.state = "failed"                                        # the job ended without saying so (a stop, a server restart)
     return state
+
+
+async def _built(session: AsyncSession, roadmap_id: UUID, user_id: str) -> dict:
+    """The caller's own roadmap made with the form, or 404."""
+    access = await repo.roadmap_access(session, roadmap_id, user_id)
+    if access is None or not access.is_owner or access.is_project:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    built = await subjects_repo.load_built(session, roadmap_id, user_id)
+    if built is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return built
 
 
 @router.get("/plans/{roadmap_id}", response_model=PlanAnswer, dependencies=[Depends(rate_limit("read"))])
@@ -288,53 +326,147 @@ async def get_plan(
     user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(ready),
 ) -> PlanAnswer:
-    """What the subject form made: the subjects and their reasons, whether a prepared one was used, the state of the personal part."""
+    """What the subject form made: every subject with its reason and state, the personal part, and what can be done next."""
     access = await repo.roadmap_access(session, roadmap_id, user_id)
     if access is None or not access.is_owner or access.is_project:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     built = await subjects_repo.load_built(session, roadmap_id, user_id)
     if built is None:
         return PlanAnswer()
-    analysis = built["analysis"]
-    subjects = [PlanSubject(state="built" if s["name"] == analysis["built"] else
-                            "later" if analysis["scope"] == "complete" or s["ticked"] else "not_chosen",
-                            usual_for=s.get("usual_for", ""), **{k: s[k] for k in ("name", "reason_from", "quote", "project", "level")})
-                for s in analysis["subjects"]]
-    plan = Plan(scope=analysis["scope"], subjects=subjects)
-    stage = next((s for s in built["stages"] if s["slug"] == analysis.get("core")), None)
-    if stage:
-        copy = stage["plan"]["core"]
-        stored = await core_repo.load_version(session, copy["subject"], copy["version"])
-        if stored:
-            plan.prepared = Prepared(subject=stored.subject, title=stored.core.title, version=stored.version, published_on=stored.published_on)
-        plan.personal = _personal_state(stage, built["job"])
-        notes, prepared_concepts, module_id = await subjects_repo.notes_of(session, roadmap_id)
-        plan.notes = {concept: [TopicNote.model_validate(n) for n in entries] for concept, entries in notes.items()}
-        plan.prepared_concepts, plan.module_id = prepared_concepts, module_id
+    analysis, job = built["analysis"], built["job"]
+    active = await stages_repo.active_jobs(session, roadmap_id)
+    building = any(j["kind"] == "build_stages" for j in active)
+    counts = await stages_repo.stage_counts(session, roadmap_id)
+    titles = {stage["slug"]: stage["title"] for stage in built["stages"]}
+    rows = {row.get("stage"): row for row in analysis["subjects"] if row.get("stage")}
+    subjects, personal_states, pause = [], [], ""
+    for stage in built["stages"]:
+        row = rows.get(stage["slug"]) or {"name": stage["title"], "reason_from": "added", "quote": "", "project": "", "level": stage["level"]}
+        state = stage_rules.shown_state(stage["state"], building)
+        topics, written, _ = counts.get(stage["slug"], (0, 0, 0))
+        prepared = None
+        if "core" in stage["plan"]:
+            copy = stage["plan"]["core"]
+            stored = await core_repo.load_version(session, copy["subject"], copy["version"])
+            if stored:
+                prepared = Prepared(subject=stored.subject, title=stored.core.title, version=stored.version, published_on=stored.published_on)
+        fitted = _personal_state(stage, building, job["id"] if job else None)
+        personal_states.append(fitted)
+        if state == "paused":
+            pause = pause or stage["plan"].get("pause") or ("stopped" if job and repo.split_error(job["error"])[0] == "stopped" else "")
+        shared = [SharedTopic(title=i["title"], with_title=i["with_title"], stage=titles.get(i["stage"], ""))
+                  for i in stage["plan"].get("shared", []) if "title" in i]
+        subjects.append(PlanSubject(state=state, stage=stage["slug"], title=stage["title"], error=stage["plan"].get("error") or "",
+                                    basic=bool(stage["basic"]), prepared=prepared, personal=fitted, topics=topics, written=written,
+                                    shared=shared, usual_for=row.get("usual_for", ""),
+                                    **{k: row[k] for k in ("name", "reason_from", "quote", "project", "level")}))
+    subjects += [PlanSubject(state="not_chosen", usual_for=row.get("usual_for", ""),
+                             **{k: row[k] for k in ("name", "reason_from", "quote", "project", "level")})
+                 for row in analysis["subjects"] if not row.get("stage")]
+
+    states = [p.state for p in personal_states]
+    together = PersonalState(
+        # "pending" only while a build runs: a paused roadmap's later stages get their part when they are planned
+        state="pending" if "pending" in states and building else "failed" if "failed" in states else "done" if "done" in states else "none",
+        raised=sum(p.raised for p in personal_states), added=sum(p.added for p in personal_states),
+        job_id=job["id"] if job else None, error=next((p.error for p in personal_states if p.error), None))
+    if together.state == "failed" and not together.error and job:
+        together.error = repo.split_error(job["error"])[1] or None
+    notes, prepared_concepts, module_id = await subjects_repo.notes_of(session, roadmap_id)
+    intake = built["intake"]
+    days = intake.get("deadline_days")
+    plan = Plan(
+        scope=analysis["scope"], subjects=subjects, personal=together, module_id=module_id, prepared_concepts=prepared_concepts,
+        notes={concept: [TopicNote.model_validate(n) for n in entries] for concept, entries in notes.items()},
+        job=BuildJob(id=job["id"], status=job["status"]) if job else None,
+        writing={j["stage_slug"]: j["id"] for j in active if j["kind"] == "write_notes" and j["stage_slug"]},
+        can_continue=not building and (any(s["state"] != "ready" for s in built["stages"]) or together.state == "failed"),
+        pause=pause,
+        hours_planned=round(sum(minutes for _, _, minutes in counts.values()) / 60),
+        hours_available=round(intake.get("weekly_hours", 0) * days / 7) if days else None)
     return PlanAnswer(plan=plan)
 
 
-@router.post("/plans/{roadmap_id}/personal", status_code=202, response_model=SubjectBuilt, dependencies=[Depends(rate_limit("job"))])
-async def retry_personal(
+@router.post("/plans/{roadmap_id}/continue", status_code=202, response_model=SubjectBuilt, dependencies=[Depends(rate_limit("job"))])
+async def continue_build(
     roadmap_id: UUID,
+    background: BackgroundTasks,
+    x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
+    x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
+    body: ContinueBuild | None = None,
+    user_id: str = Depends(invited_user_id),
+    session: AsyncSession = Depends(ready),
+) -> SubjectBuilt:
+    """"Continue" (and "Try again"): plan the subjects that are waiting, paused or failed, and add personal parts that failed."""
+    provider = _provider(x_llm_provider)
+    await require_writable(session, roadmap_id, user_id)
+    built = await _built(session, roadmap_id, user_id)
+    if any(j["kind"] == "build_stages" for j in await stages_repo.active_jobs(session, roadmap_id)):
+        raise HTTPException(status_code=409, detail=BUSY)
+    failed = [s for s in built["stages"] if s["plan"].get("personal", {}).get("state") in ("pending", "failed")]
+    if not failed and all(s["state"] == "ready" for s in built["stages"]):
+        raise HTTPException(status_code=409, detail=NOTHING_TO_CONTINUE)
+    await quota.admit(session, user_id, "build_stages")
+    job_id = await subjects_repo.create_job(session, roadmap_id, user_id)
+    for stage in failed:
+        await subjects_repo.set_personal(session, roadmap_id, stage["slug"], {"state": "pending"})
+    await stages_repo.set_status(session, roadmap_id)
+    await session.commit()
+    background.add_task(run_build_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key,
+                        light=bool(body and body.light))
+    return SubjectBuilt(roadmap_id=roadmap_id, job_id=job_id, stages=len(built["stages"]))
+
+
+@router.post("/plans/{roadmap_id}/stop", response_model=SubjectBuilt, dependencies=[Depends(rate_limit("job"))])
+async def stop_build(
+    roadmap_id: UUID,
+    user_id: str = Depends(invited_user_id),
+    session: AsyncSession = Depends(ready),
+) -> SubjectBuilt:
+    """"Stop": the running build and notes jobs write nothing more. What is finished stays, and "Continue" goes on later."""
+    await require_writable(session, roadmap_id, user_id)
+    built = await _built(session, roadmap_id, user_id)
+    if await stages_repo.stop_jobs(session, roadmap_id):
+        for stage in built["stages"]:
+            if stage["state"] == "planning":
+                await stages_repo.set_stage(session, roadmap_id, stage["slug"], state="paused",
+                                            patch={"pause": "stopped", "error": stages_repo.STOPPED})
+        await stages_repo.set_status(session, roadmap_id)
+        await session.commit()
+    return SubjectBuilt(roadmap_id=roadmap_id, stages=len(built["stages"]))
+
+
+@router.post("/plans/{roadmap_id}/stages/{stage}/notes", status_code=202, response_model=SubjectBuilt,
+             dependencies=[Depends(rate_limit("job"))])
+async def write_stage_notes(
+    roadmap_id: UUID,
+    stage: str,
     background: BackgroundTasks,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
     user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(ready),
 ) -> SubjectBuilt:
-    """"Personal part not added yet: try again"."""
+    """The notes of one planned stage, asked for when it is first opened. Nothing to write, or already being written: no new job."""
     provider = _provider(x_llm_provider)
     await require_writable(session, roadmap_id, user_id)
-    if await repo.has_active_job(session, roadmap_id):
+    built = await _built(session, roadmap_id, user_id)
+    row = next((s for s in built["stages"] if s["slug"] == stage), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail=NO_STAGE)
+    if row["state"] != "ready":
+        raise HTTPException(status_code=409, detail=NOT_PLANNED_YET)
+    topics, written, _ = (await stages_repo.stage_counts(session, roadmap_id)).get(stage, (0, 0, 0))
+    if "outline" not in row["plan"] or written >= topics:
+        return SubjectBuilt(roadmap_id=roadmap_id)
+    for job in await stages_repo.active_jobs(session, roadmap_id):
+        if job["kind"] == "write_notes" and job["stage_slug"] == stage:
+            return SubjectBuilt(roadmap_id=roadmap_id, job_id=job["id"])
+    if await repo.has_active_job(session, roadmap_id, besides_builds=True):
         raise HTTPException(status_code=409, detail=BUSY)
-    built = await subjects_repo.load_built(session, roadmap_id, user_id)
-    stage = next((s for s in built["stages"] if s["plan"].get("personal", {}).get("state") in ("pending", "failed")), None) if built else None
-    if stage is None:
-        raise HTTPException(status_code=409, detail=NOTHING_TO_RETRY)
-    await quota.admit(session, user_id, "build_stages")
-    job_id = await subjects_repo.create_job(session, roadmap_id, user_id)
-    await subjects_repo.set_personal(session, roadmap_id, stage["slug"], {"state": "pending"})
+    await quota.admit(session, user_id, "write_notes")
+    job_id = await stages_repo.create_notes_job(session, roadmap_id, user_id, stage)
     await session.commit()
-    background.add_task(run_personal_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, provider=provider, api_key=x_llm_key)
-    return SubjectBuilt(roadmap_id=roadmap_id, job_id=job_id, prepared=True)
+    background.add_task(run_notes_job, job_id=job_id, roadmap_id=roadmap_id, user_id=user_id, stage=stage, provider=provider,
+                        api_key=x_llm_key)
+    return SubjectBuilt(roadmap_id=roadmap_id, job_id=job_id)

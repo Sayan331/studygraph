@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from app.api import deps, jobs, keys, nodes, projects, roadmaps, subjects
 from app.auth import AuthUser, JwksCache
-from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, project_repo, quota_repo, repo, subjects_repo
+from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, project_repo, quota_repo, repo, stage_view_repo, subjects_repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.main import app
@@ -117,10 +117,12 @@ ROUTES = {
     ("POST", "/projects/{project_id}/questions/{question_id}/reason"): ("own_work", lambda r: {"reason": "It was simple."}, KEY_HEADER),
     ("POST", "/subjects/find"): ("invited", lambda r: {"form": {"wanted": ["RAG"]}}, {}),
     ("POST", "/subjects/match"): ("invited", lambda r: {"name": "RAG"}, {}),
-    ("POST", "/subjects/build"): ("invited", lambda r: {"form": {}, "scope": "some", "build": "RAG",
+    ("POST", "/subjects/build"): ("invited", lambda r: {"form": {}, "scope": "some",
                                                         "subjects": [{"name": "RAG", "ticked": True}]}, KEY_HEADER),
     ("GET", "/subjects/plans/{roadmap_id}"): ("own", None, {}),
-    ("POST", "/subjects/plans/{roadmap_id}/personal"): ("write", None, KEY_HEADER),
+    ("POST", "/subjects/plans/{roadmap_id}/continue"): ("write", None, KEY_HEADER),
+    ("POST", "/subjects/plans/{roadmap_id}/stop"): ("write", None, {}),
+    ("POST", "/subjects/plans/{roadmap_id}/stages/{stage}/notes"): ("write", None, KEY_HEADER),
 }
 
 
@@ -343,13 +345,29 @@ def world(monkeypatch):
     async def load_built(s, rid, uid):
         if uid != OWNER or w.of(rid) is not PRIVATE:
             return None
-        return {"analysis": {"scope": "some", "built": "RAG", "core": "rag", "subjects": []}, "intake": {}, "job": None,
-                "stages": [{"slug": "rag", "title": "RAG", "plan": {"core": {"subject": "rag", "version": 1}, "personal": {"state": "failed"}}}]}
+        return {"analysis": {"scope": "some", "subjects": []}, "intake": {}, "plan": {}, "status": "ready", "job": None,
+                "stages": [{"slug": "rag", "title": "RAG", "state": "ready", "level": None, "basic": False,
+                            "plan": {"outline": {}, "core": {"subject": "rag", "version": 1}, "personal": {"state": "failed"}}}]}
+
+    async def one_stage_counts(s, rid):
+        return {"rag": (2, 0, 60)}
+
+    async def no_jobs(s, rid):
+        return []
+
+    async def new_roadmap(s, uid, **_):
+        return uuid4()
+
+    async def one_stopped(s, rid):
+        return 1
 
     async def notes_of(s, rid):
         return {}, [], None
 
     async def no_version(s, subject, version):
+        return None
+
+    async def nothing(*args):
         return None
 
     def task(name):
@@ -360,6 +378,7 @@ def world(monkeypatch):
     for mod, name, fn in [
         (repo, "roadmap_access", roadmap_access), (repo, "load_roadmap", load_roadmap), (path_repo, "load_path", load_path),
         (curated_view_repo, "load_overview", load_overview), (curated_view_repo, "load_stage", load_stage),
+        (stage_view_repo, "load_overview", nothing), (stage_view_repo, "load_stage", nothing),
         (repo, "module_exists", module_exists), (repo, "is_prepared_by_core", not_prepared), (repo, "module_ids", module_ids), (repo, "concept_location", concept_location),
         (repo, "roadmap_of_concept", roadmap_of_concept), (repo, "get_job", get_job),
         (repo, "load_resume_state", load_resume_state), (repo, "has_active_job", no), (repo, "has_saved_work", no), (repo, "create_resolve_job", new_job),
@@ -375,7 +394,10 @@ def world(monkeypatch):
         (erase_repo, "_forget_person", forget),
         (subjects_repo, "load_built", load_built), (subjects_repo, "save_analysis", noop), (subjects_repo, "create_job", new_job),
         (subjects_repo, "set_personal", noop), (subjects_repo, "notes_of", notes_of), (subjects.core_repo, "load_version", no_version),
-        (subjects, "run_generate_job", task("subject")), (subjects, "run_personal_job", task("personal")),
+        (subjects.stages_repo, "stage_counts", one_stage_counts), (subjects.stages_repo, "active_jobs", no_jobs),
+        (subjects.stages_repo, "stop_jobs", one_stopped), (subjects.stages_repo, "set_stage", noop), (subjects.stages_repo, "set_status", noop),
+        (subjects.stages_repo, "create_notes_job", new_job), (subjects.stages_repo, "create_roadmap", new_roadmap),
+        (subjects.stages_repo, "add_stage", noop), (subjects, "run_build_job", task("build")), (subjects, "run_notes_job", task("notes")),
         (roadmaps, "prepare_numbers", prepare_numbers), (roadmaps, "estimate_prepare", estimate),
         (roadmaps.profiler, "ask_questions", ask_questions), (keys, "complete", complete),
         (roadmaps, "run_resolve_job", task("resolve")), (roadmaps, "run_build_path_job", task("build_path")),
@@ -392,7 +414,7 @@ WHO = {"anon": None, "uninvited": NEWBIE, "stranger": STRANGER, "owner": OWNER}
 
 
 def call(client: TestClient, method: str, template: str, target: Roadmap, extra_headers: dict, body):
-    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one", project_id=target.project,
+    path = template.format(roadmap_id=target.id, concept_id=target.concept, job_id=target.job, stage_id="one", stage="rag", project_id=target.project,
                            question_id=target.question)
     if template == "/projects/repos":
         path += "?username=asha"

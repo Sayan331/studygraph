@@ -36,8 +36,11 @@ SPENDS: dict[str, tuple[bool, bool, bool]] = {
     "regenerate_node": (True, True, True),
     "run_roadmap": (True, True, True),
     "project_questions": (False, False, False),     # the learner's own model key, and GitHub's free requests
-    "build_stages": (False, False, False),          # the personal part of a prepared subject: the learner's own model key
+    "build_stages": (False, False, False),          # planning several subjects: the learner's own model key, 2 web searches counted by the job
+    "write_notes": (False, False, False),           # the notes of one stage, written when it is first opened
 }
+BUILDS = {"roadmap", "retry", "build_stages"}       # a build of later subjects may run for a long time: other work need not wait for it
+QUESTION_KINDS = {"project_questions", "write_notes"}      # one daily limit together: many small jobs that use only the learner's key
 COUNTS_AS_JOB = {"resolve_module", "build_path", "fill_gaps", "run_roadmap", "regenerate_node", "build_stages"}
 COUNTS_AS_GENERATE = {"roadmap", "retry"}       # both start a "generate" job: the first attempt and every retry share one daily cap
 
@@ -70,7 +73,8 @@ def decide(kind: str, usage: Usage, limits: Limits, now: datetime) -> Refusal | 
         raise ValueError(f"unknown kind of work: {kind}")
     q = limits.per_user
     tomorrow = seconds_to_utc_midnight(now)
-    if usage.running_jobs >= q.running_jobs:
+    running = usage.running_jobs - (0 if kind in BUILDS else usage.running_builds)
+    if running >= q.running_jobs:
         return Refusal("You already have a job running. Wait for it to finish (it shows in your roadmap), then start the next one.", 60)
     if kind == "roadmap" and usage.roadmaps_today >= q.roadmaps_per_day:
         return Refusal(f"You have already made {q.roadmaps_per_day} roadmaps today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
@@ -79,8 +83,9 @@ def decide(kind: str, usage: Usage, limits: Limits, now: datetime) -> Refusal | 
                        f"The limit resets {_in(tomorrow)}.", tomorrow)
     if kind in COUNTS_AS_JOB and usage.jobs_today >= q.jobs_per_day:
         return Refusal(f"You have already started {q.jobs_per_day} jobs today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
-    if kind == "project_questions" and usage.question_jobs_today >= q.question_jobs_per_day:
-        return Refusal(f"You have already started {q.question_jobs_per_day} project question jobs today, which is the daily limit. The limit resets {_in(tomorrow)}.", tomorrow)
+    if kind in QUESTION_KINDS and usage.question_jobs_today >= q.question_jobs_per_day:
+        return Refusal(f"You have already started {q.question_jobs_per_day} notes or project question jobs today, which is the daily limit. "
+                       f"The limit resets {_in(tomorrow)}.", tomorrow)
     credits, web, searches = SPENDS[kind]
     if credits and usage.credits_this_cycle >= q.supadata_credits_per_cycle:
         reset = next_cycle_reset(now.astimezone(timezone.utc).date(), limits.supadata.credit_reset_day)

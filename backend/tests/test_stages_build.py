@@ -1,0 +1,521 @@
+"""
+test_stages_build.py - a roadmap of several subjects: the order of the stages, pauses, stop and retry at every model call, one failed subject,
+deleting during a build, ten subjects, and the notes written when a stage is first opened.
+
+Why this file exists: a build of many subjects runs for a long time and can be interrupted anywhere. Whatever happens, what was finished must be
+whole, nothing may be written after a stop or a delete, and "Continue" must end where an uninterrupted build ends. No real model or database.
+"""
+import asyncio
+from collections import Counter
+
+import pytest
+
+from app.algorithms import stages as rules
+from app.ingestion.embedder import FakeEmbedder
+from app.llm.gateway import load_models, resolve_model
+from app.main import app
+from app.pipeline import notes_runner, stages_runner
+from app.schemas.graph import ConceptOutline
+from app.settings import get_settings
+from tests.fakes_stages import FakeModel, FakeSession, Store, install
+from tests.fakes_subjects import JOB
+from tests.test_subject_routes import ALPHA, KEY, build, client, model, plan_of, run_job, store  # noqa: F401  (pytest fixtures)
+
+STRONG = resolve_model("gemini", "strong")
+
+
+def ticked(*names: str) -> list[dict]:
+    return [{"name": n, "ticked": True} for n in names]
+
+
+def plain(store, model, *names: str, form: dict | None = None):  # noqa: F811
+    assert build(ticked(*names), form=form).status_code == 202
+    run_job(store)
+
+
+def whole(store) -> None:  # noqa: F811
+    """A stage is either fully there or not at all, and positions have no holes."""
+    for stage in store.stages:
+        rows = store.of_stage(stage["slug"])
+        assert bool(rows) == (stage["state"] == "ready"), (stage["slug"], stage["state"], len(rows))
+        assert set(c["id"] for c in rows) <= set(store.steps)
+    assert sorted(m["position"] for m in store.modules) == list(range(1, len(store.modules) + 1))
+    assert len(store.steps) == len(set(store.steps)) == len(store.concepts)
+
+
+def continue_build(store, light: bool = False):  # noqa: F811
+    response = client().post(f"/subjects/plans/{store.roadmap}/continue", headers=KEY, json={"light": light})
+    assert response.status_code == 202, response.text
+    run_job(store)
+
+
+# ---------------------------------------------------------------- the rules in code
+
+def test_stage_names_are_short_and_unique():
+    taken = {"ztest-alpha"}
+    assert rules.stage_slug("Operating Systems", taken) == "operating-systems"
+    assert rules.stage_slug("C++ / C#", taken) == "c-c" and rules.stage_slug("!!!", taken) == "subject"
+    long = "Distributed systems and their many many failure modes"
+    first = rules.stage_slug(long, taken)
+    second = rules.stage_slug(long, taken | {first})
+    assert len(first) <= 30 and len(second) <= 30 and first != second and "." not in first
+
+
+def test_stages_move_only_when_one_needs_another():
+    assert rules.order_stages(["a", "b", "c"], {}) == ["a", "b", "c"]
+    assert rules.order_stages(["a", "b", "c"], {"a": {"c"}}) == ["b", "c", "a"]
+    assert rules.order_stages(["a", "b"], {"a": {"b"}, "b": {"a"}}) == ["a", "b"]          # a circle: list order
+
+
+def test_a_number_keeps_two_close_topics_apart():
+    vectors = asyncio.run(FakeEmbedder().embed(["Layer 4 load balancing", "Layer 7 load balancing", "Indexing", "Indexing"]))
+    assert rules.close_pairs([("x", "Layer 4 load balancing")], [("y", "Layer 7 load balancing")], vectors[:1], vectors[1:2], 0.5) == []
+    assert rules.close_pairs([("x", "Indexing")], [("y", "Indexing")], vectors[2:3], vectors[3:], 0.79) == [("x", "y")]
+
+
+def test_a_removed_topic_hands_its_links_to_the_earlier_one():
+    outline = ConceptOutline.model_validate({
+        "modules": [{"slug": "m1", "title": "A"}, {"slug": "m2", "title": "B"}],
+        "concepts": [{"slug": s, "title": s, "module": m, "level": "core", "summary": "x", "est_minutes": 30}
+                     for s, m in (("a", "m1"), ("b", "m2"), ("c", "m2"))],
+        "edges": [{"source": "a", "target": "b", "kind": "prerequisite"}, {"source": "b", "target": "c", "kind": "uses"}]})
+    kept, links = rules.without_shared(outline, {"a": "old-1"})
+    assert [c.slug for c in kept.concepts] == ["b", "c"] and [m.slug for m in kept.modules] == ["m2"] and links == [("old-1", "b")]
+    assert [(e.source, e.target) for e in kept.edges] == [("b", "c")]
+
+
+def test_levels_about_other_subjects_are_not_shown_to_one_stage():
+    from app.schemas.profile import LearnerProfile
+    levels = [{"domain": d, "level": "beginner", "reason": "said"} for d in ("Databases", "System Design", "Algebra")]
+    profile = LearnerProfile.model_validate({"levels": levels, "known_concepts": [], "target_depth": "core", "deadline_days": None,
+                                             "feasibility": "comfortable", "feasibility_note": "x"})
+    mine = rules.stage_profile(profile, "Databases", ["System Design"])
+    assert [x.domain for x in mine.levels] == ["Databases", "Algebra"]
+
+
+# ---------------------------------------------------------------- a build that goes through
+
+def test_three_subjects_become_three_planned_stages(store, model):  # noqa: F811
+    plain(store, model, "Python", "Databases", "System Design")
+    assert store.states() == {"python": "ready", "databases": "ready", "system-design": "ready"} and store.status == "ready"
+    whole(store)
+    counts = store.job()["counts"]
+    assert store.job()["status"] == "done" and counts["stages_planned"] == 3 and counts["stages_ready"] == 3
+    assert [r["step"] for r in model.requests] == ["LearnerProfile", "MarketSnapshot"] + ["ConceptOutline"] * 3
+    assert all(c["slug"].split(".")[0] in ("python", "databases", "system-design") and c["description"] == "" for c in store.concepts)
+    must = Counter(c["priority"] for c in store.of_stage("python"))
+    assert must == {"must": 10, "good": 16} and all(c["interview_first"] == (c["priority"] == "must") for c in store.concepts)
+    order = {c["id"]: c["slug"].split(".")[0] for c in store.concepts}
+    assert [order[i] for i in store.steps] == sorted([order[i] for i in store.steps], key=["python", "databases", "system-design"].index)
+    plan = plan_of(store)
+    assert plan["can_continue"] is False and plan["pause"] == "" and plan["hours_planned"] == 39 and plan["hours_available"] is None
+    assert [(s["topics"], s["written"], s["basic"]) for s in plan["subjects"]] == [(26, 0, False)] * 3
+
+
+def test_a_date_gives_the_hours_there_are(store, model):  # noqa: F811
+    from datetime import date, timedelta
+    plain(store, model, "Python", "Databases", form={"deadline": str(date.today() + timedelta(days=14)), "weekly_hours": 40})
+    assert plan_of(store)["hours_available"] == 80 and plan_of(store)["hours_planned"] == 26
+
+
+def test_prepared_first_and_the_personal_part_for_planned_subjects_too(store, model):  # noqa: F811
+    model.answers["PersonalAnswer"] = lambda user: (
+        {"raised": [{"topic": "one", "quote": "REST APIs"}], "added": []} if "Quorble" in user else
+        {"raised": [], "added": [{"title": "Connection pooling", "quote": "relational databases", "needs": []}]})
+    assert build(ticked("Python") + [ALPHA], form={"job_description": JOB}).status_code == 202
+    assert store.states() == {"python": "waiting", "ztest-alpha": "ready"}                  # prepared: usable before the job runs
+    run_job(store)
+    assert store.states() == {"python": "ready", "ztest-alpha": "ready"} and store.job()["status"] == "done"
+    assert [r["step"] for r in model.requests] == ["PersonalAnswer", "LearnerProfile", "MarketSnapshot", "ConceptOutline", "PersonalAnswer"]
+    extra = next(c for c in store.concepts if c["title"] == "Connection pooling")
+    assert extra["slug"] == "python.you-1" and extra["description"] == ""                   # its notes come with the stage's notes
+    assert "texts" not in store.analysis and store.stage("python")["plan"]["personal"] == {"state": "done", "raised": 0, "added": 1}
+    plan = plan_of(store)
+    assert plan["personal"] == {"state": "done", "raised": 1, "added": 1, "job_id": str(store.job()["id"]), "error": None}
+    whole(store)
+
+
+def test_at_most_twelve_subjects(store, model):  # noqa: F811
+    response = build(ticked(*[f"Subject {n}" for n in range(14)]))
+    assert response.json()["stages"] == 12 and len(store.stages) == 12
+
+
+def test_ten_subjects(store, model):  # noqa: F811
+    names = ["Python", "Databases", "Operating Systems", "Computer Networks", "System Design", "Git", "Docker", "Algorithms",
+             "Testing", "Security"]
+    plain(store, model, *names)
+    assert [s["state"] for s in store.stages] == ["ready"] * 10 and len(store.concepts) == 260 and store.job()["status"] == "done"
+    assert len(model.requests) == 12 and store.job()["counts"]["stages_planned"] == 10
+    assert sorted(s["position"] for s in store.stages) == list(range(1, 11))
+    whole(store)
+    assert plan_of(store)["hours_planned"] == 130
+
+
+# ---------------------------------------------------------------- shared topics
+
+def overlapping(model):  # noqa: F811
+    model.words["Python"] = [f"Python idea {n}" for n in range(25)] + ["Indexing of tables"]
+    model.words["Databases"] = ["Indexing of tables"] + [f"Databases idea {n}" for n in range(25)]
+
+
+def test_a_topic_of_an_earlier_stage_is_not_planned_twice(store, model):  # noqa: F811
+    overlapping(model)
+    plain(store, model, "Python", "Databases")
+    titles = [c["title"] for c in store.concepts]
+    assert titles.count("Indexing of tables") == 1 and len(store.of_stage("databases")) == 25
+    kept = next(c for c in store.concepts if c["title"] == "Indexing of tables")
+    needs = next(c for c in store.concepts if c["title"] == "Databases idea 0")                # what needed the removed topic
+    assert kept["slug"].startswith("python.") and (kept["id"], needs["id"], "prerequisite") in store.edges
+    shared = next(s for s in plan_of(store)["subjects"] if s["name"] == "Databases")["shared"]
+    assert shared == [{"title": "Indexing of tables", "with_title": "Indexing of tables", "stage": "Python"}]
+    asked = [r for r in model.requests if r["step"] == "SharedAnswer"]
+    assert len(asked) == 1 and resolve_model("gemini", "cheap") in asked[0]["model"]
+
+
+@pytest.mark.parametrize("answer", [{"pairs": [{"n": 1, "same": False}]}, {"pairs": []}, "not JSON"])
+def test_a_repeat_is_kept_unless_the_model_says_same(store, model, answer):  # noqa: F811
+    overlapping(model)
+    model.answers["SharedAnswer"] = answer
+    plain(store, model, "Python", "Databases")
+    assert [c["title"] for c in store.concepts].count("Indexing of tables") == 2 and store.job()["status"] == "done"
+
+
+def test_a_stage_that_needs_a_later_one_moves_behind_it(store, model):  # noqa: F811
+    model.words["Python"] = ["Quorble"] + [f"Python idea {n}" for n in range(25)]          # the prepared subject has "Quorble"
+    assert build(ticked("Python") + [ALPHA]).status_code == 202
+    run_job(store)
+    assert [s["slug"] for s in sorted(store.stages, key=lambda s: s["position"])] == ["ztest-alpha", "python"]
+    order = {c["id"]: c["slug"].split(".")[0] for c in store.concepts}
+    assert [order[i] for i in store.steps][:2] == ["ztest-alpha", "ztest-alpha"]
+    whole(store)
+
+
+# ---------------------------------------------------------------- failures and pauses
+
+def fail_when(model, needle: str, kind: str, step: str = "ConceptOutline"):  # noqa: F811
+    model.script = lambda s, user: kind if s == step and needle in user else None
+
+
+def test_one_subject_that_fails_does_not_harm_the_others(store, model):  # noqa: F811
+    fail_when(model, '<topics>["Databases"]', "bad_output")
+    plain(store, model, "Python", "Databases", "Git")
+    assert store.states() == {"python": "ready", "databases": "failed", "git": "ready"} and store.status == "ready"
+    whole(store)
+    job = store.job()
+    assert job["status"] == "failed" and job["error"].startswith("bad_output: 1 of 3 subjects are not planned yet.")
+    assert KEY["X-LLM-Key"] not in str(store.jobs) + str(store.stages)
+    failed = next(s for s in plan_of(store)["subjects"] if s["name"] == "Databases")
+    assert failed["state"] == "failed" and "Fake failure" in failed["error"] and plan_of(store)["can_continue"] is True
+    before = len(model.requests)
+    model.script = lambda *_: None
+    continue_build(store)
+    assert [r["step"] for r in model.requests[before:]] == ["ConceptOutline"]          # the profile, the market and two stages are reused
+    assert store.states()["databases"] == "ready" and store.job()["status"] == "done"
+    assert [s["slug"] for s in sorted(store.stages, key=lambda s: s["position"])] == ["python", "databases", "git"]
+    whole(store)
+
+
+def test_two_failures_of_the_service_in_a_row_pause_the_rest(store, model):  # noqa: F811
+    model.script = lambda step, user: "unavailable" if step == "ConceptOutline" else None
+    plain(store, model, "Python", "Databases", "Git", "Docker")
+    assert store.states() == {"python": "failed", "databases": "failed", "git": "paused", "docker": "paused"}
+    plan = plan_of(store)
+    assert plan["pause"] == "provider" and store.job()["error"].startswith("paused: ") and store.status == "failed"
+    model.script = lambda *_: None
+    continue_build(store)
+    assert set(store.states().values()) == {"ready"} and store.status == "ready"
+
+
+def test_the_strong_models_daily_limit_pauses_before_the_next_subject(store, model):  # noqa: F811
+    model.script = lambda step, user: "quota_exhausted" if step == "ConceptOutline" and STRONG in model_of(model) else None
+    plain(store, model, "Python", "Databases", "Git")
+    assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"} and store.stage("python")["basic"] is True
+    plan = plan_of(store)
+    assert plan["pause"] == "strong" and plan["can_continue"] is True
+    before = len(model.requests)
+    continue_build(store, light=True)                                                   # "go on with the light model"
+    assert set(store.states().values()) == {"ready"} and all(STRONG not in r["model"] for r in model.requests[before:])
+    assert [s["basic"] for s in plan_of(store)["subjects"]] == [True, True, True]
+
+
+def model_of(model) -> str:  # noqa: F811
+    """The model of the request being answered (the fake asks `script` before it records the request)."""
+    return model.asking
+
+
+@pytest.fixture(autouse=True)
+def remember_the_model(monkeypatch):
+    original = FakeModel.request
+
+    async def request(self, **kwargs):
+        self.asking = kwargs["model"]
+        return await original(self, **kwargs)
+    monkeypatch.setattr(FakeModel, "request", request)
+
+
+@pytest.mark.parametrize("kind,pause,status", [("quota_exhausted", "quota", "failed"), ("auth", "auth", "needs_key")])
+def test_a_key_that_cannot_go_on_pauses_everything(store, model, kind, pause, status):  # noqa: F811
+    fail_when(model, '<topics>["Databases"]', kind)
+    plain(store, model, "Python", "Databases", "Git")
+    assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"}
+    assert plan_of(store)["pause"] == pause and store.job()["status"] == status
+    whole(store)
+
+
+def test_the_profile_that_cannot_be_made_pauses_everything(store, model):  # noqa: F811
+    model.script = lambda step, user: "unavailable" if step == "LearnerProfile" else None
+    plain(store, model, "Python", "Databases")
+    assert store.states() == {"python": "paused", "databases": "paused"} and plan_of(store)["pause"] == "provider"
+
+
+def test_the_daily_number_of_subjects(store, model):  # noqa: F811
+    store.planned_today = 14
+    plain(store, model, "Python", "Databases", "Git")
+    assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"} and plan_of(store)["pause"] == "daily"
+    continue_build(store)                                                               # still the same day: nothing is planned
+    assert store.states()["databases"] == "paused" and store.job()["counts"]["stages_planned"] == 0
+    store.planned_today = 0
+    store.jobs[0]["counts"]["stages_planned"] = 0
+    continue_build(store)
+    assert set(store.states().values()) == {"ready"}
+
+
+# ---------------------------------------------------------------- stop, failure and deletion at every model call
+
+NAMES = ("Python", "Databases")
+
+
+def clean_build(monkeypatch) -> tuple[dict, int]:
+    """The result of an uninterrupted build with a personal part, and how many model calls it took."""
+    s, m = fresh(monkeypatch)
+    assert build(ticked(*NAMES) + [ALPHA], form={"job_description": JOB}).status_code == 202
+    run_job(s)
+    assert s.job()["status"] == "done"
+    return s.shape(), len(m.requests)
+
+
+def fresh(monkeypatch) -> tuple[Store, FakeModel]:
+    from app.llm import gateway
+    s, m = Store(), FakeModel()
+    install(monkeypatch, s, get_settings())
+    monkeypatch.setattr(gateway, "_request", m.request)
+    m.answers["PersonalAnswer"] = lambda user: {"raised": [], "added": [] if "Quorble" in user else
+                                                [{"title": "Connection pooling" if "<subject>\nPython" in user else "Write-ahead logging",
+                                                  "quote": "relational databases", "needs": []}]}
+    return s, m
+
+
+def start(s: Store) -> None:
+    assert build(ticked(*NAMES) + [ALPHA], form={"job_description": JOB}).status_code == 202
+
+
+CALLS = 7          # personal x3, profile, market, outline x2
+
+
+def test_the_calls_of_a_build(monkeypatch):
+    assert clean_build(monkeypatch)[1] == CALLS
+
+
+@pytest.mark.parametrize("at", range(1, CALLS + 1))
+def test_stopped_at_any_call_nothing_more_is_written_and_continue_finishes(monkeypatch, at):
+    expected, _ = clean_build(monkeypatch)
+    s, m = fresh(monkeypatch)
+    start(s)
+    frozen = {}
+
+    def stop(number):
+        if number == at:
+            s.stop()
+            frozen["shape"] = s.shape()
+    m.after = stop
+    run_job(s)
+    assert s.shape() == frozen["shape"] and len(m.requests) == at and s.job()["status"] == "failed"
+    assert s.job()["error"].startswith("stopped: ")
+    whole(s)
+    m.after = lambda _n: None
+    continue_build(s)
+    assert s.shape() == expected and s.job()["status"] == "done"
+
+
+@pytest.mark.parametrize("kind", ["bad_output", "quota_exhausted", "auth"])
+@pytest.mark.parametrize("at", range(1, CALLS + 1))
+def test_a_failure_at_any_call_is_put_right_by_continue(monkeypatch, at, kind):
+    expected, _ = clean_build(monkeypatch)
+    s, m = fresh(monkeypatch)
+    start(s)
+    m.script = lambda step, user: kind if len(m.requests) == at - 1 else None
+    run_job(s)
+    whole(s)
+    assert KEY["X-LLM-Key"] not in str(s.jobs) + str(s.stages)
+    m.script = lambda *_: None
+    if s.job()["status"] != "done":                     # a failed gateway call may already have been retried inside the job
+        continue_build(s)
+    assert s.shape() == expected and s.job()["status"] == "done" and "texts" not in s.analysis
+
+
+@pytest.mark.parametrize("at", range(1, CALLS + 1))
+def test_deleted_at_any_call_nothing_more_is_written(monkeypatch, at):
+    s, m = fresh(monkeypatch)
+    start(s)
+    frozen = {}
+
+    def delete(number):
+        if number == at:
+            s.deleted = True
+            frozen["shape"] = s.shape()
+    m.after = delete
+    run_job(s)
+    assert s.shape() == frozen["shape"] and len(m.requests) == at
+
+
+def test_the_stop_button(store, model):  # noqa: F811
+    build(ticked("Python", "Databases"))
+    store.stage("python")["state"] = "planning"
+    assert client().post(f"/subjects/plans/{store.roadmap}/stop", headers=KEY).status_code == 200
+    assert store.job()["status"] == "failed" and store.stage("python")["state"] == "paused"
+    plan = plan_of(store)
+    assert plan["pause"] == "stopped" and plan["can_continue"] is True
+    run_job(store)                                                                      # the job starts late: it writes nothing
+    assert model.requests == [] and store.concepts == []
+    continue_build(store)
+    assert set(store.states().values()) == {"ready"}
+
+
+def test_a_job_that_died_with_the_server_shows_planning_as_paused(store, model):  # noqa: F811
+    build(ticked("Python"))
+    store.stage("python")["state"] = "planning"
+    store.job()["status"] = "needs_key"
+    assert plan_of(store)["subjects"][0]["state"] == "paused" and plan_of(store)["can_continue"] is True
+
+
+def test_continue_is_refused_while_a_build_runs_and_when_nothing_is_left(store, model):  # noqa: F811
+    build(ticked("Python"))
+    again = client().post(f"/subjects/plans/{store.roadmap}/continue", headers=KEY)
+    assert again.status_code == 409 and "still running" in again.json()["detail"]
+    run_job(store)
+    done = client().post(f"/subjects/plans/{store.roadmap}/continue", headers=KEY)
+    assert done.status_code == 409 and "nothing left" in done.json()["detail"]
+
+
+# ---------------------------------------------------------------- notes, when a stage is first opened
+
+def open_stage(store, slug: str):  # noqa: F811
+    return client().post(f"/subjects/plans/{store.roadmap}/stages/{slug}/notes", headers=KEY)
+
+
+def run_notes(store):  # noqa: F811
+    kind, asked = store.runs[-1]
+    assert kind == "notes"
+    asyncio.run(notes_runner.run_notes_job(**asked, session_factory=FakeSession))
+
+
+def test_notes_are_written_when_a_stage_is_opened(store, model):  # noqa: F811
+    plain(store, model, "Python", "Databases")
+    before = len(model.requests)
+    response = open_stage(store, "python")
+    assert response.status_code == 202 and response.json()["job_id"] == str(store.job()["id"])
+    assert open_stage(store, "python").json()["job_id"] == response.json()["job_id"]        # already being written: no second job
+    assert plan_of(store)["writing"] == {"python": response.json()["job_id"]}
+    run_notes(store)
+    assert [r["step"] for r in model.requests[before:]] == ["ModuleDetails"] * 3
+    assert all(c["description"] for c in store.of_stage("python")) and not any(c["description"] for c in store.of_stage("databases"))
+    assert store.job()["status"] == "done" and store.job()["counts"]["written"] == 26
+    assert open_stage(store, "python").json()["job_id"] is None and plan_of(store)["subjects"][0]["written"] == 26
+
+
+def test_notes_keep_what_was_written_and_ask_only_for_the_rest(store, model):  # noqa: F811
+    plain(store, model, "Python")
+    model.script = lambda step, user: "bad_output" if step == "ModuleDetails" and "<module>m2:" in user else None
+    open_stage(store, "python")
+    run_notes(store)
+    written = sum(bool(c["description"]) for c in store.concepts)
+    assert written == 17 and store.job()["status"] == "failed" and "17 of 26" in store.job()["error"]
+    model.script = lambda *_: None
+    before = len(model.requests)
+    open_stage(store, "python")
+    run_notes(store)
+    assert len(model.requests) == before + 1 and "<module>m2:" in model.requests[-1]["user"]
+    assert all(c["description"] for c in store.concepts) and store.job()["status"] == "done"
+
+
+@pytest.mark.parametrize("at", [1, 2, 3])
+def test_stopped_while_writing_notes(store, model, at):  # noqa: F811
+    plain(store, model, "Python")
+    before = len(model.requests)
+    open_stage(store, "python")
+    model.after = lambda number: store.stop() if number == before + at else None
+    run_notes(store)
+    assert sum(bool(c["description"]) for c in store.concepts) == 9 * (at - 1) and len(model.requests) == before + at
+    model.after = lambda _n: None
+    open_stage(store, "python")
+    run_notes(store)
+    assert all(c["description"] for c in store.concepts)
+
+
+def test_added_topics_get_their_notes_with_the_stage(store, model):  # noqa: F811
+    model.answers["PersonalAnswer"] = {"added": [{"title": "Connection pooling", "quote": "relational databases"}]}
+    assert build(ticked("Python"), form={"job_description": JOB}).status_code == 202
+    run_job(store)
+    open_stage(store, "python")
+    run_notes(store)
+    assert all(c["description"] for c in store.concepts) and any(c["title"] == "Connection pooling" for c in store.concepts)
+
+
+def test_only_a_planned_ready_stage_has_notes_to_write(store, model):  # noqa: F811
+    assert build(ticked("Python") + [ALPHA]).status_code == 202
+    assert open_stage(store, "python").status_code == 409 and open_stage(store, "nothing").status_code == 404
+    assert open_stage(store, "ztest-alpha").json()["job_id"] is None                    # a prepared stage came with its notes
+    run_job(store)
+    assert open_stage(store, "python").status_code == 202                               # also while nothing else runs
+
+
+def test_notes_may_be_written_while_later_subjects_are_planned(store, model):  # noqa: F811
+    build(ticked("Python", "Databases"))
+    run_job(store)
+    store.job()["status"] = "running"                                                  # as if the build were still busy
+    assert open_stage(store, "python").status_code == 202
+
+
+# ---------------------------------------------------------------- the area planner, the same way
+
+def test_the_area_planner_plans_each_subject_without_notes(store, model, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(get_settings(), "new_planner", True)
+    model.answers["SharedAnswer"] = {"pairs": []}
+    plain(store, model, "Bicycle repair", "Bicycle touring")
+    assert set(store.states().values()) == {"ready"} and store.plan["planner"] == "areas" and store.job()["status"] == "done"
+    assert not any(c["description"] for c in store.concepts) and "ExactDetails" not in {r["step"] for r in model.requests}
+    saved = store.stage("bicycle-repair")["plan"]["saved"]
+    assert "areas" in saved and "editor" in saved and saved is not store.stage("bicycle-touring")["plan"]["saved"]
+    whole(store)
+    assert {c["priority"] for c in store.concepts} <= {"must", "good", "optional"}
+    open_stage(store, "bicycle-repair")
+    run_notes(store)
+    assert all(c["description"] for c in store.of_stage("bicycle-repair")) and store.job()["status"] == "done"
+
+
+@pytest.mark.parametrize("at", [3, 4, 9, 14])
+def test_the_area_planner_continues_from_its_saved_steps(monkeypatch, at):
+    s, m = fresh(monkeypatch)
+    monkeypatch.setattr(get_settings(), "new_planner", True)
+    m.answers["SharedAnswer"] = {"pairs": []}
+    assert build(ticked("Bicycle repair")).status_code == 202
+    run_job(s)
+    expected, total = s.shape(), len(m.requests)
+    assert at < total
+
+    s, m = fresh(monkeypatch)
+    monkeypatch.setattr(get_settings(), "new_planner", True)
+    m.answers["SharedAnswer"] = {"pairs": []}
+    assert build(ticked("Bicycle repair")).status_code == 202
+    m.after = lambda number: s.stop() if number == at else None
+    run_job(s)
+    m.after = lambda _n: None
+    first = len(m.requests)
+    continue_build(s)
+    assert s.shape() == expected and s.job()["status"] == "done"
+    assert len(m.requests) <= total + 2                   # only what was in flight at the stop is asked again
+
+
+def test_the_models_are_the_ones_the_file_names():
+    assert STRONG != resolve_model("gemini", "cheap") and "gemini" in load_models()
+    app.dependency_overrides.clear()

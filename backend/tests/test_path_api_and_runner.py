@@ -42,7 +42,7 @@ def api(monkeypatch):
     async def module_exists(session, rid, uid, mid):
         return state.module_ok
 
-    async def has_active_job(session, rid):
+    async def has_active_job(session, rid, **_):
         return state.active
 
     async def create_build_job(session, rid, uid, module_id=None):

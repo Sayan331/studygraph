@@ -20,9 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # Jobs whose `counts` carry transcript/credit numbers: the resolver (resolve_module), the gap filler (fill_gaps, regenerate_node) and the run graph
 # (run_roadmap, which does both stages inside one job). The daily transcript cap used to look at resolve_module only.
+# "build_stages" (a roadmap of several subjects) is in the list for the same reason as "generate": its market analysis searches the web.
 # "generate" is in the list so that the market analyst's Tavily credits at creation are saved in the job's `web_credits_used` and must count toward the
 # learner's daily web searches (a generate job has no transcripts, credits or YouTube searches, so adding it changes only the web number).
-SPENDING_KINDS = ("generate", "resolve_module", "fill_gaps", "regenerate_node", "run_roadmap")
+SPENDING_KINDS = ("generate", "build_stages", "resolve_module", "fill_gaps", "regenerate_node", "run_roadmap")
 MODULE_CREDITS_PREFIX = "credits_module:"          # counts key: the credits a job bought for one module
 
 
@@ -37,6 +38,7 @@ class Usage:
     credits_this_cycle: int = 0
     generates_today: int = 0
     question_jobs_today: int = 0
+    running_builds: int = 0              # of the running jobs, those planning later subjects
 
 
 async def lock_user(session: AsyncSession, user_id: str) -> None:
@@ -59,7 +61,7 @@ async def usage_of(session: AsyncSession, user_id: str, cycle_start: datetime, s
               (select count(*) from roadmaps r, d where r.user_id = cast(:u as uuid) and r.created_at >= d.day_start
                                 and r.origin = 'generated'
                                 and not (r.status = 'failed' and not exists (select 1 from modules m where m.roadmap_id = r.id))),
-              (select count(*) from j, d where j.created_at >= d.day_start and j.kind not in ('generate', 'project_questions')),
+              (select count(*) from j, d where j.created_at >= d.day_start and j.kind not in ('generate', 'project_questions', 'write_notes')),
               (select count(*) from jobs where user_id = cast(:u as uuid) and status in ('queued', 'running')
                                            and updated_at > now() - make_interval(mins => :stuck)),
               (select coalesce(sum(transcripts), 0) from j, d where j.created_at >= d.day_start and j.kind = any(:kinds)),
@@ -67,7 +69,9 @@ async def usage_of(session: AsyncSession, user_id: str, cycle_start: datetime, s
               (select coalesce(sum(searches), 0)    from j, d where j.created_at >= d.day_start and j.kind = any(:kinds)),
               (select coalesce(sum(credits), 0)     from j where j.created_at >= :cycle_start and j.kind = any(:kinds)),
               (select count(*) from j, d where j.created_at >= d.day_start and j.kind = 'generate'),
-              (select count(*) from j, d where j.created_at >= d.day_start and j.kind = 'project_questions')
+              (select count(*) from j, d where j.created_at >= d.day_start and j.kind in ('project_questions', 'write_notes')),
+              (select count(*) from jobs where user_id = cast(:u as uuid) and status in ('queued', 'running') and kind = 'build_stages'
+                                           and updated_at > now() - make_interval(mins => :stuck))
         """),
         {"u": user_id, "cycle_start": cycle_start, "stuck": stuck_after_minutes, "kinds": list(SPENDING_KINDS)})).one()
     return Usage(*(int(v) for v in row))
@@ -91,6 +95,18 @@ async def record_job_credits(session: AsyncSession, job_id: str, amount: int, mo
         sets += ", cast(:k as text), greatest(0, coalesce((counts->>cast(:k as text))::int, 0) + :n)"
         params["k"] = f"{MODULE_CREDITS_PREFIX}{module_id}"
     await session.execute(text(f"update jobs set counts = counts || jsonb_build_object({sets}) where id = cast(:j as uuid)"), params)
+
+
+async def subjects_of_job(session: AsyncSession, job_id: str) -> int:
+    """How many subjects (stages) the roadmap of this job has: 0 for a roadmap that was not built from subjects."""
+    row = await session.execute(
+        text("select count(*) from roadmap_stages where roadmap_id = (select roadmap_id from jobs where id = cast(:j as uuid))"), {"j": job_id})
+    return int(row.scalar() or 0)
+
+
+async def subjects_of_roadmap(session: AsyncSession, roadmap_id: str) -> int:
+    row = await session.execute(text("select count(*) from roadmap_stages where roadmap_id = cast(:r as uuid)"), {"r": roadmap_id})
+    return int(row.scalar() or 0)
 
 
 async def recorded_credits(session: AsyncSession, job_id: str, cycle_start: datetime) -> tuple[int, int, int]:

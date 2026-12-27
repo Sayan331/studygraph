@@ -15,9 +15,9 @@ from app.algorithms.subjects import Source
 from app.llm.gateway import Patience
 from app.llm.prompts import load_prompt
 from app.llm.structured import generate_structured
-from app.schemas.subjects import ExtraNotesAnswer, PersonalAnswer, SubjectsAnswer
+from app.schemas.subjects import ExtraNotesAnswer, PersonalAnswer, SharedAnswer, SubjectsAnswer
 
-_OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:goal|wanted|in_words|role|background|job_description|project|subject|topics)\b)")
+_OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:goal|wanted|in_words|role|background|job_description|project|subject|topics|pairs)\b)")
 
 
 def _safe(text: str) -> str:
@@ -67,6 +67,17 @@ async def personal(model: Model, subject: str, topics: dict[str, str], texts: li
 def notes_message(subject: str, wanted: list[tuple[str, str]]) -> str:
     listed = "\n".join(json.dumps({"title": title, "asked_for": quote}, ensure_ascii=False) for title, quote in wanted)
     return inside("subject", subject) + "\n" + inside("topics", listed)
+
+
+def shared_message(pairs: list[tuple[str, str, str]]) -> str:
+    """`pairs`: (topic of the new subject, earlier topic, the earlier topic's subject)."""
+    listed = "\n".join(json.dumps({"n": n, "new": new, "earlier": old, "earlier_subject": subject}, ensure_ascii=False)
+                       for n, (new, old, subject) in enumerate(pairs, 1))
+    return inside("pairs", listed)
+
+
+async def same_topics(model: Model, pairs: list[tuple[str, str, str]]) -> SharedAnswer:
+    return await model.ask(SharedAnswer, "subjects_shared", shared_message(pairs), 3000)
 
 
 async def write_notes(model: Model, subject: str, wanted: list[tuple[str, str]]) -> ExtraNotesAnswer:

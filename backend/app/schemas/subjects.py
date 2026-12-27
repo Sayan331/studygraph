@@ -120,33 +120,26 @@ class ChosenSubject(BaseModel):
     usual_for: str = Field(default="", max_length=100)
     level: Level | None = None
     ticked: bool = False
+    use_core: str | None = Field(default=None, max_length=60)     # the learner's answer to "use the prepared one?"; None = plan it
 
 
 class BuildSubjects(BaseModel):
     form: PlanForm
-    scope: Scope
+    scope: Scope                           # "complete" = every subject listed; "some" = the ticked ones
     subjects: list[ChosenSubject] = Field(min_length=1, max_length=20)
-    build: _Name                           # the one ticked subject to build now
-    use_core: str | None = Field(default=None, max_length=60)     # the learner's answer to "use the prepared one?"; None = plan it
 
 
 class SubjectBuilt(BaseModel):
     roadmap_id: UUID
-    job_id: UUID | None = None             # None = a prepared subject with nothing personal to add: it is ready now
-    prepared: bool = False
+    job_id: UUID | None = None             # None = nothing to run: every subject is prepared and ready now
+    stages: int = 1                        # how many subjects the roadmap has
+
+
+class ContinueBuild(BaseModel):
+    light: bool = False                    # go on without the stronger model (its daily limit is used up)
 
 
 # ---------------------------------------------------------------- what was built (GET /subjects/plans/{id})
-
-class PlanSubject(BaseModel):
-    name: str
-    reason_from: ReasonFrom
-    quote: str = ""
-    project: str = ""
-    usual_for: str = ""
-    level: Level | None = None
-    state: Literal["built", "later", "not_chosen"]
-
 
 class Prepared(BaseModel):
     subject: str
@@ -170,14 +163,50 @@ class TopicNote(BaseModel):
     project: str = ""
 
 
-class Plan(BaseModel):
-    scope: Scope
-    subjects: list[PlanSubject]
+class SharedTopic(BaseModel):
+    """A topic left out of a later subject because an earlier one teaches it."""
+    title: str
+    with_title: str
+    stage: str                             # the earlier subject's title
+
+
+class PlanSubject(BaseModel):
+    name: str
+    reason_from: ReasonFrom
+    quote: str = ""
+    project: str = ""
+    usual_for: str = ""
+    level: Level | None = None
+    state: Literal["waiting", "planning", "ready", "paused", "failed", "not_chosen"]
+    stage: str = ""                        # the stage's name in the roadmap; "" when it was not chosen
+    title: str = ""
+    error: str = ""
+    basic: bool = False                    # planned by the light model
     prepared: Prepared | None = None
     personal: PersonalState = Field(default_factory=PersonalState)
-    module_id: UUID | None = None                          # the module "For your job and projects"
+    topics: int = 0
+    written: int = 0                       # topics that have their notes
+    shared: list[SharedTopic] = Field(default_factory=list)
+
+
+class BuildJob(BaseModel):
+    id: UUID
+    status: str
+
+
+class Plan(BaseModel):
+    scope: Scope
+    subjects: list[PlanSubject]            # the stages in their order, then the subjects not chosen
+    personal: PersonalState = Field(default_factory=PersonalState)        # all stages together
+    module_id: UUID | None = None                          # the first module "For your job and projects"
     notes: dict[str, list[TopicNote]] = Field(default_factory=dict)       # concept id -> why it is there or moved up
     prepared_concepts: list[str] = Field(default_factory=list)            # concept ids copied from a prepared subject
+    job: BuildJob | None = None            # the newest build
+    writing: dict[str, UUID] = Field(default_factory=dict)                # stage -> the job writing its notes now
+    can_continue: bool = False
+    pause: str = ""                        # why the build paused: "daily", "strong", "quota", "provider", "auth", "stopped"
+    hours_planned: int = 0
+    hours_available: int | None = None     # until the learner's date; None without a date
 
 
 class PlanAnswer(BaseModel):
@@ -225,3 +254,12 @@ class ExtraNote(BaseModel):
 
 class ExtraNotesAnswer(BaseModel):
     topics: list[ExtraNote] = Field(default_factory=list, max_length=40)
+
+
+class SamePair(BaseModel):
+    n: int                   # the pair's number in the request
+    same: bool
+
+
+class SharedAnswer(BaseModel):
+    pairs: list[SamePair] = Field(default_factory=list, max_length=200)

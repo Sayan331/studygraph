@@ -21,7 +21,6 @@ from datetime import date
 from app.algorithms import redact
 from app.algorithms.core_match import name_key
 from app.limits import SubjectLimits
-from app.schemas.profile import Intake, ProfilerAnswer
 from app.schemas.subjects import Calls, FoundSubject, PlanForm, SubjectCalls, Suggestion
 
 LEVELS = ("none", "beginner", "intermediate", "advanced")
@@ -242,16 +241,3 @@ def deadline_days(form: PlanForm, today: date) -> int | None:
         return None
     days = (form.deadline - today).days
     return min(days, 1000) if days >= 1 else None
-
-
-_LEVEL_ANSWER = {"none": "I have not studied it yet.", "beginner": "Beginner: I know the basics.",
-                 "intermediate": "Intermediate: I have used it.", "advanced": "Advanced: I know it well."}
-
-
-def intake_for(form: PlanForm, subject: str, level: str | None, today: date) -> Intake:
-    """The one-subject intake today's planner takes. The level goes in as an answered follow-up question; no planner prompt is changed.
-    The job description is NOT part of it: it chose the subjects, and the planner plans the subject."""
-    answers = [ProfilerAnswer(question=f"What is your level in {subject}?", answer=_LEVEL_ANSWER[level])] if level else []
-    return Intake(topics=[subject], goal=form.goal, target_role=form.target_role[:100], background=form.background[:1000],
-                  weekly_hours=form.weekly_hours, deadline_days=deadline_days(form, today), known_topics=form.known_topics[:30],
-                  answers=answers)

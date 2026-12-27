@@ -81,7 +81,7 @@ def api(monkeypatch):
     async def module_exists(session, rid, uid, mid):
         return st.exists
 
-    async def has_active_job(session, rid):
+    async def has_active_job(session, rid, **_):
         return st.active
 
     async def create_fill_job(session, rid, uid, kind, module_id=None):

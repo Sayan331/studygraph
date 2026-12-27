@@ -49,21 +49,23 @@ async def create_job(session: AsyncSession, roadmap_id: UUID, user_id: str) -> U
 
 
 async def load_built(session: AsyncSession, roadmap_id: UUID, user_id: str) -> dict | None:
-    """The learner's own roadmap made with the subject form: {analysis, goal intake, stages, job}. None if it is not theirs, is deleted, or was
-    not made with the form (`analysis` is empty)."""
+    """The learner's own roadmap made with the subject form: {analysis, intake, plan, status, stages, job (the newest build)}. None if it is
+    not theirs, is deleted, or was not made with the form (`analysis` is empty)."""
     rid = {"r": str(roadmap_id), "u": user_id}
     row = (await session.execute(
-        text("""select analysis, intake from roadmaps where id = cast(:r as uuid) and user_id = cast(:u as uuid) and title <> ''
+        text("""select analysis, intake, plan, status from roadmaps where id = cast(:r as uuid) and user_id = cast(:u as uuid) and title <> ''
                 and not is_sample and origin = 'generated'"""), rid)).mappings().first()
     analysis = _json(row["analysis"]) if row else None
     if not analysis:
         return None
     stages = [{**s, "plan": _json(s["plan"]) or {}} for s in (await session.execute(
-        text("select slug, title, plan from roadmap_stages where roadmap_id = cast(:r as uuid) order by position"), rid)).mappings()]
+        text("select slug, title, plan, state, level, basic from roadmap_stages where roadmap_id = cast(:r as uuid) order by position"),
+        rid)).mappings()]
     job = (await session.execute(
         text("""select id, status, error from jobs where roadmap_id = cast(:r as uuid) and user_id = cast(:u as uuid) and kind = 'build_stages'
                 order by created_at desc, id desc limit 1"""), rid)).mappings().first()
-    return {"analysis": analysis, "intake": _json(row["intake"]) or {}, "stages": stages, "job": dict(job) if job else None}
+    return {"analysis": analysis, "intake": _json(row["intake"]) or {}, "plan": _json(row["plan"]) or {}, "status": row["status"],
+            "stages": stages, "job": dict(job) if job else None}
 
 
 async def set_personal(session: AsyncSession, roadmap_id: UUID, stage: str, state: dict) -> None:
@@ -100,7 +102,8 @@ async def apply_personal(session: AsyncSession, roadmap_id: UUID, stage: str, ch
     own = {t["slug"]: t["id"] for t in await topics(session, roadmap_id, stage)}
     raised = {slug: why for slug, why in checked.raised.items() if slug in own}
     for slug, why in raised.items():
-        await session.execute(text("update concepts set priority = 'must' where id = cast(:c as uuid)"), {"c": str(own[slug])})
+        await session.execute(text("update concepts set priority = 'must', interview_first = true where id = cast(:c as uuid)"),
+                              {"c": str(own[slug])})
         await add_note(session, own[slug], why.note("raised"))
 
     added: dict[str, UUID] = {}
@@ -115,9 +118,9 @@ async def apply_personal(session: AsyncSession, roadmap_id: UUID, stage: str, ch
             slug = f"{stage}.you-{i}"
             added[slug] = (await session.execute(
                 text("""insert into concepts (roadmap_id, module_id, slug, title, level, description, why_it_matters, relates_to_summary,
-                                              interview_questions, est_minutes, market_weight, priority, seen_in)
+                                              interview_questions, est_minutes, market_weight, priority, interview_first, seen_in)
                         values (cast(:r as uuid), cast(:m as uuid), :slug, :title, :level, :description, :why, :rel, cast(:qs as jsonb),
-                                :minutes, 1.0, 'must', cast(:seen as jsonb)) returning id"""),
+                                :minutes, 1.0, 'must', true, cast(:seen as jsonb)) returning id"""),
                 {**r, "m": str(module_id), "slug": slug, "title": extra.title, "level": extra.level,
                  "description": note.description[:1500], "why": note.why_it_matters[:600], "rel": note.relates_to[:600],
                  "qs": json.dumps([q.model_dump(mode="json") for q in note.questions[:3]], ensure_ascii=False), "minutes": EXTRA_MINUTES,
@@ -161,6 +164,6 @@ async def notes_of(session: AsyncSession, roadmap_id: UUID) -> tuple[dict[str, l
         text("""select concept_id from path_steps where roadmap_id = cast(:r as uuid)
                 and segments @> jsonb_build_array(jsonb_build_object('kind', 'core'))"""), r)]
     module = (await session.execute(
-        text("select id from modules where roadmap_id = cast(:r as uuid) and slug like :s"),
+        text("select id from modules where roadmap_id = cast(:r as uuid) and slug like :s order by position limit 1"),
         {**r, "s": f"%.{EXTRAS_MODULE}"})).scalar()
     return notes, prepared, module

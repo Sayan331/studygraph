@@ -1,5 +1,6 @@
 """
-curated_view.py - what the two read routes of a curated roadmap return: the overview (stages and modules) and one stage.
+curated_view.py - what the two stage routes return: the overview (stages and modules) and one stage. Used by a curated roadmap and by a
+roadmap built subject by subject.
 
 Why this file exists:
 - A curated roadmap is large (hundreds of concepts), so the screens do not take it in one piece like a generated one. They take the overview
@@ -20,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.curated import PracticeItem, Source
 from app.schemas.graph import Depth
-from app.schemas.path import CuratedSegment, VideoInfo
+from app.schemas.path import CuratedSegment, PathStepView, VideoInfo
 from app.schemas.progress import ProgressSummary
 from app.schemas.roadmaps import RoadmapView
 
@@ -43,6 +44,9 @@ class OverviewStage(BaseModel):
     id: str                        # the stage's id in the file
     title: str
     modules: list[OverviewModule]
+    state: Literal["waiting", "planning", "ready", "paused", "failed"] = "ready"      # a built roadmap's stages fill one by one
+    unwritten: int = 0             # built roadmaps: topics of this stage whose notes are not written yet
+    notes_error: str = ""          # why the newest try to write them failed
     outcome: str = ""
     author_hours: float | None = None           # the author's estimate for this stage, including reading and revision
     project: PracticeItem | None = None
@@ -62,6 +66,7 @@ class CuratedOverview(BaseModel):
     title: str
     topics: list[str]
     is_sample: bool = False
+    built: bool = False                # built with the subject form (its stages can be waiting), not curated
     stages: list[OverviewStage]
     links: list[ModuleLink]
     sources: list[Source] = Field(default_factory=list)                 # what the author built the roadmap from
@@ -131,6 +136,6 @@ class StageView(BaseModel):
     stage_id: str
     title: str
     roadmap: RoadmapView                           # this stage's modules, concepts and edges; `progress` is the whole roadmap's
-    steps: list[CuratedStep]
+    steps: list[PathStepView] | list[CuratedStep]      # generated steps (scored videos) or curated ones
     outside: list[OutsideLink]
     extras: dict[str, ConceptExtra] = Field(default_factory=dict)       # by concept slug

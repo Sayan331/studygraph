@@ -24,9 +24,11 @@ class ModuleSize(Protocol):
 class Spent:
     roadmap: int              # credits recorded on all of the roadmap's jobs
     module: int               # of which bought for the module asked about
+    cap: int | None = None    # this roadmap's ceiling; None = the usual one
 
 
 def share_left(plans: list[ModuleSize], module_id: str, spent: Spent, cap: int | None = None) -> int:
+    cap = spent.cap if cap is None else cap
     cap = get_limits().supadata.credits_per_roadmap if cap is None else cap
     target = next((p for p in plans if p.module_id == module_id), None)
     if target is None:

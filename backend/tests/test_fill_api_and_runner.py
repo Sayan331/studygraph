@@ -46,7 +46,7 @@ def api(monkeypatch):
     app.dependency_overrides[get_session] = fake_session
     act_as_owner(app, monkeypatch)
     for module in (roadmaps, nodes):
-        monkeypatch.setattr(module.repo, "has_active_job", lambda s, r: _async(state.active))
+        monkeypatch.setattr(module.repo, "has_active_job", lambda s, r, **_: _async(state.active))
         monkeypatch.setattr(module.repo, "create_fill_job", create)
     monkeypatch.setattr(roadmaps.repo, "module_exists", lambda s, r, u, m: _async(state.module_ok))
     monkeypatch.setattr(roadmaps.repo, "is_prepared_by_core", lambda s, **ids: _async(False))

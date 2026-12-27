@@ -163,7 +163,8 @@ async def copy_core(session: AsyncSession, user_id: str, subject: str, roadmap_i
             raise CoreRefused("A core can only be added to a roadmap of your own that is not public, curated or deleted.")
         stages = list((await session.execute(
             text("select slug, plan from roadmap_stages where roadmap_id = cast(:r as uuid) order by position"), {"r": rid})).mappings())
-        if not stages:
+        if not stages and (await session.execute(text("select 1 from modules where roadmap_id = cast(:r as uuid) limit 1"),
+                                                 {"r": rid})).first():
             raise CoreRefused("This roadmap was not built from cores, so a core cannot be added to it.")
         if any(s["slug"] == subject for s in stages):
             raise CoreRefused(f"This roadmap already has '{subject}'.")

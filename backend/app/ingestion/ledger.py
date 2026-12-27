@@ -63,11 +63,17 @@ def current_module() -> str | None:
     return _buying_for.get()
 
 
-def check_purchase(*, amount: int, roadmap: int, cycle: int, today: int, limits: Limits) -> None:
+def roadmap_credit_cap(limits: Limits, subjects: int) -> int:
+    """The transcript credits one roadmap may spend: more when it has many subjects."""
+    s = limits.supadata
+    return s.credits_per_large_roadmap if subjects >= s.large_roadmap_subjects else s.credits_per_roadmap
+
+
+def check_purchase(*, amount: int, roadmap: int, cycle: int, today: int, limits: Limits, subjects: int = 1) -> None:
     """Raise BudgetExceeded if buying `amount` more transcript credits would pass the roadmap's cap or one of this learner's two caps.
     The three numbers are what is ALREADY recorded on job rows. A pure function, so the real ledger and the test one cannot disagree."""
     for service, used, cap in (
-        ("supadata_credits_for_this_roadmap", roadmap, limits.supadata.credits_per_roadmap),
+        ("supadata_credits_for_this_roadmap", roadmap, roadmap_credit_cap(limits, subjects)),
         ("supadata_credits_for_this_learner_this_month", cycle, limits.per_user.supadata_credits_per_cycle),
         ("supadata_credits_for_this_learner_today", today, limits.supadata.transcripts_per_user_per_day),
     ):
@@ -208,7 +214,8 @@ class DbLedger:
                 # still under the ledger lock, so two jobs cannot both take the last credit of a roadmap or a learner
                 start = cycle_start(datetime.now(timezone.utc).date(), self.limits.supadata.credit_reset_day)
                 roadmap, cycle, today = await quota_repo.recorded_credits(session, self.job_id, datetime(start.year, start.month, start.day, tzinfo=timezone.utc))
-                check_purchase(amount=amount, roadmap=roadmap, cycle=cycle, today=today, limits=self.limits)
+                subjects = await quota_repo.subjects_of_job(session, self.job_id)
+                check_purchase(amount=amount, roadmap=roadmap, cycle=cycle, today=today, limits=self.limits, subjects=subjects)
                 await quota_repo.record_job_credits(session, self.job_id, amount, current_module())
             await session.execute(
                 text("""insert into api_usage (day, service, amount) values (current_date, :s, :n)
