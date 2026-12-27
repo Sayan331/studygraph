@@ -15,7 +15,7 @@ from functools import lru_cache
 from uuid import UUID
 
 from app.db import repo
-from app.ingestion.ledger import BudgetExceeded, DbLedger, roadmap_credit_cap
+from app.ingestion.ledger import BudgetExceeded, DbLedger
 from app.ingestion.embedder import FastEmbedder
 from app.ingestion.transcripts import SupadataProvider
 from app.ingestion.youtube import YouTubeClient
@@ -50,8 +50,7 @@ def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id:
     async def spent(module_id: str) -> Spent:
         async with factory() as session:
             used, of_module = await quota_repo.roadmap_credits(session, roadmap_id, module_id)
-            cap = roadmap_credit_cap(get_limits(), await quota_repo.subjects_of_roadmap(session, roadmap_id))
-        return Spent(used, of_module, cap)
+        return Spent(used, of_module, get_limits().supadata.credits_per_roadmap)
 
     async def rebuild(module_id: str) -> None:
         from app.pipeline.path_runner import DbPathStore          # here, because path_runner imports the embedder from this file

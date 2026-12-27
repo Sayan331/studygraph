@@ -72,4 +72,4 @@ def test_path_limits_ship_with_the_agreed_values_and_reject_nonsense():
 def test_m5_decisions_of_20_dec_are_in_the_file():
     lim = get_limits()
     assert lim.web_search.per_roadmap == 30 and lim.web_search.monthly_cap == 800
-    assert lim.supadata.credits_per_roadmap == 12 and lim.run.eager_modules == 2 and lim.review.video_retries_per_roadmap == 2
+    assert lim.supadata.credits_per_roadmap == 12 and "credits_per_large_roadmap" not in lim.supadata.model_dump() and lim.run.eager_modules == 2 and lim.review.video_retries_per_roadmap == 2

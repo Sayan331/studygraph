@@ -97,18 +97,6 @@ async def record_job_credits(session: AsyncSession, job_id: str, amount: int, mo
     await session.execute(text(f"update jobs set counts = counts || jsonb_build_object({sets}) where id = cast(:j as uuid)"), params)
 
 
-async def subjects_of_job(session: AsyncSession, job_id: str) -> int:
-    """How many subjects (stages) the roadmap of this job has: 0 for a roadmap that was not built from subjects."""
-    row = await session.execute(
-        text("select count(*) from roadmap_stages where roadmap_id = (select roadmap_id from jobs where id = cast(:j as uuid))"), {"j": job_id})
-    return int(row.scalar() or 0)
-
-
-async def subjects_of_roadmap(session: AsyncSession, roadmap_id: str) -> int:
-    row = await session.execute(text("select count(*) from roadmap_stages where roadmap_id = cast(:r as uuid)"), {"r": roadmap_id})
-    return int(row.scalar() or 0)
-
-
 async def recorded_credits(session: AsyncSession, job_id: str, cycle_start: datetime) -> tuple[int, int, int]:
     """(this roadmap's credits, this learner's credits in the billing cycle, this learner's credits today) for the roadmap and learner of `job_id`,
     read from job rows whatever their status: a running, failed or interrupted job's purchases count like any other."""

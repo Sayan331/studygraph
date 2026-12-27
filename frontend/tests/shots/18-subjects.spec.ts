@@ -150,7 +150,7 @@ async function open(page: Page, viewport: { width: number; height: number }, pat
     if (one) return route.fulfill({ json: stageView(server, one[1]!) });
     if (p === `/roadmaps/${R}`) return route.fulfill({ json: whole(server) });
     if (p === `/roadmaps/${R}/path`) return route.fulfill({ json: { roadmap_id: R, steps: whole(server).concepts.length ? planned(server).filter((x) => x.state === "ready").flatMap((x) => TOPICS[x.stage]!.map((t, i) => step(i + 1, t))) : [] } });
-    if (p === `/roadmaps/${R}/prepare_estimate`) return route.fulfill({ json: { steps: 1, already_prepared: false, max_credits: 1, roadmap_credits_left: 24, roadmap_credit_cap: 24, cycle_credits_left: 40 } });
+    if (p === `/roadmaps/${R}/prepare_estimate`) return route.fulfill({ json: { steps: 1, already_prepared: false, max_credits: 1, roadmap_credits_left: 12, roadmap_credit_cap: 12, cycle_credits_left: 40 } });
     return route.abort();
   });
   await page.setViewportSize(viewport);
@@ -264,6 +264,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const notes = page.getByTestId("plan-notes");
     await expect(notes).toContainText("The stronger model's daily limit is used up.", { timeout: 20000 });
     await expect(page.getByRole("tabpanel")).toContainText("Paused");
+    await expect(notes).not.toContainText("Adding the part for your job");
     await shot(page, `${size}-06-paused`, false);
     await page.getByRole("button", { name: /Databases/ }).first().click();
     await expect(page.getByTestId("stage-note")).toContainText("Paused.");

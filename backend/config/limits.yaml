@@ -76,8 +76,6 @@ supadata:
   credit_reset_day: 17            # the cycle starts on this day of each month; credits counted since then count against the cap
   transcripts_per_roadmap: 6      # per resolve job
   credits_per_roadmap: 12         # all jobs of ONE roadmap together (resolve, fill, run): about two modules' worth
-  credits_per_large_roadmap: 24  # ... and of one with `large_roadmap_subjects` subjects or more (still inside the learner's monthly cap)
-  large_roadmap_subjects: 4
   transcripts_per_user_per_day: 10
   poll_interval_seconds: 1.5      # async jobs (videos over 20 minutes); polling is free
   poll_timeout_seconds: 240

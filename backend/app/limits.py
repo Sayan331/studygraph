@@ -59,8 +59,6 @@ class SupadataLimits(BaseModel):
     credit_reset_day: int = Field(default=1, ge=1, le=28)  # <= 28 so the day exists in every month
     transcripts_per_roadmap: int = Field(ge=0)
     credits_per_roadmap: int = Field(ge=0)
-    credits_per_large_roadmap: int = Field(ge=0)      # a roadmap of `large_roadmap_subjects` subjects or more
-    large_roadmap_subjects: int = Field(ge=2)
     transcripts_per_user_per_day: int = Field(ge=0)
     poll_interval_seconds: float = Field(gt=0)
     poll_timeout_seconds: float = Field(gt=0)

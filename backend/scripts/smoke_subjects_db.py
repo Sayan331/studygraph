@@ -177,8 +177,6 @@ async def staged(factory) -> None:
              (after.roadmaps_today - before.roadmaps_today, after.jobs_today - before.jobs_today, after.question_jobs_today - before.question_jobs_today,
               after.running_jobs - before.running_jobs, after.running_builds - before.running_builds), (1, 1, 1, 2, 1))
         same("subjects planned today", await stages_repo.stages_planned_today(session, user) - planned, 2)
-        same("the number of subjects, for the credit limit", (await quota_repo.subjects_of_job(session, str(job)),
-              await quota_repo.subjects_of_roadmap(session, str(roadmap))), (2, 2))
 
         overview = await stage_view_repo.load_overview(session, roadmap, user)
         same("the stage screens list every subject with its state", [(s.id, s.state, len(s.modules), s.unwritten) for s in overview.stages],
