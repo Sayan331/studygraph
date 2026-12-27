@@ -2,7 +2,8 @@
 /**
  * SubjectPlanner.tsx - "New roadmap" with the subject form switched on: the form, then the subjects found, then they are built into one roadmap.
  * Why: the learner says what they are preparing for; the server finds the subjects, each with its reason; they are first shown as a plain list
- * with one question. Tick boxes and "Add a subject" appear only for "Only some subjects". The learner chooses, and only then is anything built. What was typed and found is kept in this tab (sessionStorage), so a refresh does not ask the model again.
+ * with one question. Tick boxes and "Add a subject" appear only for "Only some subjects". The learner chooses, says who writes the notes of the
+ * subjects that are not prepared, and only then is anything built. What was typed and found is kept in this tab (sessionStorage), so a refresh does not ask the model again.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -17,7 +18,7 @@ import { goals } from "@/lib/schemas";
 import { llmHeaders, MissingKeyError, useSettings } from "@/lib/settings";
 import {
   chosenRows, day, EMPTY_SUBJECT_FORM, leftOutLines, preparedFor, reasonLine, subjectFormErrors, toRow, totalLine,
-  type FoundSubjects, type Level, type Row, type Scope, type SubjectForm, type SubjectFormErrors,
+  type FoundSubjects, type Level, type Row, type Scope, type SubjectForm, type SubjectFormErrors, type Writer,
 } from "@/lib/subjects";
 
 const input = "mt-1 w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base";
@@ -25,8 +26,9 @@ const GOAL_LABEL = { placement: "Campus placement", job_switch: "Switching jobs"
 const LEVELS: [Level | "", string][] = [["", "Level: not said"], ["none", "Not studied yet"], ["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]];
 const STORE = "studygraph.subjects.v1";
 
-type Saved = { form: SubjectForm; found: FoundSubjects | null; rows: Row[]; scope: Scope | null };
-const EMPTY: Saved = { form: EMPTY_SUBJECT_FORM, found: null, rows: [], scope: null };
+type Saved = { form: SubjectForm; found: FoundSubjects | null; rows: Row[]; scope: Scope | null; writer: Writer };
+const EMPTY: Saved = { form: EMPTY_SUBJECT_FORM, found: null, rows: [], scope: null, writer: "studygraph" };
+const WRITERS: [Writer, string][] = [["studygraph", "StudyGraph, with your API key"], ["chat", "Your own ChatGPT or Claude chat"]];
 
 function load(): Saved {
   try {
@@ -63,7 +65,7 @@ export function SubjectPlanner() {
   useEffect(() => { void useSettings.persist.rehydrate(); }, []);
   useEffect(() => { sessionStorage.setItem(STORE, JSON.stringify(saved)); }, [saved]);
 
-  const { form, found, rows, scope } = saved;
+  const { form, found, rows, scope, writer } = saved;
   const change = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
   const setForm = (patch: Partial<SubjectForm>) => {
     const next = { ...form, ...patch };
@@ -77,6 +79,8 @@ export function SubjectPlanner() {
     mutationFn: () => findSubjects(form, headers()),
     onSuccess: (f) => change({ found: f, rows: f.subjects.map(toRow), scope: null }),
   });
+  const planned = chosenRows(rows, scope).some((r) => !preparedFor(r));          // prepared subjects alone need no writer
+  const byChat = planned && writer === "chat";
   const add = useMutation({
     mutationFn: () => matchSubject(adding.trim(), rows.map((r) => r.name)),
     onSuccess: (m) => {
@@ -87,14 +91,14 @@ export function SubjectPlanner() {
   });
   const build = useMutation({
     mutationFn: () => buildSubjects(form, {
-      scope: scope!,
+      scope: scope!, ...(byChat ? { writer: "chat" as const } : {}),
       subjects: rows.map((r) => ({ name: r.name, reason_from: r.reason_from, quote: r.quote, project: r.project, usual_for: r.usual_for, level: r.level,
         ticked: scope === "complete" || r.ticked, use_core: r.core.kind === "unsure" ? r.useCore : null })),
     }, headers()),
     onSuccess: (r) => {
       sessionStorage.removeItem(STORE);
       void qc.invalidateQueries({ queryKey: ["roadmaps"] });
-      router.replace(r.stages > 1 ? `/c/${r.roadmap_id}` : `/r/${r.roadmap_id}`);       // both show the build's progress and what is ready
+      router.replace(r.stages > 1 || byChat ? `/c/${r.roadmap_id}` : `/r/${r.roadmap_id}`);       // both show the build's progress and what is ready
     },
   });
 
@@ -229,6 +233,15 @@ export function SubjectPlanner() {
           <p className="text-sm text-muted">{scope === null ? "Say first whether you want the complete roadmap or only some subjects." : "Tick the subjects you want."}</p>
         )}
         {chosen.length > 0 && needsKey && noKey}
+        {planned && (
+          <fieldset className="mt-3">
+            <legend className="text-sm font-medium">Who writes the notes and finds the videos?</legend>
+            <div className="mt-1 space-y-1.5 text-sm">
+              {WRITERS.map(([value, label]) => <label key={value} className="flex items-start gap-2"><input type="radio" name="writer" className="mt-1" checked={writer === value} onChange={() => change({ writer: value })} />{label}</label>)}
+            </div>
+            {writer === "chat" && <p className="mt-1.5 text-xs text-muted">Your key is used to list the topics. Then you copy a prompt into your chat and paste the answer back, at most 8 topics at a time. The next screens show how many parts there are.</p>}
+          </fieldset>
+        )}
         <div className="mt-3 flex flex-wrap gap-3">
           <button type="button" disabled={!scope || chosen.length === 0 || build.isPending} onClick={() => build.mutate()} className="inline-flex items-center gap-2 btn-primary disabled:opacity-40">
             {build.isPending && <Loader2 size={18} className="animate-spin" aria-hidden />}{chosen.length === 1 ? `Build ${chosen[0]!.name}` : "Build my roadmap"}</button>

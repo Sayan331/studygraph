@@ -45,7 +45,7 @@ export const planSubject = z.object({
 });
 export type PlanSubject = z.infer<typeof planSubject>;
 export const subjectPlan = z.object({
-  scope: z.enum(["complete", "some"]), subjects: z.array(planSubject), personal: personalState,
+  scope: z.enum(["complete", "some"]), writer: z.enum(["studygraph", "chat"]).default("studygraph"), subjects: z.array(planSubject), personal: personalState,
   module_id: z.string().nullable(), notes: z.record(z.string(), z.array(topicNote)), prepared_concepts: z.array(z.string()),
   job: z.object({ id: z.string(), status: z.string() }).nullable(), writing: z.record(z.string(), z.string()),       // stage -> its notes job
   can_continue: z.boolean(), pause: z.string(), hours_planned: z.number(), hours_available: z.number().nullable(),
@@ -87,6 +87,8 @@ export const toPlanForm = (f: SubjectForm) => ({
 export type Row = Suggestion & { ticked: boolean; useCore: string | null };
 export const toRow = (s: Suggestion): Row => ({ ...s, ticked: false, useCore: null });
 export type Scope = "complete" | "some";
+/** Who writes a planned subject's notes: StudyGraph with the learner's key, or their own ChatGPT or Claude chat. */
+export type Writer = "studygraph" | "chat";
 
 export function reasonLine(s: { reason_from: ReasonFrom; quote: string; project: string; usual_for: string }): string {
   if (s.reason_from === "usual") return `Usual for: ${s.usual_for}`;
@@ -117,6 +119,10 @@ export function callsLine(row: Row, found: Pick<FoundSubjects, "calls" | "person
   const { light, strong } = found.calls.planned;
   return `About ${calls(light + strong)}${strong > 0 ? `, ${strong} on the slower model` : ""}.`;
 }
+
+/** True if this stage of the plan is one the learner's own chat writes (a planned subject of a "chat" roadmap). */
+export const fromChat = (plan: Pick<SubjectPlan, "writer" | "subjects"> | null, stageId: string): boolean =>
+  plan?.writer === "chat" && !!plan.subjects.find((s) => s.stage === stageId && !s.prepared);
 
 /** What building the chosen subjects takes, added up. Planning all of them happens in one go; notes are written later, a stage at a time. */
 export function totalLine(chosen: Row[], found: Pick<FoundSubjects, "calls" | "personal">): string {

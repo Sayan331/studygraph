@@ -38,7 +38,7 @@ export function RoadmapScreen({ id }: { id: string }) {
   const subjectsOn = useHealth().data?.subjects === true;
   const { plan, refresh } = useSubjectPlan(id, subjectsOn && signedIn && roadmap.data?.is_sample === false);
   const router = useRouter();
-  const several = !!plan && stagesOf(plan).length > 1;
+  const several = !!plan && (stagesOf(plan).length > 1 || plan.writer === "chat");     // the stage screens: they show practice and the pack
   useEffect(() => { if (several) router.replace(`/c/${id}`); }, [several, router, id]);
   const shown: Tab = tab ?? (phone ? "path" : "graph");
   const steps = useMemo(() => path.data?.steps ?? [], [path.data]);

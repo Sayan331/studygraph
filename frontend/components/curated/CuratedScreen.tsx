@@ -28,6 +28,7 @@ import { CardList } from "./CardList";
 import { ConceptText, ConceptWork } from "./ConceptAbout";
 import { summaryClass } from "./Practice";
 import { StageNote } from "./StageNote";
+import { fromChat } from "@/lib/subjects";
 import { ApiError, getStage, getStages } from "@/lib/api";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
@@ -106,7 +107,8 @@ export function CuratedScreen({ id }: { id: string }) {
   const shownSlugs = useMemo(() => new Set(small?.concepts.map((c) => c.slug)), [small]);
   // whether the open module has its videos is a matter of the whole module, whichever list is shown
   const moduleState = useMemo(() => (roadmap && view && moduleId ? moduleStates(roadmap, view.steps).find((m) => m.moduleId === moduleId) : undefined), [roadmap, view, moduleId]);
-  const unprepared = built && moduleState && !moduleState.prepared ? moduleState : undefined;
+  const chat = !!stage && fromChat(plan, stage.id);          // the learner's own chat writes this subject: nothing here is prepared by a job
+  const unprepared = built && !chat && moduleState && !moduleState.prepared ? moduleState : undefined;
 
   if (overview.isError) return <p role="alert" className="m-6 rounded-lg border border-line bg-panel p-4">{overview.error instanceof ApiError && overview.error.status === 404 ? "This roadmap does not exist (or is not yours)." : overview.error.message}</p>;
   if (!overview.data || phone === null) return <p role="status" className="m-6 text-muted">Loading roadmap…</p>;
@@ -222,7 +224,7 @@ export function CuratedScreen({ id }: { id: string }) {
           ) : !roadmap || !small ? (
             <p role="status" className="m-6 text-muted">Loading this stage…</p>
           ) : shown === "graph" ? (
-            <GraphView key={`${theModule!.id}/${interview}`} roadmap={small} steps={steps} selected={concept?.slug ?? null} onSelect={select} onPrepareModule={built ? prepareModule : noPrepare} phone={phone} curated={built ? undefined : { hue: stageIndex + moduleIndex }} />
+            <GraphView key={`${theModule!.id}/${interview}`} roadmap={small} steps={steps} selected={concept?.slug ?? null} onSelect={select} onPrepareModule={built ? prepareModule : noPrepare} fromChat={chat} phone={phone} curated={built ? undefined : { hue: stageIndex + moduleIndex }} />
           ) : (
             <div className="relative h-full overflow-y-auto">
               <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
@@ -259,7 +261,7 @@ export function CuratedScreen({ id }: { id: string }) {
         </div>
         {level === "concepts" && shown === "graph" && concept && roadmap && view && (
           <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={unprepared} roadmap={roadmap} phone={phone} onSelect={select} onClose={() => select(null)}
-            plan={plan} curated={{ away: awayLinks(view, concept.slug, only), onOpen: openAway, shown: shownSlugs, extra: view.extras[concept.slug], generated: built }} />
+            plan={plan} curated={{ away: awayLinks(view, concept.slug, only), onOpen: openAway, shown: shownSlugs, extra: view.extras[concept.slug], generated: built, chat }} />
         )}
         {level === "concepts" && shown === "graph" && !concept && unprepared && prepareId === unprepared.moduleId && (
           <ModulePanel key={unprepared.moduleId} roadmapId={o.id} module={unprepared} phone={phone} readOnly={false} onClose={() => setPrepareId(null)} />

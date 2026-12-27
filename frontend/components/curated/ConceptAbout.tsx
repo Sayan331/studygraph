@@ -14,10 +14,14 @@ type Tag = "h3" | "h4";                        // h3 in the concept panel (under
 export function ConceptText({ concept, tag: H = "h4" }: { concept: Concept; tag?: Tag }) {
   return (
     <div className="break-words">
-      <H className={heading}>Why it matters</H>
-      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">{concept.why_it_matters}</p>
-      <H className={heading}>How it relates</H>
-      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">{concept.relates_to_summary}</p>
+      {concept.why_it_matters && (<>
+        <H className={heading}>Why it matters</H>
+        <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">{concept.why_it_matters}</p>
+      </>)}
+      {concept.relates_to_summary && (<>
+        <H className={heading}>How it relates</H>
+        <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">{concept.relates_to_summary}</p>
+      </>)}
       {concept.key_terms.length > 0 && (
         <>
           <H className={heading}>Key terms</H>

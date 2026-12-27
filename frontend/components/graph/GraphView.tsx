@@ -28,7 +28,7 @@ const nodeTypes = { concept: ConceptNode, lane: LaneNode, laneTitle: LaneTitleNo
 
 /** Read-only display (the landing page): no panning, zooming, minimap, controls or legend; `highlight` is lit as if selected and the view fits its chain. */
 export type ReadOnlyView = { highlight: string; fitSlugs?: string[]; padding?: number; maxZoom?: number; shrink?: number };   // shrink < 1 zooms out a little after fitting, to leave a margin for labels
-type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onSelect: (slug: string | null) => void; onPrepareModule: (moduleId: string) => void; phone: boolean; readOnly?: ReadOnlyView; curated?: { hue: number } };
+type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onSelect: (slug: string | null) => void; onPrepareModule: (moduleId: string) => void; phone: boolean; readOnly?: ReadOnlyView; curated?: { hue: number }; fromChat?: boolean };
 
 /** Writes what the current zoom means onto the graph's box as CSS values, so zooming redraws no node and no edge. */
 function ZoomStyle({ shortestLane }: { shortestLane: number }) {
@@ -47,7 +47,7 @@ function ZoomStyle({ shortestLane }: { shortestLane: number }) {
   return <span ref={mark} hidden />;
 }
 
-function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModule, phone, readOnly, curated }: Props) {
+function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModule, phone, readOnly, curated, fromChat = false }: Props) {
   const rf = useReactFlow();
   const selected = readOnly ? readOnly.highlight : selectedProp;
   const [boxRef, box] = useBoxSize();
@@ -62,7 +62,8 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
   const doneIds = useMemo(() => doneIdSet(roadmap.progress), [roadmap.progress]);
   const moduleOf = useMemo(() => new Map(layout.nodes.map((n) => [n.slug, n.moduleIndex])), [layout]);
 
-  const waitingModules = useMemo(() => new Set(readOnly ? [] : moduleStates(roadmap, steps).filter((m) => !m.prepared).map((m) => m.moduleId)), [roadmap, steps, readOnly]);
+  // no "Prepare this module" for a subject the learner's own chat writes
+  const waitingModules = useMemo(() => new Set(readOnly || fromChat ? [] : moduleStates(roadmap, steps).filter((m) => !m.prepared).map((m) => m.moduleId)), [roadmap, steps, readOnly, fromChat]);
 
   const nodes = useMemo<Node[]>(() => {
     const lanes: Node[] = layout.lanes.flatMap((l) => [

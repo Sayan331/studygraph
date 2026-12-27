@@ -9,6 +9,7 @@ import type { ZodType } from "zod";
 import { curatedOverview, stageView, type CuratedOverview, type StageView } from "./curated";
 import { API_URL } from "./config";
 import { accessToken } from "./supabase";
+import { packPrompt, packResult, packView, type PackPrompt, type PackResult, type PackView } from "./pack";
 import { foundSubjects, matchedSubject, planAnswer, subjectBuilt, toPlanForm, type FoundSubjects, type MatchedSubject, type SubjectBuilt, type SubjectForm, type SubjectPlan } from "./subjects";
 import { erased, jobStatus, projectCreated, projectList, projectQuestion, projectView, repoList, type ProjectCreated, type ProjectList, type ProjectQuestion, type ProjectView, type RepoChoice, keyTestResult, me, modelsView, myData, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Erased, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type MyData, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
@@ -19,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; headers?: Record<string, string> };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; text?: string; headers?: Record<string, string> };      // `text`: sent as it is
 
 let unauthorizedHandler: (() => void) | null = null;
 /** The auth store registers what to do on a 401 (kept here so api.ts does not import the store, which imports api.ts). */
@@ -31,8 +32,8 @@ export async function request<T>(path: string, schema: ZodType<T>, options: Opti
   try {
     response = await fetch(`${API_URL}${path}`, {
       method: options.method ?? "GET",
-      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      headers: { ...(options.body ? { "Content-Type": "application/json" } : options.text !== undefined ? { "Content-Type": "text/plain; charset=utf-8" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
+      body: options.body ? JSON.stringify(options.body) : options.text,
     });
   } catch {
     throw new ApiError(0, "Cannot reach the StudyGraph server. Is it running? (The free server may need about a minute to wake up.)");
@@ -135,7 +136,7 @@ export const giveReason = (id: string, questionId: string, reason: string, heade
 export const findSubjects = (form: SubjectForm, headers: Record<string, string>): Promise<FoundSubjects> =>
   request("/subjects/find", foundSubjects, { method: "POST", body: { form: toPlanForm(form) }, headers });
 export const matchSubject = (name: string, existing: string[]): Promise<MatchedSubject> => request("/subjects/match", matchedSubject, { method: "POST", body: { name, existing } });
-export type BuildBody = { scope: "complete" | "some"; subjects: { name: string; reason_from: string; quote: string; project: string; usual_for: string; level: string | null; ticked: boolean; use_core: string | null }[] };
+export type BuildBody = { scope: "complete" | "some"; writer?: "chat"; subjects: { name: string; reason_from: string; quote: string; project: string; usual_for: string; level: string | null; ticked: boolean; use_core: string | null }[] };
 export const buildSubjects = (form: SubjectForm, body: BuildBody, headers: Record<string, string>): Promise<SubjectBuilt> =>
   request("/subjects/build", subjectBuilt, { method: "POST", body: { form: toPlanForm(form), ...body }, headers });
 export const getSubjectPlan = (roadmapId: string): Promise<SubjectPlan | null> => request(`/subjects/plans/${roadmapId}`, planAnswer).then((r) => r.plan);
@@ -144,5 +145,11 @@ export const continueBuild = (roadmapId: string, headers: Record<string, string>
   request(`/subjects/plans/${roadmapId}/continue`, subjectBuilt, { method: "POST", body: { light }, headers }).then((r) => ({ job_id: r.job_id ?? "" }));
 export const stopBuild = (roadmapId: string): Promise<SubjectBuilt> => request(`/subjects/plans/${roadmapId}/stop`, subjectBuilt, { method: "POST" });
 /** The notes of one stage; `job_id` null = there is nothing to write. */
+/** The prompt pack of a roadmap whose notes your own chat writes: its parts, one part's prompt, and sending an answer back. */
+export const getPack = (roadmapId: string): Promise<PackView> => request(`/subjects/plans/${roadmapId}/pack`, packView);
+export const getPackPrompt = (roadmapId: string, stageId: string, part: number): Promise<PackPrompt> =>
+  request(`/subjects/plans/${roadmapId}/pack/${encodeURIComponent(stageId)}/${part}`, packPrompt);
+export const sendPack = (roadmapId: string, stageId: string, part: number, answer: string): Promise<PackResult> =>
+  request(`/subjects/plans/${roadmapId}/pack/${encodeURIComponent(stageId)}/${part}`, packResult, { method: "POST", text: answer });
 export const writeStageNotes = (roadmapId: string, stageId: string, headers: Record<string, string>): Promise<SubjectBuilt> =>
   request(`/subjects/plans/${roadmapId}/stages/${encodeURIComponent(stageId)}/notes`, subjectBuilt, { method: "POST", headers });

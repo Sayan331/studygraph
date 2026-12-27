@@ -10,6 +10,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useState } from "react";
 import { ConceptText, ConceptWork } from "./curated/ConceptAbout";
+import { Practice } from "./curated/Practice";
 import { JobProgress } from "./JobProgress";
 import { FIND_VIDEO_STEPS } from "@/lib/jobs";
 import { ModulePrepare } from "./ModulePrepare";
@@ -22,7 +23,7 @@ import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
 import { noteLine, type SubjectPlan } from "@/lib/subjects";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; plan?: SubjectPlan | null; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined; generated?: boolean } };
+type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; plan?: SubjectPlan | null; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined; generated?: boolean; chat?: boolean } };
 
 export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated, plan }: Props) {
   const [expanded, setExpanded] = useState(false);
@@ -39,6 +40,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const peek = phone && !expanded;
   // `curated.generated`: one module of a roadmap built from the subject form. It is viewed like a curated one, but its text and videos are generated.
   const file = curated !== undefined && !curated.generated;
+  const chat = curated?.chat ?? false;                       // the learner's own chat writes it: no job searches or rewrites
 
   const inView = (slug: string) => !curated || curated.shown.has(slug);       // a link the view does not hold is one of `away`
   const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inView).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
@@ -58,7 +60,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
 
       {(plan?.notes[concept.id] ?? []).map((n) => <p key={n.kind} className="mt-2 break-words text-sm text-accent-text">{noteLine(n)}</p>)}
 
-      {file && concept.description && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{concept.description}</p>}
+      {(file || chat) && concept.description && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{concept.description}</p>}
 
       {step && <div className="mt-3"><Resources step={step} compact={peek} curated={file} /></div>}
       {!step && waitingModule && <div className="mt-3"><ModulePrepare roadmapId={roadmap.id} moduleId={waitingModule.moduleId} title={waitingModule.title} concepts={waitingModule.concepts} readOnly={roadmap.is_sample} /></div>}
@@ -68,7 +70,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
         <>
           {step && <p className="mt-3 text-xs text-muted">{step.time_note}</p>}
           {file ? <ConceptText concept={concept} tag="h3" /> : <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>}
-          {status !== "video" && step && !roadmap.is_sample && !file && !prepared && (
+          {status !== "video" && step && !roadmap.is_sample && !file && !prepared && !chat && (
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
@@ -79,6 +81,12 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Needs first</h3>{links(needs, curated?.away.needs)}
           <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">Unlocks</h3>{links(unlocks, curated?.away.unlocks)}
           {file ? <ConceptWork concept={concept} practice={curated.extra?.practice ?? []} tag="h3" /> : (<>
+          {(curated?.extra?.practice.length ?? 0) > 0 && (
+            <>
+              <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Practice</h3>
+              <ul className="mt-2 space-y-2">{curated!.extra!.practice.map((p, i) => <Practice key={i} item={p} />)}</ul>
+            </>
+          )}
           <h3 className="mt-5 text-xs font-medium uppercase tracking-wider text-muted">Interview questions</h3>
           <ul className="mt-2 space-y-3">
             {concept.interview_questions.map((q) => (
