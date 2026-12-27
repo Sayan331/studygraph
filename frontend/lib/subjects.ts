@@ -113,7 +113,8 @@ export function callsLine(row: Row, found: Pick<FoundSubjects, "calls" | "person
 
 export function countLine(rows: Row[], scope: Scope, current: Row): string {
   const n = chosenRows(rows, scope).length;
-  return n === 1 ? `1 subject: ${current.name}.` : `${n} subjects chosen. Building now: ${current.name}. The other ${n - 1} come${n === 2 ? "s" : ""} later.`;
+  if (n === 1) return `1 subject: ${current.name}.`;
+  return `${n} subjects chosen. Building now: ${current.name}. The other ${n === 2 ? "one comes" : `${n - 1} come`} later.`;
 }
 
 export const day = (iso: string): string => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

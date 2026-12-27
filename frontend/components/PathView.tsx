@@ -31,13 +31,14 @@ export function PathView({ roadmap, steps, selected, onShowInGraph, plan }: Prop
   const modules = [...roadmap.modules].sort((a, b) => a.position - b.position);
   const videos = steps.filter((s) => s.segments.length > 0).length;
   const articles = steps.filter((s) => s.segments.length === 0 && s.fallback.some((f) => f.kind === "article")).length;
-  const notes = steps.length - videos - articles;
+  const waitingSteps = steps.filter((s) => !s.built && s.segments.length === 0 && s.fallback.length === 0).length;       // not a note: nothing yet
+  const notes = steps.length - videos - articles - waitingSteps;
 
   return (
     <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
       <div className="rounded-2xl bg-panel2 p-4 text-sm">
         <p className="text-base font-bold">{roadmap.title} path</p>
-        <p className="mt-1 text-muted">{steps.length} steps · {videos} with video, {articles} with articles only, {notes} with a written note only</p>
+        <p className="mt-1 text-muted">{steps.length} steps · {videos} with video, {articles} with articles only, {notes} with a written note only{waitingSteps > 0 ? `, ${waitingSteps} not prepared yet` : ""}</p>
         <p className="mt-3 text-sm" data-testid="progress-line">{progressLine(roadmap.progress)}</p>
         {signedOut && <p className="mt-1 text-sm text-muted">Ticks need an account. <Link className="underline hover:text-white" href={signInPath(pathname)}>Sign in to save your progress</Link>.</p>}
         <div role="progressbar" aria-label="Roadmap progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={roadmap.progress.percent} className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">

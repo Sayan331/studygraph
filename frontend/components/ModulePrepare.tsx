@@ -44,7 +44,7 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly =
   if (readOnly) return <p className="rounded-3xl border border-dashed border-line-strong bg-panel p-5 text-sm text-muted">This module of the read-only sample is not prepared. Build your own roadmap to prepare modules.</p>;
   return (
     <div className="rounded-3xl border border-dashed border-line-strong bg-panel p-5" role="group" aria-label={`Prepare module: ${title}`}>
-      <p className="text-sm"><b>Not prepared yet.</b> {concepts} concepts are waiting for their videos and study order.</p>
+      <p className="text-sm"><b>Not prepared yet.</b> {concepts === 1 ? "1 concept is waiting for its" : `${concepts} concepts are waiting for their`} videos and study order.</p>
       {activeJob ? (
         <div className="mt-4"><JobProgress key={activeJob} jobId={activeJob} steps={PREPARE_STEPS} onDone={finish}
           again={{ label: "Prepare again", start: () => prepareModule(roadmapId, moduleId, llmHeaders(useSettings.getState())) }}

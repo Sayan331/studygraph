@@ -202,6 +202,8 @@ def test_only_the_script_can_publish_and_only_the_subject_form_copies():
     assert not [p for p in whole_app.openapi()["paths"] if "core" in p]
     callers = sorted(p.name for p in _python_files("scripts") if "core_repo.publish(" in p.read_text(encoding="utf-8"))
     assert callers == ["smoke_cores_db.py", "subject_core.py"]          # the proof script: it refuses any database but one on this PC
+    subjects_proof = (BACKEND / "scripts/smoke_subjects_db.py").read_text(encoding="utf-8")   # publishes through smoke_cores_db's helper
+    assert "if url.host not in LOCAL:" in subjects_proof and "rollback_only(engine)" in subjects_proof
     proof = (BACKEND / "scripts/smoke_cores_db.py").read_text(encoding="utf-8")
     assert 'LOCAL = ("127.0.0.1", "localhost")' in proof and "if url.host not in LOCAL:" in proof and "rollback_only(engine)" in proof
 
