@@ -12,8 +12,10 @@ import pytest
 
 from tests.fakes_planner import FakeDB, FakeModel
 
-FRESH = "c617ccd195e6e159"
-STOPPED_THEN_RETRIED = "700f0be34325ec01"
+# 27 Dec 2026: the fingerprints include the model names, and both Gemini names changed to exact versions (models.yaml). With the earlier
+# names put back, this code still gives the earlier fingerprints (c617ccd195e6e159 and 700f0be34325ec01): only the names moved them.
+FRESH = "1b2bfeaa62e19e90"
+STOPPED_THEN_RETRIED = "96ee0865968a55b6"
 
 
 def _fingerprint(model: FakeModel, db: FakeDB) -> str:

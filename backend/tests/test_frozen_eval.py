@@ -114,6 +114,11 @@ def busy() -> LLMError:
 
 # ---------- the rules ----------
 
+def test_the_compared_models_are_named_exactly_not_by_a_moving_name():
+    """The freeze records model names only: a "latest" name could be moved to another model in the middle of the comparison."""
+    models = gateway.load_models()[run.PROVIDER]
+    assert not [models[tier] for tier in ("cheap", "strong") if "latest" in models[tier]]
+
 def test_the_planners_take_turns_and_each_gets_three_runs_of_each_subject():
     ids = core.run_ids()
     planners = [core.run_parts(i)[1] for i in ids]
