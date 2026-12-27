@@ -28,6 +28,8 @@ Things a beginner may find surprising:
 - A starter area (refreshers before the subject) and the closing area of whole cases get no second list.
 - Topic lists use the provider's `planner_tier` (models.yaml) with thinking on.
 - `graph` is the interview-ready plan (at most so many hours); the complete map is kept in `record`.
+- `notes=False` stops before step 7: the plan has its topics, links, order and priorities (`outline`) but no study text, which is written
+  later. `light_only=True` never asks the strong model (the learner chose to go on without it).
 """
 import asyncio
 import json
@@ -71,10 +73,11 @@ Checkpoint = Callable[[architect.ArchitectProgress, list[str], dict[str, tuple[s
 
 @dataclass
 class Plan:
-    graph: PlannedGraph
+    graph: PlannedGraph | None                         # None when the study text was left out (`notes=False`)
     order: list[str]                                   # concept slugs, first to last
     priorities: dict[str, tuple[str, int]]             # slug -> ("must" | "good" = needed first | "optional", rank in the whole subject)
     record: dict[str, Any]                             # about the finished plan, saved in roadmaps.plan
+    outline: PlannedOutline | None = None
 
 
 @contextmanager
@@ -104,8 +107,9 @@ def _say(key: str, value: dict[str, Any], *, reused: bool = False) -> None:
 
 
 class _Planner:
-    def __init__(self, provider: str, api_key: str, saved: dict[str, Any], save: Save) -> None:
+    def __init__(self, provider: str, api_key: str, saved: dict[str, Any], save: Save, *, light_only: bool = False) -> None:
         self.provider, self.api_key, self.save = provider, api_key, save
+        self.light_only = light_only
         self.saved = dict(saved)
         self.limits = get_limits().planner
         self.counts: dict[str, int] = {}
@@ -146,7 +150,7 @@ class _Planner:
             return self.saved[key]
         failure = None
         with step(label):
-            if self.limits.strong_try_seconds:
+            if self.limits.strong_try_seconds and not self.light_only:
                 try:
                     value = await self.ask(schema, system=system, user=user, max_tokens=max_tokens, tier="strong", thinking="medium",
                                            patience="strong_step", attempts=1, timeout=self.limits.strong_try_seconds,
@@ -169,13 +173,22 @@ class _Planner:
 
 
 async def _each(items: list, work: Callable[[Any], Awaitable[None]]) -> None:
-    """Run `work` for every item, a few at a time. Every item gets its turn even if another fails; one that met a busy provider gets one
-    more try alone. Then the last failure is raised."""
+    """Run `work` for every item, a few at a time. Every item gets its turn even if the model fails for another; one that met a busy provider
+    gets one more try alone. Then the last failure is raised. Anything else (a stopped job, a fault) starts no further item."""
     gate = asyncio.Semaphore(architect.DETAIL_CONCURRENCY)
+    halted: list[Exception] = []
 
     async def one(item) -> None:
         async with RetrySlot(gate):             # a call that is only waiting to retry lets another one start
-            await work(item)
+            if halted:
+                raise halted[0]                 # nothing more is asked of the model: the answer could not be kept
+            try:
+                await work(item)
+            except LLMError:
+                raise
+            except Exception as err:
+                halted.append(err)
+                raise
 
     outcomes = await asyncio.gather(*(one(item) for item in items), return_exceptions=True)
     failure: LLMError | None = None
@@ -204,12 +217,73 @@ def _details_batches(outline: PlannedOutline, done: dict[str, ConceptDetail], si
     return batches
 
 
+def text_context(intake: Intake, profile: LearnerProfile, market: MarketSnapshot, outline: PlannedOutline, order: list[str]) -> str:
+    """What every study-text request starts with: the learner (the same description the single-reply planner sends), the plan and its order."""
+    context = architect._context(intake, profile, market)
+    titles = {c.slug: c.title for c in outline.concepts}
+    ordered = "\n".join(f"{n}. {titles[slug]}" for n, slug in enumerate(order, start=1))
+    return f"{context}\n<outline>\n{outline.model_dump_json()}\n</outline>\n<study_order>\n{ordered}\n</study_order>"
+
+
+async def text_batch(p: "_Planner", base: str, module: Module, slugs: list[str]) -> dict[str, dict[str, Any]]:
+    """The study text of some concepts of one module, in one request: {slug: text, with the model that wrote it}. Concepts the model left out
+    are simply not in the answer."""
+    user = f"{base}\n<module>{module.slug}: {module.title}</module>\n<module_concepts>{json.dumps(slugs)}</module_concepts>"
+    with step(f"the study text of {module.title}"):
+        value = await p.ask(details_for(slugs), system=system_prompt("details"), user=user, max_tokens=architect.DETAILS_MAX_TOKENS,
+                            tier=details_tier_for(p.provider), thinking="medium", timeout=300)
+    _say(f"study text of {module.slug}", value)
+    return {d["slug"]: d | {"model": value["model"]} for d in value["concepts"] if d["slug"] in slugs}
+
+
+def writer(provider: str, api_key: str) -> "_Planner":
+    """For writing study text on its own, after the plan: nothing is saved through it."""
+    async def nothing(_patch: dict[str, Any], _numbers: dict[str, int]) -> None:
+        return None
+
+    return _Planner(provider, api_key, {}, nothing)
+
+
+async def _study_text(p: _Planner, intake: Intake, profile: LearnerProfile, market: MarketSnapshot, outline: PlannedOutline,
+                      order: list[str], priorities: dict[str, tuple[str, int]], checkpoint: Checkpoint) -> dict[str, ConceptDetail]:
+    """Step 7: the study text, at most `details_batch` concepts per request. Returns {concept slug: text}."""
+    limits = p.limits
+    details = {key.removeprefix("detail."): ConceptDetail.model_validate(value)
+               for key, value in p.saved.items() if key.startswith("detail.")}
+    if details:
+        log.info("planner step study text: %d concepts saved earlier, reused (%s)", len(details),
+                 ", ".join(sorted({p.saved[f"detail.{slug}"].get("model", "unknown") for slug in details})))
+
+    def numbers() -> dict[str, int]:
+        done = sum(all(c.slug in details for c in outline.concepts if c.module == m.slug) for m in outline.modules)
+        return {"concepts": len(outline.concepts), "modules": len(outline.modules), "modules_done": done}
+
+    async def keep_point() -> None:
+        await checkpoint(architect.ArchitectProgress(outline=outline, details=dict(details)), order, priorities)
+
+    p.counts = numbers()
+    await keep_point()
+    base = text_context(intake, profile, market, outline, order)
+
+    async def text_of(batch: tuple[Module, list[str]]) -> None:
+        module, slugs = batch
+        testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)      # no-op unless the test variable is set
+        written = await text_batch(p, base, module, slugs)
+        details.update({slug: ConceptDetail.model_validate(d) for slug, d in written.items()})
+        p.counts = numbers()
+        await p.keep({f"detail.{slug}": d for slug, d in written.items()})
+        await keep_point()
+
+    await _each(_details_batches(outline, details, limits.details_batch), text_of)
+    return details
+
+
 async def build_plan(
     intake: Intake, profile: LearnerProfile, market: MarketSnapshot, *, provider: str, api_key: str, saved: dict[str, Any], save: Save,
-    embedder: Embedder, checkpoint: Checkpoint,
+    embedder: Embedder, checkpoint: Checkpoint, notes: bool = True, light_only: bool = False,
 ) -> Plan:
     """Plan one subject. `saved` = the steps already in roadmaps.plan. Raises LLMError naming the step that could not be done."""
-    p = _Planner(provider, api_key, saved, save)
+    p = _Planner(provider, api_key, saved, save, light_only=light_only)
     limits = p.limits
     minutes = get_limits().study_time.planned_minutes
     subject = ", ".join(intake.topics)
@@ -328,47 +402,15 @@ async def build_plan(
     order = topological_order(list(position), architect.prerequisite_pairs(outline), priority=lambda slug: (position[slug],))
     priorities = {slug: ("must" if t.must_know else "good" if t.needed_first else "optional", t.rank) for slug, t in topic_of.items()}
 
-    # 7. the study text, at most `details_batch` concepts per request
-    details = {key.removeprefix("detail."): ConceptDetail.model_validate(value)
-               for key, value in p.saved.items() if key.startswith("detail.")}
-    if details:
-        log.info("planner step study text: %d concepts saved earlier, reused (%s)", len(details),
-                 ", ".join(sorted({p.saved[f"detail.{slug}"].get("model", "unknown") for slug in details})))
-
-    def numbers() -> dict[str, int]:
-        done = sum(all(c.slug in details for c in outline.concepts if c.module == m.slug) for m in outline.modules)
-        return {"concepts": len(outline.concepts), "modules": len(outline.modules), "modules_done": done}
-
-    async def keep_point() -> None:
-        await checkpoint(architect.ArchitectProgress(outline=outline, details=dict(details)), order, priorities)
-
-    p.counts = numbers()
-    await keep_point()
-    context = architect._context(intake, profile, market)          # the same learner description the single-reply planner sends
-    titles = {c.slug: c.title for c in outline.concepts}
-    ordered = "\n".join(f"{n}. {titles[slug]}" for n, slug in enumerate(order, start=1))
-    base = f"{context}\n<outline>\n{outline.model_dump_json()}\n</outline>\n<study_order>\n{ordered}\n</study_order>"
-
-    async def text_of(batch: tuple[Module, list[str]]) -> None:
-        module, slugs = batch
-        testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)      # no-op unless the test variable is set
-        user = f"{base}\n<module>{module.slug}: {module.title}</module>\n<module_concepts>{json.dumps(slugs)}</module_concepts>"
-        with step(f"the study text of {module.title}"):
-            value = await p.ask(details_for(slugs), system=system_prompt("details"), user=user, max_tokens=architect.DETAILS_MAX_TOKENS,
-                                tier=details_tier_for(provider), thinking="medium", timeout=300)
-        _say(f"study text of {module.slug}", value)
-        written = {d["slug"]: d | {"model": value["model"]} for d in value["concepts"] if d["slug"] in slugs}
-        details.update({slug: ConceptDetail.model_validate(d) for slug, d in written.items()})
-        p.counts = numbers()
-        await p.keep({f"detail.{slug}": d for slug, d in written.items()})
-        await keep_point()
-
-    await _each(_details_batches(outline, details, limits.details_batch), text_of)
+    details: dict[str, ConceptDetail] = {}
+    if notes:
+        details = await _study_text(p, intake, profile, market, outline, order, priorities, checkpoint)
 
     graph = PlannedGraph(
         modules=outline.modules, edges=outline.edges,
         concepts=[Concept(slug=c.slug, title=c.title, module=c.module, level=c.level, est_minutes=c.est_minutes,
-                          market_weight=c.market_weight, **details[c.slug].model_dump(exclude={"slug"})) for c in outline.concepts])
+                          market_weight=c.market_weight, **details[c.slug].model_dump(exclude={"slug"})) for c in outline.concepts]
+    ) if notes else None
     answers = {key: value for key, value in p.saved.items() if isinstance(value, dict) and "model" in value}
     writers = [value["model"] for key, value in answers.items() if key.startswith(("topics.", "second."))]
     deciders = [answers["areas"]["model"], answers["editor"]["model"]]
@@ -395,6 +437,6 @@ async def build_plan(
     }
     log.info("plan of %s: %d concepts (%d left out), %d equal names removed, %d added from the second list; editor: %d repeats and %d "
              "off-subject removed, %d added, %d refused; %d standard parts without a topic; fall-backs: %s",
-             subject, len(graph.concepts), len(left_out), len(repeats), added, len(changes.repeats), len(changes.off_subject),
+             subject, len(outline.concepts), len(left_out), len(repeats), added, len(changes.repeats), len(changes.off_subject),
              len(changes.added), len(changes.refused), len(heading_report["missing"]), record["fallbacks"] or "none")
-    return Plan(graph=graph, order=order, priorities=priorities, record=record)
+    return Plan(graph=graph, order=order, priorities=priorities, record=record, outline=outline)

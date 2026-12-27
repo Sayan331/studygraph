@@ -140,11 +140,11 @@ async def _outline(context: str, low: int, high: int, settings: dict) -> tuple[C
 
 
 async def _module_details(
-    module: Module, outline: ConceptOutline, context: str, settings: dict
+    module: Module, outline: ConceptOutline, context: str, settings: dict, only: list[str] | None = None
 ) -> tuple[dict[str, ConceptDetail], list[LLMResult]]:
-    """Step 2 for one module, with one retry if any concept is missing."""
+    """Step 2 for one module, with one retry if any concept is missing. `only`: just these concepts of it (the others have their text)."""
     testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)   # no-op unless the test variable is set
-    wanted = [c.slug for c in outline.concepts if c.module == module.slug]
+    wanted = only or [c.slug for c in outline.concepts if c.module == module.slug]
     # The outline lists concepts in the order the model thought of them, which is not always the order they are studied in.
     # Code works out the study order first, so "before" and "after" in the text match what the learner sees.
     titles = {c.slug: c.title for c in outline.concepts}
@@ -182,6 +182,17 @@ def _settings(
         "fallback_to_cheap": allow_fallback,
         "patience": "background",   # this always runs inside a job
     }
+
+
+async def write_module(
+    module: Module, outline: ConceptOutline, slugs: list[str], intake: Intake, profile: LearnerProfile, market: MarketSnapshot, *,
+    provider: str, api_key: str,
+) -> dict[str, ConceptDetail]:
+    """Step 2 on its own for some concepts of one module, when the text is written after the plan."""
+    settings = _settings(provider, api_key, details_tier_for(provider), None, "medium", True) | {
+        "system": load_prompt("architect_details"), "max_tokens": DETAILS_MAX_TOKENS}
+    found, _ = await _module_details(module, outline, _context(intake, profile, market), settings, only=slugs)
+    return found
 
 
 async def build_outline(
