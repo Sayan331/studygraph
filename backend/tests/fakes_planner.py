@@ -26,24 +26,30 @@ from app.schemas.graph import ConceptDetail
 from app.schemas.profile import Intake
 from app.settings import Settings
 
-AREAS = [("Wheels and Tyres", "Rims, spokes, hubs, inner tubes and tyre pressure."),
-         ("Gears and Chain", "Chain, cogs, derailleurs, cable tension and gear ratios."),
-         ("Brakes", "Pads, rotors, levers, fluid and brake adjustment."),
-         ("Whole Bicycle Faults", "One real ride followed through, and finding the cause of common faults.")]
+STARTER = "Hand Tools"
+CASES = "Whole Bicycle Faults"
+AREAS = [("Hand Tools", "Spanners, tyre levers and a chain tool.", "starter"),
+         ("Wheels and Tyres", "Rims, spokes, hubs, inner tubes and tyre pressure.", "subject"),
+         ("Gears and Chain", "Chain, cogs, derailleurs, cable tension and gear ratios.", "subject"),
+         ("Brakes", "Pads, rotors, levers, fluid and brake adjustment.", "subject"),
+         ("Whole Bicycle Faults", "One real ride followed through, and finding the cause of common faults.", "cases")]
 
 TOPIC_WORDS = {
+    "Hand Tools": ["spanner", "wrench", "allen", "stand", "gauge", "brush", "grease"],      # 7: more than a starter area may hold
     "Wheels and Tyres": ["rim", "spoke", "hub", "tube", "pressure", "truing", "bearing", "valve"],
     "Gears and Chain": ["chain", "cog", "derailleur", "cable", "ratio", "cassette", "shifting", "wear"],
     "Brakes": ["pad", "rotor", "lever", "fluid", "caliper", "bleeding", "fade", "squeal"],
     "Whole Bicycle Faults": ["creak", "wobble", "skip", "drag", "puncture", "misalignment", "looseness", "corrosion"],
 }
+UNCLAIMED = "Lights and reflectors"     # a standard part that no area claims and no list writes a topic for
 
 MARKET = {"domain": "x", "skills": [{"skill": "Truing", "category": "fundamental", "weight": 0.8}]}
 PROFILE = {"levels": [{"domain": "Bicycle repair", "level": "beginner", "reason": "Not mentioned in the form."}], "known_concepts": [],
            "target_depth": "core", "deadline_days": None, "feasibility": "comfortable", "feasibility_note": "There is time."}
 
 STEP_OF = {"LearnerProfile": "profile", "MarketSnapshot": "market", "ProfilerQuestions": "questions", "AreaList": "areas", "TopicList": "topics",
-           "CourseList": "course", "ExactPairList": "merge", "ExactPicks": "priority", "Needs": "links", "ExactDetails": "details",
+           "StarterTopicList": "topics", "CourseList": "course", "Editor": "editor", "ExactPicks": "priority", "Needs": "links",
+           "ExactDetails": "details",
            "ConceptOutline": "outline", "ModuleDetails": "old_details"}
 
 
@@ -59,6 +65,8 @@ def _detail(slug: str) -> dict:
 class FakeModel:
     def __init__(self, areas=None, words=None) -> None:
         self.areas, self.words = areas or AREAS, words or TOPIC_WORDS
+        self.profile = PROFILE
+        self.edit: dict | None = None           # a test may give the editor's whole answer
         self.requests: list[dict] = []          # every request: step, what was sent, whether a usable answer came back
         self.script = lambda _step, _user: None
 
@@ -79,30 +87,58 @@ class FakeModel:
         return gateway.LLMResult(text=text, model=kwargs["model"], tokens_in=1, tokens_out=1, seconds=0.0,
                                  finish_reason="length" if how == "cut" else "stop")
 
+    def area_list(self) -> dict:
+        """Two standard parts for each subject area, and one that nobody claims."""
+        course, areas = [], []
+        for name, line, kind in self.areas:
+            covers = []
+            if kind == "subject":
+                for word in self.words[name][:2]:
+                    course.append({"n": len(course) + 1, "heading": f"{word} care"})
+                    covers.append(len(course))
+            areas.append({"name": name, "line": line, "kind": kind, "covers": covers})
+        course.append({"n": len(course) + 1, "heading": UNCLAIMED})
+        return {"usual_background": "They can ride a bicycle.", "course": course, "areas": areas}
+
+    def editor(self, user: str) -> dict:
+        """Removes the near repeats and one stray topic, adds one missing topic and takes out one wrong prerequisite."""
+        headings = re.findall(r"^(\d+)\. (.+)$", user.split("<headings>\n")[1].split("</headings>")[0], re.MULTILINE)
+        plan = user.split("<plan>\n")[1].split("</plan>")[0]
+        rows = re.findall(r"^(t\d+) \| \w+ \| needs: ([^|]+) \| ([^:]+): ", plan, re.MULTILINE)
+        areas = re.findall(r"^(a\d+) \| (\w+) \| ", plan, re.MULTILINE)
+        ids = {name: topic_id for topic_id, _needs, name in rows}
+        covered = [{"n": int(n), "topics": [i for i, _needs, name in rows if text.split()[0] in name.split()][:2]} for n, text in headings]
+        repeats = [{"both": name, "keep": ids[name.removesuffix(" again")], "drop": topic_id, "line": ""}
+                   for topic_id, _needs, name in rows if name.endswith(" again")]
+        stray = [{"why": "car repair", "id": topic_id} for topic_id, _needs, name in rows if "squeal" in name]
+        missing = [{"name": "Fitting a bicycle lamp", "line": "Fit a lamp and check its angle.", "level": "core", "type": "practical",
+                    "area": next(a for a, kind in areas if kind == "subject"), "after": "", "needs": []}]
+        wrong = [{"topic": topic_id, "need": needs.split(",")[0].strip()} for topic_id, needs, _name in rows if needs.strip() != "-"][:1]
+        return {"covered": covered, "repeats": repeats, "off_subject": stray[:1], "missing": missing, "wrong_needs": wrong}
+
     def answer(self, step: str, user: str) -> dict:
         if step == "profile":
-            return PROFILE
+            return self.profile
         if step == "market":
             return MARKET
         if step == "questions":
             return {"questions": []}
         if step == "areas":
-            return {"areas": [{"name": n, "line": line} for n, line in self.areas]}
+            return self.area_list()
         if step == "topics":
             area = user.split("<area>\n")[1].split(":")[0]
             names = [f"The {word} of a bicycle" for word in self.words[area]]
             return {"course": list(self.words[area]), "asked": [],
                     "topics": [{"name": name, "line": f"Explain: {name}.", "level": "foundation" if i < 2 else "core" if i < 5 else "advanced",
                                 "type": "concept", "needs": [names[0]] if i == 2 else []} for i, name in enumerate(names)]}
-        if step == "course":       # one name the plan already has (words in another order), one basic topic and one main topic it lacks
+        if step == "course":       # a name the plan has (words in another order), a basic and a main topic it lacks, and a near repeat
             area = user.split("<area>\n")[1].split("\n")[0]
             word = self.words[area][0]
-            rows = [(f"A bicycle {word}", "core"), (f"Parts around the {word}", "foundation"), (f"Choosing a {word}", "core")]
+            rows = [(f"A bicycle {word}", "core"), (f"Parts around the {word}", "foundation"), (f"Choosing a {word}", "core"),
+                    (f"The {word} of a bicycle again", "core")]
             return {"topics": [{"name": name, "line": f"Explain: {name}.", "level": level, "type": "concept"} for name, level in rows]}
-        if step == "merge":
-            numbers = [int(n) for n in re.findall(r"^(\d+)\nfirst:", user, re.MULTILINE)]
-            return {"pairs": [{"pair": n, "left_over": "nothing" if n == 1 else "the rest", "verdict": "same" if n == 1 else "different"}
-                              for n in numbers]}
+        if step == "editor":
+            return self.edit or self.editor(user)
         if step == "priority":
             blocks = re.split(r"\n(?=g\d+\n)", user.split("<groups>\n")[1])
             return {"groups": [{"group": b.split()[0], "most": ids[:2], "least": ids[2:4]} for b in blocks

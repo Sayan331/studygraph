@@ -98,6 +98,7 @@ async def _ask(
     timeout: float | None = None,
     fallback_to_cheap: bool = False,
     patience: Patience = "interactive",
+    retry_waits: list[float] | None = None,
 ) -> StructuredResult[T]:
     """Ask for JSON matching `schema`; validate; repair once if needed."""
     schema_text = json.dumps(schema.model_json_schema(), separators=(",", ":"))
@@ -127,6 +128,7 @@ async def _ask(
             timeout=timeout,
             fallback_to_cheap=fallback_to_cheap,
             patience=patience,
+            retry_waits=retry_waits,
         )
         calls.append(result)
         if result.finish_reason == "length":

@@ -15,7 +15,7 @@ from app.llm.prompts import load_prompt
 from app.schemas.graph import ConceptOutline, MarketSnapshot, ModuleDetails
 from app.schemas.profile import LearnerProfile, ProfilerQuestions
 
-STEPS = ["areas", "topics", "course_list", "merge", "priority", "links", "details", "profile", "questions"]
+STEPS = ["areas", "topics", "course_list", "editor", "priority", "links", "details", "profile", "questions"]
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -25,12 +25,24 @@ def test_every_step_has_a_complete_prompt(step):
 
 
 def test_a_plan_gets_the_interview_goal_and_the_one_subject_scope():
-    assert "The goal is a job interview." in system_prompt("areas")
-    assert load_prompt("planner_scope_placement").strip() in system_prompt("areas")
-    assert all("The goal is a job interview." in system_prompt(s) and "GATE" not in system_prompt(s) for s in ("topics", "course_list", "priority"))
+    assert "The plan is for one subject." in system_prompt("areas")
+    assert all("The goal is a job interview." in system_prompt(s) and "GATE" not in system_prompt(s)
+               for s in ("areas", "topics", "course_list", "editor", "priority"))
 
 
-@pytest.mark.parametrize("step", ["areas", "topics", "course_list", "merge", "priority"])
+def test_code_chooses_the_beginner_version_of_the_two_prompts_that_have_one():
+    usual, beginner = system_prompt("areas"), system_prompt("areas", beginner=True)
+    assert "3. The learner has the usual background." in usual and "says that they are a beginner" not in usual
+    assert "3. The learner says that they are a beginner" in beginner and "has the usual background." not in beginner
+    assert usual.index("2. Only this subject.") < usual.index("3. The learner") < usual.index("4. Each half")
+    plain = system_prompt("topics")
+    assert "starter area" not in plain and system_prompt("topics", beginner=True) == plain
+    refresh, start = system_prompt("topics", starter=True), system_prompt("topics", starter=True, beginner=True)
+    assert refresh.startswith(plain.rstrip()) and start.startswith(plain.rstrip())
+    assert "Write at most 5 topics." in refresh and "Write at most 10 topics." in start
+
+
+@pytest.mark.parametrize("step", ["areas", "topics", "course_list", "editor", "priority"])
 def test_no_planning_prompt_names_a_size_for_the_whole_plan(step):
     """The hours and the number of topics are counted by code. A model that hears a target pads or cuts to reach it."""
     text = system_prompt(step).lower()
@@ -38,7 +50,7 @@ def test_no_planning_prompt_names_a_size_for_the_whole_plan(step):
 
 
 def test_the_topic_lists_ask_for_the_whole_of_a_course_and_not_only_what_the_area_line_names():
-    assert "It is not the full list." in system_prompt("topics")
+    assert "Neither the line nor <headings> is the full list." in system_prompt("topics")
     assert "full course" in system_prompt("topics") and "full course" in system_prompt("course_list")
 
 

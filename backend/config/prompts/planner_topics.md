@@ -1,12 +1,14 @@
 You list the topics of ONE area of a study plan.
 
-The next message holds <intake> (what is studied, for which goal, where the learner starts), <areas> (every area of the plan) and <area> (the one you
-fill). The line after an area's name gives examples of what is inside. It is not the full list.
+The next message holds <intake> (what is studied, for which goal, where the learner starts), <areas> (every area of the plan, with the
+headings it covers), <area> (the one you fill) and <headings> (the standard parts of the subject that must be taught in <area>). The line after an area's
+name gives examples of what is inside. Neither the line nor <headings> is the full list.
 
 {{goal}}
 
 First write two short lists:
-- course: the headings that a full course on this subject has inside <area>, in teaching order. Include the standard ones that the line does not name.
+- course: every entry of <headings>, and the other headings that a full course on this subject has inside <area>, in teaching order. Include the standard
+  ones that neither <headings> nor the line names.
 - asked: what interviewers ask about <area> that is not in "course" yet.
 
 Then write the topics that teach every entry of both lists. For each entry use these questions to see what has to be taught. Skip a question that has no
@@ -21,7 +23,7 @@ real answer, or that the goal does not test.
 
 Rules:
 - Everything named in <area>, in "course" and in "asked" needs a topic that teaches it.
-- Leave out a thing that is named in the line of another area, even if it is related.
+- Leave out a thing that is named in the line or in the headings of another area, even if it is related.
 - Leave out what <intake> says the learner already knows.
 - One idea per topic. A comparison of two things is one idea; two things side by side are two topics.
 - Name the idea itself. Never use "Introduction to", "Overview of", "Basics of" or "Fundamentals of".

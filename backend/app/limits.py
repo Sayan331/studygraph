@@ -152,15 +152,25 @@ class PlannerLimits(BaseModel):
     """The area-by-area planner (the longer one). See app/algorithms/planner.py."""
     interview_ready_hours: float = Field(gt=0, le=500)    # most planned study hours of an interview-ready plan; an upper limit, not a target
     must_know_share: float = Field(gt=0, le=1)
-    merge_neighbours: int = Field(ge=1, le=10)            # each topic is compared with this many of the topics most like it
-    merge_pairs_per_call: int = Field(ge=1, le=100)       # so the number of merge requests grows with the plan
+    starter_areas: int = Field(ge=0, le=3)                # most starter areas, and most topics in one
+    starter_topics: int = Field(ge=1, le=40)
+    beginner_starter_areas: int = Field(ge=0, le=3)       # the same for a learner who says they are a beginner
+    beginner_starter_topics: int = Field(ge=1, le=40)
+    editor_repeat_similarity: float = Field(ge=0, le=1)   # two topics are one lesson only if their meaning vectors are this close
+    editor_repeat_share: float = Field(ge=0, le=1)        # shares of the topics the editor was shown
+    editor_off_subject_share: float = Field(ge=0, le=1)
+    editor_removed_share: float = Field(ge=0, le=1)       # repeats and off-subject together
+    editor_area_keep_share: float = Field(ge=0, le=1)     # an area keeps at least this share of its topics ...
+    editor_area_keep_topics: int = Field(ge=0, le=40)     # ... and at least this many
+    editor_max_missing: int = Field(ge=0, le=100)
+    editor_unlink_share: float = Field(ge=0, le=1)        # share of the prerequisite links it may remove
     priority_rounds: int = Field(ge=1, le=10)             # how many times each topic is put in a group
     priority_group_size: int = Field(ge=4, le=20)
     priority_groups_per_call: int = Field(ge=1, le=200)
     step_attempts: int = Field(ge=1, le=5)
     details_batch: int = Field(ge=1, le=20)
     call_timeout_seconds: float = Field(gt=0, le=600)
-    writing_timeout_seconds: float = Field(gt=0, le=900)  # topic lists and merging, where the model thinks before it answers
+    writing_timeout_seconds: float = Field(gt=0, le=900)  # steps where the model thinks before it answers
     strong_try_seconds: float = Field(ge=0, le=600)
 
 

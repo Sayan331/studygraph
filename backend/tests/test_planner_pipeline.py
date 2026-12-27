@@ -20,17 +20,19 @@ from app.llm.prompts import load_prompt
 from app.limits import get_limits
 from app.pipeline import runner
 from app.schemas.profile import Intake
-from tests.fakes_planner import AREAS, FakeDB, FakeModel, Stop
+from tests.fakes_planner import AREAS, CASES, STARTER, UNCLAIMED, FakeDB, FakeModel, Stop
 
 ATTEMPTS = 2                                    # limits.yaml planner.step_attempts
-STEPS = ["profile", "market", "areas", "topics", "course", "merge", "priority", "links", "details"]
+STEPS = ["profile", "market", "areas", "topics", "course", "links", "editor", "priority", "details"]
+STRONG_STEPS = ("areas", "editor")
+SUBJECT = [name for name, _line, kind in AREAS if kind == "subject"]
 
 
 @pytest.fixture(autouse=True)
 def small_requests(monkeypatch):
-    """Small batches, so that merging, ranking and the module text each take several requests and can be stopped between them."""
+    """Small batches, so that ranking and the module text each take several requests and can be stopped between them."""
     limits = get_limits()
-    planner = limits.planner.model_copy(update={"priority_groups_per_call": 6, "details_batch": 5, "merge_pairs_per_call": 10})
+    planner = limits.planner.model_copy(update={"priority_groups_per_call": 6, "details_batch": 5})
     monkeypatch.setattr(area_planner, "get_limits", lambda: limits.model_copy(update={"planner": planner}))
 
 
@@ -69,9 +71,9 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     db.run()
     assert db.job["status"] == "done" and db.status == "ready" and db.job["error"] is None
     calls = Counter(r["step"] for r in model.requests)
-    assert {s: calls[s] for s in ("profile", "market", "areas", "topics", "course", "links")} == {
-        "profile": 1, "market": 1, "areas": 1, "topics": len(AREAS), "course": len(AREAS), "links": 1}
-    assert calls["merge"] > 1 and calls["priority"] > 1 and calls["details"] > 1 and calls["outline"] == calls["old_details"] == 0
+    assert {s: calls[s] for s in ("profile", "market", "areas", "topics", "course", "links", "editor")} == {
+        "profile": 1, "market": 1, "areas": 1, "topics": len(AREAS), "course": len(SUBJECT), "links": 1, "editor": 1}
+    assert calls["priority"] > 1 and calls["details"] > 1 and calls["outline"] == calls["old_details"] == 0
     assert set(calls) == set(STEPS)
     assert set(asked(model).values()) == {1}
 
@@ -84,10 +86,67 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     assert all(db.priorities[e.source][0] in ("must", "good") for e in graph.edges if db.priorities[e.target][0] == "must")
     record = db.plan["result"]
     assert record["source"] == "model only" and record["basic"] is True
-    assert record["areas_model"] == gateway.load_models()["gemini"]["strong"]
+    strong = gateway.load_models()["gemini"]["strong"]
+    assert record["areas_model"] == record["editor_model"] == strong and record["fallbacks"] == {}
+    assert set(record["models"]) == ({"areas", "links", "editor"} | {k for k in db.plan if k.startswith(("topics.", "second.", "priority.", "detail."))})
     assert record["planned_minutes"] <= 80 * 60 and record["complete_map"]
     assert db.job["counts"]["concepts"] == len(graph.concepts) and db.job["counts"]["modules_done"] == len(AREAS)
     assert db.job["counts"]["llm_calls"] == len(model.requests)
+
+
+def test_a_starter_area_is_short_first_never_must_know_and_gets_no_second_list(monkeypatch):
+    db, model = make(monkeypatch)
+    db.run()
+    starter = db.plan["result"]["complete_map"][0]
+    assert (starter["name"], starter["kind"], starter["covers"]) == (STARTER, "starter", [])
+    assert len(starter["topics"]) == 5 and {t["level"] for t in starter["topics"]} == {"foundation"}       # 7 written, 2 refused
+    assert not any(t["must_know"] for t in starter["topics"])
+    second = {r["user"].split("<area>\n")[1].split("\n")[0] for r in model.calls("course")}
+    assert second == set(SUBJECT) and CASES not in second
+    prompts = {r["user"].split("<area>\n")[1].split(":")[0]: r["system"] for r in model.calls("topics")}
+    assert all(("is the starter area of the plan" in text) == (name == STARTER) for name, text in prompts.items())
+
+
+def test_a_beginner_gets_the_beginner_prompts_and_more_starter_topics(monkeypatch):
+    db, model = make(monkeypatch)
+    model.profile = model.profile | {"levels": [{"domain": "Using hand tools", "level": "none", "reason": "Says they never held one."}]}
+    db.run()
+    assert "The learner says that they are a beginner" in model.calls("areas")[0]["system"]
+    assert "start: Using hand tools: none\n" in model.calls("areas")[0]["user"]
+    assert any("is a starter area of the plan" in r["system"] for r in model.calls("topics"))
+    assert len(db.plan["result"]["complete_map"][0]["topics"]) == 7
+
+
+def test_a_blank_form_tells_the_planner_no_level_at_all(monkeypatch):
+    db, model = make(monkeypatch)
+    db.run()
+    assert all("start: the usual background for this subject (the form says nothing about it)\n" in r["user"]
+               for step in ("areas", "topics", "course", "editor", "priority") for r in model.calls(step))
+    assert "The learner has the usual background." in model.calls("areas")[0]["system"]
+
+
+def test_every_standard_part_has_an_area_and_a_topic_or_is_reported_missing(monkeypatch):
+    db, model = make(monkeypatch)
+    db.run()
+    report = db.plan["result"]["headings"]
+    numbered = [h["heading"] for h in model.area_list()["course"]]
+    assert [p["heading"] for p in report["parts"]] == numbered and all(p["area"] in SUBJECT for p in report["parts"])
+    missing = {m["heading"] for m in report["missing"]}
+    assert all(p["topics"] or p["heading"] in missing for p in report["parts"])
+    assert missing == {UNCLAIMED}                                     # claimed by no area, written by nobody: housed, then reported
+    homeless = next(p for p in report["parts"] if p["heading"] == UNCLAIMED)
+    listed = next(r["user"] for r in model.calls("topics") if f"<area>\n{homeless['area']}:" in r["user"])
+    assert f"- {UNCLAIMED}" in listed.split("<headings>\n")[1]       # its area was asked to teach it
+    assert UNCLAIMED in model.calls("editor")[0]["user"]
+
+
+def test_the_editors_changes_are_in_the_plan_and_in_its_record(monkeypatch):
+    db, model = make(monkeypatch)
+    db.run()
+    edit = db.plan["result"]["editor"]
+    assert len(edit["repeats"]) == len(SUBJECT) and len(edit["off_subject"]) == len(edit["added"]) == len(edit["unlinked"]) == 1
+    names = [t["name"] for area in db.plan["result"]["complete_map"] for t in area["topics"]]
+    assert "Fitting a bicycle lamp" in names and not any(n.endswith(" again") or "squeal" in n for n in names)
 
 
 def test_several_topics_on_the_form_are_planned_as_one_subject(monkeypatch):
@@ -113,22 +172,104 @@ def test_the_planner_has_thirty_minutes(monkeypatch):
     assert seen == [1800]
 
 
-def test_a_busy_strong_model_is_tried_once_and_the_light_one_writes_the_areas(monkeypatch):
+def _strong_and_light() -> tuple[str, str]:
+    models = gateway.load_models()["gemini"]
+    return models["strong"], models["cheap"]
+
+
+def _script(model: FakeModel, step: str, outcomes: list):
+    """The strong model's requests of `step` get these outcomes in order; everything else answers normally."""
+    strong = _strong_and_light()[0]
+    real = model.request
+
+    async def request(**kwargs):
+        title = json.loads(kwargs["messages"][0]["content"].split("It must match this JSON Schema:\n")[1])["title"]
+        wanted = {"areas": "AreaList", "editor": "Editor"}[step]
+        model.script = lambda _s, _u: outcomes.pop(0) if title == wanted and kwargs["model"] == strong and outcomes else None
+        return await real(**kwargs)
+    return request
+
+
+@pytest.mark.parametrize("step", STRONG_STEPS)
+@pytest.mark.parametrize("outcomes,strong_requests,fell_back", [
+    (["unavailable"] * 2, 3, None),                              # busy twice, then an answer
+    (["unavailable"] * 4, 4, "unavailable"),                     # the answer and 3 tries after "busy", no more
+    (["unavailable", "rate_limit", "connection", "unavailable"], 4, "unavailable"),
+    (["timeout"], 1, "timeout"),                                 # a timeout or a used-up day goes to the light model at once
+    (["quota_exhausted"], 1, "quota_exhausted"),
+    (["wrong"], 2, None),                                        # one repair of a broken answer
+    (["wrong", "wrong"], 2, "bad_output"),
+    (["cut"], 1, "truncated"),
+    (["unavailable"] * 3 + ["wrong", "unavailable"], 5, "unavailable"),      # the repair has no new allowance of retries
+])
+def test_a_strong_step_tries_only_so_often_and_then_the_light_model_answers(monkeypatch, caplog, step, outcomes, strong_requests,
+                                                                             fell_back):
     db, model = make(monkeypatch)
-    strong, cheap = gateway.load_models()["gemini"]["strong"], gateway.load_models()["gemini"]["cheap"]
-    model.script = lambda step, _user: "unavailable" if step == "areas" and model.requests[-1:] and len(model.calls("areas")) == 0 else None
+    strong, cheap = _strong_and_light()
+    monkeypatch.setattr(gateway, "_request", _script(model, step, list(outcomes)))
+    caplog.set_level("INFO", logger="studygraph.planner")
     db.run()
+    assert db.job["status"] == "done", db.job
+    used = [r for r in model.calls(step) if r["model"] == strong]
+    assert len(used) == strong_requests
+    assert {(r["thinking"], r["timeout"]) for r in used} == {("medium", 240)}
+    light = [r for r in model.calls(step) if r["model"] == cheap]
+    assert len(light) == (1 if fell_back else 0) and all(r["thinking"] == "medium" for r in light)
+    record = db.plan["result"]
+    assert record["fallbacks"] == ({step: fell_back} if fell_back else {})
+    assert record[f"{step}_model"] == (cheap if fell_back else strong)
+    warned = [m for m in caplog.messages if f"planner step {step}: FELL BACK to {cheap}" in m]
+    assert len(warned) == (1 if fell_back else 0)
+    assert bool(f"planner step {step}: answered by {strong}" in caplog.messages) == (fell_back is None)
+
+
+@pytest.mark.parametrize("step", STRONG_STEPS)
+def test_a_plan_whose_areas_or_editor_came_from_the_light_model_is_labelled_basic(monkeypatch, step):
+    """With a paid key the strong model writes every list, so only the fall-back can make the plan basic."""
+    db, model = make(monkeypatch)
+    strong = gateway.load_models()["anthropic"]["strong"]
+    real = model.request
+    title = {"areas": "AreaList", "editor": "Editor"}[step]
+
+    async def request(**kwargs):
+        wanted = kwargs["model"] == strong and f'"title":"{title}"' in kwargs["messages"][0]["content"]
+        model.script = lambda _s, _u: "timeout" if wanted else None
+        return await real(**kwargs)
+    monkeypatch.setattr(gateway, "_request", request)
+    db.run(provider="anthropic")
+    assert db.job["status"] == "done", db.job
+    assert db.plan["result"]["fallbacks"] == {step: "timeout"} and db.plan["result"]["basic"] is True
+
+
+@pytest.mark.parametrize("step", STRONG_STEPS)
+def test_a_rejected_key_at_a_strong_step_asks_for_a_new_one(monkeypatch, step):
+    db, model = make(monkeypatch)
+    model.script = lambda s, _user: "auth" if s == step else None
+    db.run()
+    assert db.job["status"] == "needs_key" and len(model.calls(step)) == 1
+
+
+def test_every_step_logs_the_model_that_answered_also_when_it_is_reused(monkeypatch, caplog):
+    db, model = make(monkeypatch)
+    model.script = lambda step, _user: "quota_exhausted" if step == "priority" else None
+    caplog.set_level("INFO")
+    db.run()
+    model.script = lambda _step, _user: None
+    caplog.clear()
+    db.run(resume=True)
     assert db.job["status"] == "done"
-    assert [(r["model"], r["ok"], r["timeout"]) for r in model.calls("areas")] == [(strong, False, 90), (cheap, True, 120)]
-    assert db.plan["result"]["areas_model"] == cheap
-
-
-def test_a_rejected_key_asks_for_a_new_one(monkeypatch):
-    db, model = make(monkeypatch)
-    model.script = lambda step, _user: "auth" if step == "areas" else None
-    db.run()
-    assert db.job["status"] == "needs_key" and len(model.calls("areas")) == 1
-    assert "'the areas'" in db.job["error"]
+    reused = [m for m in caplog.messages if m.startswith("planner step ") and m.endswith("(saved earlier, reused)")]
+    assert {"areas", "links", "editor"} <= {m.split("planner step ")[1].split(":")[0] for m in reused}
+    assert sum(m.startswith("planner step topics.") for m in reused) == len(AREAS)
+    caplog.clear()
+    fresh, _ = make(monkeypatch)
+    fresh.run()
+    said = " | ".join(caplog.messages)
+    for key in fresh.plan["result"]["models"]:
+        if not key.startswith("detail."):
+            assert f"planner step {key}: answered by " in said, key
+    assert "planner step study text of " in said and "planner step learner profile: answered by " in said
+    assert "planner step interview topics: answered by " in said
 
 
 # ---------- the second list ----------
@@ -136,30 +277,19 @@ def test_a_rejected_key_asks_for_a_new_one(monkeypatch):
 def test_the_second_list_of_an_area_is_asked_without_showing_it_the_plan(monkeypatch):
     db, model = make(monkeypatch)
     db.run()
-    written = [f"The {word} of a bicycle" for name, _ in AREAS for word in model.words[name]]
-    lines = dict(AREAS)
+    written = [f"The {word} of a bicycle" for name, _line, _kind in AREAS for word in model.words[name]]
+    lines = {name: line for name, line, _kind in AREAS}
     asked_about = []
     for request in model.calls("course"):
         name = request["user"].split("<area>\n")[1].split("\n")[0]
         asked_about.append(name)
         assert not any(topic in request["user"] for topic in written)
         assert lines[name] not in request["user"]                        # not even this area's own description
-        assert all(line in request["user"] for other, line in AREAS if other != name)
-    assert sorted(asked_about) == sorted(lines)
+        assert all(line in request["user"] for other, line in lines.items() if other != name)
+    assert sorted(asked_about) == sorted(SUBJECT)
     topics = [t for area in db.plan["result"]["complete_map"] for t in area["topics"]]
-    added = {t["name"] for t in topics if t["from_second"]}
-    assert added == {f"{start} {model.words[name][0]}" for name, _ in AREAS for start in ("Parts around the", "Choosing a")}
-    assert len(topics) == len(written) + len(added) - 1          # the reordered names were not added again; the fake merge removes one pair
-    assert db.job["counts"]["concepts"] == len(topics)
-
-
-def test_every_topic_is_compared_and_the_merge_takes_as_many_requests_as_the_plan_needs(monkeypatch):
-    db, model = make(monkeypatch)
-    db.run()
-    pairs = db.plan["merge.pairs"]["pairs"]
-    topics = len(db.graph.concepts) + 1
-    assert {i for p in pairs for i in (p["first"], p["second"])} == {f"t{n:03d}" for n in range(1, topics + 1)}
-    assert len(model.calls("merge")) == -(-len(pairs) // 10) > 1
+    assert {t["name"] for t in topics if t["from_second"]} == {f"{start} {model.words[name][0]}" for name in SUBJECT
+                                                             for start in ("Parts around the", "Choosing a")}
 
 
 @pytest.mark.parametrize("provider,writer_tier", [("gemini", "cheap"), ("anthropic", "strong"), ("openai", "strong")])
@@ -168,8 +298,8 @@ def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, p
     db.run(provider=provider)
     assert db.job["status"] == "done", db.job
     models = gateway.load_models()[provider]
-    for step, tier, thinking in [("topics", writer_tier, "medium"), ("course", writer_tier, "medium"), ("merge", "cheap", "medium"),
-                                 ("priority", "cheap", None), ("links", "cheap", None), ("areas", "strong", None)]:
+    for step, tier, thinking in [("topics", writer_tier, "medium"), ("course", writer_tier, "medium"), ("editor", "strong", "medium"),
+                                 ("priority", "cheap", None), ("links", "cheap", None), ("areas", "strong", "medium")]:
         assert {(r["model"], r["thinking"]) for r in model.calls(step)} == {(models[tier], thinking)}, step
     assert db.plan["result"]["basic"] is (writer_tier == "cheap")
 
@@ -178,7 +308,7 @@ def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, p
 
 def test_a_stop_after_any_step_then_a_retry_asks_nothing_twice(monkeypatch):
     questions, finished, saves = reference(monkeypatch)
-    assert saves >= len(AREAS) + 8
+    assert saves >= len(AREAS) + len(SUBJECT) + 7
     for stop_after in range(saves + 1):                    # 0 = right after the first write, before any question
         db, model = make(monkeypatch)
         db.stop = lambda d, n=stop_after: _saves(d) - 1 >= n
@@ -262,7 +392,7 @@ def test_one_bad_answer_at_any_step_is_asked_again(monkeypatch, step, how):
     model.script = once
     db.run()
     assert done and db.job["status"] == "done", db.job
-    if step != "areas":                  # at the areas the bad answer is the strong model's one try, so the light model writes them instead
+    if step not in STRONG_STEPS or how == "wrong":     # a cut-off strong answer goes to the light model, which the record then names
         assert shape(db) == finished
 
 
@@ -278,7 +408,7 @@ def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step,
     model.script = always
     db.run()
     bad = [r for r in model.requests if not r["ok"]]
-    if step == "areas":                                            # plus the strong model's one try (with its repair)
+    if step in STRONG_STEPS:                                       # plus the strong model's one try (with its repair)
         requests += 2 if how == "wrong" else 1
     assert len(bad) == requests, [r["step"] for r in bad]
     assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan
@@ -292,7 +422,7 @@ def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step,
     db.run(resume=True)
     assert db.job["status"] == "done"
     assert set(asked(model).values()) == {1}
-    if step != "areas":
+    if step not in STRONG_STEPS:
         assert asked(model) == questions and shape(db) == finished
 
 

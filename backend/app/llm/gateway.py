@@ -46,7 +46,7 @@ import yaml
 
 Tier = Literal["cheap", "strong"]
 Thinking = Literal["low", "medium", "high"]
-Patience = Literal["interactive", "background", "once"]
+Patience = Literal["interactive", "background", "once", "strong_step"]
 
 # backend/app/llm/gateway.py -> parents[2] is backend/
 MODELS_FILE = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
@@ -58,6 +58,7 @@ BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before e
     "interactive": [2, 5],           # a person is waiting: give up after ~7 s of waiting
     "background": [5, 15, 30, 60],   # a job can ride out spikes of up to ~2 minutes
     "once": [],                      # a single quick try: the caller has another model to fall back to
+    "strong_step": [5, 15, 30],      # a scarce strong-model answer with a lighter model behind it: 3 tries after a busy reply
 }
 
 HARD_LIMIT_MARGIN = 5.0  # seconds added to `timeout` for the wall-clock cap in _call_once
@@ -344,25 +345,27 @@ async def _request(
     )
 
 
-async def _call_with_retries(*, patience: Patience, fallback: bool = False, **call) -> LLMResult:
-    """Retry only failures that retrying can fix, waiting longer each time."""
-    waits = BACKOFF_SECONDS[patience]
-    for attempt in range(len(waits) + 1):
+async def _call_with_retries(*, patience: Patience, fallback: bool = False, waits: list[float] | None = None, **call) -> LLMResult:
+    """Retry only failures that retrying can fix, waiting longer each time. `waits`, if given, is used up as it is spent, so that several
+    requests can share one allowance of retries."""
+    waits = list(BACKOFF_SECONDS[patience]) if waits is None else waits
+    longest = max(waits, default=0)
+    while True:
         try:
             return await _call_once(fallback=fallback, **call)
         except LLMError as err:
-            if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > max(waits, default=0):
+            if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > longest:
                 # Retrying inside our back-off window cannot help: stop now.
                 if err.retry_after >= 3600:
                     message = f"The provider's daily quota is used up; it resets in {describe_wait(err.retry_after)}."
                 else:
                     message = f"The provider's rate limit is active; it clears in {describe_wait(err.retry_after)}."
                 raise LLMError(message, "quota_exhausted", retry_after=err.retry_after) from None
-            if err.kind not in RETRY_KINDS or attempt == len(waits):
+            if err.kind not in RETRY_KINDS or not waits:
                 raise
             slot = retry_slot.get()
-            await (slot.sleep(waits[attempt]) if slot else asyncio.sleep(waits[attempt]))
-    raise LLMError("LLM call failed after retries.")  # not reached; keeps type checkers happy
+            wait = waits.pop(0)
+            await (slot.sleep(wait) if slot else asyncio.sleep(wait))
 
 
 async def complete(
@@ -379,6 +382,7 @@ async def complete(
     timeout: float | None = None,
     fallback_to_cheap: bool = False,
     patience: Patience = "interactive",
+    retry_waits: list[float] | None = None,
 ) -> LLMResult:
     """Send one chat request and return the reply text, token counts and time taken.
 
@@ -387,6 +391,7 @@ async def complete(
     cheap model instead and mark the result fallback_used=True. Off by default. Applies to
     "unavailable", "timeout" and "quota_exhausted" (the cheap model has its own quota).
     patience: "interactive" when a user is waiting, "background" inside jobs.
+    retry_waits: a list of waits to use instead of the patience's own; it is used up, so passing it again shares what is left.
     """
     chosen = llm_overrides.get()
     if chosen is not None and chosen.thinking is not None and thinking is not None:
@@ -402,7 +407,7 @@ async def complete(
     }
     model = resolve_model(provider, tier, model_override)
     try:
-        return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], **call)
+        return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], waits=retry_waits, **call)
     except LLMError as err:
         if not (fallback_to_cheap and tier == "strong" and err.kind in FALLBACK_KINDS):
             raise

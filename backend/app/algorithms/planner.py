@@ -1,16 +1,18 @@
 """
 planner.py - everything in the area-by-area planner that code decides (pure functions: no model, no database, no network).
 
-Why this file exists: the models judge (which areas, which topics, which pairs are one lesson, what matters most) and this
-file does the rest, so it can be tested with hand-written answers. In the order the planner uses it:
-  1. build_areas / add_topics : ids, names without "Introduction to", equal names removed, `needs` kept only when it points back. Called
-                                a second time for the independent course list, which adds what the first list does not name.
-  2. place_added              : each added topic goes beside the topic of its area that it is most like.
-  3. nearest_pairs / apply_merge : which pairs the model should compare, and which of its verdicts are safe to apply.
-  4. apply_links              : links between areas, only from an earlier topic to a later one.
-  5. make_groups / set_priority : small groups for the model to choose from, then a rank; the top 40% are must-know.
-  6. fit_to_hours             : the interview-ready plan is at most so many hours, and a core topic is never dropped to get there.
-  7. to_outline               : the same graph shape the rest of the app already saves and draws.
+Why this file exists: the models judge (which areas, which topics, what matters most) and this file does the rest, so it
+can be tested with hand-written answers. In the order the planner uses it:
+  1. learner_start            : what the model may be told about where the learner starts: only what they really said.
+  2. numbered_headings / build_areas / claim_headings / house_headings : ids, one home for every standard part of the subject.
+  3. starter_topics / add_topics : the limit on starter areas, ids, names without "Introduction to", equal names removed, `needs` kept
+                                only when it points back. add_topics is called a second time for the independent course list.
+  4. place_added              : each added topic goes beside the topic of its area that it is most like.
+  5. apply_links              : links between areas, only from an earlier topic to a later one.
+  6. (algorithms/plan_editor.py applies the final editor's changes, inside limits.)
+  7. make_groups / set_priority : small groups for the model to choose from, then a rank; the top 40% of the subject are must-know.
+  8. fit_to_hours             : the interview-ready plan is at most so many hours. Starter topics go first; a core topic is never dropped.
+  9. to_outline               : the same graph shape the rest of the app already saves and draws.
 
 One plan covers ONE subject. Every function works on that subject's list of areas.
 
@@ -22,9 +24,8 @@ import unicodedata
 from math import ceil, sumprod
 
 from app.schemas.graph import Edge, Module, OutlineConcept
-from app.schemas.planner import (
-    Area, CourseTopic, GroupPick, Need, Pair, PairVerdict, PlanArea, PlanTopic, PlannedOutline,
-)
+from app.schemas.planner import Area, CourseHeading, CourseTopic, GroupPick, Need, PlanArea, PlanTopic, PlannedOutline, Topic
+from app.schemas.profile import DomainLevel
 
 LEVEL_ORDER = {"core": 0, "foundation": 1, "advanced": 2}     # breaks ties in the ranking: the main material before the prerequisites
 FILLER_PREFIX = re.compile(r"^\s*(introduction to|overview of|basics of|fundamentals of)\s+(the\s+)?", re.IGNORECASE)
@@ -32,6 +33,8 @@ FILLER_PREFIX = re.compile(r"^\s*(introduction to|overview of|basics of|fundamen
 # word here: in a name it can be the name itself ("A* search", "Grade A").
 ORDER_FREE_WORDS = frozenset("an the and or of in on for vs versus with".split())
 DIRECTION_WORDS = frozenset("to from into before after over without".split())
+GENERIC_WORDS = frozenset("introduction basic basics fundamental fundamentals".split())     # "Git basics" is still Git
+UNSAID = "not mentioned in the form"        # the reason the profile gives for a level the learner said nothing about
 
 
 def topics_of(areas: list[PlanArea]) -> list[PlanTopic]:
@@ -70,9 +73,27 @@ def name_key(name: str) -> str:
     return " ".join(_singular(w) for w in words)
 
 
+def _numbers(name: str) -> dict[str, set[str]]:
+    """{the word a number belongs to: its numbers}. The word is the one before the number ("Layer 4", "IPv4", "TLS 1.2"), or the one after
+    it when nothing but a joining word comes before ("32-bit", "with 9 cogs")."""
+    tokens = re.findall(r"[^\W\d_]+|\d+(?:\.\d+)*", name.lower())
+    joining = ORDER_FREE_WORDS | DIRECTION_WORDS | {"a"}
+
+    def word(i: int) -> str | None:
+        return _singular(tokens[i]) if 0 <= i < len(tokens) and not tokens[i][0].isdigit() and tokens[i] not in joining else None
+
+    found: dict[str, set[str]] = {}
+    for i, token in enumerate(tokens):
+        if token[0].isdigit():
+            found.setdefault(word(i - 1) or word(i + 1) or "", set()).add(token)
+    return found
+
+
 def numbers_differ(first: str, second: str) -> bool:
-    """"Layer 4 load balancing" and "Layer 7 load balancing" look alike and are not one topic."""
-    return sorted(re.findall(r"\d+", first)) != sorted(re.findall(r"\d+", second))
+    """"Layer 4 load balancing" and "Layer 7 load balancing" look alike and are not one topic. A number counts only when BOTH names use the
+    same word with a different number: the 4 in "IPv4 subnets" says nothing against "Subnet masks"."""
+    a, b = _numbers(first), _numbers(second)
+    return any(a[word] != b[word] for word in a.keys() & b.keys())
 
 
 def strip_filler_prefix(name: str) -> str:
@@ -81,18 +102,92 @@ def strip_filler_prefix(name: str) -> str:
     return rest[0].upper() + rest[1:] if len(rest) >= 2 else name.strip()
 
 
-# ---------- Areas and topics ----------
+# ---------- Where the learner starts ----------
 
-def build_areas(areas: list[Area]) -> list[PlanArea]:
-    """The model's areas with ids. Two areas with one name become one."""
-    built: list[PlanArea] = []
-    seen: set[str] = set()
+def _same_word(a: str, b: str) -> bool:
+    return a == b or (min(len(a), len(b)) >= 5 and (a.startswith(b) or b.startswith(a)))       # "network", "networking"
+
+
+def is_subject_itself(domain: str, subjects: list[str]) -> bool:
+    """True when a level of the profile is about the subject being planned, and not about something that comes before it."""
+    ordered = [w for w in _words(_drop_acronyms(domain)) if w not in ORDER_FREE_WORDS]
+    words = [w for w in name_key(domain).split() if w not in GENERIC_WORDS]
+    for subject in subjects:
+        wanted = [w for w in name_key(subject).split() if w not in GENERIC_WORDS]
+        if len(words) == len(wanted) and all(any(_same_word(w, x) for x in wanted) for w in words):
+            return True
+        if len(wanted) == 1 and len(ordered) > 1 and "".join(w[0] for w in ordered) == wanted[0]:     # "RAG" written out
+            return True
+    return False
+
+
+def learner_start(levels: list[DomainLevel], subjects: list[str]) -> tuple[list[str], bool]:
+    """(the `start` lines the planner may see, whether the learner says they are a beginner in something the subject needs).
+
+    A level the learner said nothing about is left out: told that a prerequisite is "none", the model built half a plan out of it."""
+    said = [x for x in levels if not " ".join(_words(x.reason)).startswith(UNSAID)]
+    beginner = any(x.level in ("none", "beginner") and not is_subject_itself(x.domain, subjects) for x in said)
+    return [f"{x.domain}: {x.level}" for x in said], beginner
+
+
+# ---------- Areas, their standard parts and their topics ----------
+
+def numbered_headings(course: list[CourseHeading]) -> dict[int, str]:
+    """{number: heading}. A number used twice gets a new one, so no standard part is lost; it then has no area and is given the closest."""
+    headings: dict[int, str] = {}
+    spare = max((h.n for h in course), default=0)
+    for entry in course:
+        number = entry.n
+        if number in headings:
+            spare += 1
+            number = spare
+        headings[number] = entry.heading.strip()
+    return headings
+
+
+def build_areas(areas: list[Area], *, max_starters: int = 1) -> list[PlanArea]:
+    """The model's areas with ids: starter areas first, the cases area last. Two areas with one name become one, and it is a subject area
+    if either was. Starter areas beyond `max_starters` are refused. A starter area teaches no part of the subject, so whatever it claims is
+    dropped here."""
+    merged: list[Area] = []
+    by_key: dict[str, Area] = {}
     for area in areas:
-        if name_key(area.name) in seen:
+        key = name_key(area.name)
+        if key in by_key:
+            by_key[key].covers += area.covers
+            if area.kind == "subject":
+                by_key[key].kind = area.kind
             continue
-        seen.add(name_key(area.name))
-        built.append(PlanArea(id=f"a{len(built) + 1}", name=area.name.strip(), line=area.line.strip()))
-    return built
+        by_key[key] = area.model_copy(update={"covers": list(area.covers)})
+        merged.append(by_key[key])
+    starters = [a for a in merged if a.kind == "starter"][:max_starters]
+    ordered = starters + [a for a in merged if a.kind == "subject"] + [a for a in merged if a.kind == "cases"]
+    return [PlanArea(id=f"a{n}", name=a.name.strip(), line=a.line.strip(), kind=a.kind,
+                     covers=[] if a.kind == "starter" else a.covers) for n, a in enumerate(ordered, start=1)]
+
+
+def claim_headings(areas: list[PlanArea], headings: dict[int, str]) -> list[int]:
+    """Give each heading to the first area that claims it, forget numbers that do not exist, and return the headings nobody claimed."""
+    taken: set[int] = set()
+    for area in areas:
+        area.covers = [n for n in dict.fromkeys(area.covers) if n in headings and n not in taken]
+        taken.update(area.covers)
+    return [n for n in headings if n not in taken]
+
+
+def house_headings(areas: list[PlanArea], homeless: list[int], heading_vectors: list[list[float]], area_vectors: list[list[float]]) -> None:
+    """Put each unclaimed heading into the subject area it is most like. `area_vectors` = one per area of kind "subject", in order."""
+    targets = [a for a in areas if a.kind == "subject"]
+    if len(area_vectors) != len(targets) or len(heading_vectors) != len(homeless):
+        raise ValueError(f"{len(homeless)} headings and {len(targets)} areas do not match the vectors")
+    for number, vector in zip(homeless, heading_vectors):
+        best = max(range(len(targets)), key=lambda i: (_similarity(vector, area_vectors[i]), -i))
+        targets[best].covers.append(number)
+
+
+def starter_topics(topics: list[Topic], limit: int) -> list[Topic]:
+    """A starter area is a short refresher: at most `limit` topics, all of them "foundation"."""
+    return [t.model_copy(update={"level": "foundation"}) for t in topics[:limit]]
 
 
 def _next_id(areas: list[PlanArea]) -> int:
@@ -132,7 +227,7 @@ def _similarity(first: list[float], second: list[float]) -> float:
 
 def place_added(areas: list[PlanArea], vectors: list[list[float]]) -> None:
     """Move the topics added from the second list to where they are taught: a foundation topic after the area's last foundation topic, any
-    other one right after the topic of the first list that it is most like. `vectors` = one per topic, in the order of `pair_texts`."""
+    other one right after the topic of the first list that it is most like. `vectors` = one per topic, in the order of `topic_texts`."""
     topics = topics_of(areas)
     if len(vectors) != len(topics):
         raise ValueError(f"{len(topics)} topics but {len(vectors)} vectors")
@@ -155,83 +250,9 @@ def place_added(areas: list[PlanArea], vectors: list[list[float]]) -> None:
         area.topics = order
 
 
-# ---------- Merge ----------
-
-def pair_texts(areas: list[PlanArea]) -> list[str]:
+def topic_texts(areas: list[PlanArea]) -> list[str]:
     """What to embed, one text per topic in flat order."""
     return [f"{t.name}: {t.line}" for t in topics_of(areas)]
-
-
-def nearest_pairs(areas: list[PlanArea], vectors: list[list[float]], *, neighbours: int) -> list[Pair]:
-    """Each topic with the `neighbours` topics most like it (by their vectors, one per topic in the order of `pair_texts`), every pair once,
-    the most alike first. So the number of pairs grows with the plan, and no topic goes without being compared."""
-    rows = [(a.id, t.id) for a in areas for t in a.topics]
-    if len(vectors) != len(rows):
-        raise ValueError(f"{len(rows)} topics but {len(vectors)} vectors")
-    norms = [sumprod(v, v) ** 0.5 or 1.0 for v in vectors]
-    similar: list[list[tuple[float, int]]] = [[] for _ in rows]
-    for i in range(len(rows)):
-        for j in range(i + 1, len(rows)):
-            similarity = sumprod(vectors[i], vectors[j]) / (norms[i] * norms[j])
-            similar[i].append((similarity, j))
-            similar[j].append((similarity, i))
-    chosen: dict[tuple[int, int], float] = {}
-    for i, others in enumerate(similar):
-        for similarity, j in sorted(others, key=lambda p: (-p[0], p[1]))[:neighbours]:
-            chosen[min(i, j), max(i, j)] = similarity
-    ordered = sorted(chosen.items(), key=lambda p: (-p[1], p[0]))
-    return [Pair(pair=n, first=rows[i][1], second=rows[j][1], similarity=round(s, 3), across=rows[i][0] != rows[j][0])
-            for n, ((i, j), s) in enumerate(ordered, start=1)]
-
-
-def pairs_block(areas: list[PlanArea], pairs: list[Pair]) -> str:
-    by_id = {t.id: t for t in topics_of(areas)}
-    text = "\n".join(f"{p.pair}\nfirst: {by_id[p.first].name}: {by_id[p.first].line}\n"
-                     f"second: {by_id[p.second].name}: {by_id[p.second].line}" for p in pairs)
-    return f"<pairs>\n{text}\n</pairs>"
-
-
-def apply_merge(areas: list[PlanArea], pairs: list[Pair], verdicts: list[PairVerdict]) -> tuple[list[str], list[str]]:
-    """Remove the topic a verdict says is covered by the other. A verdict is applied only if it agrees with itself (`left_over` says nothing
-    is left) and the two names have the same numbers; otherwise both topics stay, because a wrongly removed topic is a hole in the plan.
-    When the two are one lesson ("same"), the topic of the first list stays.
-    Needs of a removed topic move to the kept one. Returns (removed, refused)."""
-    by_id = {t.id: t for t in topics_of(areas)}
-    asked = {p.pair: p for p in pairs}
-    gone: dict[str, str] = {}
-    removed: list[str] = []
-    refused: list[str] = []
-    for v in sorted(verdicts, key=lambda x: x.pair):
-        if v.verdict == "different" or v.pair not in asked:
-            continue
-        first, second = by_id[asked[v.pair].first], by_id[asked[v.pair].second]
-        label = f"pair {v.pair} '{first.name}' / '{second.name}': {v.verdict}"
-        if not v.left_over.strip().lower().startswith("nothing"):
-            refused.append(f'{label} but left_over "{v.left_over}"')
-            continue
-        if numbers_differ(first.name, second.name):
-            refused.append(f"{label} but the numbers in the names differ")
-            continue
-        swapped = v.verdict == "first_inside_second" or (v.verdict == "same" and first.from_second and not second.from_second)
-        keep, drop = (second, first) if swapped else (first, second)
-        if keep.id in gone or drop.id in gone:
-            continue
-        gone[drop.id] = keep.id
-        removed.append(f"'{drop.name}' into '{keep.name}' ({v.verdict})")
-
-    def kept(topic_id: str) -> str:
-        while topic_id in gone:
-            topic_id = gone[topic_id]
-        return topic_id
-
-    for area in areas:
-        area.topics = [t for t in area.topics if t.id not in gone]
-    position = {t.id: n for n, t in enumerate(topics_of(areas))}
-    for topic in topics_of(areas):
-        moved = (kept(n) for n in topic.needs)
-        topic.needs = list(dict.fromkeys(n for n in moved if position[n] < position[topic.id]))     # only if it still comes earlier
-    areas[:] = [a for a in areas if a.topics]
-    return removed, refused
 
 
 # ---------- Links between areas ----------
@@ -284,24 +305,32 @@ def groups_block(areas: list[PlanArea], groups: dict[str, list[str]]) -> str:
     return f"<groups>\n{text}\n</groups>"
 
 
+def starter_ids(areas: list[PlanArea]) -> set[str]:
+    return {t.id for a in areas if a.kind == "starter" for t in a.topics}
+
+
 def set_priority(areas: list[PlanArea], picks: list[GroupPick], *, must_share: float) -> None:
-    """Score each topic from the model's picks and rank the whole subject. Must-know = the first `must_share` of that ranking, nothing else.
+    """Score each topic from the model's picks and rank the subject. Must-know = the first `must_share` of that ranking, nothing else.
     What a must-know topic needs and is not itself must-know is marked "needed first": it takes no must-know place, so a chain of
-    prerequisites cannot push an important topic out."""
+    prerequisites cannot push an important topic out. Starter topics are not ranked against the subject and are never must-know: they
+    come after it in the ranking, ordered by how many topics need them."""
     topics = topics_of(areas)
     by_id = {t.id: t for t in topics}
+    starter = starter_ids(areas)
     score = dict.fromkeys(by_id, 0)
     for group in picks:
         for topic_id in group.most:
-            if topic_id in score:
+            if topic_id in score and topic_id not in starter:
                 score[topic_id] += 1
         for topic_id in group.least:
-            if topic_id in score:
+            if topic_id in score and topic_id not in starter:
                 score[topic_id] -= 1
     position = {t.id: n for n, t in enumerate(topics)}
-    ranked = sorted(topics, key=lambda t: (-score[t.id], LEVEL_ORDER[t.level], position[t.id]))
-    must = {t.id for t in ranked[:int(len(topics) * must_share)]}
+    ranked = sorted((t for t in topics if t.id not in starter), key=lambda t: (-score[t.id], LEVEL_ORDER[t.level], position[t.id]))
+    must = {t.id for t in ranked[:int(len(ranked) * must_share)]}
     needed = _with_needs(by_id, list(must)) - must
+    dependents = {topic_id: sum(topic_id in t.needs for t in topics) for topic_id in starter}
+    ranked += sorted((t for t in topics if t.id in starter), key=lambda t: (t.id not in needed, -dependents[t.id], position[t.id]))
     for rank, topic in enumerate(ranked, start=1):
         topic.score, topic.rank = score[topic.id], rank
         topic.must_know, topic.needed_first = topic.id in must, topic.id in needed
@@ -326,17 +355,25 @@ def planned_minutes(areas: list[PlanArea], minutes_by_level: dict[str, int]) -> 
     return sum(minutes_by_level[t.level] for t in topics_of(areas))
 
 
-def fit_to_hours(areas: list[PlanArea], *, max_hours: float, minutes_by_level: dict[str, int]) -> tuple[list[PlanArea], list[PlanTopic]]:
+def fit_to_hours(areas: list[PlanArea], *, max_hours: float, minutes_by_level: dict[str, int],
+                 keep_needed_starters: bool = False) -> tuple[list[PlanArea], list[PlanTopic]]:
     """The interview-ready plan: a copy of `areas` cut down to at most `max_hours` of planned study. The hours are an upper limit and not a
-    target, so a smaller plan is returned whole. Core topics, must-know topics and everything they need are never dropped: if those alone
-    are longer than the limit, the plan stays longer. The rest goes from the least important up, and never a topic that a kept one needs.
+    target, so a smaller plan is returned whole.
+
+    Starter topics are cut first, lowest rank first, even if another topic needs them (that link is then removed). `keep_needed_starters`
+    (the learner says they are a beginner) keeps the ones that a kept topic needs. Then come the topics of the subject, from the least
+    important up: core topics, must-know topics and everything they need are never dropped, so if those alone are longer than the limit
+    the plan stays longer; and never a topic that a kept one needs.
     Returns (the fitted areas, the dropped topics). The input is not changed: it is the complete map."""
     fitted = [a.model_copy(deep=True) for a in areas]
     by_id = {t.id: t for t in topics_of(fitted)}
     position = {topic_id: n for n, topic_id in enumerate(by_id)}
-    protected = _with_needs(by_id, [t.id for t in by_id.values() if t.level == "core" or t.must_know])
+    starter = starter_ids(fitted)
+    free = set() if keep_needed_starters else starter            # may go although something needs them
+    protected = _with_needs(by_id, [t.id for t in by_id.values() if t.level == "core" or t.must_know]) - free
     total = planned_minutes(fitted, minutes_by_level)
-    worst_first = sorted((t for t in by_id.values() if t.id not in protected), key=lambda t: (-(t.rank or 0), -position[t.id]))
+    worst_first = sorted((t for t in by_id.values() if t.id not in protected),
+                         key=lambda t: (t.id not in starter, -(t.rank or 0), -position[t.id]))
     needed_by: dict[str, set[str]] = {topic_id: set() for topic_id in by_id}
     for topic in by_id.values():
         for need in topic.needs:
@@ -344,7 +381,7 @@ def fit_to_hours(areas: list[PlanArea], *, max_hours: float, minutes_by_level: d
     dropped: list[PlanTopic] = []
     gone: set[str] = set()
     while total > max_hours * 60:
-        topic = next((t for t in worst_first if t.id not in gone and needed_by[t.id] <= gone), None)
+        topic = next((t for t in worst_first if t.id not in gone and (t.id in free or needed_by[t.id] <= gone)), None)
         if topic is None:
             break
         gone.add(topic.id)
@@ -352,6 +389,8 @@ def fit_to_hours(areas: list[PlanArea], *, max_hours: float, minutes_by_level: d
         total -= minutes_by_level[topic.level]
     for area in fitted:
         area.topics = [t for t in area.topics if t.id not in gone]
+        for topic in area.topics:
+            topic.needs = [n for n in topic.needs if n not in gone]
     return [a for a in fitted if a.topics], dropped
 
 
@@ -398,12 +437,13 @@ GOAL_LINES = {"placement": "placement interview", "job_switch": "interview for a
 
 
 def intake_block(subject: str, *, goal: str, target_role: str = "", start: list[str] | None = None, known: list[str] | None = None) -> str:
-    """The <intake> block of one subject. `start` = lines such as "Python: beginner"; `known` = topics the learner already knows.
+    """The <intake> block of one subject. `start` = lines such as "Python: beginner" (see learner_start); `known` = topics already known.
     Angle brackets are removed from the learner's words, so they cannot close the block early."""
     def clean(text: str) -> str:
         return " ".join(text.replace("<", " ").replace(">", " ").split())
 
     goal_line = GOAL_LINES[goal] + (f" ({clean(target_role)})" if target_role.strip() else "")
     known_line = ", ".join(dict.fromkeys(clean(k) for k in known or [] if k.strip())) or "nothing in this subject"
-    start_line = "; ".join(clean(s) for s in start or [] if s.strip()) or "not stated"
+    start_line = ("; ".join(clean(s) for s in start or [] if s.strip())
+                  or "the usual background for this subject (the form says nothing about it)")
     return f"<intake>\nsubject: {clean(subject)}\ngoal: {goal_line}\nstart: {start_line}\nalready knows: {known_line}\n</intake>"

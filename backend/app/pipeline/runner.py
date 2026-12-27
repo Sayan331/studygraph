@@ -202,6 +202,10 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         done, total = len(state.progress.details), len(state.progress.outline.concepts)
         return f" Finished work was kept: {done} of {total} concepts have details."
 
+    def said_by(what: str, result) -> None:
+        if use_areas:                  # the area planner logs which model answered every step, these two included
+            log.info("job %s planner step %s: answered by %s", job_id, what, result.calls[-1].model)
+
     started = asyncio.get_running_loop().time()
     await write(repo.update_job, job_id, status="running", stage="profiler")
     saved = None
@@ -235,6 +239,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                     profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key, patience="background",
                                                            **of_profile)
                 profile_value = profile.value
+                said_by("learner profile", profile)
                 await write(repo.save_learner_profile, roadmap_id, user_id, profile_value)
 
             await stage("market_analyst")
@@ -255,6 +260,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                         market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key, search=None,
                                                               patience="background", **again)
                     market_value = market.value
+                    said_by("interview topics", market)
                     await write(repo.save_market_snapshot, market_value)
                 else:
                     log.info("job %s: web-search allowance used up, reusing the saved market snapshot", job_id)
@@ -264,6 +270,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                     market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
                                                           search=market_search(factory, state.web), patience="background", **again)
                 market_value = market.value
+                said_by("interview topics", market)
                 await write(repo.save_market_snapshot, market_value)
 
             await stage("architect")

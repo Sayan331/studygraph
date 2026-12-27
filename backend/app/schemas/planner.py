@@ -18,9 +18,11 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.schemas.graph import Concept, ConceptGraph, ConceptOutline, Depth, Module, ModuleDetails, OutlineConcept
 
 Kind = Literal["concept", "practical", "numerical"]
+AreaKind = Literal["subject", "starter", "cases"]     # starter = prepares for the subject; cases = the closing area of whole cases
 
 MAX_PLANNED_MODULES = 24
 MAX_AREA_TOPICS = 40            # per list: an area is written twice (its own topics, then an independent course list)
+MAX_HEADINGS = 150              # numbered standard parts of a whole subject
 MAX_PLANNED_CONCEPTS = 1200     # more than 14 areas of two full lists can produce, so a finished plan is never refused
 
 # An area whose name holds nothing but these words teaches nothing ("Introduction", "Final Revision", "Exam Tips").
@@ -36,12 +38,23 @@ def is_only_filler(name: str) -> bool:
 
 # ---------- What each step answers ----------
 
+class CourseHeading(BaseModel):
+    """One standard part of the whole subject. The number is how areas and the final editor refer to it."""
+    n: int
+    heading: str = Field(min_length=2, max_length=160)
+
+
 class Area(BaseModel):
     name: str = Field(min_length=2, max_length=80)
-    line: str = Field(min_length=10, max_length=220)
+    line: str = Field(min_length=10, max_length=300)
+    kind: AreaKind
+    covers: list[int]                         # numbers of the course parts taught here; empty for a starter area
 
 
 class AreaList(BaseModel):
+    """The standard parts of the subject first, then the areas they are put into."""
+    usual_background: str = Field(max_length=600)
+    course: list[CourseHeading] = Field(min_length=3, max_length=MAX_HEADINGS)
     areas: list[Area] = Field(min_length=3, max_length=14)
 
     @field_validator("areas")
@@ -51,6 +64,8 @@ class AreaList(BaseModel):
         bad = [a.name for a in areas if is_only_filler(a.name)]
         if bad:
             raise ValueError(f"these areas are not allowed (no introductions, revision, tips, careers or exam technique): {bad}")
+        if not any(a.kind == "subject" for a in areas):
+            raise ValueError('at least one area must have kind "subject"')
         return areas
 
 
@@ -78,14 +93,53 @@ class CourseList(BaseModel):
     topics: list[CourseTopic] = Field(min_length=1, max_length=MAX_AREA_TOPICS)
 
 
-class PairVerdict(BaseModel):
-    pair: int
-    left_over: str = Field(max_length=160)
-    verdict: Literal["same", "second_inside_first", "first_inside_second", "different"]
+class StarterTopicList(TopicList):
+    """The topics of a starter area: a few refreshers are a complete answer, and there is nothing interviewers ask about them."""
+    asked: list[str] = Field(default_factory=list, max_length=MAX_AREA_TOPICS)
+    topics: list[Topic] = Field(min_length=1, max_length=MAX_AREA_TOPICS)
 
 
-class PairList(BaseModel):
-    pairs: list[PairVerdict]
+# The final editor's answer: a list of changes, not a rewritten plan. Its strings are not capped tightly, because a refused answer costs a
+# scarce strong-model request. No list has a default, so an empty object is a broken answer and not "nothing to change".
+
+class Covered(BaseModel):
+    n: int
+    topics: list[str]                         # ids of the topics that teach this standard part; empty = nobody does
+
+
+class Repeat(BaseModel):
+    both: str
+    keep: str
+    drop: str
+    line: str                                 # a new sentence for the kept topic, or empty
+
+
+class OffSubject(BaseModel):
+    why: str
+    id: str
+
+
+class MissingTopic(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    line: str = Field(min_length=10, max_length=500)
+    level: Depth
+    type: Kind
+    area: str
+    after: str                                # id of the topic it is taught behind, or empty for the start of the area
+    needs: list[str]
+
+
+class WrongNeed(BaseModel):
+    topic: str
+    need: str
+
+
+class Editor(BaseModel):
+    covered: list[Covered] = Field(min_length=1, max_length=MAX_HEADINGS)
+    repeats: list[Repeat]
+    off_subject: list[OffSubject]
+    missing: list[MissingTopic]
+    wrong_needs: list[WrongNeed]
 
 
 class GroupPick(BaseModel):
@@ -112,18 +166,6 @@ class Need(BaseModel):
 
 class Needs(BaseModel):
     topics: list[Need] = Field(max_length=MAX_PLANNED_CONCEPTS)
-
-
-def pair_list_for(numbers: set[int]) -> type[PairList]:
-    """A PairList that must judge exactly the pairs it was given, so a skipped pair is asked for again."""
-    class ExactPairList(PairList):
-        @model_validator(mode="after")
-        def every_pair_once(self):
-            got = [p.pair for p in self.pairs]
-            if sorted(got) != sorted(numbers):
-                raise ValueError(f"judge every pair exactly once; missing {sorted(numbers - set(got))}, unknown {sorted(set(got) - numbers)}")
-            return self
-    return ExactPairList
 
 
 def picks_for(groups: dict[str, list[str]]) -> type[PriorityPicks]:
@@ -163,6 +205,7 @@ class PlanTopic(BaseModel):
     type: Kind
     needs: list[str] = Field(default_factory=list)      # ids of EARLIER topics, so there can be no loop
     from_second: bool = False                 # added from the independent course list
+    from_editor: bool = False                 # added by the final editor as a standard topic nobody had written
     must_know: bool = False                   # ranked in the top share of the subject
     needed_first: bool = False                # ranked lower, but a must-know topic needs it
     score: int = 0                            # times picked as "most" minus times picked as "least"
@@ -173,15 +216,9 @@ class PlanArea(BaseModel):
     id: str                                   # a1, a2, ...
     name: str
     line: str
+    kind: AreaKind = "subject"
+    covers: list[int] = Field(default_factory=list)     # numbers of the standard parts this area must teach
     topics: list[PlanTopic] = Field(default_factory=list)
-
-
-class Pair(BaseModel):
-    pair: int
-    first: str                                # topic id
-    second: str
-    similarity: float
-    across: bool                              # True = the two topics are in different areas
 
 
 # ---------- A larger graph ----------
