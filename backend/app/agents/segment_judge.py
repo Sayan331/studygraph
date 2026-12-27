@@ -23,9 +23,14 @@ _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _WORDS = re.compile(r"[a-z0-9']+")
 
 
+def title_key(title: str) -> str:
+    """A concept name as verdicts are filed under it: lowercase, without punctuation."""
+    return _NON_ALNUM.sub(" ", title.lower()).strip()
+
+
 def concept_key(concept: Concept) -> str:
-    """Normalised concept identity, shared across roadmaps: lowercase title without punctuation."""
-    return _NON_ALNUM.sub(" ", concept.title.lower()).strip()
+    """Normalised concept identity, shared across roadmaps."""
+    return title_key(concept.title)
 
 
 def copies_transcript(summary: str, chunk_text: str, run: int = COPY_RUN_WORDS) -> bool:

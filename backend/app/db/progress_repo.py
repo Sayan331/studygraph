@@ -60,7 +60,7 @@ async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, us
 async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapListItem]:
     """The learner's roadmaps, newest first, each with its module, prepared-module and progress counts. These are: their own (a generated public
     sample is left out; a curated roadmap stays after it is made public), and any public roadmap on which they have a concept ticked now.
-    A curated roadmap counts only what is shown: not the concepts a later import hid, nor their ticks."""
+    A curated roadmap counts only what is shown: not the concepts a later import hid, nor their ticks. A deleted roadmap has no title and is left out."""
     rows = (await session.execute(
         text("""select r.id, r.title, r.topics, r.status, r.created_at, r.origin = 'curated' as curated,
                        (select count(*) from modules m where m.roadmap_id = r.id
@@ -79,7 +79,7 @@ async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapList
                 left join lateral (select id, kind, status, stage, counts->>'module_id' as module_id, counts->>'concept_id' as concept_id, updated_at
                                    from jobs where jobs.roadmap_id = r.id and jobs.user_id = cast(:u as uuid)
                                    order by created_at desc, id desc limit 1) j on true
-                where (r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated'))
+                where (r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated') and r.title <> '')
                       or (r.is_sample and exists (select 1 from progress t join concepts c on c.id = t.concept_id and c.removed_at is null
                                                   where t.roadmap_id = r.id and t.user_id = cast(:u as uuid) and t.status = 'done'
                                                         and t.segment_ref = ''))

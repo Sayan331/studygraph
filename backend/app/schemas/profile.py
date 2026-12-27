@@ -13,7 +13,7 @@ because LLMs are unreliable at arithmetic.
 """
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Goal = Literal["placement", "job_switch", "curiosity"]
 Level = Literal["none", "beginner", "intermediate", "advanced"]
@@ -40,6 +40,14 @@ class Intake(BaseModel):
     preferred_channels: list[str] = Field(default_factory=list, max_length=10, description="YouTube channel names or @handles")
     known_topics: list[str] = Field(default_factory=list, max_length=30, description="Topics the learner says they already know")
     answers: list[ProfilerAnswer] = Field(default_factory=list, max_length=4, description="Answers to the profiler's follow-up questions (step 2 of the intake)")
+
+    @field_validator("topics")
+    @classmethod
+    def no_blank_topic(cls, topics: list[str]) -> list[str]:
+        """The roadmap's title is made from the topics, and an empty title means "content deleted"."""
+        if any(not topic.strip() for topic in topics):
+            raise ValueError("A topic cannot be blank.")
+        return topics
 
 
 class ProfilerQuestions(BaseModel):

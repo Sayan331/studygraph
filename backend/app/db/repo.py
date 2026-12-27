@@ -333,9 +333,11 @@ class RoadmapAccess:
 
 async def roadmap_access(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> RoadmapAccess | None:
     """The caller's access to a roadmap, or None when it does not exist OR is someone else's private roadmap (the API answers 404 for both, so a stranger
-    cannot tell them apart). The public sample gives access to everybody. `user_id` None = anonymous."""
+    cannot tell them apart). The public sample gives access to everybody. `user_id` None = anonymous. A roadmap whose content was deleted has
+    no title, and counts as not existing."""
     row = (await session.execute(
-        text("""select (user_id = cast(:u as uuid)) as owner, is_sample, origin = 'curated' as curated from roadmaps where id = cast(:r as uuid)"""),
+        text("""select (user_id = cast(:u as uuid)) as owner, is_sample, origin = 'curated' as curated from roadmaps
+                where id = cast(:r as uuid) and title <> ''"""),
         {"r": str(roadmap_id), "u": user_id})).first()
     if row is None or not (row[0] or row[1]):
         return None
@@ -355,7 +357,7 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str |
     rid = {"rid": str(roadmap_id), "uid": viewer_id}
     head = (await session.execute(
         text("""select id, title, topics, status, is_sample from roadmaps
-                where id = cast(:rid as uuid) and (user_id = cast(:uid as uuid) or is_sample) and origin <> 'curated'"""), rid)).mappings().first()
+                where id = cast(:rid as uuid) and (user_id = cast(:uid as uuid) or is_sample) and origin <> 'curated' and title <> ''"""), rid)).mappings().first()
     if head is None:
         return None
     profile_row = None if head["is_sample"] else (await session.execute(
@@ -407,7 +409,7 @@ async def load_resume_state(session: AsyncSession, roadmap_id: UUID, user_id: st
     rid = {"rid": str(roadmap_id), "uid": user_id}
     head = (await session.execute(
         text("""select intake, outline, plan from roadmaps
-                where id = cast(:rid as uuid) and user_id = cast(:uid as uuid)"""), rid)).first()
+                where id = cast(:rid as uuid) and user_id = cast(:uid as uuid) and title <> ''"""), rid)).first()
     if head is None:
         return None
     intake_json, outline_json = _json(head[0]), _json(head[1])

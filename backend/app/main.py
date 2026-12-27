@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import deps, jobs, keys, me, models, nodes, roadmaps
+from app.api import deps, jobs, keys, me, models, my_data, nodes, roadmaps
 from app.api.throttle import rate_limit
 from app.db import repo
 from app.db.session import SessionLocal, check_database
@@ -79,6 +79,7 @@ app.add_middleware(
 llm = [Depends(models.apply_llm_overrides)]
 app.include_router(models.router)
 app.include_router(me.router)
+app.include_router(my_data.router)
 app.include_router(keys.router, dependencies=llm)
 app.include_router(roadmaps.router, dependencies=llm)
 app.include_router(jobs.router, dependencies=llm)

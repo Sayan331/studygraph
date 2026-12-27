@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from app.api import deps, jobs, keys, nodes, roadmaps
 from app.auth import AuthUser, JwksCache
-from app.db import curated_view_repo, path_repo, progress_repo, repo
+from app.db import curated_view_repo, erase_repo, path_repo, progress_repo, quota_repo, repo
 from app.db.repo import RoadmapAccess
 from app.db.session import get_session
 from app.main import app
@@ -61,6 +61,7 @@ PRIVATE, SAMPLE = Roadmap(False), Roadmap(True)
 #   write     : private: anon 401, stranger 404, owner ok | sample: anon 401, everyone else 403
 #   job       : anon 401, stranger 404, owner ok (jobs belong to their owner)
 #   job_retry : like job, but a job of the sample is refused with 403 even for its owner
+#   erase     : anon 401 | private: stranger 404, owner ok | the public roadmap: 403 for everyone signed in, its owner too. No invitation needed.
 EXPECT = {
     "public":    {"anon": ("ok", "ok"), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
     "signed_in": {"anon": (401, 401), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
@@ -70,6 +71,7 @@ EXPECT = {
     "write":     {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 403), "owner": ("ok", 403)},
     "job":       {"anon": (401, 401), "uninvited": (404, 404), "stranger": (404, 404), "owner": ("ok", "ok")},
     "job_retry": {"anon": (401, 401), "uninvited": (403, 403), "stranger": (404, 404), "owner": ("ok", 403)},
+    "erase":     {"anon": (401, 401), "uninvited": (404, 403), "stranger": (404, 403), "owner": ("ok", 403)},
 }
 
 # (method, path exactly as the app declares it) -> (kind, body factory, extra headers)
@@ -78,6 +80,9 @@ ROUTES = {
     ("GET", "/health/db"): ("public", None, {}),
     ("GET", "/models"): ("public", None, {}),
     ("GET", "/me"): ("signed_in", None, {}),
+    ("GET", "/me/data"): ("signed_in", None, {}),
+    ("DELETE", "/me/data"): ("signed_in", None, {}),
+    ("DELETE", "/roadmaps/{roadmap_id}/content"): ("erase", None, {}),
     ("POST", "/keys/test"): ("invited", None, KEY_HEADER),
     ("POST", "/roadmaps/profile"): ("invited", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
     ("POST", "/roadmaps"): ("invited", lambda r: {"topics": ["RAG"]}, KEY_HEADER),
@@ -127,6 +132,8 @@ class World:
         self.identity: str | None = None
         self.tasks: list[dict] = []
         self.saved_progress: list[tuple[str, str, bool]] = []
+        self.erased: list[str] = []                        # roadmap ids whose content a delete reached
+        self.forgotten: list[str] = []                     # users whose ticks and settings a delete reached
         self.by_id = {r.id: r for r in (PRIVATE, SAMPLE)}
 
     def of(self, rid) -> Roadmap | None:
@@ -254,6 +261,22 @@ def world(monkeypatch):
     async def db_ok():
         return {"database": True, "pgvector": True}
 
+    async def yes(*a, **k):
+        return True
+
+    async def stored(s, uid):
+        return [], 0, 0
+
+    async def lock_deletable(s, uid, rid=None):
+        mine = [r for r in (PRIVATE, SAMPLE) if uid == OWNER and not r.sample]
+        return [str(r.id) for r in mine if rid is None or r.id == rid]
+
+    async def erase(s, ids):
+        w.erased.extend(ids)
+
+    async def forget(s, uid):
+        w.forgotten.append(uid)
+
     def task(name):
         async def run(**kwargs):
             w.tasks.append({"task": name, **kwargs})
@@ -268,6 +291,9 @@ def world(monkeypatch):
         (repo, "create_build_job", new_job), (repo, "create_fill_job", new_job), (repo, "create_job", new_job),
         (repo, "create_roadmap_and_job", create_roadmap_and_job), (repo, "set_roadmap_status", noop),
         (progress_repo, "set_done", set_done), (progress_repo, "list_roadmaps", list_roadmaps),
+        (erase_repo, "is_ready", yes), (erase_repo, "stored", stored), (quota_repo, "lock_user", noop),
+        (erase_repo, "_lock_deletable", lock_deletable), (erase_repo, "_require_idle", noop), (erase_repo, "_erase", erase),
+        (erase_repo, "_forget_person", forget),
         (roadmaps, "prepare_numbers", prepare_numbers), (roadmaps, "estimate_prepare", estimate),
         (roadmaps.profiler, "ask_questions", ask_questions), (keys, "complete", complete),
         (roadmaps, "run_resolve_job", task("resolve")), (roadmaps, "run_build_path_job", task("build_path")),
@@ -363,6 +389,23 @@ def test_a_refused_write_starts_nothing(world):
         if identity != OWNER:
             c.post(f"/roadmaps/{PRIVATE.id}/run", headers=KEY_HEADER)                  # someone else's private roadmap
     assert world.tasks == []
+
+
+def test_a_stranger_cannot_delete_anything(world):
+    c = TestClient(app)
+    for identity in (None, STRANGER, NEWBIE):
+        world.identity = identity
+        for roadmap in (PRIVATE, SAMPLE):
+            assert c.delete(f"/roadmaps/{roadmap.id}/content").status_code in (401, 403, 404)
+    world.identity = STRANGER
+    assert c.delete("/me/data").json() == {"roadmaps": 0}                                   # their own nothing, not the owner's roadmap
+    assert world.erased == [] and world.forgotten == [STRANGER]
+
+
+def test_delete_everything_reaches_only_the_callers_deletable_roadmaps(world):
+    world.identity = OWNER
+    assert TestClient(app).delete("/me/data").json() == {"roadmaps": 1}
+    assert world.erased == [str(PRIVATE.id)] and world.forgotten == [OWNER]                 # the public one is left alone
 
 
 def test_the_sample_is_never_in_my_roadmaps(world):

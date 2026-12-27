@@ -93,15 +93,18 @@ def refusal_error(refusal: Refusal) -> HTTPException:
     return HTTPException(status_code=429, detail=refusal.message, headers={"Retry-After": str(refusal.retry_after_seconds)})
 
 
+def stuck_minutes() -> int:
+    """How long a job may be silent and still count as running: a planning job may stay quiet for as long as its own time limit."""
+    return max(get_limits().per_user.stuck_after_minutes, get_settings().planning_deadline_seconds // 60 + 5)
+
+
 async def admit(session: AsyncSession, user_id: str, kind: str) -> None:
     """Raise 429 if this learner may not start `kind` of work now. Call it inside the transaction that inserts the job, right before the insert."""
     limits = get_limits()
     now = datetime.now(timezone.utc)
     await quota_repo.lock_user(session, user_id)
     start = datetime.combine(cycle_start(now.date(), limits.supadata.credit_reset_day), datetime.min.time(), tzinfo=timezone.utc)
-    # a planning job may stay quiet for as long as its own time limit before it stops counting as running
-    stuck = max(limits.per_user.stuck_after_minutes, get_settings().planning_deadline_seconds // 60 + 5)
-    usage = await quota_repo.usage_of(session, user_id, start, stuck)
+    usage = await quota_repo.usage_of(session, user_id, start, stuck_minutes())
     refusal = decide(kind, usage, limits, now)
     if refusal is not None:
         raise refusal_error(refusal)
