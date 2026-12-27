@@ -7,6 +7,7 @@ Why this file exists:
 - So every step is checked: https only, a named host, every address the name resolves to must be public, and the connection goes to the very
   address that was checked (a name cannot answer differently a moment later). Redirects are followed one at a time, each checked the same way.
   The page itself is never read.
+- A page that gave no answer (too slow, a dropped connection) is asked once more, after all the others, within the same total time.
 
 Things a beginner may find surprising:
 - Python's own "is this address public?" is not trusted alone: 3.12.1 says yes to some internal ones (`fec0::1`, `::127.0.0.1`, `192.0.0.192`), and
@@ -29,6 +30,8 @@ from app.ingestion.link_check import HEADERS
 Resolver = Callable[[str], Awaitable[list[str]]]
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _V6_INTERNET = ipaddress.ip_network("2000::/3")          # the only IPv6 space given out for the public internet
+# These `error` words are a finding about the address, not a slow answer: asking again would change nothing.
+_FINDINGS = ("not_https", "not_public", "no_site", "bad_certificate", "too_many_redirects", "bad_redirect")
 # Refused whatever Python says: protocol assignments (one cloud answers private questions at 192.0.0.192), an old relay range, another cloud's
 # platform address, and an IPv6 range kept for examples.
 _NEVER = tuple(ipaddress.ip_network(n) for n in ("192.0.0.0/24", "192.88.99.0/24", "168.63.129.16/32", "3fff::/20"))
@@ -128,7 +131,8 @@ def new_client(**more) -> httpx.AsyncClient:
 
 async def check_all(urls: list[str], *, max_redirects: int, timeout: float, total: float, at_once: int = 6,
                     client: httpx.AsyncClient | None = None, resolver: Resolver = resolve) -> dict[str, LinkResult]:
-    """Every address, a few at a time, within `total` seconds together; one not reached in time counts as "timeout"."""
+    """Every address, a few at a time, within `total` seconds together; one not reached in time counts as "timeout". Those that gave no answer are
+    asked a second time, inside the same `total`."""
     gate = asyncio.Semaphore(at_once)
     results: dict[str, LinkResult] = {url: LinkResult(error="timeout") for url in urls}
     own = client is None
@@ -138,8 +142,13 @@ async def check_all(urls: list[str], *, max_redirects: int, timeout: float, tota
         async with gate:
             results[url] = await check_one(url, client, resolver=resolver, max_redirects=max_redirects, timeout=timeout)
 
+    async def twice() -> None:
+        await asyncio.gather(*(one(u) for u in results))
+        slow = [u for u, r in results.items() if r.status is None and r.error not in _FINDINGS]
+        await asyncio.gather(*(one(u) for u in slow))
+
     try:
-        await asyncio.wait_for(asyncio.gather(*(one(u) for u in results)), total)
+        await asyncio.wait_for(twice(), total)
     except TimeoutError:
         pass
     finally:

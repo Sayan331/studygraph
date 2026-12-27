@@ -126,6 +126,41 @@ def test_an_unknown_name_a_missing_page_and_a_slow_one():
     assert web.check("https://a.example.com/", total=0.2)["https://a.example.com/"].error == "timeout"
 
 
+def test_a_slow_page_is_asked_once_more():
+    web = Web({"slow.example.com": [PUBLIC], "dead.example.com": [PUBLIC], "gone.example.com": [PUBLIC]},
+              {"https://gone.example.com/": (404, "")})
+    tries: dict[str, int] = {}
+    answer = web.handle
+
+    def slow(request):
+        host = request.headers["host"]
+        tries[host] = tries.get(host, 0) + 1
+        if host == "dead.example.com" or (host == "slow.example.com" and tries[host] == 1):
+            raise httpx.ReadTimeout("x", request=request)
+        return answer(request)
+
+    web.handle = slow
+    got = web.check("https://slow.example.com/", "https://dead.example.com/", "https://gone.example.com/", "https://nowhere.example.com/")
+    assert got["https://slow.example.com/"].status == 200 and got["https://dead.example.com/"].error == "timeout"
+    assert tries == {"slow.example.com": 2, "dead.example.com": 2, "gone.example.com": 1}     # an answer, even 404, is not asked again
+
+
+def test_the_second_try_stays_inside_the_total_time():
+    web = Web({"a.example.com": [PUBLIC]})
+    calls = []
+
+    async def resolver(host):
+        calls.append(host)
+        if len(calls) > 1:
+            await asyncio.sleep(30)
+        raise TimeoutError
+
+    web.resolve = resolver
+    started = datetime.now(timezone.utc)
+    assert web.check("https://a.example.com/", total=0.3)["https://a.example.com/"].error == "timeout"
+    assert len(calls) == 2 and datetime.now(timezone.utc) - started < timedelta(seconds=5)
+
+
 def test_only_a_few_redirects_are_followed():
     web = Web({"a.example.com": [PUBLIC]}, {f"https://a.example.com/{n}": (302, f"/{n + 1}") for n in range(20)})
     assert web.check("https://a.example.com/0")["https://a.example.com/0"].error == "too_many_redirects" and len(web.asked) == 5
