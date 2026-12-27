@@ -307,8 +307,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         expect((await page.locator(".react-flow").boundingBox())!.height).toBeGreaterThan(viewport.height / 2);
         await about.getByText("Hours and sources").click();
       }
-      await expect(about.getByTestId("hours")).toContainText(/About \d+(\.\d)? h: videos and practice/);
-      await expect(about.getByTestId("total-estimate")).toContainText(`Estimate, with reading and revision: ${DATA.overview.author_hours} h.`);
+      await expect(about.getByTestId("hours")).toContainText(/About [\d,]+ h: videos and practice/);
+      await expect(about.getByTestId("total-estimate")).toContainText(`Estimate, with reading and revision: ${DATA.overview.author_hours!.toLocaleString("en-US")} h.`);
       await expect(page.getByTestId("total-estimate")).toHaveCount(1);
       const source = about.getByRole("link", { name: DATA.overview.sources[0]!.title });
       await expect(source).toBeHidden();
@@ -379,6 +379,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await panel.getByText("A strong answer includes").first().click();
     await expect(panel.getByText(answer, { exact: true })).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
+  });
+
+  test(`a note is headed "In short", and the legend says only "Note only", ${size}`, async ({ page }) => {
+    const found = DATA.overview.stages.flatMap((stage) => DATA.stages[stage.id]!.steps.filter((x) => x.fallback.some((f) => f.kind === "note")).map((step) => ({ stage, step })))[0]!;
+    const { stage, step } = found;
+    await openCurated(page, DATA, viewport, `?view=graph&stage=${stage.id}&module=${step.module_id}&concept=${step.concept_slug}`);
+    const resources = page.getByRole("complementary", { name: `Details: ${step.concept_title}` }).getByRole("list", { name: "Resources" });
+    const note = resources.getByRole("listitem").filter({ hasText: "In short" });
+    await expect(note).toHaveCount(1);
+    await expect(note.locator("svg.lucide-file")).toHaveCount(1);
+    await expect(page.getByText("Written for this roadmap")).toHaveCount(0);
+    if (size === "laptop") await expect(page.getByRole("list", { name: "Legend", includeHidden: true }).getByRole("listitem", { includeHidden: true }).filter({ hasText: "Note only" })).toHaveText("Note only");
   });
 
   test(`"Needs first" is inside the module's card, and each part goes its own way, ${size}`, async ({ page }) => {

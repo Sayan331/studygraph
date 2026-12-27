@@ -14,5 +14,11 @@ export const youtubeUrl = (id: string, startSeconds: number): string => `https:/
 /** Only http(s) links are ever rendered as links (a stored URL could be anything). */
 export const safeHref = (url: string): string | null => /^https?:\/\//i.test(url) ? url : null;
 
-/** "25 min" under an hour, then hours with at most one decimal: "1.5 h", "812 h". */
-export const durationText = (minutes: number): string => (minutes < 60 ? `${minutes} min` : `${(minutes / 60).toFixed(1).replace(/\.0$/, "")} h`);
+/** An hour figure as a whole number with separators: "812 h", "1,113 h". */
+export const hoursFigure = (hours: number): string => `${Math.round(hours).toLocaleString("en-US")} h`;
+
+/** A total: "25 min" under an hour, then the nearest whole hour. */
+export const totalText = (minutes: number): string => (minutes < 60 ? `${minutes} min` : hoursFigure(minutes / 60));
+
+/** One practice item or project: whole hours when it is exactly that, else minutes, so 90 minutes is never rounded up to "2 h". */
+export const durationText = (minutes: number): string => (minutes % 60 === 0 && minutes > 0 ? hoursFigure(minutes / 60) : `${minutes} min`);

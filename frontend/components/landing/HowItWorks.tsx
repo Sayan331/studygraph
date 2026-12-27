@@ -56,7 +56,7 @@ export function HowItWorks() {
               </div>
             </div>
           </Card>
-          <Card n={2} title="We map the concepts" text="An interview-ready graph of what to learn, with prerequisites, so nothing is missing and nothing comes too early." className="lg:col-span-7" delay={0.06}>
+          <Card n={2} title="We map the concepts" text="An interview-ready graph of what to learn, with prerequisites, so nothing comes too early." className="lg:col-span-7" delay={0.06}>
             <div className="h-56 overflow-hidden rounded-[18px] bg-bg sm:h-60">
               {mounted ? <ReactFlowProvider><GraphView roadmap={sub} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
                 readOnly={{ highlight: "nlp-llm-foundations.word-embeddings", fitSlugs: [`lane-${featuredModule().id}`], padding: 0.04, maxZoom: 1 }} /></ReactFlowProvider> : null}

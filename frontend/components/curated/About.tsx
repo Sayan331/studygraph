@@ -9,7 +9,7 @@
 import { ExternalLink } from "lucide-react";
 import { PracticeBody, summaryClass } from "./Practice";
 import type { CuratedOverview, CuratedStage, StudyTime } from "@/lib/curated";
-import { durationText, safeHref } from "@/lib/format";
+import { durationText, hoursFigure, safeHref, totalText } from "@/lib/format";
 
 function Hours({ time, interview, project, estimate = null }: { time: StudyTime; interview: boolean; project: boolean; estimate?: number | null }) {
   const total = time.video_minutes + time.practice_minutes;
@@ -17,8 +17,8 @@ function Hours({ time, interview, project, estimate = null }: { time: StudyTime;
   const what = interview ? `the videos and practice of the Interview first concepts, stage project${project ? "" : "s"} not included` : `videos and practice, stage project${project ? "" : "s"} included`;
   return (
     <div className="mt-2 text-muted">
-      <p data-testid="hours">About <b className="text-white">{durationText(total)}</b>: {what}.{articles}</p>
-      {estimate !== null && <p data-testid="total-estimate">Estimate{interview ? " for the full roadmap" : ""}, with reading and revision: {estimate} h.</p>}
+      <p data-testid="hours">About <b className="text-white">{totalText(total)}</b>: {what}.{articles}</p>
+      {estimate !== null && <p data-testid="total-estimate">Estimate{interview ? " for the full roadmap" : ""}, with reading and revision: {hoursFigure(estimate)}.</p>}
     </div>
   );
 }
@@ -78,7 +78,7 @@ export function StageAbout({ stage, interview, folded = false }: { stage: Curate
     <section aria-label="About this stage" className="text-sm leading-relaxed">
       {folded ? (
         <details>
-          <summary className={summaryClass}>About this stage: {durationText(time.video_minutes + time.practice_minutes)}{stage.project && ", project"}</summary>
+          <summary className={summaryClass}>About this stage: {totalText(time.video_minutes + time.practice_minutes)}{stage.project && ", project"}</summary>
           {rest}
         </details>
       ) : rest}

@@ -9,7 +9,7 @@ export function Numbers() {
   const s = segmentStats(samplePath.steps);
   const order = orderCheck();
   const cards = [
-    { big: `${s.percent}%`, label: "of the video you watch", text: `${s.segmentMinutes} minutes of video for ${s.concepts} concepts, cut from ${s.videos} videos that run ${hoursMinutes(s.videoMinutes)}.`, source: "Computed from the sample roadmap on this page." },
+    { big: `${s.percent}%`, label: "of the video is all you need to watch", text: `${s.segmentMinutes} minutes of video for ${s.concepts} concepts, cut from ${s.videos} videos that run ${hoursMinutes(s.videoMinutes)}.`, source: "Computed from the sample roadmap on this page." },
     { big: `${order.broken}`, label: `of ${order.links} prerequisite links out of order`, text: "So you never meet a topic before the ones it builds on. Code works out the study order, not a model.", source: "Checked on the sample roadmap on this page." },
     { big: `${MEASURED.agents.value}`, label: "specialist agents", text: "Each does one job, from profiling you to reviewing the finished path.", source: MEASURED.agents.source },
     { big: `${MEASURED.repeatCredits.value}`, label: "credits on a repeat run", text: "Transcripts are cached and shared, so rebuilding a path costs no transcript credits.", source: MEASURED.repeatCredits.source },

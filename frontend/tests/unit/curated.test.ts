@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { awayLinks, CARD, cardLayout, columnsFor, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, nearby, doneLine, NOT_LISTED, placeQuery, readPlace, routeBetween, shortTitle, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
-import { durationText } from "@/lib/format";
+import { durationText, hoursFigure, totalText } from "@/lib/format";
 import { practiceBlocks } from "@/lib/notes";
 import type { PathStep } from "@/lib/schemas";
 
@@ -181,8 +181,10 @@ describe("Interview first", () => {
 });
 
 describe("texts", () => {
-  it("says minutes under an hour and hours after", () => {
-    expect([durationText(25), durationText(60), durationText(90), durationText(48_730)]).toEqual(["25 min", "1 h", "1.5 h", "812.2 h"]);
+  it("writes totals in whole hours with separators, and never a decimal hour", () => {
+    expect([totalText(25), totalText(90), totalText(2202), totalText(48_730)]).toEqual(["25 min", "2 h", "37 h", "812 h"]);
+    expect([durationText(25), durationText(60), durationText(90), durationText(720)]).toEqual(["25 min", "1 h", "90 min", "12 h"]);
+    expect(hoursFigure(1113)).toBe("1,113 h");
   });
 
   it("keeps code together with its empty and unindented lines", () => {
