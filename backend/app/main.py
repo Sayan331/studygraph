@@ -89,9 +89,9 @@ app.include_router(projects.router, dependencies=llm)
 
 @app.get("/health", dependencies=[Depends(rate_limit("public"))])
 async def health() -> dict[str, str | bool]:
-    """Cheap liveness check, plus which code is running (git commit and a fingerprint of uncommitted edits, taken at startup).
+    """Cheap liveness check, whether Projects is switched on (the menu asks), and which code is running (git commit and a fingerprint of uncommitted edits, taken at startup).
     The frontend also calls it to wake the server on Render; the proof scripts compare the fingerprint with the files on disk."""
-    return {"status": "ok", "auth": deps.auth_mode(settings), **started_version()}
+    return {"status": "ok", "auth": deps.auth_mode(settings), "projects": get_settings().projects_enabled, **started_version()}
 
 
 @app.get("/health/db", dependencies=[Depends(rate_limit("public"))])

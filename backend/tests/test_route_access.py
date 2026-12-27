@@ -34,6 +34,7 @@ from app.schemas.path import PathView
 from app.schemas.progress import ProgressSaved, RoadmapListItem, summarize
 from app.schemas.projects import Finding, ProjectFindings, ReadSummary
 from app.schemas.roadmaps import PrepareEstimate, RoadmapView
+from app.settings import Settings, get_settings
 from tests.authkit import ISSUER, Clock, Server, claims, make_key, sign
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
@@ -168,6 +169,7 @@ def view(r: Roadmap) -> RoadmapView:
 def world(monkeypatch):
     for name in ("APP_ENV", "ALLOW_DEV_BYPASS", "DEV_USER_ID"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(get_settings(), "projects_enabled", True)
     w = World()
 
     class FakeSession:
@@ -562,3 +564,40 @@ def test_the_sample_and_my_own_list_stay_open_to_the_uninvited(world, monkeypatc
     assert c.get(f"/roadmaps/{SAMPLE.id}", headers=h).status_code == 200
     assert c.get("/roadmaps", headers=h).status_code == 200
     assert c.put(f"/roadmaps/{SAMPLE.id}/progress/{SAMPLE.concept}", json={"done": True}, headers=h).status_code == 200
+
+
+# ---- the switch for Projects: off by default; My data and deleting do not depend on it -------------------------------------------------------
+
+def test_projects_is_off_unless_the_server_says_otherwise(monkeypatch):
+    monkeypatch.delenv("PROJECTS_ENABLED", raising=False)
+    plain = {"_env_file": None, "database_url": "postgresql://x", "supabase_url": "https://x.supabase.co"}
+    assert Settings(**plain).projects_enabled is False
+    monkeypatch.setenv("PROJECTS_ENABLED", "true")
+    assert Settings(**plain).projects_enabled is True
+
+
+PROJECT_ROUTES = [route for route in ROUTES if route[1].startswith("/projects")]
+
+
+@pytest.mark.parametrize("route", PROJECT_ROUTES, ids=[f"{m} {p}" for m, p in PROJECT_ROUTES])
+@pytest.mark.parametrize("who", WHO)
+def test_while_projects_is_off_every_project_route_says_so_and_does_nothing(world, monkeypatch, route, who):
+    monkeypatch.setattr(get_settings(), "projects_enabled", False)
+    method, template = route
+    _, body, headers = ROUTES[route]
+    world.identity = WHO[who]
+    response = call(TestClient(app), method, template, PRIVATE, headers, body)
+    assert response.status_code == 503 and response.json() == {"detail": projects.NOT_READY}
+    assert world.tasks == []
+
+
+def test_while_projects_is_off_my_data_and_deleting_still_work_and_health_says_off(world, monkeypatch):
+    monkeypatch.setattr(get_settings(), "projects_enabled", False)
+    world.identity = OWNER
+    client = TestClient(app)
+    for method, path in (("GET", "/me/data"), ("DELETE", f"/roadmaps/{PRIVATE.id}/content"), ("DELETE", "/me/data")):
+        assert 200 <= client.request(method, path).status_code < 300, (method, path)
+    assert client.get("/health").json()["projects"] is False
+    monkeypatch.setattr(get_settings(), "projects_enabled", True)
+    assert client.get("/health").json()["projects"] is True
+

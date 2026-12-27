@@ -14,6 +14,7 @@ from app.db.session import get_session
 from app.llm import gateway
 from app.main import app
 from app.schemas.projects import Finding, Passage, ProjectFindings, ReadSummary
+from app.settings import get_settings
 from tests.fakes_projects import FAKE_KEY, FakeGitHub, FakeModel
 
 KEY = {"X-LLM-Key": "sk-learner-key"}
@@ -46,6 +47,7 @@ def world(monkeypatch):
         yield Session()
 
     app.dependency_overrides[get_session] = session
+    monkeypatch.setattr(get_settings(), "projects_enabled", True)
     app.dependency_overrides[deps.invited_user_id] = lambda: USER
     app.dependency_overrides[deps.current_user_id] = lambda: USER
     app.dependency_overrides[projects.github_client] = lambda: w.hub.client()

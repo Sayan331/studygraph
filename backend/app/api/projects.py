@@ -5,7 +5,7 @@ Why this file exists:
 - A project is private: every route takes the caller's id and a project that is not theirs is simply "not found".
 - Anything that reads GitHub or calls a model needs an invited caller and counts against the per-minute and daily limits.
 - What the learner types is cleaned of secrets and contact details before it is stored.
-- Before the database has the tables (migration 014) every route answers 503.
+- Every route answers 503 while the server setting PROJECTS_ENABLED is off (the default), and before the database has the tables (migration 014).
 """
 from typing import Annotated
 from uuid import UUID
@@ -26,8 +26,7 @@ from app.llm.gateway import LLMError, load_models
 from app.pipeline.project_runner import run_project_job
 from app.schemas.projects import (ChainView, FindingView, JobState, MoreQuestions, MyReason, NewProject, ProjectCreated, ProjectList,
                                   ProjectSummary, ProjectView, QuestionView, RepoChoice, RepoList, SecretSeen)
-
-router = APIRouter(prefix="/projects", tags=["projects"])
+from app.settings import get_settings
 
 NOT_FOUND = "Project not found."
 NOT_READY = "Projects are not switched on yet on this server."
@@ -35,6 +34,15 @@ BUSY = "This project is still being worked on."
 NOTHING_LEFT = "Every chain of questions is written."
 NOT_ADDED = "The rewritten answer added things you did not say, so your old answer was kept."
 GITHUB_STATUS = {"bad_name": 400, "not_found": 404, "private": 403, "rate_limit": 429, "unavailable": 502}
+
+
+def switched_on() -> None:
+    """The server's switch for Projects. On the router, so it also covers a route added later, before anything else is looked at."""
+    if not get_settings().projects_enabled:
+        raise HTTPException(status_code=503, detail=NOT_READY)
+
+
+router = APIRouter(prefix="/projects", tags=["projects"], dependencies=[Depends(switched_on)])
 
 
 def github_client() -> github.GitHubClient:

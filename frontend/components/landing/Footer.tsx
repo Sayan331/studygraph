@@ -2,15 +2,13 @@
 /**
  * Footer.tsx - name, a line about the product, links, and a small backend status line (GET /health) so a visitor can tell whether the API is awake.
  */
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { API_URL } from "@/lib/config";
+import { useHealth } from "@/lib/health";
 
-type Health = { status: string; commit: string | null };
 const link = "text-muted transition-colors hover:text-white";
 
 export function Footer() {
-  const health = useQuery({ queryKey: ["health"], retry: false, queryFn: async (): Promise<Health> => { const r = await fetch(`${API_URL}/health`); if (!r.ok) throw new Error("down"); return r.json(); } });
+  const health = useHealth();
   return (
     <footer className="border-t-[0.8px] border-line">
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr]">

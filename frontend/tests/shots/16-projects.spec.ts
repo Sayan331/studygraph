@@ -20,7 +20,7 @@ type Server = {
   refuse: Record<string, { status: number; detail: string }>; errors: string[];
 };
 
-async function open(page: Page, viewport: { width: number; height: number }, path: string, options: { key?: boolean; project?: ProjectView; count?: number } = {}): Promise<Server> {
+async function open(page: Page, viewport: { width: number; height: number }, path: string, options: { key?: boolean; project?: ProjectView; count?: number; off?: boolean } = {}): Promise<Server> {
   const server: Server = { project: structuredClone(options.project ?? view), posts: [], max: 5, list: options.count ?? 1, refuse: {}, errors: [] };
   page.on("pageerror", (e) => server.errors.push(e.message));
   page.on("dialog", (d) => { server.errors.push(`a script ran: ${d.message()}`); void d.dismiss(); });
@@ -56,7 +56,7 @@ async function open(page: Page, viewport: { width: number; height: number }, pat
     if (p === `/projects/${view.id}`) return route.fulfill({ json: server.project });
     if (p === "/me") return route.fulfill({ json: { email: "ada@example.com", email_verified: true, invited: true } });
     if (p === "/roadmaps") return route.fulfill({ json: { roadmaps: [] } });
-    if (p === "/health") return route.fulfill({ json: { status: "ok" } });
+    if (p === "/health") return route.fulfill({ json: { status: "ok", projects: !options.off } });
     return route.abort();
   });
   await page.setViewportSize(viewport);
@@ -236,3 +236,17 @@ test("before the database is ready the page says so", async ({ page }) => {
   await page.goto("/projects");
   await expect(page.getByText("Projects are not switched on yet on this server.")).toBeVisible({ timeout: 20000 });
 });
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`the menu shows Projects only when the server has it switched on, ${size}`, async ({ page }) => {
+    const menu = page.getByRole("navigation", { name: "Main" });
+    await open(page, viewport, "/settings/data", { off: true });
+    await expect(menu.getByRole("link", { name: "Settings" })).toBeVisible({ timeout: 20000 });
+    await page.waitForLoadState("networkidle");
+    await expect(menu.getByRole("link", { name: "Projects" })).toHaveCount(0);
+    const on = await page.context().newPage();
+    await open(on, viewport, "/settings/data");
+    await expect(on.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Projects" })).toBeVisible({ timeout: 20000 });
+  });
+}
+

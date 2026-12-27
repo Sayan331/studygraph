@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     # they are written, and a module that is waiting to retry lets another one use its place.
     new_planner: bool = False
 
+    # Projects (interview questions about your own repository or description). OFF = no menu entry, and every /projects route answers "not switched
+    # on yet". My data and deleting do not depend on it. Restart the API after changing it.
+    projects_enabled: bool = False
+
     @field_validator("database_url")
     @classmethod
     def use_async_driver(cls, value: str) -> str:
