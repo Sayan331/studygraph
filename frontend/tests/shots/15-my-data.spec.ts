@@ -106,7 +106,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(server.deletes).toEqual([]);
 
     await page.getByRole("button", { name: "Delete everything", exact: true }).click();
-    await box(page).getByRole("button", { name: "Yes, delete everything" }).click();
+    const go = box(page).getByRole("button", { name: "Yes, delete everything" });
+    const word = box(page).getByLabel("Type DELETE to confirm");
+    await expect(word).toHaveValue("");                                           // typed words do not survive closing the box
+    for (const wrong of ["", "delete", "DELET", "DELETE ME"]) {
+      await word.fill(wrong);
+      await expect(go).toBeDisabled();
+    }
+    await word.press("Enter");                                                    // Enter in the box sends nothing either
+    expect(server.deletes).toEqual([]);
+    await word.fill("DELETE");
+    await expect(go).toBeEnabled();
+    await shot(page, `${size}-4b-confirm-typed`);
+    await go.click();
     await expect(page.getByText("Everything that could be deleted has been deleted.")).toBeVisible();
     await expect(card(page, CURATED.title)).toBeVisible();                        // the public and curated ones stay
     await expect(card(page, SAMPLE.title)).toBeVisible();

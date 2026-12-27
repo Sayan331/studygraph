@@ -21,6 +21,9 @@ export function storedLines(r: StoredRoadmap): string[] {
 export const protectedNote = (kept: StoredRoadmap["kept"]): string =>
   kept === "" ? "" : `This is ${kept === "curated" ? "a curated roadmap" : "the public sample"}. It cannot be deleted here, not even by its owner.`;
 
+/** What has to be typed, exactly, before "Delete everything" works. */
+export const CONFIRM_WORD = "DELETE";
+
 export const KEPT_ALWAYS = [
   "Empty rows with their dates and counts (jobs, searches, transcripts), so the daily limits stay correct.",
   "Database backups made by hand. They still hold the old data until they are deleted.",

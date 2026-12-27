@@ -2,14 +2,15 @@
 /**
  * MyData.tsx - the "My data" page: what the server stores for each roadmap, and the two ways to delete it.
  * Why: a learner must be able to remove what they gave us. Deleting cannot be undone, so both buttons open a box that says what goes and what
- * stays before anything is sent. The server decides what may be deleted; this page only shows it.
+ * stays before anything is sent; "Delete everything" also waits until the word DELETE is typed there, so one stray click or Enter cannot do it.
+ * The server decides what may be deleted; this page only shows it.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { deleteEverything, deleteRoadmapContent, getMyData } from "@/lib/api";
 import { createdLabel } from "@/lib/myRoadmaps";
-import { deletedLine, KEPT_ALWAYS, KEPT_EVERYTHING, otherTicksLine, protectedNote, storedLines } from "@/lib/myData";
+import { CONFIRM_WORD, deletedLine, KEPT_ALWAYS, KEPT_EVERYTHING, otherTicksLine, protectedNote, storedLines } from "@/lib/myData";
 import type { StoredRoadmap } from "@/lib/schemas";
 
 type Target = { everything: true } | { everything: false; roadmap: StoredRoadmap };
@@ -19,6 +20,8 @@ const danger = "btn-secondary btn-sm !border-bad/60 !text-bad";
 function Confirm({ target, onClose, onDeleted }: { target: Target; onClose: () => void; onDeleted: (message: string) => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const qc = useQueryClient();
+  const [typed, setTyped] = useState("");
+  const confirmed = !target.everything || typed.trim() === CONFIRM_WORD;
   useEffect(() => { if (!box.current?.open) box.current?.showModal(); }, []);
   const run = useMutation({
     mutationFn: () => (target.everything ? deleteEverything() : deleteRoadmapContent(target.roadmap.id)),
@@ -45,10 +48,17 @@ function Confirm({ target, onClose, onDeleted }: { target: Target; onClose: () =
       <h3 className="mt-4 text-sm font-medium">Kept</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">{kept.map((line) => <li key={line}>{line}</li>)}</ul>
       <p className="mt-3 text-sm text-muted">What was already sent to your AI provider cannot be taken back.</p>
+      {target.everything && (
+        <label className="mt-4 block text-sm">
+          Type <strong className="font-semibold tracking-wide">{CONFIRM_WORD}</strong> to confirm
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} disabled={run.isPending} autoComplete="off" autoCapitalize="characters"
+            spellCheck={false} className="mt-1 block w-full rounded-lg border border-line-strong bg-transparent px-3 py-2 text-white" />
+        </label>
+      )}
       {run.isError && <p role="alert" className="mt-4 rounded-lg border border-bad/60 p-3 text-sm">{run.error.message}</p>}
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button type="button" className="btn-secondary btn-sm" disabled={run.isPending} onClick={() => box.current?.close()}>Cancel</button>
-        <button type="button" className={danger} disabled={run.isPending} onClick={() => run.mutate()}>
+        <button type="button" className={danger} disabled={run.isPending || !confirmed} onClick={() => run.mutate()}>
           {run.isPending ? "Deleting…" : target.everything ? "Yes, delete everything" : "Yes, delete it"}
         </button>
       </div>
