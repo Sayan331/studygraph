@@ -332,6 +332,7 @@ def test_undo_is_offered_only_when_there_is_an_earlier_version(monkeypatch, caps
     monkeypatch.setattr(curated_repo, "is_ready", lambda *_: answer(True))
     monkeypatch.setattr(script, "choose_target", lambda *_: answer(state.roadmap_id))
     monkeypatch.setattr(curated_repo, "preview", lambda *_: answer((state, compare(None, wanted, (), (), ()))))
+    monkeypatch.setattr(curated_repo, "audience", lambda *_: answer(curated_repo.Audience("r", "T", False, 1, 1, 0)))
     monkeypatch.setattr(curated_repo, "user_id_for_email", lambda *_: answer("u"))
     monkeypatch.setattr(curated_repo, "apply_import", lambda *_, **kw: answer(("r", kw["seen_version"] + 1)))
     monkeypatch.setattr(script, "_agreed", lambda _: True)

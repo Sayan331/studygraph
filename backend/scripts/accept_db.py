@@ -83,7 +83,7 @@ async def sample_roadmap_id() -> str | None:
 
     from app.db.session import SessionLocal
     async with SessionLocal() as session:
-        row = (await session.execute(text("select id from roadmaps where is_sample limit 1"))).first()
+        row = (await session.execute(text("select id from roadmaps where is_sample and origin <> 'curated' limit 1"))).first()
     return str(row[0]) if row else None
 
 

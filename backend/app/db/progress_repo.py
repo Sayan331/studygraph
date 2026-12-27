@@ -13,6 +13,8 @@ Things a beginner may find surprising:
 - Percentages come from `percent_of` in Python, never from SQL or the browser.
 - A concept hidden by a later import of a curated roadmap (`removed_at`) keeps its tick but is not counted.
 - A module counts as "prepared" when it has at least one path step and every step has `built_at` set (the same rule the Path view uses).
+- "My roadmaps" also holds public roadmaps of other people that the learner has a tick on. Everything counted or shown in a list entry is the
+  CALLER's own (ticks, latest job), never the owner's: on somebody else's roadmap the two are different people.
 """
 from uuid import UUID
 
@@ -56,7 +58,8 @@ async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, us
 
 
 async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapListItem]:
-    """The learner's own roadmaps, newest first (the public sample is never listed), each with its module, prepared-module and progress counts.
+    """The learner's roadmaps, newest first, each with its module, prepared-module and progress counts. These are: their own (a generated public
+    sample is left out; a curated roadmap stays after it is made public), and any public roadmap on which they have a concept ticked now.
     A curated roadmap counts only what is shown: not the concepts a later import hid, nor their ticks."""
     rows = (await session.execute(
         text("""select r.id, r.title, r.topics, r.status, r.created_at, r.origin = 'curated' as curated,
@@ -69,14 +72,17 @@ async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapList
                                            where c.module_id = m.id and p.built_at is null)) as prepared_modules,
                        (select count(*) from concepts c where c.roadmap_id = r.id and c.removed_at is null) as concepts,
                        (select count(*) from progress g join concepts c on c.id = g.concept_id and c.removed_at is null
-                         where g.roadmap_id = r.id and g.user_id = r.user_id and g.status = 'done' and g.segment_ref = '') as done,
+                         where g.roadmap_id = r.id and g.user_id = cast(:u as uuid) and g.status = 'done' and g.segment_ref = '') as done,
                        j.id as job_id, j.kind as job_kind, j.status as job_status, j.stage as job_stage, j.module_id as job_module_id,
                        j.concept_id as job_concept_id, j.updated_at as job_updated_at
                 from roadmaps r
                 left join lateral (select id, kind, status, stage, counts->>'module_id' as module_id, counts->>'concept_id' as concept_id, updated_at
-                                   from jobs where jobs.roadmap_id = r.id and jobs.user_id = r.user_id
+                                   from jobs where jobs.roadmap_id = r.id and jobs.user_id = cast(:u as uuid)
                                    order by created_at desc, id desc limit 1) j on true
-                where r.user_id = cast(:u as uuid) and not r.is_sample
+                where (r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated'))
+                      or (r.is_sample and exists (select 1 from progress t join concepts c on c.id = t.concept_id and c.removed_at is null
+                                                  where t.roadmap_id = r.id and t.user_id = cast(:u as uuid) and t.status = 'done'
+                                                        and t.segment_ref = ''))
                 order by r.created_at desc"""),
         {"u": user_id})).mappings().all()
     return [RoadmapListItem(id=row["id"], title=row["title"], topics=list(row["topics"]), status=row["status"], created_at=row["created_at"],

@@ -127,7 +127,7 @@ def test_list_roadmaps_computes_percent_in_python():
     assert (items[0].done, items[0].concepts, items[0].percent, items[0].prepared_modules) == (4, 31, 12, 2)
     assert items[1].percent == 0                                           # no concepts: 0, not a division error
     sql, params = s.calls[0]
-    assert "where r.user_id = cast(:u as uuid)" in sql and "order by r.created_at desc" in sql and params == {"u": "user-1"}
+    assert "where (r.user_id = cast(:u as uuid)" in sql and "order by r.created_at desc" in sql and params == {"u": "user-1"}
 
 
 # ---------------------------------------------------------------- HTTP layer

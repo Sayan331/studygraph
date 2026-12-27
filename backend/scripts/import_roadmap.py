@@ -8,6 +8,8 @@ Run from backend/:
     python -m scripts.import_roadmap stage-*.json                   check and preview; writes nothing
     python -m scripts.import_roadmap stage-*.json --import --owner EMAIL   (--owner only the first time)
     python -m scripts.import_roadmap --back                         show the version imported before this one
+    python -m scripts.import_roadmap --publish                      anybody may read it (asks first)
+    python -m scripts.import_roadmap --unpublish                    only its owner may read it again (asks first); ticks are kept
     python -m scripts.import_roadmap --confirm "https://..."        a link you opened yourself
     python -m scripts.import_roadmap --confirm VIDEO_ID START END   a video stretch you watched; or VIDEO_ID whole, or VIDEO_ID views
     python -m scripts.import_roadmap --confirm-report NAME.report.txt   everything that report asks you to check
@@ -15,6 +17,8 @@ Confirmed items are kept in hand-checked.txt in the same folder and are not list
 Files are names inside the private roadmap folder next to the repo (../studygraph-private/roadmap/). A file anywhere else is refused, so a roadmap
 can never end up in the public repo by accident. The same folder must hold private-terms.txt (one word or phrase per line that must not appear in
 the file: names, email, project names). It is kept there and not in this code, which is public.
+
+A public roadmap stays public when imported again (or taken back a version): the preview says that everyone sees the change at once.
 
 The files given together are the whole roadmap: a concept stored but in none of them would be hidden, after you agree. Writing needs migration 013
 and happens in one transaction. Nothing is written to the tables other roadmaps search (videos, transcripts, judge scores).
@@ -47,6 +51,7 @@ CHECKED_NAME = "hand-checked.txt"
 CHECKED_HEADER = "# Links and video stretches you have confirmed by hand. One per line: 'link URL', 'video ID START END', 'video ID whole' or 'views ID'.\n"
 _KEY = re.compile(r"link https://\S+|video [A-Za-z0-9_-]{11} (\d+ \d+|whole)|views [A-Za-z0-9_-]{11}")
 BLOCKED_TITLE = "SITES THAT BLOCK SCRIPTS"
+PUBLIC_WARNING = "This roadmap is PUBLIC: everyone sees the change at once."
 
 
 class Refused(Exception):
@@ -389,6 +394,8 @@ async def import_step(sessions, desired: Desired, file: dict, *, write: bool, ro
             target = await choose_target(session, desired.title, roadmap_id, new)
             state, changes = await curated_repo.preview(session, target, desired)
             note = f"Into the stored roadmap {target} (version {state.version})." if target else "Into a new, private roadmap."
+            if target and (await curated_repo.audience(session, target)).public:
+                note += " " + PUBLIC_WARNING
         owner_id = None
         if write and not state.roadmap_id:
             if not owner:
@@ -431,13 +438,57 @@ async def back_step(sessions, roadmap_id: str | None) -> int:
             raise Refused("There is no earlier version to go back to. (The first import can only be replaced by another.)")
         desired = curated_repo.desired_of(await curated_repo.load_file(session, roadmap_id, before))
         _, changes = await curated_repo.preview(session, roadmap_id, desired)
-    print(render_preview(desired, changes, state, f"Back from version {state.version} to version {before}.", full=False))
+        public = (await curated_repo.audience(session, roadmap_id)).public
+    note = f"Back from version {state.version} to version {before}." + (f" {PUBLIC_WARNING}" if public else "")
+    print(render_preview(desired, changes, state, note, full=False))
     if not _agreed("Go back? Type yes> "):
         print("Nothing was written.")
         return 0
     async with sessions() as session, session.begin():
         await curated_repo.go_back(session, roadmap_id, seen_version=state.version)
     print(f"Done: the roadmap shows version {before} again.")
+    return 0
+
+
+def render_audience(now: "curated_repo.Audience", public: bool) -> str:
+    """What publishing or unpublishing would do, shown before the question."""
+    head = f"{now.title}\nRoadmap {now.roadmap_id}: {now.modules} modules, {now.concepts} concepts. Now: {'PUBLIC' if now.public else 'private'}."
+    if public:
+        what = ["Making it PUBLIC:",
+                "- anybody can read all of it without signing in: titles, texts, videos, articles, notes, practice, questions, sources and their note",
+                "- signed-in people can tick concepts; their ticks are their own and yours stay yours; nobody sees anybody else's",
+                "- the home page offers it as the main button; it stays in your My roadmaps",
+                "- what people have read or saved cannot be taken back"]
+    else:
+        what = ["Making it PRIVATE again:",
+                "- only your account can open it; the home page stops offering it at once; no deploy is needed",
+                f"- all ticks are kept, including those of {now.others_ticking} other learner(s), and show again if you publish again"]
+    return "\n".join([head, "", *what]) + "\n"
+
+
+async def publish_step(sessions, roadmap_id: str | None, public: bool) -> int:
+    async with sessions() as session:
+        if not await curated_repo.is_ready(session):
+            raise Refused("Migration 013 has not run, so there is no curated roadmap.")
+        if not roadmap_id:
+            stored = await curated_repo.curated_roadmaps(session)
+            if len(stored) != 1:
+                raise Refused(f"Say which roadmap with --roadmap ID. There are {len(stored)} curated roadmaps.")
+            roadmap_id = stored[0][0]
+        now = await curated_repo.audience(session, roadmap_id)
+    if now.public == public:
+        print(f"Nothing to change: {now.title} is already {'public' if public else 'private'}.")
+        return 0
+    print(render_audience(now, public))
+    if not _agreed(f"Make it {'public' if public else 'private'}? Type yes> "):
+        print("Nothing was changed.")
+        return 0
+    async with sessions() as session, session.begin():
+        await curated_repo.set_public(session, roadmap_id, public)
+    if public:
+        print(f"Public. It is at /c/{roadmap_id} on the site. To take it back: python -m scripts.import_roadmap --unpublish")
+    else:
+        print("Private again. To publish it again: python -m scripts.import_roadmap --publish")
     return 0
 
 
@@ -476,17 +527,18 @@ USAGE = """Usage (FILE is in the private roadmap folder; several files are ONE r
   python -m scripts.import_roadmap FILE [FILE ...]                 check and preview; writes nothing
   python -m scripts.import_roadmap FILE ... --import [--owner EMAIL] [--roadmap ID | --new]
   python -m scripts.import_roadmap --back [--roadmap ID]           show the version imported before this one
+  python -m scripts.import_roadmap --publish | --unpublish [--roadmap ID]   anybody may read it | only its owner again
   python -m scripts.import_roadmap --confirm "URL" | --confirm VIDEO_ID START END | VIDEO_ID whole | VIDEO_ID views
   python -m scripts.import_roadmap --confirm-report NAME.report.txt"""
 
 
 def parse(argv: list[str]) -> tuple[dict | None, list[str]]:
     """(options, file names); options is None for a command line that is not understood."""
-    options: dict = {"import": False, "back": False, "new": False, "owner": None, "roadmap": None}
+    options: dict = {"import": False, "back": False, "new": False, "publish": False, "unpublish": False, "owner": None, "roadmap": None}
     names, rest = [], list(argv)
     while rest:
         word = rest.pop(0)
-        if word in ("--import", "--back", "--new"):
+        if word in ("--import", "--back", "--new", "--publish", "--unpublish"):
             options[word[2:]] = True
         elif word in ("--owner", "--roadmap") and rest:
             options[word[2:]] = rest.pop(0)
@@ -539,10 +591,13 @@ def main(argv: list[str]) -> int:
             print(f"REFUSED: {exc}")
             return 2
     options, names = parse(argv)
-    if options is None or (not names and not options["back"]) or (names and options["back"]):
+    switches = 0 if options is None else sum(options[k] for k in ("back", "publish", "unpublish"))   # each stands alone, without files
+    if options is None or switches > 1 or (not names and not switches) or (names and switches):
         print(USAGE)
         return 2
     try:
+        if options["publish"] or options["unpublish"]:
+            return asyncio.run(_closing(publish_step(_sessions(), options["roadmap"], options["publish"])))
         if options["back"]:
             return asyncio.run(_closing(back_step(_sessions(), options["roadmap"])))
         paths = locate_all(names)

@@ -175,6 +175,42 @@ async def write_roadmap(session: AsyncSession, roadmap_id: str, desired: Desired
          for i, slug in enumerate(desired.order, 1)])
 
 
+# ---------- public or private ----------
+# "Public" is the same flag the sample uses (`is_sample`): anybody may read it, nobody may change it, each signed-in learner ticks for themselves.
+
+@dataclass
+class Audience:
+    """What the importer shows before it makes a curated roadmap public or private again. Counts only: never who ticked."""
+    roadmap_id: str
+    title: str
+    public: bool
+    modules: int
+    concepts: int
+    others_ticking: int          # learners other than the owner with at least one concept ticked
+
+
+async def audience(session: AsyncSession, roadmap_id: str) -> Audience:
+    row = (await session.execute(
+        text("""select r.title, r.is_sample,
+                       (select count(distinct c.module_id) from concepts c where c.roadmap_id = r.id and c.removed_at is null) as modules,
+                       (select count(*) from concepts c where c.roadmap_id = r.id and c.removed_at is null) as concepts,
+                       (select count(distinct g.user_id) from progress g
+                         where g.roadmap_id = r.id and g.user_id <> r.user_id and g.status = 'done') as others
+                from roadmaps r where r.id = cast(:r as uuid) and r.origin = 'curated'"""), {"r": roadmap_id})).mappings().first()
+    if row is None:
+        raise ImportRefused(f"There is no curated roadmap with the id {roadmap_id}.")
+    return Audience(roadmap_id=roadmap_id, title=row["title"], public=bool(row["is_sample"]), modules=int(row["modules"]),
+                    concepts=int(row["concepts"]), others_ticking=int(row["others"]))
+
+
+async def set_public(session: AsyncSession, roadmap_id: str, public: bool) -> None:
+    """Changes the flag and nothing else: no tick, concept or version is touched, so it can be switched back and forth."""
+    updated = await session.execute(
+        text("update roadmaps set is_sample = :p where id = cast(:r as uuid) and origin = 'curated'"), {"r": roadmap_id, "p": public})
+    if updated.rowcount != 1:
+        raise ImportRefused("Only a curated roadmap can be made public or private.")
+
+
 # ---------- the three things the importer does (the caller holds one transaction around each) ----------
 
 def desired_of(file: dict) -> Desired:

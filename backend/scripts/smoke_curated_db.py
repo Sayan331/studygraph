@@ -321,6 +321,110 @@ async def a_stage_added_later(factory, user: str) -> None:
         await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})       # later checks count the others
 
 
+async def publishing(factory, owner: str) -> None:
+    """Publish and unpublish through the command, with the owner, a visitor who ticks, a second signed-in learner and a signed-out stranger."""
+    print("\n-- public and private again, with other people")
+    visitor, second = str(uuid4()), str(uuid4())
+    rid, _ = await import_file(factory, None, owner, fakes.file_of(fakes.roadmap(title="Public roadmap")))
+    road = UUID(rid)
+    async with factory() as session:
+        ids = {slug: (await concept_row(session, rid, slug))["id"] for slug in ("c1", "c2", "c3")}
+
+    async def tick(who: str, slug: str, done: bool = True):
+        async with factory() as session, session.begin():
+            return await progress_repo.set_done(session, road, ids[slug], who, done)
+
+    async def seen(who: str | None):
+        async with factory() as session:
+            return (await curated_view_repo.load_overview(session, road, who), await curated_view_repo.load_stage(session, road, "one", who))
+
+    async def mine(who: str):
+        async with factory() as session:
+            return {r.id: r for r in await progress_repo.list_roadmaps(session, who)}
+
+    answers: list[str] = []
+    reply = {"yes": False}
+    real = script._agreed
+    script._agreed = lambda question: answers.append(question) or reply["yes"]
+    try:
+        check("before publishing a visitor and a stranger see nothing and cannot tick",
+              (await seen(visitor), await seen(None), await tick(visitor, "c1")) == ((None, None), (None, None), None))
+        await tick(owner, "c1")
+        await script.publish_step(factory, rid, True)
+        check("publish asks, and 'no' changes nothing", len(answers) == 1 and await seen(None) == (None, None), answers)
+        reply["yes"] = True
+        await script.publish_step(factory, rid, True)
+        overview, stage = await seen(None)
+        check("after 'yes' a signed-out stranger reads it, with nothing ticked",
+              overview is not None and overview.is_sample and stage is not None and overview.progress.done == stage.roadmap.progress.done == 0)
+
+        await tick(visitor, "c2")
+        await tick(visitor, "c3")
+        done = {}
+        for name, who in (("owner", owner), ("visitor", visitor), ("second", second)):
+            overview, stage = await seen(who)
+            done[name] = (set(overview.progress.done_concept_ids), {s.concept_id for s in stage.steps if s.done})
+        check("each learner sees only their own ticks",
+              done == {"owner": ({ids["c1"]},) * 2, "visitor": ({ids["c2"], ids["c3"]},) * 2, "second": (set(), set())}, done)
+
+        async with factory() as session, session.begin():                          # the owner's job must not show in anybody else's list
+            await session.execute(text("""insert into jobs (id, user_id, roadmap_id, kind, status, stage)
+                                          values (gen_random_uuid(), cast(:u as uuid), cast(:r as uuid), 'generate', 'failed', 'x')"""),
+                                  {"u": owner, "r": rid})
+        owners, visitors, seconds = (await mine(owner)).get(road), (await mine(visitor)).get(road), (await mine(second)).get(road)
+        check("it stays in the owner's My roadmaps, with the owner's 1 tick", owners is not None and owners.done == 1 and owners.curated, owners)
+        check("it is in the ticking visitor's My roadmaps, with their 2 ticks and none of the owner's job",
+              visitors is not None and (visitors.done, visitors.latest_job) == (2, None) and owners.latest_job is not None, visitors)
+        check("it is not in the second learner's, who ticked nothing", seconds is None, seconds)
+
+        answered = [x for who in (None, visitor, second) for x in await seen(who)]
+        answered += list((await mine(visitor)).values())
+        sent = " ".join(x.model_dump_json() for x in answered)
+        private = [owner, "user_id", "email", "owner"]
+        check("nothing sent to others holds the owner's account id or a field naming an account", not [p for p in private if p in sent],
+              [p for p in private if p in sent])
+
+        reply["yes"] = False
+        await script.publish_step(factory, rid, False)
+        check("unpublish asks, and 'no' changes nothing", (await seen(None))[0] is not None and len(answers) == 3, answers)
+        reply["yes"] = True
+        await script.publish_step(factory, rid, False)
+        async with factory() as session:
+            stored = await scalar(session, "select count(*) from progress where roadmap_id = cast(:r as uuid) and status = 'done'", r=rid)
+        check("unpublished: strangers and learners see nothing and cannot tick",
+              (await seen(None), await seen(visitor), await tick(visitor, "c1")) == ((None, None), (None, None), None))
+        check("it left the visitor's list but not the owner's, and all 3 ticks are stored",
+              (await mine(visitor)).get(road) is None and (await mine(owner))[road].done == 1 and stored == 3, stored)
+        await script.publish_step(factory, rid, True)
+        check("published again, the visitor's ticks are back", (await seen(visitor))[0].progress.done == 2)
+        before = len(answers)
+        await script.publish_step(factory, rid, True)
+        check("publishing a public roadmap asks nothing", len(answers) == before, answers)
+        await tick(visitor, "c2", False)
+        await tick(visitor, "c3", False)
+        check("a visitor who unticked everything no longer lists it", (await mine(visitor)).get(road) is None)
+
+        async with factory() as session, session.begin():                          # the generated sample follows the same rule
+            sample, module = str(uuid4()), str(uuid4())
+            await session.execute(text("""insert into roadmaps (id, user_id, title, topics, status, is_sample) values
+                                          (cast(:r as uuid), cast(:u as uuid), 'Generated sample', cast(:t as text[]), 'ready', true)"""),
+                                  {"r": sample, "u": owner, "t": ["x"]})
+            await session.execute(text("insert into modules (id, roadmap_id, title, position) values (cast(:m as uuid), cast(:r as uuid), 'M', 1)"),
+                                  {"m": module, "r": sample})
+            concept = await scalar(session, """insert into concepts (roadmap_id, module_id, slug, title, level) values
+                                               (cast(:r as uuid), cast(:m as uuid), 'x', 'X', 'core') returning id""", r=sample, m=module)
+        hidden = (await mine(visitor)).get(UUID(sample)) is None and (await mine(owner)).get(UUID(sample)) is None
+        async with factory() as session, session.begin():
+            await progress_repo.set_done(session, UUID(sample), concept, visitor, True)
+        listed = (await mine(visitor)).get(UUID(sample))
+        check("a generated sample is listed only for someone who ticked it",
+              hidden and listed is not None and (listed.done, listed.curated) == (1, False) and (await mine(owner)).get(UUID(sample)) is None, listed)
+    finally:
+        script._agreed = real
+        async with factory() as session, session.begin():                          # later checks count the others
+            await session.execute(text("delete from roadmaps where title in ('Public roadmap', 'Generated sample')"))
+
+
 async def the_command(factory, user: str, folder: Path) -> None:
     print("\n-- the command's own steps")
     plan = curated_repo.desired_of(fakes.file_of(fakes.roadmap(title="Second roadmap")))
@@ -417,6 +521,7 @@ async def main() -> int:
         await the_lock(factory, user, rid)
         await across_stages(factory, user)
         await a_stage_added_later(factory, user)
+        await publishing(factory, user)
         await the_command(factory, user, folder)
         await many_versions_and_a_big_one(factory, user, rid)
         async with factory() as session:
