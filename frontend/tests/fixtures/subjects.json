@@ -1,0 +1,255 @@
+{
+ "found": {
+  "subjects": [
+   {
+    "name": "Databases",
+    "reason_from": "asked",
+    "quote": "",
+    "project": "",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Python",
+    "reason_from": "job_description",
+    "quote": "REST APIs in Python",
+    "project": "",
+    "level": "beginner",
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   },
+   {
+    "name": "Alpha",
+    "reason_from": "job_description",
+    "quote": "retrieval pipelines",
+    "project": "",
+    "level": null,
+    "core": {
+     "kind": "matched",
+     "options": [
+      {
+       "subject": "ztest-alpha",
+       "title": "Zeta Alpha",
+       "version": 2,
+       "published_on": "2026-12-27",
+       "covers": "Made-up things.",
+       "not_covered": "Everything else."
+      }
+     ]
+    }
+   },
+   {
+    "name": "Alphy",
+    "reason_from": "job_description",
+    "quote": "Experience with retrieval",
+    "project": "",
+    "level": null,
+    "core": {
+     "kind": "unsure",
+     "options": [
+      {
+       "subject": "ztest-alpha",
+       "title": "Zeta Alpha",
+       "version": 2,
+       "published_on": "2026-12-27",
+       "covers": "Made-up things.",
+       "not_covered": "Everything else."
+      }
+     ]
+    }
+   },
+   {
+    "name": "Operating Systems",
+    "reason_from": "job_description",
+    "quote": "operating systems",
+    "project": "",
+    "level": null,
+    "core": {
+     "kind": "none",
+     "options": []
+    }
+   }
+  ],
+  "calls": {
+   "planned": {
+    "light": 9,
+    "strong": 1
+   },
+   "prepared": {
+    "light": 2,
+    "strong": 0
+   }
+  },
+  "personal": true,
+  "left_out": {
+   "no_reason": 1,
+   "over_limit": 0,
+   "instructions": 0
+  },
+  "contacts_removed": true,
+  "model_calls": 1
+ },
+ "built": {
+  "roadmap_id": "b0000000-0000-4000-8000-000000000001",
+  "job_id": "b0000000-0000-4000-8000-000000000002",
+  "prepared": true
+ },
+ "plan": {
+  "plan": {
+   "scope": "some",
+   "subjects": [
+    {
+     "name": "Alpha",
+     "reason_from": "job_description",
+     "quote": "retrieval pipelines",
+     "project": "",
+     "level": null,
+     "state": "built"
+    },
+    {
+     "name": "Python",
+     "reason_from": "job_description",
+     "quote": "REST APIs in Python",
+     "project": "",
+     "level": "beginner",
+     "state": "later"
+    },
+    {
+     "name": "Databases",
+     "reason_from": "asked",
+     "quote": "",
+     "project": "",
+     "level": null,
+     "state": "not_chosen"
+    }
+   ],
+   "prepared": {
+    "subject": "ztest-alpha",
+    "title": "Zeta Alpha",
+    "version": 2,
+    "published_on": "2026-12-27"
+   },
+   "personal": {
+    "state": "done",
+    "raised": 1,
+    "added": 1,
+    "job_id": "b0000000-0000-4000-8000-000000000002",
+    "error": null
+   },
+   "module_id": "b0000000-0000-4000-8000-00000000001e",
+   "notes": {
+    "b0000000-0000-4000-8000-00000000000b": [
+     {
+      "kind": "raised",
+      "reason_from": "job_description",
+      "quote": "REST APIs in Python",
+      "project": ""
+     },
+     {
+      "kind": "known",
+      "reason_from": "known",
+      "quote": "Flimmet",
+      "project": ""
+     }
+    ],
+    "b0000000-0000-4000-8000-000000000014": [
+     {
+      "kind": "extra",
+      "reason_from": "job_description",
+      "quote": "relational databases",
+      "project": ""
+     }
+    ]
+   },
+   "prepared_concepts": [
+    "b0000000-0000-4000-8000-00000000000a",
+    "b0000000-0000-4000-8000-00000000000b"
+   ]
+  }
+ },
+ "plan_failed": {
+  "plan": {
+   "scope": "some",
+   "subjects": [
+    {
+     "name": "Alpha",
+     "reason_from": "job_description",
+     "quote": "retrieval pipelines",
+     "project": "",
+     "level": null,
+     "state": "built"
+    },
+    {
+     "name": "Python",
+     "reason_from": "job_description",
+     "quote": "REST APIs in Python",
+     "project": "",
+     "level": "beginner",
+     "state": "later"
+    },
+    {
+     "name": "Databases",
+     "reason_from": "asked",
+     "quote": "",
+     "project": "",
+     "level": null,
+     "state": "not_chosen"
+    }
+   ],
+   "prepared": {
+    "subject": "ztest-alpha",
+    "title": "Zeta Alpha",
+    "version": 2,
+    "published_on": "2026-12-27"
+   },
+   "personal": {
+    "state": "failed",
+    "raised": 0,
+    "added": 0,
+    "job_id": "b0000000-0000-4000-8000-000000000002",
+    "error": "The model is busy."
+   },
+   "module_id": "b0000000-0000-4000-8000-00000000001e",
+   "notes": {
+    "b0000000-0000-4000-8000-00000000000b": [
+     {
+      "kind": "raised",
+      "reason_from": "job_description",
+      "quote": "REST APIs in Python",
+      "project": ""
+     },
+     {
+      "kind": "known",
+      "reason_from": "known",
+      "quote": "Flimmet",
+      "project": ""
+     }
+    ],
+    "b0000000-0000-4000-8000-000000000014": [
+     {
+      "kind": "extra",
+      "reason_from": "job_description",
+      "quote": "relational databases",
+      "project": ""
+     }
+    ]
+   },
+   "prepared_concepts": [
+    "b0000000-0000-4000-8000-00000000000a",
+    "b0000000-0000-4000-8000-00000000000b"
+   ]
+  }
+ },
+ "ids": {
+  "roadmap": "b0000000-0000-4000-8000-000000000001",
+  "raised": "b0000000-0000-4000-8000-00000000000b",
+  "other": "b0000000-0000-4000-8000-00000000000a",
+  "extra": "b0000000-0000-4000-8000-000000000014",
+  "extra_module": "b0000000-0000-4000-8000-00000000001e"
+ }
+}

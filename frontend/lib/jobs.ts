@@ -63,7 +63,14 @@ export function needsNewKey(job: Pick<JobStatus, "status" | "error_kind">): bool
 /** "Find a video for this concept". */
 export const FIND_VIDEO_STEPS: Step[] = [{ id: "fill", match: "filling", label: "Looking for a video (this can use a Supadata credit)" }];
 
-export const stepsFor = (kind: string): Step[] => (kind === "generate" ? PLAN_STEPS : kind === "regenerate_node" ? FIND_VIDEO_STEPS : PREPARE_STEPS);
+/** Fitting a prepared subject to the learner's job and projects. */
+export const PERSONAL_STEPS: Step[] = [
+  { id: "fitting", label: "Fitting the subject to your job and projects" },
+  { id: "writing", label: "Writing notes for the added topics" },
+];
+
+export const stepsFor = (kind: string): Step[] =>
+  kind === "generate" ? PLAN_STEPS : kind === "regenerate_node" ? FIND_VIDEO_STEPS : kind === "build_stages" ? PERSONAL_STEPS : PREPARE_STEPS;
 
 export const isRunning = (job: Pick<JobStatus, "status">): boolean => job.status === "queued" || job.status === "running";
 
@@ -71,14 +78,16 @@ export const isRunning = (job: Pick<JobStatus, "status">): boolean => job.status
 export function jobName(kind: string, name?: string): string {
   if (kind === "generate") return "Planning your roadmap";
   if (kind === "regenerate_node") return name ? `Looking for a video: ${name}` : "Looking for a video";
+  if (kind === "build_stages") return "Adding the part for you";
   return name ? `Preparing "${name}"` : "Preparing a module";
 }
 
 /** One line for a card or banner: "Planning, step 2 of 4", or "Stopped: Retry" with the button the learner will find. */
 export function jobLine(job: Pick<LatestJob, "kind" | "status" | "stage">): string {
-  if (!isRunning(job)) return `Stopped: ${job.kind === "generate" ? "Retry" : job.kind === "regenerate_node" ? "Try again" : "Prepare again"}`;
+  const again = job.kind === "generate" ? "Retry" : job.kind === "regenerate_node" || job.kind === "build_stages" ? "Try again" : "Prepare again";
+  if (!isRunning(job)) return `Stopped: ${again}`;
   const steps = stepsFor(job.kind);
-  const word = job.kind === "generate" ? "Planning" : job.kind === "regenerate_node" ? "Looking for a video" : "Preparing a module";
+  const word = job.kind === "generate" ? "Planning" : job.kind === "regenerate_node" ? "Looking for a video" : job.kind === "build_stages" ? "Adding the part for you" : "Preparing a module";
   return steps.length === 1 ? word : `${word}, step ${stepIndex(job, steps) + 1} of ${steps.length}`;
 }
 

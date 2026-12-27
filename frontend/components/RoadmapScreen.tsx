@@ -1,9 +1,10 @@
 "use client";
 /**
  * RoadmapScreen.tsx - the roadmap page: header, Graph / Path tabs, node panel. Graph is the desktop default, Path is the phone default.
- * Data: GET /roadmaps/{id} (concepts, edges) and GET /roadmaps/{id}/path (resources per concept).
+ * Data: GET /roadmaps/{id} (concepts, edges) and GET /roadmaps/{id}/path (resources per concept); with the subject form switched on, also
+ * GET /subjects/plans/{id} (prepared or not, why topics moved up, subjects still to come).
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { GraphView } from "./graph/GraphView";
 import { ModulePanel } from "./ModulePanel";
@@ -11,12 +12,14 @@ import { NodePanel } from "./NodePanel";
 import Link from "next/link";
 import { AccessLink } from "./AccessLink";
 import { PathView } from "./PathView";
+import { PlanNotes } from "./PlanNotes";
 import { RoadmapJob } from "./RoadmapJob";
 import { SamplesBack } from "./SamplesBack";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
 import { moduleStates } from "@/lib/modules";
-import { ApiError, getPath, getRoadmap } from "@/lib/api";
+import { ApiError, getPath, getRoadmap, getSubjectPlan } from "@/lib/api";
+import { useHealth } from "@/lib/health";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 
 type Tab = "graph" | "path";
@@ -28,6 +31,10 @@ export function RoadmapScreen({ id }: { id: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const roadmap = useQuery({ queryKey: ["roadmap", id], queryFn: () => getRoadmap(id) });
   const path = useQuery({ queryKey: ["path", id], queryFn: () => getPath(id) });
+  const signedIn = useAuth((s) => s.status === "signedIn");
+  const subjectsOn = useHealth().data?.subjects === true;
+  const plan = useQuery({ queryKey: ["plan", id], queryFn: () => getSubjectPlan(id), retry: false, enabled: subjectsOn && signedIn && roadmap.data?.is_sample === false }).data ?? null;
+  const qc = useQueryClient();
   const shown: Tab = tab ?? (phone ? "path" : "graph");
   const steps = useMemo(() => path.data?.steps ?? [], [path.data]);
   const [prepareId, setPrepareId] = useState<string | null>(null);
@@ -46,7 +53,9 @@ export function RoadmapScreen({ id }: { id: string }) {
   const conceptModule = concept ? states.find((m) => m.moduleId === concept.module_id && !m.prepared) : undefined;
   // Work in progress, or work that stopped, comes from the server, so it is found after closing the tab. A stopped module job is old news once the module is prepared.
   const latest = r.latest_job;
-  const job = latest && latest.status !== "done" && !(latest.status === "failed" && latest.module_id && states.some((m) => m.moduleId === latest.module_id && m.prepared)) ? latest : null;
+  // A personal part that failed is said (with its "Try again") by the plan notes, not by a second job box.
+  const inNotes = latest?.kind === "build_stages" && plan?.personal.state === "failed";
+  const job = latest && !inNotes && latest.status !== "done" && !(latest.status === "failed" && latest.module_id && states.some((m) => m.moduleId === latest.module_id && m.prepared)) ? latest : null;
   if (job && job.kind === "generate" && r.concepts.length === 0) return <div className="mx-auto max-w-xl px-4 py-8"><h1 className="mb-5 text-2xl font-normal tracking-[-0.03em]">{r.title}</h1><RoadmapJob roadmap={r} job={job} full /></div>;
   const tabClass = (t: Tab) => `rounded-full px-4 py-1.5 text-sm ${shown === t ? "bg-white font-medium text-ink" : "text-muted hover:bg-panel2"}`;
 
@@ -61,6 +70,8 @@ export function RoadmapScreen({ id }: { id: string }) {
         <p className={`ml-auto min-w-0 truncate text-xs text-muted sm:text-sm ${r.is_sample ? "max-sm:hidden" : ""}`}>{r.is_sample ? "Sample (read-only) · " : ""}{r.title} · {r.concepts.length} concepts · {r.modules.length} modules{r.learner_profile?.total_hours ? ` · ${r.learner_profile.total_hours} h available` : ""}</p>
       </div>
       {job && <div className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-line bg-panel2 px-4 py-2"><RoadmapJob key={job.id} roadmap={r} job={job} /></div>}
+      {plan && <PlanNotes roadmapId={r.id} plan={plan} titles={Object.fromEntries(r.concepts.map((c) => [c.id, c.title]))}
+        onStarted={() => { void qc.invalidateQueries({ queryKey: ["plan", id] }); void qc.invalidateQueries({ queryKey: ["roadmap", id] }); void qc.invalidateQueries({ queryKey: ["roadmaps"] }); }} />}
       {r.is_sample && signedOut && (
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it. To build your own roadmap, <AccessLink />.</p>
       )}
@@ -72,9 +83,9 @@ export function RoadmapScreen({ id }: { id: string }) {
         <div className="relative min-w-0 flex-1" role="tabpanel">
           {shown === "graph"
             ? <GraphView roadmap={r} steps={steps} selected={selected} onSelect={select} onPrepareModule={prepareModule} phone={phone} />
-            : <div className="relative h-full overflow-y-auto"><PathView roadmap={r} steps={steps} selected={selected} onShowInGraph={(slug) => { setSelected(slug); setTab("graph"); }} /></div>}
+            : <div className="relative h-full overflow-y-auto"><PathView roadmap={r} steps={steps} selected={selected} plan={plan} onShowInGraph={(slug) => { setSelected(slug); setTab("graph"); }} /></div>}
         </div>
-        {shown === "graph" && concept && <NodePanel key={concept.slug} concept={concept} step={step} waitingModule={conceptModule} roadmap={r} phone={phone} onSelect={select} onClose={() => setSelected(null)} />}
+        {shown === "graph" && concept && <NodePanel key={concept.slug} plan={plan} concept={concept} step={step} waitingModule={conceptModule} roadmap={r} phone={phone} onSelect={select} onClose={() => setSelected(null)} />}
         {shown === "graph" && !concept && preparing && <ModulePanel key={preparing.moduleId} roadmapId={r.id} module={preparing} phone={phone} readOnly={r.is_sample} onClose={() => setPrepareId(null)} />}
       </div>
     </div>

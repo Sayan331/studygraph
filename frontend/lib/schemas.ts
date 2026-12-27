@@ -125,6 +125,7 @@ export const storedRoadmap = z.object({
   id: z.string(), title: z.string(), created_at: z.string(), kept: z.enum(["", "public", "curated"]),
   modules: z.number(), concepts: z.number(), ticks: z.number(), jobs: z.number(), study_profile: z.boolean(), resources: z.boolean(),
   is_project: z.boolean().default(false),       // the row only holds a project added on its own
+  form: z.boolean().optional(),                 // the subjects chosen on the form are stored with it
   projects: z.array(z.object({ id: z.string(), name: z.string(), kind: z.enum(["repo", "description"]), findings: z.number(), questions: z.number(), reasons: z.number() })).default([]),
 });
 export type StoredRoadmap = z.infer<typeof storedRoadmap>;

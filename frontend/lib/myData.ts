@@ -12,6 +12,7 @@ export function storedLines(r: StoredRoadmap): string[] {
   if (r.is_project) return [...r.projects.flatMap(projectLines), ...(r.jobs > 0 ? [`${count(r.jobs, "job record")} (what ran, when, and what it used)`] : [])];
   const lines = [r.kept === "curated" ? "Its title and topics" : "Its title, topics and what you typed to make it"];
   if (r.study_profile) lines.push("Your study profile for it (level and goal)");
+  if (r.form) lines.push("The subjects chosen on the form, with the words of yours that are their reasons");
   if (r.concepts > 0) lines.push(`${count(r.modules, "module")} with ${count(r.concepts, "concept")}`);
   if (r.resources) lines.push("Videos and articles chosen for its concepts");
   if (r.ticks > 0) lines.push(count(r.ticks, "tick"));

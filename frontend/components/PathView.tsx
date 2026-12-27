@@ -14,12 +14,13 @@ import type { PathStep, RoadmapView } from "@/lib/schemas";
 import { signInPath } from "@/lib/auth";
 import { useAuth } from "@/lib/authStore";
 import { doneIdSet, progressLine } from "@/lib/progress";
+import { noteLine, type SubjectPlan } from "@/lib/subjects";
 import { useProgress } from "@/lib/useProgress";
 import { moduleColor } from "@/lib/theme";
 
-type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onShowInGraph: (slug: string) => void };
+type Props = { roadmap: RoadmapView; steps: PathStep[]; selected: string | null; onShowInGraph: (slug: string) => void; plan?: SubjectPlan | null };
 
-export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
+export function PathView({ roadmap, steps, selected, onShowInGraph, plan }: Props) {
   const { toggle, error, dismissError } = useProgress(roadmap.id);
   const signedIn = useAuth((s) => s.status === "signedIn");
   const signedOut = useAuth((s) => s.status === "signedOut");
@@ -58,11 +59,19 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
             <h2 id={`m-${m.id}`} className="mb-2 mt-7 flex items-center gap-2 text-sm font-medium tracking-wide" style={{ color: moduleColor(mi, 74, 70) }}>
               <span aria-hidden className="size-2.5 rounded-full" style={{ background: moduleColor(mi) }} />{m.title}
               {inModule.length > 0 && !waiting && <span className="ml-auto text-xs font-normal text-muted">{inModule.filter((s) => done.has(s.concept_id)).length} of {inModule.length} done</span>}</h2>
+            {waiting && plan?.module_id === m.id && (
+              <ul className="mb-3 space-y-2 rounded-3xl border border-line bg-panel p-4 text-sm">
+                {inModule.map((s) => <li key={s.concept_id} className="break-words"><b className="font-medium">{s.concept_title}</b>
+                  {(plan.notes[s.concept_id] ?? []).map((n) => <span key={n.kind} className="block text-[13px] text-muted">{noteLine(n)}</span>)}</li>)}
+              </ul>
+            )}
             {waiting ? <ModulePrepare roadmapId={roadmap.id} moduleId={m.id} title={m.title} concepts={state.concepts} readOnly={roadmap.is_sample} /> : (
             <ol className="space-y-3">
               {inModule.map((s) => (
                 <StepCard key={s.concept_id} step={s} color={moduleColor(mi)} selected={selected === s.concept_slug} signedIn={signedIn} signInHref={signedOut ? signInPath(pathname) : undefined}
-                  done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={onShowInGraph} />
+                  done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={onShowInGraph}>
+                  {(plan?.notes[s.concept_id] ?? []).map((n) => <p key={n.kind} className="mt-2 break-words text-[13px] text-accent-text">{noteLine(n)}</p>)}
+                </StepCard>
               ))}
             </ol>)}
           </section>

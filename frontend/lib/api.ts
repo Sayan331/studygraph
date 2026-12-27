@@ -9,6 +9,7 @@ import type { ZodType } from "zod";
 import { curatedOverview, stageView, type CuratedOverview, type StageView } from "./curated";
 import { API_URL } from "./config";
 import { accessToken } from "./supabase";
+import { foundSubjects, matchedSubject, planAnswer, subjectBuilt, toPlanForm, type FoundSubjects, type MatchedSubject, type SubjectBuilt, type SubjectForm, type SubjectPlan } from "./subjects";
 import { erased, jobStatus, projectCreated, projectList, projectQuestion, projectView, repoList, type ProjectCreated, type ProjectList, type ProjectQuestion, type ProjectView, type RepoChoice, keyTestResult, me, modelsView, myData, pathView, prepareEstimate, profilerQuestions, progressSaved, roadmapCreated, roadmapList, roadmapView, type Erased, type Intake, type JobStatus, type KeyTestResult, type Me, type ModelsView, type MyData, type PathView, type PrepareEstimate, type ProgressSaved, type RoadmapList, type RoadmapView, type RoadmapCreated } from "./schemas";
 
 export class ApiError extends Error {
@@ -129,3 +130,14 @@ export const moreQuestions = (id: string, chain: string, headers: Record<string,
   request(`/projects/${id}/questions`, projectCreated, { method: "POST", body: { chain }, headers });
 export const giveReason = (id: string, questionId: string, reason: string, headers: Record<string, string>): Promise<ProjectQuestion> =>
   request(`/projects/${id}/questions/${questionId}/reason`, projectQuestion, { method: "POST", body: { reason }, headers });
+
+/** The subject form. "Find" stores nothing; "build" makes the roadmap of one subject (copied if it is prepared, planned otherwise). */
+export const findSubjects = (form: SubjectForm, headers: Record<string, string>): Promise<FoundSubjects> =>
+  request("/subjects/find", foundSubjects, { method: "POST", body: { form: toPlanForm(form) }, headers });
+export const matchSubject = (name: string, existing: string[]): Promise<MatchedSubject> => request("/subjects/match", matchedSubject, { method: "POST", body: { name, existing } });
+export type BuildBody = { scope: "complete" | "some"; build: string; use_core: string | null; subjects: { name: string; reason_from: string; quote: string; project: string; level: string | null; ticked: boolean }[] };
+export const buildSubject = (form: SubjectForm, body: BuildBody, headers: Record<string, string>): Promise<SubjectBuilt> =>
+  request("/subjects/build", subjectBuilt, { method: "POST", body: { form: toPlanForm(form), ...body }, headers });
+export const getSubjectPlan = (roadmapId: string): Promise<SubjectPlan | null> => request(`/subjects/plans/${roadmapId}`, planAnswer).then((r) => r.plan);
+export const retryPersonalPart = (roadmapId: string, headers: Record<string, string>): Promise<{ job_id: string }> =>
+  request(`/subjects/plans/${roadmapId}/personal`, subjectBuilt, { method: "POST", headers }).then((r) => ({ job_id: r.job_id ?? "" }));

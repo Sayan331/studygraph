@@ -19,11 +19,12 @@ import { neighbours, conceptStatus } from "@/lib/graphModel";
 import type { Away, AwayLink, ConceptExtra } from "@/lib/curated";
 import type { ModuleState } from "@/lib/modules";
 import type { Concept, PathStep, RoadmapView } from "@/lib/schemas";
+import { noteLine, type SubjectPlan } from "@/lib/subjects";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
-type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined } };
+type Props = { concept: Concept; step: PathStep | undefined; waitingModule: ModuleState | undefined; roadmap: RoadmapView; phone: boolean; onSelect: (slug: string) => void; onClose: () => void; plan?: SubjectPlan | null; curated?: { away: Away; onOpen: (link: AwayLink) => void; shown: ReadonlySet<string>; extra: ConceptExtra | undefined } };
 
-export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated }: Props) {
+export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated, plan }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [startedJob, setJobId] = useState<string | null>(null);
   const latest = roadmap.latest_job;                                // a search started before the tab was closed
@@ -34,6 +35,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const title = (slug: string) => roadmap.concepts.find((c) => c.slug === slug)?.title ?? slug;
   const moduleTitle = roadmap.modules.find((m) => m.id === concept.module_id)?.title ?? "";
   const status = conceptStatus(step);
+  const prepared = plan?.prepared_concepts.includes(concept.id) ?? false;          // copied ready to study: nothing is searched for it
   const peek = phone && !expanded;
 
   const inView = (slug: string) => !curated || curated.shown.has(slug);       // a link the view does not hold is one of `away`
@@ -52,6 +54,8 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-full p-1.5 hover:bg-panel2"><X size={18} aria-hidden /></button>
       </div>
 
+      {(plan?.notes[concept.id] ?? []).map((n) => <p key={n.kind} className="mt-2 break-words text-sm text-accent-text">{noteLine(n)}</p>)}
+
       {curated && concept.description && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{concept.description}</p>}
 
       {step && <div className="mt-3"><Resources step={step} compact={peek} curated={!!curated} /></div>}
@@ -62,7 +66,7 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
         <>
           {step && <p className="mt-3 text-xs text-muted">{step.time_note}</p>}
           {curated ? <ConceptText concept={concept} tag="h3" /> : <p className="mt-4 text-sm leading-relaxed">{concept.why_it_matters}</p>}
-          {status !== "video" && step && !roadmap.is_sample && !curated && (
+          {status !== "video" && step && !roadmap.is_sample && !curated && !prepared && (
             <div className="mt-4">
               {!jobId && <button type="button" onClick={() => regenerate.mutate()} disabled={regenerate.isPending} className="btn-secondary btn-sm hover:bg-panel2 disabled:opacity-50">Find a video for this concept</button>}
               {regenerate.isError && <p role="alert" className="mt-2 text-sm text-bad">{regenerate.error.message}</p>}
