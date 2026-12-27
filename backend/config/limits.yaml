@@ -161,6 +161,21 @@ planner:                          # the area-by-area planner; only used when NEW
   writing_timeout_seconds: 300    # steps where the model thinks first: it is slow
   strong_try_seconds: 240         # areas and final editor: one answer from the strong model, else from the light one; 0 = light only
 
+projects:                         # interview questions about a learner's own project
+  max_projects: 5                 # projects added on their own that one learner may keep
+  max_files: 40                   # files read from one repository (one GitHub request each, plus 3)
+  max_file_bytes: 100000          # a bigger file is not downloaded
+  total_chars: 100000             # text sent to the model, all files together (about 25,000 tokens)
+  file_chars: 8000                # of one file
+  doc_chars: 12000                # of one README or design note
+  quote_chars: 300                # the longest piece of a project's own text that is stored
+  max_technologies: 15
+  max_concepts: 15
+  max_decisions: 10
+  questions_per_chain: 5
+  max_questions_per_chain: 15     # "Generate more" stops here
+  similar_question: 0.92          # a new question this close in meaning to an existing one is dropped
+
 rate_limits:                      # requests per MINUTE, counted in memory (one uvicorn worker); a hit limit answers 429 with Retry-After
   public_per_ip: 60               # routes without a login (/health, /health/db, /models): per client address
   read_per_user: 120              # reads and small writes of a signed-in learner (the page polls a few times a minute); an anonymous reader of the sample counts by address
@@ -169,6 +184,7 @@ rate_limits:                      # requests per MINUTE, counted in memory (one 
 per_user:                         # what ONE learner may spend of the shared free quotas. Counted from the user's own `jobs` and `roadmaps` rows.
   roadmaps_per_day: 3             # new roadmaps a day (day = UTC midnight = 05:30 IST); a roadmap that failed and has no modules is not counted
   generate_jobs_per_day: 6        # "generate" jobs started a day, retries included: each one spends Tavily credits and LLM calls, so failures that are free for roadmaps_per_day are still bounded here
+  question_jobs_per_day: 30       # project reading and question writing a day; they spend only the learner's own model key and GitHub's free requests
   jobs_per_day: 8                 # resolve / prepare / path / fill-gaps / regenerate jobs a day (a roadmap's first "generate" job is the roadmap itself and not counted here)
   running_jobs: 1                 # jobs queued or running at once; a job with no sign of life for stuck_after_minutes does not count, so a crash cannot lock someone out
   stuck_after_minutes: 20

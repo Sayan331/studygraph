@@ -174,6 +174,23 @@ class PlannerLimits(BaseModel):
     strong_try_seconds: float = Field(ge=0, le=600)
 
 
+class ProjectLimits(BaseModel):
+    """Reading a learner's project and writing questions about it. See app/pipeline/project_runner.py."""
+    max_projects: int = Field(ge=0, le=100)
+    max_files: int = Field(ge=1, le=55)                  # 60 GitHub requests an hour without a token, 3 to 4 of them are not files
+    max_file_bytes: int = Field(gt=0, le=1_000_000)
+    total_chars: int = Field(gt=0, le=350_000)           # about 100,000 tokens at most
+    file_chars: int = Field(gt=0, le=100_000)
+    doc_chars: int = Field(gt=0, le=100_000)
+    quote_chars: int = Field(ge=40, le=1_000)
+    max_technologies: int = Field(ge=1, le=50)
+    max_concepts: int = Field(ge=1, le=50)
+    max_decisions: int = Field(ge=1, le=50)
+    questions_per_chain: int = Field(ge=1, le=10)
+    max_questions_per_chain: int = Field(ge=1, le=50)
+    similar_question: float = Field(gt=0, le=1)
+
+
 class RateLimits(BaseModel):
     """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
@@ -186,6 +203,7 @@ class PerUserLimits(BaseModel):
     roadmaps_per_day: int = Field(ge=0, le=1_000)
     generate_jobs_per_day: int = Field(ge=0, le=10_000)
     jobs_per_day: int = Field(ge=0, le=10_000)
+    question_jobs_per_day: int = Field(ge=0, le=10_000)
     running_jobs: int = Field(ge=1, le=20)
     stuck_after_minutes: int = Field(ge=1, le=240)
     supadata_credits_per_cycle: int = Field(ge=0, le=1_000)
@@ -209,6 +227,7 @@ class Limits(BaseModel):
     path: PathLimits
     study_time: StudyTimeLimits
     planner: PlannerLimits
+    projects: ProjectLimits
     rate_limits: RateLimits
     per_user: PerUserLimits
 
