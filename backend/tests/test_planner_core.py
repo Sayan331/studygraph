@@ -16,7 +16,7 @@ from app.schemas.planner import (
     Area, AreaList, CourseHeading, CourseTopic, GroupPick, Need, PlanArea, PlanTopic, PlannedGraph, PlannedOutline, StarterTopicList,
     Topic, TopicList, is_only_filler, picks_for,
 )
-from app.schemas.profile import DomainLevel
+from app.schemas.profile import DomainLevel, Intake, ProfilerAnswer
 
 MINUTES = {"foundation": 33, "core": 42, "advanced": 54}
 LINE = "Explain this part of a bicycle well."
@@ -379,16 +379,34 @@ def level(domain: str, lvl: str, reason: str = "Says so.") -> DomainLevel:
     return DomainLevel(domain=domain, level=lvl, reason=reason)
 
 
+BLANK = Intake(topics=["Bicycles"])
+TOLD = Intake(topics=["Bicycles"], background="I have changed a tyre.")
+
+
 @pytest.mark.parametrize("reason", ["Not mentioned in the form.", "not mentioned in the form", "Not mentioned in the form. Assumed."])
 def test_a_level_the_learner_said_nothing_about_never_reaches_the_planner(reason):
-    assert planner.learner_start([level("Physics", "none", reason)], ["Bicycles"]) == ([], False)
+    assert planner.learner_start([level("Physics", "none", reason)], TOLD) == ([], False)
 
 
 def test_only_their_own_words_make_a_beginner_and_only_about_what_comes_before():
-    start, beginner = planner.learner_start([level("Bicycles", "none"), level("Hand tools", "intermediate")], ["Bicycles"])
+    start, beginner = planner.learner_start([level("Bicycles", "none"), level("Hand tools", "intermediate")], TOLD)
     assert start == ["Bicycles: none", "Hand tools: intermediate"] and not beginner        # "none" in the subject itself is not before it
     for lvl in ("none", "beginner"):
-        assert planner.learner_start([level("Hand tools", lvl)], ["Bicycles"])[1]
+        assert planner.learner_start([level("Hand tools", lvl)], TOLD)[1]
+
+
+def test_a_blank_form_gives_no_level_however_the_model_words_its_reason():
+    assumed = [level("Hand tools", "beginner", "Assumed you have the usual background, because the form does not mention it.")]
+    form = Intake(topics=["Bicycles"], target_role="mechanic", deadline_days=30, preferred_channels=["@spokes"], known_topics=["  "],
+                  answers=[ProfilerAnswer(question="Have you used a spanner?", answer=" ")])
+    assert planner.learner_start(assumed, BLANK) == ([], False)
+    assert planner.learner_start(assumed, form) == ([], False)
+
+
+@pytest.mark.parametrize("said", [{"background": "I have changed a tyre."}, {"known_topics": ["Tyres"]},
+                                  {"answers": [ProfilerAnswer(question="Have you used a spanner?", answer="Never.")]}])
+def test_anything_the_learner_wrote_about_themselves_is_not_a_blank_form(said):
+    assert planner.learner_start([level("Hand tools", "none")], Intake(topics=["Bicycles"], **said)) == (["Hand tools: none"], True)
 
 
 @pytest.mark.parametrize("domain,subject,itself", [

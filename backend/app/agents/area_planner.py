@@ -218,7 +218,7 @@ async def build_plan(
         known=[*intake.known_topics, *profile.known_concepts])
 
     # 1. the standard parts of the subject and the areas that teach them
-    start, beginner = planner.learner_start(profile.levels, intake.topics)
+    start, beginner = planner.learner_start(profile.levels, intake)
     intake_text = planner.intake_block(subject, goal=intake.goal, target_role=intake.target_role, start=start,
                                        known=[*intake.known_topics, *profile.known_concepts])
     starter_areas, starter_limit = ((limits.beginner_starter_areas, limits.beginner_starter_topics) if beginner

@@ -108,7 +108,7 @@ def test_a_starter_area_is_short_first_never_must_know_and_gets_no_second_list(m
 
 
 def test_a_beginner_gets_the_beginner_prompts_and_more_starter_topics(monkeypatch):
-    db, model = make(monkeypatch)
+    db, model = make(monkeypatch, intake=Intake(topics=["Bicycle repair"], background="I have never held a tool."))
     model.profile = model.profile | {"levels": [{"domain": "Using hand tools", "level": "none", "reason": "Says they never held one."}]}
     db.run()
     assert "The learner says that they are a beginner" in model.calls("areas")[0]["system"]

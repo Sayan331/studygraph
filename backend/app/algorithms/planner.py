@@ -25,7 +25,7 @@ from math import ceil, sumprod
 
 from app.schemas.graph import Edge, Module, OutlineConcept
 from app.schemas.planner import Area, CourseHeading, CourseTopic, GroupPick, Need, PlanArea, PlanTopic, PlannedOutline, Topic
-from app.schemas.profile import DomainLevel
+from app.schemas.profile import DomainLevel, Intake
 
 LEVEL_ORDER = {"core": 0, "foundation": 1, "advanced": 2}     # breaks ties in the ranking: the main material before the prerequisites
 FILLER_PREFIX = re.compile(r"^\s*(introduction to|overview of|basics of|fundamentals of)\s+(the\s+)?", re.IGNORECASE)
@@ -121,12 +121,20 @@ def is_subject_itself(domain: str, subjects: list[str]) -> bool:
     return False
 
 
-def learner_start(levels: list[DomainLevel], subjects: list[str]) -> tuple[list[str], bool]:
+def form_describes_learner(intake: Intake) -> bool:
+    """True when the learner wrote anything about what they already know. The goal, role, dates and channels say nothing about that."""
+    return any(text.strip() for text in (intake.background, *intake.known_topics, *(a.answer for a in intake.answers)))
+
+
+def learner_start(levels: list[DomainLevel], intake: Intake) -> tuple[list[str], bool]:
     """(the `start` lines the planner may see, whether the learner says they are a beginner in something the subject needs).
 
-    A level the learner said nothing about is left out: told that a prerequisite is "none", the model built half a plan out of it."""
+    A level the learner said nothing about is left out: told that a prerequisite is "none", the model built half a plan out of it.
+    A blank form is decided from the form itself, never from how the model worded its reason: every level of it is the model's assumption."""
+    if not form_describes_learner(intake):
+        return [], False
     said = [x for x in levels if not " ".join(_words(x.reason)).startswith(UNSAID)]
-    beginner = any(x.level in ("none", "beginner") and not is_subject_itself(x.domain, subjects) for x in said)
+    beginner = any(x.level in ("none", "beginner") and not is_subject_itself(x.domain, intake.topics) for x in said)
     return [f"{x.domain}: {x.level}" for x in said], beginner
 
 
