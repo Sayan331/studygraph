@@ -12,10 +12,10 @@ import pytest
 
 from tests.fakes_planner import FakeDB, FakeModel
 
-# 27 Dec 2026: the fingerprints include the model names, and both Gemini names changed to exact versions (models.yaml). With the earlier
-# names put back, this code still gives the earlier fingerprints (c617ccd195e6e159 and 700f0be34325ec01): only the names moved them.
-FRESH = "1b2bfeaa62e19e90"
-STOPPED_THEN_RETRIED = "96ee0865968a55b6"
+# 27 Dec 2026: the fingerprints include the model names, and both Gemini names changed to exact versions (models.yaml), the strong one twice.
+# With the earlier names put back, this code still gives the earlier fingerprints: only the names moved them.
+FRESH = "c669bfece6266ba2"
+STOPPED_THEN_RETRIED = "2811dc96840849e9"
 
 
 def _fingerprint(model: FakeModel, db: FakeDB) -> str:

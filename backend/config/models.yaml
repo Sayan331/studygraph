@@ -30,8 +30,10 @@ gemini:
   #   gemini-3.5-flash to gemini-3.6-flash, and "gemini-flash-lite-latest" answered as gemini-3.5-flash-lite that day.
   #   Probe the same day (the planners' own prompts, JSON mode): gemini-3.8-flash with medium thinking answered the areas call in 47 s with a
   #   valid answer, and did not answer the old planner's larger outline call within 240 s. gemini-3.5-flash-lite with medium thinking: 8 s, valid.
+  #   Later that day the planner's areas call got no reply from gemini-3.8-flash within 240 s either (1 answer in 3 large calls). The strong
+  #   name is therefore gemini-3.6-flash: the outline call answered in 37.5 s and the areas call in 37 s, both valid, first try.
   cheap: gemini/gemini-3.5-flash-lite
-  strong: gemini/gemini-3.8-flash
+  strong: gemini/gemini-3.6-flash
   # Free tier: strong has a daily request cap and 1-2 minute latency, and
   # the 19 Dec comparison showed structurally identical but thinner cheap details. Cheap saves
   # ~8 strong requests per roadmap.
@@ -43,7 +45,8 @@ gemini:
   reviewer_tier: strong
   allowed:
     - {model: gemini/gemini-3.5-flash-lite, cost_hint: cheapest, label: "Gemini 3.5 Flash-Lite (fast)", thinking: true, note: "Fast: usually answers in a few seconds."}
-    - {model: gemini/gemini-3.8-flash, cost_hint: balanced, label: "Gemini 3.8 Flash", thinking: true, note: "Slower on the free tier (about a minute or more) and limited to a small number of requests a day."}
+    - {model: gemini/gemini-3.6-flash, cost_hint: balanced, label: "Gemini 3.6 Flash", thinking: true, note: "Slower on the free tier (half a minute or more) and limited to a small number of requests a day."}
+    - {model: gemini/gemini-3.8-flash, cost_hint: balanced, label: "Gemini 3.8 Flash", thinking: true, note: "Often gave no answer to large requests on the free tier when we tried it."}
     # the earlier defaults stay selectable, so that a choice saved in a browser keeps working
     - {model: gemini/gemini-flash-lite-latest, cost_hint: cheapest, label: "Gemini Flash-Lite (fast)", thinking: false, note: "Fast: usually answers in a second or two."}
     - {model: gemini/gemini-3.5-flash, cost_hint: balanced, label: "Gemini 3.5 Flash", thinking: true, note: "Slower on the free tier (30 seconds to two minutes) and limited to a small number of requests a day."}
