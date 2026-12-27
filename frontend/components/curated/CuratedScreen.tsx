@@ -3,7 +3,9 @@
  * CuratedScreen.tsx - a curated roadmap: stages, then the modules of one stage, then the concepts of one module, each as a graph or a path.
  * Why: hundreds of concepts do not fit one screen. The overview is loaded once; a stage's concepts are loaded when that stage is opened.
  * Where you are is kept in the address (?stage=..&module=..), so the browser's Back button goes up a level and a link can point anywhere.
- * The "Interview first" switch hides the other concepts on every level; the choice is remembered, and ticks are the same in both lists.
+ * The "Interview first" switch hides the other concepts on every level; the choice is remembered, and ticks are the same in both lists. A stage with
+ * nothing marked keeps its card and says that its topics are in the full roadmap.
+ * A public roadmap opens signed out: the banner says how to sign in (to tick) and how to ask for access (to build one's own).
  */
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
@@ -13,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { GraphView } from "../graph/GraphView";
 import { NodePanel } from "../NodePanel";
 import { StepCard } from "../StepCard";
+import { AccessLink } from "../AccessLink";
 import { RoadmapAbout, StageAbout } from "./About";
 import { CardGraph } from "./CardGraph";
 import { CardList } from "./CardList";
@@ -34,7 +37,9 @@ export function CuratedScreen({ id }: { id: string }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const signedIn = useAuth((s) => s.status === "signedIn");
   const signedOut = useAuth((s) => s.status === "signedOut");
-  const place = readPlace(useSearchParams());
+  const params = useSearchParams();
+  const place = readPlace(params);
+  const query = params.toString();
   const overview = useQuery({ queryKey: ["stages", id], queryFn: () => getStages(id) });
   const stage = overview.data?.stages.find((s) => s.id === place.stage);
   const loaded = useQuery({ queryKey: ["stage", id, stage?.id], queryFn: () => getStage(id, stage!.id), enabled: !!stage });
@@ -58,6 +63,14 @@ export function CuratedScreen({ id }: { id: string }) {
   const select = useCallback((slug: string | null) => go({ concept: slug }, "replace"), [go]);
   const openAway = useCallback((link: AwayLink) => go({ stage: link.stageId, module: link.moduleId, concept: link.slug, ...(link.listed ? {} : { list: "all" as const }) }), [go]);
   const openNeed = useCallback((need: ModuleNeed) => go({ stage: need.stageId, module: need.moduleId, concept: null, ...(need.listed ? {} : { list: "all" as const }) }), [go]);
+
+  const roadmapTitle = overview.data?.title;          // the browser tab names the roadmap
+  useEffect(() => {
+    if (!roadmapTitle) return;
+    const before = document.title;
+    document.title = `${roadmapTitle} · StudyGraph`;
+    return () => { document.title = before; };
+  }, [roadmapTitle]);
 
   // After moving between levels the focus would be lost with the thing that was pressed: put it on the new heading.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -90,7 +103,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const links = level === "stages" ? stageLinks(o) : stage ? moduleLinks(o, stage) : [];
   const hue = level === "stages" ? (i: number) => i : (i: number) => stageIndex + i;
   const shownCount = conceptCount(o, only);
-  const stageCount = only ? stageCards(o, only).length : o.stages.length;
+  const signInHref = signedOut ? signInPath(`/c/${o.id}${query ? `?${query}` : ""}`) : undefined;          // back to this very place
   const progress = listProgress(o, only);
   const empty = level === "concepts" ? small !== null && small.concepts.length === 0 : cards.length === 0 && !!only;
   const folded = phone && shown === "graph";
@@ -101,7 +114,7 @@ export function CuratedScreen({ id }: { id: string }) {
 
   const levelTitle = theModule?.title ?? stage?.title ?? o.title;
   // the roadmap's title is shown once: as the heading on the front level, in the top bar below it
-  const about = [o.is_sample ? "Sample (read-only)" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${stageCount} stages`].filter(Boolean).join(" · ");
+  const about = [o.is_sample ? "Public" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${o.stages.length} stages`].filter(Boolean).join(" · ");
   const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
 
   return (
@@ -135,8 +148,8 @@ export function CuratedScreen({ id }: { id: string }) {
           </>
         )}
       </nav>
-      {o.is_sample && signedOut && (
-        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at a public roadmap. <Link className="underline hover:text-white" href={signInPath(`/c/${o.id}`)}>Sign in</Link> to save your progress on it.</p>
+      {o.is_sample && signInHref && (
+        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">Free to read. <Link className="underline hover:text-white" href={signInHref}>Sign in</Link> to save your ticks. To build your own roadmap, <AccessLink />.</p>
       )}
       {error && (
         <div role="alert" className="flex items-start gap-3 border-b border-bad/60 bg-bad/10 px-4 py-2 text-sm">
@@ -148,7 +161,7 @@ export function CuratedScreen({ id }: { id: string }) {
         <div className="relative min-w-0 flex-1" role="tabpanel">
           {empty ? (
             <div className="m-6 rounded-lg border border-line bg-panel p-4">
-              <p>Nothing here is marked Interview first.</p>
+              <p>{level === "modules" ? "Nothing in this stage is marked Interview first. Its topics are in the full roadmap." : "Nothing here is marked Interview first."}</p>
               <button type="button" onClick={() => pick("full")} className="btn-secondary btn-sm mt-3">Show the full roadmap</button>
             </div>
           ) : level !== "concepts" ? (
@@ -179,14 +192,14 @@ export function CuratedScreen({ id }: { id: string }) {
             <div className="relative h-full overflow-y-auto">
               <div className="mx-auto max-w-3xl px-3 pb-24 pt-4 sm:px-5">
                 <p className="mb-3 text-sm text-muted" data-testid="progress-line">{small.concepts.filter((c) => done.has(c.id)).length} of {small.concepts.length} done here · {progressLine(progress)} in all</p>
-                {signedOut && <p className="mb-3 text-sm text-muted">The boxes below are switched off while you are signed out.</p>}
+                {signedOut && <p className="mb-3 text-sm text-muted">Ticks need an account: a box takes you to sign-in.</p>}
                 <ol className="space-y-3">
                   {steps.map((s, i) => {
                     const needs = awayLinks(view!, s.concept_slug, only).needs;
                     const full = small.concepts.find((c) => c.slug === s.concept_slug);
                     const extra = view!.extras[s.concept_slug];
                     return (
-                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} priority={extra?.priority} description={full?.description} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn}
+                      <StepCard key={s.concept_id} step={s} curated place={{ number: i + 1, of: steps.length }} priority={extra?.priority} description={full?.description} color={moduleColor(stageIndex + moduleIndex)} selected={place.concept === s.concept_slug} signedIn={signedIn} signInHref={signInHref}
                         done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={(slug) => go({ view: "graph", concept: slug }, "replace")}
                         after={full && (
                           <details className="mt-2 text-sm">

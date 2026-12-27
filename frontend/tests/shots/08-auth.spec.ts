@@ -2,7 +2,7 @@
  * 08-auth.spec.ts - sign-in, sign-out and what a signed-out visitor sees. Supabase is mocked (tests/shots/auth.ts); the roadmap API is the real
  * local one. Checks: protected pages send you to sign-in and back; the email link and GitHub round trips; error screens; open-redirect attempts;
  * the account menu and sign-out (the LLM key is removed by default and kept on request); the bearer token is sent to the API; a 401 signs this device
- * out; the public sample is readable signed out but its progress boxes are switched off. Screenshots go to test-output/screens/.
+ * out; the public sample is readable signed out and each of its progress boxes leads to sign-in. Screenshots go to test-output/screens/.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { ADA, mockSupabase, SESSION_KEY, signedIn, TOKEN } from "./auth";
@@ -97,7 +97,7 @@ test.describe("signed out", () => {
     await expect(alert(page, "nothing to finish")).toBeVisible();
   });
 
-  test("the public sample opens without signing in, its boxes are switched off and say why", async ({ page }) => {
+  test("the public sample opens without signing in, and each done box leads to sign-in", async ({ page }) => {
     await mockSupabase(page);
     await anonymousAnswers(page);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -105,8 +105,9 @@ test.describe("signed out", () => {
     await expect(page.getByText("You are looking at the public sample.")).toBeVisible({ timeout: 20000 });
     await expect(page.getByText("Sample (read-only) ·")).toBeVisible();
     await page.getByRole("tab", { name: "Path" }).click();
-    const first = page.getByRole("checkbox", { name: /^Mark .* as done$/ }).first();
-    await expect(first).toBeDisabled({ timeout: 20000 });
+    const first = page.getByRole("link", { name: /^Sign in to mark .* as done$/ }).first();
+    await expect(first).toHaveAttribute("href", `/sign-in?next=%2Fr%2F${SAMPLE_ID}`, { timeout: 20000 });
+    await expect(page.getByRole("checkbox")).toHaveCount(0);                                     // no box that does nothing
     await expect(page.getByRole("link", { name: "Sign in to save your progress" })).toHaveAttribute("href", `/sign-in?next=%2Fr%2F${SAMPLE_ID}`);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOTS}/08-sample-signed-out-desktop.png` });

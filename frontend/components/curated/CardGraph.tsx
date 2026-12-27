@@ -10,7 +10,7 @@ import { Background, BackgroundVariant, BaseEdge, Handle, MarkerType, Position, 
 import "@xyflow/react/dist/style.css";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { calm, useBoxSize, useKeepInside, ZoomButtons } from "../graph/zoom";
-import { CARD, cardLayout, columnsFor, nearby, routeBetween, type Card, type CardLink, type Point } from "@/lib/curated";
+import { CARD, cardLayout, columnsFor, doneLine, nearby, routeBetween, type Card, type CardLink, type Point } from "@/lib/curated";
 import { fitViewport, MAX_ZOOM, marginsFor, OPEN_ZOOM, panExtent } from "@/lib/graphZoom";
 import { CHAIN, moduleColor } from "@/lib/theme";
 
@@ -26,7 +26,7 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
       onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.id); }} onPointerLeave={() => d.onPoint(null)}>
       <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
-      <button type="button" onClick={() => d.onOpen(d.id)} aria-label={`Open ${d.kind} ${d.number}: ${d.title}, ${d.detail}, ${d.done} of ${d.total} done`}
+      <button type="button" onClick={() => d.onOpen(d.id)} aria-label={[`Open ${d.kind} ${d.number}: ${d.title}`, d.detail, doneLine(d)].filter(Boolean).join(", ")}
         onFocus={(e) => {
           if (!e.currentTarget.matches(":focus-visible")) return;
           d.onPoint(d.id);
@@ -42,8 +42,10 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
           <span className="line-clamp-2 text-[14px] font-semibold leading-5" title={d.title}>{d.title}</span>
         </span>
         <span className="mt-auto text-[12px] text-muted">{d.detail}</span>
-        <span className="text-[12px] text-muted">{d.done} of {d.total} done</span>
-        <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${percent}%`, background: moduleColor(d.color, 62) }} /></span>
+        {d.total > 0 && <>
+          <span className="text-[12px] text-muted">{doneLine(d)}</span>
+          <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${percent}%`, background: moduleColor(d.color, 62) }} /></span>
+        </>}
       </button>
     </div>
   );

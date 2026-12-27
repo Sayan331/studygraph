@@ -5,6 +5,11 @@
  */
 import type { Me } from "./schemas";
 
+/** Where a visitor asks to be put on the invite list: a new issue on the public repository. Issues are public, so the prefilled text says not to
+ * write an email address there; after one GitHub sign-in the site admin can already see which address belongs to the GitHub account. */
+export const ACCESS_URL = `https://github.com/Sayan331/studygraph/issues/new?title=${encodeURIComponent("Access request")}&body=${encodeURIComponent(
+  "I would like to build my own roadmaps on StudyGraph.\n\nSign in to the site once with this GitHub account, then send this.\nPlease do not write your email address here: issues are public.")}`;
+
 export type Method = "github" | "email";
 
 /** "github" -> ["github"]; "github,email" or nothing -> both; unknown words are ignored; an empty result falls back to both (a sign-in page with no button is useless). */

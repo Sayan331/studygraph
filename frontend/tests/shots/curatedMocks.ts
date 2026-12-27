@@ -3,6 +3,7 @@
  * Why: by default the data is made up here: 16 stages and 520 concepts, larger than the roadmap the screens are built for. With CURATED_DATA set
  * to a folder, the server's own answers saved there are used instead (overview.json and stage-<id>.json); such a folder stays outside the repo.
  * In the made-up data every third concept is marked "Interview first", except in one module per stage, which has none (so it is hidden there).
+ * Most tests walk the full roadmap, so `openCurated` starts with "Full roadmap" chosen; a test of the first visit passes `firstVisit`.
  */
 import type { Page } from "@playwright/test";
 import fs from "node:fs";
@@ -108,8 +109,11 @@ export function load(): Data {
 }
 
 /** The whole API of a curated roadmap, mocked. Returns the paths asked for, to show that only the opened stage is loaded. */
-export async function openCurated(page: Page, data: Data, viewport: { width: number; height: number }, query = ""): Promise<string[]> {
+export async function openCurated(page: Page, data: Data, viewport: { width: number; height: number }, query = "", { firstVisit = false } = {}): Promise<string[]> {
   const asked: string[] = [];
+  if (!firstVisit) await page.addInitScript(() => {             // once per tab, so a choice made in the test is remembered
+    if (!sessionStorage.getItem("__list")) { sessionStorage.setItem("__list", "1"); localStorage.setItem("studygraph.curatedList", "full"); }
+  });
   const ticked = new Set(data.overview.progress.done_concept_ids);
   const id = data.overview.id;
   await signedIn(page);

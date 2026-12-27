@@ -7,6 +7,8 @@ import Link from "next/link";
 import { UserMenu } from "./UserMenu";
 
 export const SAMPLE_ROADMAP_ID = "95b3e170-6f94-41ab-bd98-c7fd4907548c";
+/** The curated roadmap the home page offers once it is public. Only its address is here: the title, counts and content come from the API. */
+export const CURATED_ROADMAP_ID = "4bad46a5-35ee-4914-88a3-0706ef011e47";
 
 export function Header() {
   return (

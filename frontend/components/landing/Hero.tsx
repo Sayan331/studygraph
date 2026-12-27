@@ -5,15 +5,21 @@
  * (CSS radial gradients: a soft vertical beam plus a bright horizon arc behind the frame; no image files).
  * The picture is the real graph component in read-only mode, fed from the bundled sample (lib/sample): vector-sharp at any size and always
  * in step with how the app draws graphs. It mounts after hydration; the frame keeps its size meanwhile.
+ * The buttons depend on whether the curated roadmap is public (lib/usePublicRoadmap.ts): then it is the main one and the RAG sample the second.
+ * While that is being asked a shape that is not a button holds the place, so no button ever leads nowhere.
  */
 import Link from "next/link";
 import { ReactFlowProvider } from "@xyflow/react";
-import { SAMPLE_ROADMAP_ID } from "../Header";
+import { AccessLink } from "../AccessLink";
+import { CURATED_ROADMAP_ID, SAMPLE_ROADMAP_ID } from "../Header";
 import { GraphView } from "../graph/GraphView";
 import { Reveal } from "./Reveal";
+import { useAuth } from "@/lib/authStore";
+import { shortTitle } from "@/lib/curated";
 import { heroPicture, sampleRoadmap, samplePath } from "@/lib/landing";
 import { useMounted } from "@/lib/useMounted";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
+import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
 
 const noop = () => {};
 
@@ -21,6 +27,8 @@ export function Hero() {
   const ready = useMounted();
   const phone = useMediaQuery(PHONE_QUERY);
   const pic = heroPicture(phone === true);
+  const curated = usePublicRoadmap();
+  const signedOut = useAuth((s) => s.status === "signedOut");
   return (
     <section className="relative overflow-hidden pb-24 pt-10 sm:pt-12" aria-labelledby="hero-title">
       <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -31,11 +39,16 @@ export function Hero() {
         <Reveal>
           <span className="pill">Stop tutorial hell</span>
           <h1 id="hero-title" className="h1-display mx-auto mt-6 max-w-4xl text-balance">Learn exactly what interviewers ask, minute by minute</h1>
-          <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted">Tell StudyGraph your topic. It maps the concepts you need and finds the exact video minutes that teach each one, in the order you should learn them.</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/new" className="btn-primary">Build your roadmap</Link>
-            <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className="btn-secondary">Try the sample</Link>
+          <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted">StudyGraph turns a topic into the concepts an interview expects, in the order to learn them, with the video minutes that teach each one.</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3" data-testid="hero-actions">
+            {curated.isPending ? <span aria-hidden className="btn-primary w-64 animate-pulse opacity-20">&nbsp;</span>
+              : curated.data ? <Link href={`/c/${CURATED_ROADMAP_ID}`} className="btn-primary">Open the {shortTitle(curated.data.title)} roadmap</Link>
+              : <Link href="/new" className="btn-primary">Build your roadmap</Link>}
+            <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className="btn-secondary">{curated.data ? "Try the RAG sample" : "Try the sample"}</Link>
           </div>
+          {signedOut && (
+            <p className="mx-auto mt-4 max-w-md text-sm text-muted">No account needed to read. <Link className="underline hover:text-white" href="/sign-in">Sign in</Link> to save your ticks. Building your own roadmap is invite-only: <AccessLink />.</p>
+          )}
         </Reveal>
 
         <div className="relative mx-auto mt-12 max-w-5xl sm:mt-14">

@@ -12,6 +12,7 @@ import { sendMagicLink, signInWithGitHub, useAuth } from "@/lib/authStore";
 import { signInMethods } from "@/lib/access";
 import { SIGN_IN_METHODS } from "@/lib/config";
 import { authConfigured } from "@/lib/supabase";
+import { AccessLink } from "./AccessLink";
 import { SAMPLE_ROADMAP_ID } from "./Header";
 
 const methods = signInMethods(SIGN_IN_METHODS);
@@ -74,6 +75,7 @@ export function SignInForm() {
       </>)}
       {error && <p role="alert" className="mt-4 text-sm text-bad">{error}</p>}
       <p className="mt-6 text-xs text-muted">No password to remember. We only use your email address to recognise you. Just looking? <Link className="underline" href={`/r/${SAMPLE_ROADMAP_ID}`}>Open the sample roadmap</Link> without signing in.</p>
+      <p className="mt-2 text-xs text-muted">Signing in lets you tick off what you have learnt. Building your own roadmap is invite-only: <AccessLink />.</p>
     </div>
   );
 }

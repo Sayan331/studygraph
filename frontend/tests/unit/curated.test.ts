@@ -3,7 +3,7 @@
  * roadmap, the links that leave it, the address, and the instant tick.
  */
 import { describe, expect, it } from "vitest";
-import { awayLinks, CARD, cardLayout, columnsFor, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, nearby, placeQuery, readPlace, routeBetween, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
+import { awayLinks, CARD, cardLayout, columnsFor, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, nearby, doneLine, NOT_LISTED, placeQuery, readPlace, routeBetween, shortTitle, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
 import { durationText } from "@/lib/format";
 import { practiceBlocks } from "@/lib/notes";
 import type { PathStep } from "@/lib/schemas";
@@ -132,10 +132,22 @@ describe("what a module needs first", () => {
 describe("Interview first", () => {
   const only = interviewIds(overview);
 
-  it("leaves out cards with nothing marked and keeps the others' numbers", () => {
+  it("leaves out modules with nothing marked and keeps the others' numbers", () => {
     expect([...only]).toEqual(["c2", "c4"]);
     expect(stageCards(overview, only).map((c) => [c.number, c.detail, c.done, c.total])).toEqual([[1, "1 module · 1 concept", 0, 1], [2, "1 module · 1 concept", 1, 1]]);
     expect(moduleCards(overview, overview.stages[0]!, only).map((c) => [c.number, c.id, c.total])).toEqual([[1, "m1", 1]]);
+  });
+
+  it("keeps a stage with nothing marked, in its place, saying where its topics are", () => {
+    const none = { ...overview, stages: [overview.stages[0]!, { ...overview.stages[1]!, modules: [{ ...overview.stages[1]!.modules[0]!, interview_ids: [] }] }, overview.stages[0]!] };
+    const cards = stageCards(none, interviewIds(none));
+    expect(cards.map((c) => [c.number, c.total])).toEqual([[1, 1], [2, 0], [3, 1]]);
+    expect([cards[1]!.detail, doneLine(cards[1]!), doneLine(cards[0]!)]).toEqual([NOT_LISTED, "", "0 of 1 done"]);
+    expect(stageCards(none)[1]!.total).toBe(1);                      // the full roadmap shows it as always
+  });
+
+  it("shortens a long roadmap title for a button", () => {
+    expect([shortTitle("Networks: from cables to the web"), shortTitle("Networks"), shortTitle(": odd")]).toEqual(["Networks", "Networks", ": odd"]);
   });
 
   it("counts the same ticks within the list", () => {

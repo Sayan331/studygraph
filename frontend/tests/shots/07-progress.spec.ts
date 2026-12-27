@@ -81,7 +81,7 @@ test("a failed save puts the box back and says so (server error, then no connect
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/07-path-save-error-phone.png` });
-  await page.getByRole("button", { name: "Dismiss this message" }).click();
+  await alert(page, "Could not save").getByRole("button", { name: "Dismiss this message" }).click();   // a stopped job has its own message
   await expect(alert(page, "Could not save")).toHaveCount(0);
 
   await page.unroute("**/progress/**");

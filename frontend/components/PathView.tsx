@@ -2,7 +2,7 @@
 /**
  * PathView.tsx - the learning path as a list: steps in study order, grouped by module, each with its resource, "why next", watch time.
  * Why: this is the phone default (a graph does not fit a phone) and a calm way to study on desktop. Checkboxes are saved on the server per
- * learner: the box ticks at once and is put back with a message if saving fails. Signed out (e.g. on the public sample) the boxes are disabled with a "Sign in to save your progress" link.
+ * learner: the box ticks at once and is put back with a message if saving fails. Signed out (e.g. on the public sample) each box leads to sign-in instead.
  * A step with no resource says so plainly instead of looking empty.
  */
 import Link from "next/link";
@@ -38,7 +38,7 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
         <p className="text-base font-bold">{roadmap.title} path</p>
         <p className="mt-1 text-muted">{steps.length} steps · {videos} with video, {articles} with articles only, {notes} with a written note only</p>
         <p className="mt-3 text-sm" data-testid="progress-line">{progressLine(roadmap.progress)}</p>
-        {signedOut && <p className="mt-1 text-sm text-muted">The boxes below are switched off while you are signed out. <Link className="underline hover:text-white" href={signInPath(pathname)}>Sign in to save your progress</Link>.</p>}
+        {signedOut && <p className="mt-1 text-sm text-muted">Ticks need an account. <Link className="underline hover:text-white" href={signInPath(pathname)}>Sign in to save your progress</Link>.</p>}
         <div role="progressbar" aria-label="Roadmap progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={roadmap.progress.percent} className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${roadmap.progress.percent}%` }} />
         </div>
@@ -61,7 +61,7 @@ export function PathView({ roadmap, steps, selected, onShowInGraph }: Props) {
             {waiting ? <ModulePrepare roadmapId={roadmap.id} moduleId={m.id} title={m.title} concepts={state.concepts} readOnly={roadmap.is_sample} /> : (
             <ol className="space-y-3">
               {inModule.map((s) => (
-                <StepCard key={s.concept_id} step={s} color={moduleColor(mi)} selected={selected === s.concept_slug} signedIn={signedIn}
+                <StepCard key={s.concept_id} step={s} color={moduleColor(mi)} selected={selected === s.concept_slug} signedIn={signedIn} signInHref={signedOut ? signInPath(pathname) : undefined}
                   done={done.has(s.concept_id)} onToggle={() => toggle(s.concept_id, !done.has(s.concept_id))} onShowInGraph={onShowInGraph} />
               ))}
             </ol>)}

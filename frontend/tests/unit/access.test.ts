@@ -3,7 +3,7 @@
  * refusal from the server is recognised. The card must appear ONLY when the server positively says "not invited" (never while /me is loading or has failed).
  */
 import { describe, expect, it } from "vitest";
-import { isInviteOnlyRefusal, isLimitRefusal, isNotInvited, signInMethods } from "@/lib/access";
+import { ACCESS_URL, isInviteOnlyRefusal, isLimitRefusal, isNotInvited, signInMethods } from "@/lib/access";
 import { me } from "@/lib/schemas";
 
 describe("signInMethods", () => {
@@ -47,4 +47,13 @@ describe("the /me reply shape", () => {
     expect(me.parse({ email: null, email_verified: false, invited: false }).email).toBeNull();
   });
   it("rejects a reply that lacks the invited flag", () => expect(() => me.parse({ email: "a@b.c", email_verified: true })).toThrow());
+});
+
+describe("asking for access", () => {
+  it("opens a new issue on the public repository, asking for no email address and carrying none", () => {
+    const url = new URL(ACCESS_URL);
+    expect([url.host, url.pathname, url.searchParams.get("title")]).toEqual(["github.com", "/Sayan331/studygraph/issues/new", "Access request"]);
+    expect(url.searchParams.get("body")).toContain("do not write your email address here");
+    expect(decodeURIComponent(ACCESS_URL)).not.toContain("@");
+  });
 });

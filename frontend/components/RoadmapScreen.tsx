@@ -9,6 +9,7 @@ import { GraphView } from "./graph/GraphView";
 import { ModulePanel } from "./ModulePanel";
 import { NodePanel } from "./NodePanel";
 import Link from "next/link";
+import { AccessLink } from "./AccessLink";
 import { PathView } from "./PathView";
 import { RoadmapJob } from "./RoadmapJob";
 import { signInPath } from "@/lib/auth";
@@ -59,7 +60,7 @@ export function RoadmapScreen({ id }: { id: string }) {
       </div>
       {job && <div className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-line bg-panel2 px-4 py-2"><RoadmapJob key={job.id} roadmap={r} job={job} /></div>}
       {r.is_sample && signedOut && (
-        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it and to build your own roadmap.</p>
+        <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">You are looking at the public sample. <Link className="underline hover:text-white" href={signInPath(`/r/${r.id}`)}>Sign in</Link> to save your progress on it. To build your own roadmap, <AccessLink />.</p>
       )}
       {shown === "graph" && waiting > 0 && !r.is_sample && (
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title (zoom in to see it), or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>

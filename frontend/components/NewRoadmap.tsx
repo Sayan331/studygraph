@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { AccessLink } from "./AccessLink";
 import { JobProgress } from "./JobProgress";
 import { SAMPLE_ROADMAP_ID } from "./Header";
 import { createRoadmap, getMe, getProfileQuestions } from "@/lib/api";
@@ -67,7 +68,7 @@ export function NewRoadmap() {
         <h2 className="text-xl font-medium tracking-[-0.03em]">StudyGraph is invite-only for now</h2>
         <p className="mt-2 text-muted">
           You are signed in{me.data?.email ? <> as <b className="text-white">{me.data.email}</b></> : null}, but this address is not on the invite list yet, so building a new roadmap is switched off.
-          You can still explore the sample roadmap, and your own roadmaps and progress stay available.
+          You can still explore the sample roadmap, and your own roadmaps and progress stay available. To be added, <AccessLink />.
         </p>
         <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className="mt-4 inline-block btn-primary">Open the sample roadmap</Link>
       </div>

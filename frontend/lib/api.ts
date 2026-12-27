@@ -76,6 +76,20 @@ export const getRoadmap = (id: string): Promise<RoadmapView> => request(`/roadma
 
 export const getPath = (id: string): Promise<PathView> => request(`/roadmaps/${id}/path`, pathView);
 
+/** What a signed-out visitor would get for a curated roadmap: its overview, or null when it is not public (or the server does not answer).
+ * Deliberately without the login token and outside `request`: the home page must offer only what every visitor can open, and a private
+ * roadmap's 401 must not send anybody to the sign-in page. */
+export async function getPublicRoadmap(id: string): Promise<CuratedOverview | null> {
+  try {
+    const response = await fetch(`${API_URL}/roadmaps/${id}/stages`, { signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return null;
+    const overview = curatedOverview.safeParse(await response.json());
+    return overview.success && overview.data.is_sample ? overview.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A curated roadmap's stages and modules; then one stage at a time. */
 export const getStages = (id: string): Promise<CuratedOverview> => request(`/roadmaps/${id}/stages`, curatedOverview);
 export const getStage = (id: string, stageId: string): Promise<StageView> => request(`/roadmaps/${id}/stages/${encodeURIComponent(stageId)}`, stageView);

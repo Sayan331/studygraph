@@ -76,7 +76,11 @@ export function placeQuery(place: Place): string {
 
 // ---------------------------------------------------------------- the cards of the stage and module levels
 
+// `total` 0: a stage with nothing in the list shown. It keeps its place and number; `detail` then says where its topics are.
 export type Card = { id: string; number: number; title: string; detail: string; done: number; total: number };
+export const NOT_LISTED = "Its topics are in the full roadmap";
+/** "3 of 9 done" after the detail, or nothing for a card with nothing to count. */
+export const doneLine = (card: Card): string => (card.total ? `${card.done} of ${card.total} done` : "");
 export type CardLink = { source: string; target: string };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -102,16 +106,19 @@ export function listProgress(overview: CuratedOverview, only: Only): ProgressSum
   return { done: ids.length, total, percent: percentOf(ids.length, total), done_concept_ids: ids };
 }
 
-/** A card with nothing in the list shown is left out; the others keep their numbers. */
+/** Every stage has a card. One with nothing in the list shown says where its topics are, so the numbers never jump. */
 export function stageCards(overview: CuratedOverview, only: Only = null): Card[] {
   const done = new Set(overview.progress.done_concept_ids);
-  return overview.stages.flatMap((s, i) => {
+  return overview.stages.map((s, i) => {
     const modules = s.modules.filter((m) => listed(m.concept_ids, only).length > 0);
     const ids = modules.flatMap((m) => listed(m.concept_ids, only));
-    if (!ids.length) return [];
-    return [{ id: s.id, number: i + 1, title: s.title, detail: `${plural(modules.length, "module")} · ${plural(ids.length, "concept")}`, done: count(ids, done), total: ids.length }];
+    const detail = ids.length ? `${plural(modules.length, "module")} · ${plural(ids.length, "concept")}` : NOT_LISTED;
+    return { id: s.id, number: i + 1, title: s.title, detail, done: count(ids, done), total: ids.length };
   });
 }
+
+/** The part of a title before its colon: short enough for a button. */
+export const shortTitle = (title: string): string => title.split(":")[0]!.trim() || title;
 
 export function moduleCards(overview: CuratedOverview, stage: CuratedStage, only: Only = null): Card[] {
   const done = new Set(overview.progress.done_concept_ids);

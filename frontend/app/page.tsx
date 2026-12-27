@@ -1,8 +1,10 @@
 /**
- * page.tsx (landing) - the public home page: nav, hero with the real graph, how it works, real numbers, sample roadmaps, under the hood, final call
+ * page.tsx (landing) - the public home page: nav, hero with the real graph, how it works, real numbers, the curated roadmap (while it is public)
+ * and the sample roadmap, under the hood, final call
  * to action, footer. Visual style follows a Webflow template (tokens measured 20 Dec 2026);
  * text, layout code and assets are StudyGraph's own.
  */
+import { CuratedCard } from "@/components/landing/CuratedCard";
 import { FinalCta } from "@/components/landing/FinalCta";
 import { Footer } from "@/components/landing/Footer";
 import { Hero } from "@/components/landing/Hero";
@@ -19,6 +21,7 @@ export default function Landing() {
       <Hero />
       <HowItWorks />
       <Numbers />
+      <CuratedCard />
       <Samples />
       <UnderTheHood />
       <FinalCta />
