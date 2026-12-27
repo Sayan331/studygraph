@@ -12,6 +12,7 @@ import form from "../fixtures/subjects.json";
 import fixture from "../fixtures/pack.json";
 import type { CuratedOverview, StageView } from "../../lib/curated";
 import type { PackResult, PackView } from "../../lib/pack";
+import type { PathStep } from "../../lib/schemas";
 import type { SubjectPlan } from "../../lib/subjects";
 
 const DIR = process.env.PACK_SHOTS ?? "../test-output/pack";
@@ -43,7 +44,7 @@ const concept = (t: (typeof topics)[number], done: boolean) => ({
   interview_questions: done ? [{ question: "What does the @ line do?", strong_answer_includes: ["it replaces the function with the wrapper's result"], follow_ups: [] }] : [],
   est_minutes: 30, market_weight: 0.5,
 });
-const step = (position: number, t: (typeof topics)[number], done: boolean) => ({
+const step = (position: number, t: (typeof topics)[number], done: boolean): PathStep => ({
   position, concept_id: t.id, concept_slug: t.id, concept_title: t.title, module_id: "m-python", level: "core", est_minutes: 30, gap: false,
   built: done, done: false, why_next: "", watch_minutes: done ? 10 : 0, study_minutes: 30, time_is_estimate: !done,
   time_label: done ? "25 min" : "about 30 min (estimate)", time_note: "",
