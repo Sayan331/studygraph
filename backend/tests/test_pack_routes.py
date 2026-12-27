@@ -340,3 +340,15 @@ def test_youtube_cannot_be_asked(chat, outside):
 def test_without_videos_youtube_is_not_asked(chat, outside):
     body = send(chat, answer(topic(ids(chat)[0], videos=[]))).json()
     assert len(body["added"]) == 1 and outside.asked_videos == []
+
+
+def test_a_video_without_a_channel_name_is_accepted_and_gets_youtubes(chat):
+    one = topic(ids(chat)[0])
+    del one["videos"][0]["channel"]
+    assert [t["id"] for t in send(chat, answer(one)).json()["added"]] == [one["id"]]
+
+
+@pytest.mark.parametrize("unknown, said", [(1, "1 of its ids is not a topic of this roadmap"), (2, "2 of its ids are not topics of this roadmap")])
+def test_invented_ids_are_counted_in_words(chat, unknown, said):
+    response = send(chat, answer(*[topic(f"databases.invented-{n}") for n in range(unknown)]))
+    assert response.json()["general"] == [said]

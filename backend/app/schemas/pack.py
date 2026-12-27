@@ -41,7 +41,7 @@ class PackPractice(_Item):
 class PackVideo(_Item):
     youtube_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{11}$")]
     title: _text(200)                                       # only to check that the id is the video that was meant; YouTube's title is kept
-    channel: _text(100)
+    channel: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""   # not needed: YouTube's is kept
     start_s: int | None = Field(default=None, ge=0, le=86_400)
     end_s: int | None = Field(default=None, ge=0, le=86_400)
     covers: _text(300)                                      # what this video teaches about the topic

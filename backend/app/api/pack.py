@@ -78,6 +78,10 @@ async def _chat(session: AsyncSession, roadmap_id: UUID, user_id: str) -> dict:
     return built
 
 
+def unknown_line(count: int) -> str:
+    return "1 of its ids is not a topic of this roadmap" if count == 1 else f"{count} of its ids are not topics of this roadmap"
+
+
 def _ref(topic: pack.Topic) -> PackTopicRef:
     return PackTopicRef(id=topic.id, title=topic.title, done=topic.written)
 
@@ -220,5 +224,5 @@ async def upload(
         added=[PackTopicRef(id=i, title=known[i].title, done=True) for i in known if i in saved],
         problems=listed,
         hints=[PackProblem(id=i, title=known[i].title, messages=hints[i]) for i in known if i in hints and i in saved],
-        general=read.general + ([f"{len(read.unknown)} of its ids are not topics of this roadmap"] if read.unknown else []),
+        general=read.general + ([unknown_line(len(read.unknown))] if read.unknown else []),
         fix_message=pack.fix_message(listed, read.general, read.unknown, missing))
