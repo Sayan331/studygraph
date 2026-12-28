@@ -404,6 +404,22 @@ def check_videos(topic: PackTopic, facts: dict[str, curated.VideoFacts]) -> tupl
     return segments, left_out, hints
 
 
+def same_video_lines(topics: Iterable[Topic], saved: set[str]) -> list[str]:
+    """One line for each video that several topics use whole, if this upload saved one of those topics."""
+    users: dict[str, list[Topic]] = {}
+    for topic in topics:
+        for vid in dict.fromkeys(v["youtube_id"] for v in topic.videos if v.get("whole")):
+            users.setdefault(vid, []).append(topic)
+    lines = []
+    for sharing in users.values():
+        if len(sharing) < 2 or not any(t.id in saved for t in sharing):
+            continue
+        names = [f'"{t.title}"' for t in sharing]
+        shown = f"{names[0]} and {names[1]}" if len(names) == 2 else f"{names[0]}, {names[1]} and {len(names) - 2} more"
+        lines.append(f"{shown} use the same whole video.")
+    return lines
+
+
 def keep_stored(new: list[dict], stored: Sequence[dict], most: int = 2) -> list[dict]:
     """For an upload whose video was left out: the good new ones, then those the topic already had, so a bad answer takes nothing away."""
     have = {v["youtube_id"] for v in new}

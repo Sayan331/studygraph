@@ -486,6 +486,39 @@ def test_an_unsafe_video_link_still_refuses_the_topic(chat, outside, link):
     assert outside.asked_videos == [] and outside.asked_pages == [f"https://docs.example.org/{part[1]}"]   # nothing asked for the refused one
 
 
+# ---------------------------------------------------------------- what the reply says about videos
+
+def test_the_reply_says_which_added_topics_have_a_video(chat):
+    first, second, third = ids(chat)[:3]
+    body = send(chat, answer(topic(first), topic(second, videos=[]), topic(third, videos=[video(BAD_VIDEO)]))).json()
+    assert [(t["id"], t["video"]) for t in body["added"]] == [(first, True), (second, False), (third, False)]
+
+
+def test_a_video_kept_from_before_counts_as_a_video(chat):
+    first = ids(chat)[0]
+    send(chat, answer(topic(first)))
+    assert send(chat, answer(topic(first, videos=[video(BAD_VIDEO)]))).json()["added"][0]["video"] is True
+
+
+def test_the_reply_says_when_two_topics_use_the_same_whole_video(chat):
+    first, second, third = ids(chat)[:3]
+    titles = [c["title"] for c in chat.concepts[:3]]
+    body = send(chat, answer(topic(first), topic(second))).json()
+    assert body["shared_videos"] == [f'"{titles[0]}" and "{titles[1]}" use the same whole video.']
+    assert body["fix_message"].count("same whole video") == 0                      # nothing to send back to the chat
+    later = send(chat, answer(topic(third))).json()                                # also against topics saved earlier
+    assert later["shared_videos"] == [f'"{titles[0]}", "{titles[1]}" and 1 more use the same whole video.']
+    assert send(chat, answer(topic(ids(chat, 2)[0], videos=[])), part=2).json()["shared_videos"] == []   # this upload used no such video
+
+
+def test_two_different_stretches_of_one_video_are_not_the_same_whole_video(chat, outside):
+    outside.videos[GOOD_VIDEO] = VideoFacts(title="Embeddings explained", channel="Real channel", duration_s=600, views=100_000,
+                                            chapters=((0, "Intro"), (135, "One"), (285, "Two")))
+    first, second = ids(chat)[:2]
+    body = send(chat, answer(topic(first, videos=[video(start_s=0, end_s=135)]), topic(second, videos=[video(start_s=135, end_s=285)]))).json()
+    assert [t["video"] for t in body["added"]] == [True, True] and body["shared_videos"] == []
+
+
 # ---------------------------------------------------------------- the daily limits
 
 def cap(monkeypatch, **numbers) -> None:

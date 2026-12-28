@@ -387,7 +387,7 @@
     "id": "python.python-c0",
     "title": "Decorators",
     "done": true,
-    "video": false
+    "video": true
    },
    {
     "id": "python.python-c1",
@@ -415,6 +415,7 @@
    }
   ],
   "hints": [],
+  "shared_videos": [],
   "general": [
    "1 of its ids is not a topic of this roadmap"
   ],

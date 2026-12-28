@@ -20,6 +20,7 @@ const problem = z.object({ id: z.string(), title: z.string(), messages: z.array(
 export type PackProblem = z.infer<typeof problem>;
 export const packResult = z.object({
   added: z.array(packTopic), problems: z.array(problem), videos_left_out: z.array(problem), hints: z.array(problem), general: z.array(z.string()),
+  shared_videos: z.array(z.string()).default([]),
   fix_message: z.string(),
 });
 export type PackResult = z.infer<typeof packResult>;

@@ -202,7 +202,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 
   test(`an answer can be uploaded as a file; a huge one is not read, ${size}`, async ({ page }) => {
-    const server = await open(page, viewport, `/c/${R}/pack`);
+    const shared = '"Decorators" and "Generators" use the same whole video.';
+    const server = await open(page, viewport, `/c/${R}/pack`, { result: { ...result, shared_videos: [shared] } });
     const part = firstPart(page);
     await part.getByRole("button", { name: /^Part 1/ }).click({ timeout: 20000 });
     const file = part.getByLabel("or upload it as a file");
@@ -215,6 +216,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await shot(page, `${size}-06-uploaded`, false);
     await part.getByRole("button", { name: "Check and add" }).click();
     await expect(part.getByTestId("pack-result")).toContainText("2 topics added.");
+    await expect(part.getByTestId("pack-result").getByText(shared)).toBeVisible();
     expect(server.posts.map((p) => p.body)).toEqual([ANSWER]);
     expect(server.errors).toEqual([]);
   });
@@ -271,7 +273,7 @@ test("a learner at a daily limit is told so and keeps what was pasted", async ({
 
 test("hostile text in a result is shown as text", async ({ page }) => {
   const bad = "<img src=x onerror=alert(1)>";
-  const hostile: PackResult = { added: [], videos_left_out: [], hints: [], general: [], fix_message: `Fix ${bad}`, problems: [{ id: "python.python-c0", title: bad, messages: [`${bad} is not allowed`] }] };
+  const hostile: PackResult = { added: [], videos_left_out: [], shared_videos: [], hints: [], general: [], fix_message: `Fix ${bad}`, problems: [{ id: "python.python-c0", title: bad, messages: [`${bad} is not allowed`] }] };
   const server = await open(page, SIZES.phone, `/c/${R}/pack`, { result: hostile });
   const part = firstPart(page);
   await part.getByRole("button", { name: /^Part 1/ }).click({ timeout: 20000 });

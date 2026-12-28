@@ -112,5 +112,6 @@ class PackResult(BaseModel):
     problems: list[PackProblem] = Field(default_factory=list)      # topics that were NOT added, and why
     videos_left_out: list[PackProblem] = Field(default_factory=list)   # added, but without a video that did not pass the check
     hints: list[PackProblem] = Field(default_factory=list)         # added, but worth a look
+    shared_videos: list[str] = Field(default_factory=list)         # one line for each whole video that several topics use
     general: list[str] = Field(default_factory=list)               # trouble with the answer as a whole
     fix_message: str = ""                                          # to paste back into the chat; "" = nothing to fix

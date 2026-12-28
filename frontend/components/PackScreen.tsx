@@ -56,6 +56,7 @@ function Outcome({ result }: { result: PackResult }) {
     <div className="mt-3 border-t border-line pt-3" data-testid="pack-result">
       <p role="status" className="font-medium">{resultLine(result)}</p>
       {result.general.length > 0 && <ul className="mt-1 text-sm text-bad">{result.general.map((g) => <li key={g} className="break-words">The answer: {g}.</li>)}</ul>}
+      {result.shared_videos.map((line) => <p key={line} className="mt-1 break-words text-sm text-muted">{line}</p>)}
       <Problems title="Not added" items={result.problems} />
       <Problems title="Added, but a video was left out" items={result.videos_left_out} />
       <Problems title="Added, but worth a look" items={result.hints} />

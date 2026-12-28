@@ -234,7 +234,8 @@ async def upload(
         if notes or hint:
             hints[topic_id] = notes + ([hint] if hint else [])
 
-    saved = []
+    saved: dict[str, bool] = {}                         # id -> the topic has a video now
+    shared: list[str] = []
     if good:
         if not await pack_repo.lock_roadmap(session, roadmap_id, user_id):
             raise HTTPException(status_code=404, detail=GONE)
@@ -244,7 +245,9 @@ async def upload(
                 if topic_id in left_out:
                     segments = pack.keep_stored(segments, now[topic_id].videos)
                 await pack_repo.save_topic(session, roadmap_id, now[topic_id].concept_id, pack.content(topic, segments))
-                saved.append(topic_id)
+                now[topic_id].videos = segments
+                saved[topic_id] = bool(segments)
+        shared = pack.same_video_lines(now.values(), set(saved))
         await session.commit()
 
     order = [i for i in known if i in problems]
@@ -252,8 +255,8 @@ async def upload(
     missing = [] if read.general else [_ref(t) for t in mine if t.id not in saved and t.id not in problems and not t.written]
     without = [PackProblem(id=i, title=known[i].title, messages=left_out[i]) for i in known if i in left_out and i in saved]
     return PackResult(
-        added=[PackTopicRef(id=i, title=known[i].title, done=True) for i in known if i in saved],
-        problems=listed, videos_left_out=without,
+        added=[PackTopicRef(id=i, title=known[i].title, done=True, video=saved[i]) for i in known if i in saved],
+        problems=listed, videos_left_out=without, shared_videos=shared,
         hints=[PackProblem(id=i, title=known[i].title, messages=hints[i]) for i in known if i in hints and i in saved],
         general=read.general + ([unknown_line(len(read.unknown))] if read.unknown else []),
         fix_message=pack.fix_message(listed, read.general, read.unknown, missing, without))
