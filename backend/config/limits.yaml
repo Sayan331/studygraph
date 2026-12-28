@@ -166,7 +166,7 @@ projects:                         # interview questions about a learner's own pr
   max_files: 40                   # files read from one repository (one GitHub request each, plus 3)
   max_file_bytes: 100000          # a bigger file is not downloaded
   total_chars: 100000             # text sent to the model, all files together (about 25,000 tokens)
-  file_chars: 8000                # of one file
+  file_chars: 6000                # of one file (8000 let the budget run out before every app folder had a file)
   doc_chars: 12000                # of one README or design note
   quote_chars: 300                # the longest piece of a project's own text that is stored
   max_technologies: 15

@@ -99,13 +99,35 @@ def test_key_files_libraries_and_non_text_are_never_read(path):
 def test_readme_design_notes_settings_and_entry_points_come_first():
     tree = files("src/util.py", "tests/test_app.py", "app/main.py", "docs/design.md", "requirements.txt", "README.md", "LICENSE")
     assert [f.path for f in repo_files.pick(tree, "", max_files=40, max_bytes=100_000)] == [
-        "README.md", "docs/design.md", "requirements.txt", "app/main.py", "tests/test_app.py", "src/util.py"]
+        "README.md", "requirements.txt", "docs/design.md", "app/main.py", "src/util.py", "tests/test_app.py"]
 
 
 def test_the_learners_note_moves_a_folder_up_or_out_in_code():
     tree = files("README.md", "frontend/app.tsx", "backend/core/rank.py")
     picked = [f.path for f in repo_files.pick(tree, "my part is backend/core, ignore frontend/", max_files=40, max_bytes=100_000)]
     assert picked == ["backend/core/rank.py", "README.md"]
+
+
+def test_the_application_code_comes_before_tests_scripts_migrations_and_generated_files():
+    tree = (files("README.md", "scripts/seed.py", "backend/scripts/probe.py", "migrations/001_init.sql", "web/api_pb2.py", "web/types.d.ts",
+                  "tests/test_a.py", "conftest.py", "tools/build.sh", size=50_000)
+            + files("backend/app/agents/a.py", "backend/app/db/b.py", "frontend/lib/c.ts", size=400))
+    picked = [f.path for f in repo_files.pick(tree, "", max_files=4, max_bytes=100_000)]
+    assert picked[0] == "README.md" and set(picked[1:]) == {"backend/app/agents/a.py", "backend/app/db/b.py", "frontend/lib/c.ts"}
+    everything = [f.path for f in repo_files.pick(tree, "", max_files=40, max_bytes=100_000)]
+    assert len(everything) == len(tree) and everything[-2:] == ["web/api_pb2.py", "web/types.d.ts"]          # generated files last of all
+
+
+def test_the_code_is_spread_over_its_folders_not_taken_from_the_biggest_one():
+    tree = (files(*[f"src/com/shop/orders/O{i}.java" for i in range(60)], size=9_000)
+            + files("src/com/shop/users/User.java", "src/com/shop/pay/Pay.java", "src/com/shop/mail/Mail.java", size=1_500))
+    folders = [f.path.split("/")[3] for f in repo_files.pick(tree, "", max_files=40, max_bytes=100_000)]
+    assert len(folders) == 40 and {"users", "pay", "mail", "orders"} == set(folders) and folders.index("orders") == 0
+
+
+def test_a_small_repository_of_scripts_is_still_read():
+    tree = files("README.md", "scripts/clean.py", "scripts/train.py")
+    assert len(repo_files.pick(tree, "", max_files=40, max_bytes=100_000)) == 3
 
 
 def test_a_huge_repository_is_cut_to_the_file_limit():
