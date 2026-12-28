@@ -9,6 +9,8 @@ Why this file exists:
   dropped, and one subject under two names is shown once.
 - A form may name a job ("full stack developer") and not what to study for it. The model may then add what first-job interviews for that job
   usually test. Code accepts such a subject only if the job's name is really in the form, shows it as "usual for", and lists it last.
+- A subject that has a prepared core is suggested by code whenever its name stands in the job description, the role or the learner's own
+  words, whether or not the model listed it.
 
 Things a beginner may find surprising:
 - Removing orders is a safety net of patterns. It cannot catch every wording. The real protection is that the model has no tools, its answer
@@ -187,8 +189,50 @@ def reason_for(name: str, quote: str, usual_for: str, target_role: str, texts: l
 _ORDER = {"asked": 0, "usual": 2}                        # what the learner asked for, then what is quoted, then what is usual
 
 
-def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], *, most: int) -> tuple[list[Suggestion], int, int]:
-    """(the subjects to show: asked for, then quoted, then usual for the role; suggestions without a provable reason; dropped over the limit)."""
+# ---------------------------------------------------------------- a prepared subject named in the text
+
+MENTION_FROM = ("job_description", "in_words", "role")     # where a person says what is wanted; a background says what they did before
+QUOTE_MAX = 160
+_CLAUSE = re.compile(r"(?<=[.!?;])\s+|\n+")
+_SAYS_NO = re.compile(r"(?i)\b(?:no|not|never|without|nor)\b|n't\b")
+
+
+def _name_pattern(name: str) -> re.Pattern:
+    """The name as whole words, spaces and hyphens alike, a plural "s" allowed. A short name in capitals ("RAG") must be in capitals: the
+    same letters in small ones can be an ordinary word."""
+    words = [w for w in re.split(r"[\s\-]+", name.strip()) if w]
+    body = r"[\s\-]+".join(map(re.escape, words))
+    flags = 0 if len(words) == 1 and name.isupper() and len(name) <= 4 else re.IGNORECASE
+    return re.compile(rf"(?<![A-Za-z0-9]){body}(?:s)?(?![A-Za-z0-9+#])", flags)
+
+
+def mentioned(names: list[str], texts: list[Source]) -> tuple[Source, str] | None:
+    """(the text, the words around it) where one of these names is written, unless the words before it say no ("no RAG experience needed")."""
+    patterns = [_name_pattern(name) for name in names if len(name.strip()) >= 2]
+    for source in (t for t in texts if t.reason_from in MENTION_FROM):
+        for clause in _CLAUSE.split(source.text):
+            clause = " ".join(clause.split())
+            for pattern in patterns:
+                found = pattern.search(clause)
+                if not found or _SAYS_NO.search(clause[:found.start()].rsplit(",", 1)[-1]):
+                    continue
+                if len(clause) <= QUOTE_MAX:
+                    return source, clause.strip(" \"'.,;:!?-•*")
+                start = clause.rfind(" ", 0, max(0, found.start() - 60)) + 1
+                end = clause.find(" ", min(len(clause), found.end() + 60))
+                return source, clause[start:end if end > 0 else len(clause)].strip(" \"'.,;:!?-•*")
+    return None
+
+
+def usable(suggested: list[FoundSubject], form: PlanForm, texts: list[Source]) -> bool:
+    """Did the model give at least one subject with a provable reason? An answer without one is worth asking for once more."""
+    return any(valid_name(e.name) and any(reason_for(e.name, e.quote, e.usual_for, form.target_role, texts)) for e in suggested)
+
+
+def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], *, most: int,
+            cores: list[list[str]] = ()) -> tuple[list[Suggestion], int, int]:
+    """(the subjects to show: asked for, then quoted, then usual for the role; suggestions without a provable reason; dropped over the limit).
+    `cores`: for each prepared subject its title followed by its other accepted names."""
     out: list[Suggestion] = []
 
     def known(name: str) -> int | None:
@@ -221,8 +265,29 @@ def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], 
             out[at] = new.model_copy(update={"level": level or out[at].level})
         elif out[at].level is None and level:
             out[at] = out[at].model_copy(update={"level": level})
+    sure: set[str] = set()                                   # prepared subjects found by code: the limit never drops them
+    for names in cores:
+        hit = mentioned(names, texts)
+        if hit is None:
+            continue
+        where, quote = hit
+        new = Suggestion(name=names[0], reason_from=where.reason_from, quote=quote[:300])
+        at = next((i for i, s in enumerate(out) if any(same_name(s.name, n) for n in names)), None)
+        if at is None:
+            out.append(new)
+            sure.add(new.name)
+            continue
+        if out[at].reason_from == "usual":
+            out[at] = new.model_copy(update={"name": out[at].name, "level": out[at].level})
+        sure.add(out[at].name)
     out.sort(key=lambda s: _ORDER.get(s.reason_from, 1))     # stable: inside each group the model's order stays
-    return out[:most], no_reason, max(0, len(out) - most)
+    over = max(0, len(out) - most)
+    for i in range(len(out) - 1, -1, -1):                    # too many: the last ones go, but not a prepared subject the text names
+        if len(out) <= most:
+            break
+        if out[i].name not in sure:
+            del out[i]
+    return out[:most], no_reason, over
 
 
 # ---------------------------------------------------------------- numbers and what the planner gets

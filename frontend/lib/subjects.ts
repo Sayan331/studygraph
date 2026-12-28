@@ -22,7 +22,7 @@ export type Suggestion = z.infer<typeof suggestion>;
 const count = z.object({ light: z.number(), strong: z.number() });
 export const foundSubjects = z.object({
   subjects: z.array(suggestion), calls: z.object({ planned: count, prepared: count }), personal: z.boolean(),
-  left_out: z.object({ no_reason: z.number(), over_limit: z.number(), instructions: z.number() }), contacts_removed: z.boolean(), model_calls: z.number(),
+  left_out: z.object({ no_reason: z.number(), over_limit: z.number(), instructions: z.number() }), contacts_removed: z.boolean(), model_calls: z.number(), nothing_found: z.boolean().default(false),
 });
 export type FoundSubjects = z.infer<typeof foundSubjects>;
 export const matchedSubject = z.object({ duplicate_of: z.string().nullable(), subject: suggestion.nullable() });
@@ -86,6 +86,10 @@ export const toPlanForm = (f: SubjectForm) => ({
 /** One row of the second screen. `useCore`: the learner's "use the prepared one" for a name that only might match. */
 export type Row = Suggestion & { ticked: boolean; useCore: string | null };
 export const toRow = (s: Suggestion): Row => ({ ...s, ticked: false, useCore: null });
+
+/** What is said when the texts gave no subject of their own. `any`: the learner had named some, which are listed. */
+export const nothingFoundLine = (any: boolean): string =>
+  `We found no ${any ? "other " : ""}subject in what you wrote. Add the subjects you want yourself below, or go back and name the job you are preparing for.`;
 export type Scope = "complete" | "some";
 /** Who writes a planned subject's notes: StudyGraph with the learner's key, or their own ChatGPT or Claude chat. */
 export type Writer = "studygraph" | "chat";

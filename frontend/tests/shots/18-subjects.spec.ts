@@ -401,12 +401,17 @@ test("hostile text is shown as text, and no subject found says so", async ({ pag
   await find(page);
   await expect(page.getByText("<img src=x onerror=alert(1)> REST")).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
-  server.found = { ...hostile, subjects: [] };
+  server.found = { ...hostile, subjects: [], nothing_found: true };
   await page.getByRole("button", { name: "Back to the form" }).click();
   await page.getByRole("button", { name: "Find my subjects" }).click();
   await expect(page.getByText("We found no subject in what you wrote.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Build/ })).toHaveCount(0);
-  await expect(page.getByLabel("Add a subject")).toHaveCount(0);
+  await expect(page.getByLabel("Add a subject")).toBeVisible();                      // they add by hand
+
+  await page.getByLabel("Add a subject").fill("System Design");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Build/ })).toBeVisible();          // added by hand: it can be built
+  await expect(page.getByRole("checkbox").first()).toBeChecked();
   await expect(page.getByRole("button", { name: "Back to the form" })).toBeVisible();
   expect(server.errors).toEqual([]);
 });

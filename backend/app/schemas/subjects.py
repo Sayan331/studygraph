@@ -16,7 +16,9 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from app.algorithms import promises
 
 from app.schemas.graph import InterviewQuestion
 from app.schemas.profile import Goal, Level
@@ -99,6 +101,7 @@ class FoundSubjects(BaseModel):
     left_out: LeftOut = Field(default_factory=LeftOut)
     contacts_removed: bool = False
     model_calls: int = 0
+    nothing_found: bool = False            # the texts were read and gave no subject beyond those the learner named: they add by hand
 
 
 class MatchSubject(BaseModel):
@@ -253,6 +256,15 @@ class ExtraNote(BaseModel):
     why_it_matters: str = ""
     relates_to: str = ""
     questions: list[InterviewQuestion] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def no_promised_defences(self) -> "ExtraNote":
+        topic = f"{self.title} {self.description}"
+        self.description = promises.honest(self.description, topic)
+        self.why_it_matters = promises.honest(self.why_it_matters, topic)
+        self.relates_to = promises.honest(self.relates_to, topic)
+        promises.honest_questions(self.questions, topic)
+        return self
 
 
 class ExtraNotesAnswer(BaseModel):

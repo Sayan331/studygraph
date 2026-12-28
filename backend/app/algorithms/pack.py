@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 from pydantic import ValidationError
 
-from app.algorithms import curated_check as curated
+from app.algorithms import curated_check as curated, promises
 from app.algorithms.redact import clean_own_words, strip_hidden
 from app.algorithms.stages import LEVEL_ANSWER
 from app.llm.prompts import load_prompt
@@ -468,10 +468,12 @@ def content(topic: PackTopic, videos: list[dict]) -> Content:
     page = topic.page
     article = {"kind": "article", "title": page.title, "url": page.url, "domain": (urlparse(page.url).hostname or "").removeprefix("www."),
                "section": "", "summary": page.summary, "source": "chat"}
+    about = f"{page.title} {topic.note}"
+    questions = [InterviewQuestion(question=q.question, strong_answer_includes=q.strong_answer_includes) for q in topic.questions]
+    promises.honest_questions(questions, about)
     return Content(
-        description=topic.note, why=topic.why_it_matters,
-        questions=[InterviewQuestion(question=q.question, strong_answer_includes=q.strong_answer_includes).model_dump(mode="json")
-                   for q in topic.questions],
+        description=promises.honest(topic.note, about), why=promises.honest(topic.why_it_matters, about),
+        questions=[q.model_dump(mode="json") for q in questions],
         practice=[PracticeItem(**p.model_dump()).model_dump(mode="json") for p in topic.practice],
         shown=[*videos, article], gap=not videos)
 

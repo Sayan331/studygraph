@@ -22,6 +22,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.algorithms import promises
+
 Depth = Literal["foundation", "core", "advanced"]
 EdgeKind = Literal["prerequisite", "uses", "part_of", "alternative_to"]
 Trend = Literal["rising", "stable", "falling"]
@@ -137,6 +139,16 @@ class ConceptDetail(BaseModel):
     relates_to_summary: str = Field(min_length=1)
     key_terms: list[str] = Field(default_factory=list, max_length=10)
     interview_questions: list[InterviewQuestion] = Field(default_factory=list, max_length=4)
+
+    @model_validator(mode="after")
+    def no_promised_defences(self) -> "ConceptDetail":
+        """A note a model wrote never says a security defence always works (algorithms/promises.py)."""
+        topic = f"{self.slug} {self.description}"
+        self.description = promises.honest(self.description, topic)
+        self.why_it_matters = promises.honest(self.why_it_matters, topic)
+        self.relates_to_summary = promises.honest(self.relates_to_summary, topic)
+        promises.honest_questions(self.interview_questions, topic)
+        return self
 
 
 class ModuleDetails(BaseModel):

@@ -17,7 +17,7 @@ import { useHealth } from "@/lib/health";
 import { goals } from "@/lib/schemas";
 import { llmHeaders, MissingKeyError, useSettings } from "@/lib/settings";
 import {
-  chosenRows, day, EMPTY_SUBJECT_FORM, leftOutLines, preparedFor, reasonLine, subjectFormErrors, toRow, totalLine,
+  chosenRows, day, EMPTY_SUBJECT_FORM, leftOutLines, nothingFoundLine, preparedFor, reasonLine, subjectFormErrors, toRow, totalLine,
   type FoundSubjects, type Level, type Row, type Scope, type SubjectForm, type SubjectFormErrors, type Writer,
 } from "@/lib/subjects";
 
@@ -77,7 +77,8 @@ export function SubjectPlanner() {
 
   const find = useMutation({
     mutationFn: () => findSubjects(form, headers()),
-    onSuccess: (f) => change({ found: f, rows: f.subjects.map(toRow), scope: null }),
+    // nothing of their own was found: the learner adds by hand, so what they typed is ticked and the add box is open
+    onSuccess: (f) => change({ found: f, rows: f.subjects.map((x) => ({ ...toRow(x), ticked: f.nothing_found })), scope: f.nothing_found ? "some" : null }),
   });
   const planned = chosenRows(rows, scope).some((r) => !preparedFor(r));          // prepared subjects alone need no writer
   const byChat = planned && writer === "chat";
@@ -85,7 +86,7 @@ export function SubjectPlanner() {
     mutationFn: () => matchSubject(adding.trim(), rows.map((r) => r.name)),
     onSuccess: (m) => {
       if (m.duplicate_of) setNotice(`Already on the list as ${m.duplicate_of}.`);
-      else if (m.subject) { setNotice(""); change({ rows: [...rows, { ...toRow(m.subject), ticked: true }] }); }
+      else if (m.subject) { setNotice(""); change({ rows: [...rows, { ...toRow(m.subject), ticked: true }], scope: scope ?? "some" }); }
       setAdding("");
     },
   });
@@ -165,7 +166,8 @@ export function SubjectPlanner() {
     <div>
       <h2 className="text-2xl font-normal tracking-[-0.03em]">What you need</h2>
       {leftOutLines(found).map((line) => <p key={line} className="mt-2 text-sm text-muted">{line}</p>)}
-      {rows.length === 0 ? <p role="status" className="mt-3 text-sm">We found no subject in what you wrote. Go back and name the job you are preparing for, or type the subjects you want.</p> : (
+      {(found.nothing_found || rows.length === 0) && <p role="status" className="mt-3 text-sm">{nothingFoundLine(rows.length > 0)}</p>}
+      {rows.length > 0 && (
         <>
           <fieldset className="mt-4">
             <legend className="text-sm font-medium">What should the roadmap cover?</legend>
@@ -211,7 +213,7 @@ export function SubjectPlanner() {
         })}
       </ul>
 
-      {scope === "some" && (
+      {(scope === "some" || rows.length === 0) && (
         <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) add.mutate(); }}>
           <label htmlFor="add" className="block text-sm font-medium">Add a subject</label>
           <div className="mt-1 flex gap-2">

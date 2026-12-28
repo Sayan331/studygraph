@@ -109,7 +109,8 @@
    "instructions": 0
   },
   "contacts_removed": true,
-  "model_calls": 1
+  "model_calls": 1,
+  "nothing_found": false
  },
  "found_role": {
   "subjects": [
@@ -203,7 +204,8 @@
    "instructions": 0
   },
   "contacts_removed": false,
-  "model_calls": 1
+  "model_calls": 1,
+  "nothing_found": false
  },
  "built": {
   "roadmap_id": "b0000000-0000-4000-8000-000000000001",

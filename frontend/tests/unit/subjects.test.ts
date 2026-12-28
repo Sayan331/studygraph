@@ -4,8 +4,7 @@ import fixture from "../fixtures/subjects.json";
 import { jobLine, jobName, stepsFor } from "@/lib/jobs";
 import {
   buildLine, callsLine, chosenRows, day, EMPTY_SUBJECT_FORM, foundSubjects, hoursLine, leftOutLines, noteLine, personalLine, preparedFor,
-  reasonLine, splitList, stagesOf, subjectBuilt, subjectFormErrors, subjectPlan, toPlanForm, toRow, totalLine,
-} from "@/lib/subjects";
+  reasonLine, splitList, stagesOf, subjectBuilt, subjectFormErrors, subjectPlan, toPlanForm, toRow, totalLine, nothingFoundLine } from "@/lib/subjects";
 
 const TODAY = "2026-12-28";
 const found = foundSubjects.parse(fixture.found);
@@ -105,5 +104,12 @@ describe("on the roadmap", () => {
     expect(jobLine({ kind: "build_stages", status: "running", stage: "planning Databases" })).toBe("Planning your subjects, step 4 of 5");
     expect(jobLine({ kind: "write_notes", status: "running", stage: null })).toBe("Writing notes");
     expect(stepsFor("build_stages")).toHaveLength(5);
+  });
+});
+
+describe("nothing found", () => {
+  it("says so plainly and points at adding by hand", () => {
+    expect(nothingFoundLine(false)).toContain("We found no subject in what you wrote. Add the subjects you want yourself below");
+    expect(nothingFoundLine(true)).toContain("no other subject");
   });
 });

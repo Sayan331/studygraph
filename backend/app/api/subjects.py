@@ -2,8 +2,9 @@
 subjects.py - the subject form of "New roadmap": find the subjects a learner needs, let them choose, build one. Routes under /subjects.
 
 Why this file exists:
-- "Find" stores nothing: it cleans the form, asks the model once (only if there is free text to read) and keeps a suggestion only when code finds
-  its words in the form, or (for "usual for" a role) the role's name.
+- "Find" stores nothing: it cleans the form, asks the model (only if there is free text to read, and once more if that gave nothing) and keeps a
+  suggestion only when code finds its words in the form, or (for "usual for" a role) the role's name. A prepared subject named in the text is
+  added by code.
 - "Build" makes ONE roadmap with one stage per chosen subject. A subject with a prepared core is copied at once; the others are planned one
   after the other by a background job (pipeline/stages_runner.py), which pauses at daily limits and can be stopped and continued.
 - The notes of a planned stage are written when it is first opened (pipeline/notes_runner.py).
@@ -146,21 +147,30 @@ async def find_subjects(
     form, texts, took, removed = await _read_form(session, body.form, user_id)
     if not texts and not form.wanted:
         raise HTTPException(status_code=400, detail=EMPTY)
-    suggested = []
+    suggested, asked_model = [], 0
     if texts:
         if not x_llm_key:
             raise HTTPException(status_code=400, detail=NO_KEY)
+        model = agent.Model(provider=provider, api_key=x_llm_key)
         try:
-            answer = await agent.find(agent.Model(provider=provider, api_key=x_llm_key), texts, form.goal, form.wanted)
+            suggested, asked_model = (await agent.find(model, texts, form.goal, form.wanted)).subjects, 1
         except LLMError as err:
             status = {"auth": 401, "rate_limit": 429, "quota_exhausted": 429}.get(err.kind, 502)
             raise HTTPException(status_code=status, detail=str(err).replace(x_llm_key, "[key]")) from None
-        suggested = answer.subjects
-    found, no_reason, over = rules.collect(form, suggested, texts, most=get_limits().subjects.max_subjects)
+        if not rules.usable(suggested, form, texts):          # nothing to show: the light model is asked once more
+            asked_model = 2
+            try:
+                suggested = (await agent.find(model, texts, form.goal, form.wanted)).subjects or suggested
+            except LLMError:
+                pass                                          # the first answer was a good answer with nothing in it
+    published = await core_repo.current_cores(session) if texts and get_settings().subject_cores else {}
+    cores = [[c.core.title, *c.core.accepted_names] for c in published.values()]
+    found, no_reason, over = rules.collect(form, suggested, texts, most=get_limits().subjects.max_subjects, cores=cores)
     choices = await _core_choices(session, [s.name for s in found], vectors)
     found = _one_per_core([s.model_copy(update={"core": c}) for s, c in zip(found, choices)])
     personal_part = bool(texts)
-    return FoundSubjects(subjects=found, personal=personal_part, contacts_removed=took, model_calls=1 if texts else 0,
+    nothing = personal_part and all(s.reason_from == "asked" for s in found)
+    return FoundSubjects(subjects=found, personal=personal_part, contacts_removed=took, model_calls=asked_model, nothing_found=nothing,
                          calls=rules.calls(get_limits().subjects, new_planner=get_settings().new_planner, personal=personal_part),
                          left_out=LeftOut(no_reason=no_reason, over_limit=over, instructions=removed))
 
