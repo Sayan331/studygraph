@@ -12,8 +12,8 @@ Why this file exists:
 
 Things a beginner may find surprising:
 - Durations arrive as ISO-8601 text such as "PT1H2M3S".
-- Chapters are not a field: they are lines like "03:15 Chunking" written in the video description, and YouTube
-  only treats them as chapters if the first one is at 0:00 and there are at least 3.
+- Chapters are not a field: they are lines like "03:15 Chunking" (or "Chunking 03:15") written in the video description, and they
+  only count as chapters if the first one is at 0:00 and there are at least 3.
 """
 import re
 from collections.abc import Iterable
@@ -29,6 +29,11 @@ _DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
 # Before the time there may be bullets or symbols ("⌨️ 3:15 ..."), but no letters or digits. It is ONE character class on purpose: a nested repeat
 # would take exponential time on the "======" divider lines that descriptions are full of.
 _CHAPTER_LINE = re.compile(r"^[^\w()\[\]]*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]?\s*(.+?)\s*$")
+
+
+# The other style, "Title 2:15": the time ends the line. The character before it must be a space or a separator, so "?t=1:00" is not a time.
+_END_TIME = re.compile(r"(?<![^\s(\[\-–—:|])((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?$")
+MAX_END_TITLE = 100                                  # a longer line is a sentence, not a chapter title
 
 
 class YouTubeError(Exception):
@@ -65,15 +70,44 @@ def _in_order(found: list[Chapter]) -> list[Chapter]:
     return max(chains, key=len)
 
 
+def _end_chapter(line: str) -> Chapter | None:
+    m = _END_TIME.search(line)
+    if not m:
+        return None
+    title = line[:m.start()].lstrip(" \t-–—•*►|").rstrip(" \t-–—:|([•·.…")
+    if len(title) > MAX_END_TITLE or "://" in title or not any(c.isalpha() for c in title):
+        return None
+    return Chapter(title=title, start_s=_to_seconds(m.group(1)))
+
+
+def _end_chapters(lines: list[str]) -> list[Chapter]:
+    """Chapters written as "Title 2:15". Words often end in a time ("live every day at 6:00"), so only an unbroken list counts: lines one
+    after another (blank lines allowed) that all end this way. Returns the longest such list in time order."""
+    blocks: list[list[Chapter]] = [[]]
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        chapter = None if _CHAPTER_LINE.match(line) else _end_chapter(line)
+        if chapter:
+            blocks[-1].append(chapter)
+        elif blocks[-1]:
+            blocks.append([])
+    return max((_in_order(block) for block in blocks), key=len)
+
+
 def parse_chapters(description: str, duration_s: int | None = None) -> list[Chapter]:
-    """Chapters from description lines like '03:15 Chunking'. Follows YouTube's rule: the first chapter must
+    """Chapters from description lines like '03:15 Chunking', or else 'Chunking 03:15'. Follows YouTube's rule: the first chapter must
     start at 0:00 and there must be at least 3. A line whose time is out of order is skipped. Otherwise returns []."""
+    lines = (description or "").splitlines()
     found: list[Chapter] = []
-    for line in (description or "").splitlines():
+    for line in lines:
         m = _CHAPTER_LINE.match(line)
         if m:
             found.append(Chapter(title=m.group(2), start_s=_to_seconds(m.group(1))))
     found = _in_order(found)
+    if len(found) < 3:
+        found = _end_chapters(lines)
     if len(found) < 3:
         return []
     if duration_s and found[-1].start_s >= duration_s:
