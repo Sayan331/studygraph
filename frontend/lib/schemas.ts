@@ -168,7 +168,7 @@ export type ProjectQuestion = z.infer<typeof projectQuestion>;
 
 export const projectView = z.object({
   id: z.string(), name: z.string(), kind: z.enum(["repo", "description"]), repo_url: z.string().nullable(), commit: z.string().nullable(), my_part: z.string(),
-  job: z.object({ id: z.string(), status: z.enum(["queued", "running", "needs_key", "done", "failed"]), stage: z.string(), error: z.string().nullable() }).nullable(),
+  job: z.object({ id: z.string(), status: z.enum(["queued", "running", "needs_key", "done", "failed"]), stage: z.string(), error: z.string().nullable(), nothing_new: z.array(z.string()).default([]) }).nullable(),
   files_read: z.array(z.string()), secrets: z.array(z.object({ file: z.string(), line: z.number() })), dropped_quotes: z.number(),
   findings: z.array(z.object({ id: z.string(), kind: z.enum(["technology", "concept", "decision"]), name: z.string(), quote: z.string(), link, reason_quote: z.string(), reason_link: link.nullable() })),
   chains: z.array(z.object({ id: z.string(), title: z.string(), questions: z.array(projectQuestion), more_allowed: z.boolean() })),

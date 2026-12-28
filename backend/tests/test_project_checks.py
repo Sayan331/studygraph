@@ -141,7 +141,79 @@ def test_repeats_claims_and_extra_questions_are_dropped():
              written("How big is the index?", answer_text="We measured 2000000 vectors."), written("A sixth question here?")]
     kept, dropped = drafted("breaks", items, [], KNOWN, ["Already asked question?"], most=3, embed=FakeEmbedder().embed, similar=0.999)
     assert [d.question for d in kept] == ["What is FAISS?", "What breaks first?", "How big is the index?"]
-    assert dropped == 2 and kept[2].answer == chains.NO_ANSWER
+    assert dropped == 2 and kept[2].answer == claims.NUMBER_BLANK
+    nothing = drafted("breaks", [written("What breaks?", answer_text="See https://a.example/x now.")], [], KNOWN, [], most=1)[0]
+    assert nothing[0].answer == chains.NO_ANSWER
+
+
+@pytest.mark.parametrize("sentence,blank", [
+    ("I did not evaluate other frameworks like Django.", claims.COMPARE_BLANK),
+    ("I did not measure it.", claims.NUMBER_BLANK),
+    ("I haven't written any tests for this.", claims.CHECK_BLANK),
+    ("This was never tested under load.", claims.CHECK_BLANK),
+    ("We shipped it without comparing anything else.", claims.COMPARE_BLANK),
+    ("I never deployed it anywhere.", claims.DID_BLANK),
+    ("I considered Postgres first.", claims.EVENT_BLANK),
+    ("It takes 40 ms.", claims.NUMBER_BLANK),
+    ("I chose it because it is popular.", claims.REASON_BLANK),
+])
+def test_what_nothing_shows_becomes_a_blank(sentence, blank):
+    answer, changed = claims.answer(f"I used a list. {sentence} It holds the notes.", KNOWN)
+    assert changed and answer == f"I used a list. {blank} It holds the notes."
+
+
+def test_a_did_not_that_the_learner_wrote_themselves_stays():
+    known = claims.known_from(["We did not measure the accuracy of the answers.", "# never tested on Windows"])
+    for sentence in ("I did not measure the accuracy.", "I never tested it on Windows."):
+        assert claims.answer(sentence, known) == (sentence, False)
+
+
+@pytest.mark.parametrize("sentence", [
+    "In general an index that is not saved is lost on restart.",
+    "One would compare the two before choosing.",
+    "Without testing, one cannot know which part fails.",
+    "There is no server to run.",
+])
+def test_general_statements_with_not_in_them_stay(sentence):
+    assert claims.answer(sentence, KNOWN) == (sentence, False)
+
+
+def test_a_blank_the_model_wrote_is_kept_and_cannot_carry_a_claim():
+    text = "I used a list. [Your reason: why a list and not a table?] It works. [Your number: was it 40 ms] Done."
+    answer, _ = claims.answer(text, KNOWN)
+    assert "[Your reason: why a list and not a table?]" in answer and claims.NUMBER_BLANK in answer and "40" not in answer
+    twice = claims.answer(f"{claims.REASON_BLANK} I chose it because it is popular.", KNOWN)[0]
+    assert twice == claims.REASON_BLANK
+
+
+def test_a_design_answer_without_a_written_reason_asks_for_the_learners_own():
+    found, _ = findings.check(answer(decisions=[decision(decision="Flat index")]), SOURCES, KNOWN, LIMITS)
+    kept = drafted("decisions", [written("Why a cache?", about="d1", answer_text="A cache returns a stored answer straight away.")], found, KNOWN,
+                   [], most=1)[0]
+    assert kept[0].answer.endswith(claims.REASON_BLANK)
+
+
+@pytest.mark.parametrize("own,edited", [
+    ("i wanted it simple becuase only i look after it", "I wanted it simple because only I look after it."),
+    ("The server drop connection at closing time", "The server drops the connection at closing time."),
+    ("Didn't need a database", "I did not need a database."),
+])
+def test_a_language_edit_is_accepted(own, edited):
+    assert claims.only_edited(own, edited)
+
+
+@pytest.mark.parametrize("own,edited", [
+    ("I wanted it simple", "I wanted it simple and fast"),
+    ("I wanted it simple", "I wanted it simple, which made it easier to maintain"),
+    ("Maybe it was faster", "It was faster"),
+    ("It only runs on one computer", "It runs on one computer"),
+    ("It takes 3 tries", "It takes 4 tries"),
+    ("I could not install anything", "I could install anything"),
+    ("It was slower", "It was faster"),
+    ("I wanted it simple", ""),
+])
+def test_a_rewrite_that_changes_what_was_said_is_refused(own, edited):
+    assert not claims.only_edited(own, edited)
 
 
 def test_text_from_a_repository_cannot_close_its_own_block():

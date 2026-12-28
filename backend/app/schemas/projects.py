@@ -204,6 +204,7 @@ class JobState(BaseModel):
     status: str
     stage: str
     error: str | None = None
+    nothing_new: list[str] = Field(default_factory=list)      # chains this job asked for that got no new question
 
 
 class SecretSeen(BaseModel):

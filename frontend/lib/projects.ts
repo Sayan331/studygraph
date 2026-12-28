@@ -43,6 +43,20 @@ export const written = (p: Pick<ProjectView, "chains">): number => p.chains.filt
 export const droppedLine = (n: number): string =>
   n === 1 ? "1 quote the model gave was not in the files, so it was thrown away." : `${n} quotes the model gave were not in the files, so they were thrown away.`;
 
+/** An answer cut at its blanks ("[Your reason: ...]"), so the screen can mark what is still to be filled in. */
+export function splitBlanks(answer: string): { text: string; blank: boolean }[] {
+  return answer.split(/(\[Your (?:reason|number|answer):[^\]]*\])/).filter(Boolean).map((text) => ({ text, blank: /^\[Your (?:reason|number|answer):/.test(text) }));
+}
+export const BLANKS_HINT = "Fill in the marked blanks with what is true for you before you use this answer.";
+export const KEPT_WORDS = "Kept in your own words.";
+export const NOTHING_NEW = "Nothing new was found for this chain: there was no question that differs from the ones already asked.";
+
+/** The chains the last finished job asked for and got nothing for, by their titles. */
+export function nothingNewTitles(p: Pick<ProjectView, "job" | "chains">): string[] {
+  if (p.job?.status !== "done") return [];
+  return p.chains.filter((c) => p.job!.nothing_new.includes(c.id)).map((c) => c.title);
+}
+
 /** What "Generate more" costs, said before the button does anything. */
 export function moreCost(p: Pick<ProjectView, "kind" | "more_calls" | "more_github_requests">): string {
   const calls = `${p.more_calls} model call${p.more_calls === 1 ? "" : "s"} with your key`;

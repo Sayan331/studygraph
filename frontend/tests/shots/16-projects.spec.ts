@@ -40,7 +40,7 @@ async function open(page: Page, viewport: { width: number; height: number }, pat
       return route.fulfill({ json: question });
     }
     if (request.method() === "POST") {
-      server.project = { ...server.project, job: { id: "job-2", status: "running", stage: "writing", error: null } };
+      server.project = { ...server.project, job: { id: "job-2", status: "running", stage: "writing", error: null, nothing_new: [] } };
       return route.fulfill({ status: 202, json: { project_id: view.id, job_id: "job-2" } });
     }
     if (p === "/projects/repos")
@@ -165,9 +165,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await item.getByRole("textbox").fill("I wanted the second ask to be instant.");
     await expect(item).toContainText("1 model call with your key");
     await shot(page, `${size}-6-my-reason`);
-    server.refuse["POST /projects/:id/questions/:id/reason"] = { status: 422, detail: "The rewritten answer added things you did not say, so your old answer was kept." };
+    server.refuse["POST /projects/:id/questions/:id/reason"] = { status: 502, detail: "The model did not answer. Try again." };
     await item.getByRole("button", { name: "Rewrite the answer" }).click();
-    await expect(item.getByRole("alert")).toContainText("old answer was kept");
+    await expect(item.getByRole("alert")).toContainText("did not answer");
     delete server.refuse["POST /projects/:id/questions/:id/reason"];
     await item.getByRole("button", { name: "Rewrite the answer" }).click();
     await expect(item).toContainText("Your reason");
@@ -175,6 +175,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(item).not.toContainText("No reason was found");
     await shot(page, `${size}-7-reason-used`);
     expect(server.posts.at(-1)!.key).toBe(KEY);
+  });
+
+  test(`blanks are marked, and a chain with nothing new says so, ${size}`, async ({ page }) => {
+    const none = structuredClone(view);
+    none.job = { id: "job-1", status: "done", stage: "done", error: null, nothing_new: ["scale"] };
+    const server = await open(page, viewport, `/projects/${view.id}`, { project: none });
+    await openChain(page, "How it scales");
+    await expect(page.getByText("Nothing new was found for this chain")).toBeVisible();
+    const first = page.getByRole("region", { name: "How it scales" }).locator("li").first();
+    await first.locator("summary").click();
+    await expect(first.locator("mark").first()).toContainText("[Your ");
+    await expect(first).toContainText("Fill in the marked blanks");
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, `${size}-11-blanks-and-nothing-new`, true);
+    expect(server.errors).toEqual([]);
   });
 
   test(`generate more says the cost first, ${size}`, async ({ page }) => {
@@ -196,11 +211,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const half = structuredClone(view);
     half.complete = false;
     half.chains = half.chains.map((c, i) => (i < 2 ? c : { ...c, questions: [], more_allowed: false }));
-    half.job = { id: "job-1", status: "running", stage: "writing", error: null };
+    half.job = { id: "job-1", status: "running", stage: "writing", error: null, nothing_new: [] };
     const server = await open(page, viewport, `/projects/${view.id}`, { project: half });
     await expect(page.getByText("Writing questions (2 of 6 chains)")).toBeVisible({ timeout: 20000 });
     await shot(page, `${size}-9-writing`);
-    server.project = { ...half, job: { id: "job-1", status: "failed", stage: "writing", error: "GitHub's hourly request limit for this server is used up. Try again in about 20 minutes." } };
+    server.project = { ...half, job: { id: "job-1", status: "failed", stage: "writing", error: "GitHub's hourly request limit for this server is used up. Try again in about 20 minutes.", nothing_new: [] } };
     await expect(page.getByText("Try again in about 20 minutes")).toBeVisible({ timeout: 10000 });         // the page asks again by itself
     await expect(chains(page)).toContainText("Not written yet");
     await shot(page, `${size}-10-stopped`);
@@ -212,7 +227,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
 test("a repository that is private or deleted says so", async ({ page }) => {
   const gone: ProjectView = { ...view, files_read: [], findings: [], secrets: [], complete: false, chains: view.chains.map((c) => ({ ...c, questions: [], more_allowed: false })),
-    job: { id: "j", status: "failed", stage: "reading", error: "We could not find a public repository with that name. It may be private, deleted or misspelt." } };
+    job: { id: "j", status: "failed", stage: "reading", error: "We could not find a public repository with that name. It may be private, deleted or misspelt.", nothing_new: [] } };
   await open(page, SIZES.phone, `/projects/${view.id}`, { project: gone });
   await expect(page.getByText("It may be private, deleted or misspelt.")).toBeVisible({ timeout: 20000 });
   await shot(page, "phone-11-not-found");

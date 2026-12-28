@@ -32,7 +32,6 @@ NOT_FOUND = "Project not found."
 NOT_READY = "Projects are not switched on yet on this server."
 BUSY = "This project is still being worked on."
 NOTHING_LEFT = "Every chain of questions is written."
-NOT_ADDED = "The rewritten answer added things you did not say, so your old answer was kept."
 GITHUB_STATUS = {"bad_name": 400, "not_found": 404, "private": 403, "rate_limit": 429, "unavailable": 502}
 
 
@@ -160,7 +159,8 @@ async def get_project(project_id: UUID, user_id: str = Depends(current_user_id),
     return ProjectView(
         id=project["id"], name=project["name"], kind=project["kind"], repo_url=project["repo_url"], commit=project["commit_sha"],
         my_part=project["my_part"],
-        job=None if job is None else JobState(id=job.id, status=job.status, stage=job.stage or "", error=job.error),
+        job=None if job is None else JobState(id=job.id, status=job.status, stage=job.stage or "", error=job.error,
+                                              nothing_new=job.counts.get("nothing_new", [])),
         files_read=found.read.files, secrets=[SecretSeen(**s) for s in found.read.secrets], dropped_quotes=found.read.dropped_quotes,
         findings=[view(f) for f in found.findings],
         chains=[ChainView(id=c, title=chains.TITLES[c], questions=[_question_view(r) for r in by_chain[c]],
@@ -229,7 +229,8 @@ async def my_real_reason(
     user_id: str = Depends(invited_user_id),
     session: AsyncSession = Depends(ready),
 ) -> QuestionView:
-    """Rewrite one answer around the learner's own reason. One call to the light model, while the learner waits."""
+    """Make the learner's own reason the answer. One call to the light model fixes only its language; if it says anything more or less than
+    they did, their words are used as typed."""
     provider = _provider(x_llm_provider)
     project = await _own(session, project_id, user_id)
     row = next((r for r in await project_repo.questions(session, project_id) if r["id"] == question_id), None)
@@ -240,24 +241,14 @@ async def my_real_reason(
     reason = redact.clean_own_words(body.reason)
     if len(reason) < 3:
         raise HTTPException(status_code=400, detail="Write your reason in words.")
-    found = project["findings"]
-    wanted = {link.get("finding") for link in row["links"]}
-    finding = next((f for f in found.findings if f.id in wanted), None)
     await session.commit()                                   # no transaction is held open while the model answers
     try:
-        answer = await agent.rewrite(agent.Model(provider=provider, api_key=x_llm_key, patience="interactive"), row["question"], finding,
-                                     row["answer"], reason)
+        edited = await agent.rewrite(agent.Model(provider=provider, api_key=x_llm_key, patience="interactive"), row["question"], reason)
     except LLMError as err:
         status = {"auth": 401, "rate_limit": 429, "quota_exhausted": 429}.get(err.kind, 502)
         raise HTTPException(status_code=status, detail=str(err).replace(x_llm_key, "[key]")) from None
-    shown = [reason] + ([finding.quote] + ([finding.reason.quote] if finding.reason else []) if finding else [])
-    known = claims.known_from(shown, found.read.has_tests)
-    known.numbers |= set(found.read.numbers)
-    known.phrases |= set(found.read.phrases)
-    stated = " ".join([reason] + ([finding.reason.quote] if finding and finding.reason else []))
-    answer = claims.clean(answer, known, reason=stated)[0]
-    if len(answer) < 20:
-        raise HTTPException(status_code=422, detail=NOT_ADDED)
-    await project_repo.set_reason(session, project_id, question_id, answer=answer[:2500], my_reason=reason)
+    edited = " ".join(edited.split())
+    answer = (edited if claims.only_edited(reason, edited) else reason)[:2500]
+    await project_repo.set_reason(session, project_id, question_id, answer=answer, my_reason=reason)
     await session.commit()
-    return _question_view(row | {"answer": answer[:2500], "my_reason": reason})
+    return _question_view(row | {"answer": answer, "my_reason": reason})

@@ -159,22 +159,30 @@ def reason_url(world, question=None) -> str:
     return f"/projects/{world.project_id}/questions/{question or world.question_id}/reason"
 
 
-def test_my_real_reason_rewrites_the_answer_from_the_learners_words(world):
-    world.model.rewrite = "I wanted to be able to read it easily, so I kept a plain list. That costs speed when it grows."
-    r = post(reason_url(world), {"reason": "It was easy to read, mail asha@example.com"})
+def test_my_real_reason_becomes_the_answer_with_only_its_language_put_right(world):
+    world.model.rewrite = "It was easy to read."
+    r = post(reason_url(world), {"reason": "it were easy to read"})
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["answer"].startswith("I wanted to be able") and body["my_reason"].startswith("It was easy to read")
-    assert "asha@example.com" not in world.model.sent() and "asha@example.com" not in world.saved[0]["my_reason"]
+    assert r.json()["answer"] == "It was easy to read." and r.json()["my_reason"] == "it were easy to read"
     assert len(world.model.requests) == 1
+    assert "<old_answer>" not in world.model.sent() and "<found>" not in world.model.sent()      # nothing it could add from
 
 
-def test_a_rewrite_may_not_add_numbers_or_events(world):
-    world.model.rewrite = "I wanted it to be easy to read. It made search 3x faster. We measured 40 ms."
-    assert post(reason_url(world), {"reason": "It was easy to read."}).json()["answer"] == "I wanted it to be easy to read."
-    world.model.rewrite = "It made search 3x faster."
-    r = post(reason_url(world), {"reason": "It was easy to read."})
-    assert r.status_code == 422 and "old answer was kept" in r.json()["detail"] and len(world.saved) == 1
+def test_contact_details_in_a_reason_reach_neither_the_model_nor_the_database(world):
+    assert post(reason_url(world), {"reason": "It was easy to read, mail asha@example.com"}).status_code == 200
+    assert "asha@example.com" not in world.model.sent() and "asha@example.com" not in world.saved[0]["my_reason"]
+
+
+@pytest.mark.parametrize("added", [
+    "I wanted it simple. That accepts the trade-off of writing more custom code from scratch.",       # a new claim
+    "I wanted it simple. It made search 3x faster.",                                                  # a number
+    "I did not want it simple.",                                                                      # turned round
+    "I wanted it.",                                                                                   # something left out
+])
+def test_a_rewrite_that_says_more_or_less_keeps_the_learners_own_words(world, added):
+    world.model.rewrite = added
+    r = post(reason_url(world), {"reason": "I wanted it simple."})
+    assert r.status_code == 200 and r.json()["answer"] == "I wanted it simple." and world.saved[0]["answer"] == "I wanted it simple."
 
 
 def test_a_reason_is_only_for_design_questions_and_a_bad_key_is_not_echoed(world):

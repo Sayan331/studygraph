@@ -1,5 +1,5 @@
 """
-projects.py - the four model steps of a project: find things, check the stated reasons, write one chain of questions, rewrite one answer.
+projects.py - the four model steps of a project: find things, check the stated reasons, write one chain of questions, tidy the learner's own reason.
 
 Why this file exists:
 - Each step is one small request on the light model, with a fixed answer shape. The model has no tools: it cannot open a file, follow a link
@@ -69,17 +69,17 @@ def _finding_line(f: Finding) -> str:
 async def write_chain(model: Model, chain: str, findings: list[Finding], *, sources: dict[str, str], note: str, already_asked: list[str],
                       count: int) -> list[QuestionAnswer]:
     """Questions of one kind, written with the files in view. For a project without code the "files" are the learner's own answers."""
-    parts = [inside("chain", f"{chains.TITLES[chain]} ({chain}). Questions wanted: {count}."),
+    parts = [inside("chain", f"{chains.TITLES[chain]} ({chain}). Questions wanted: {count}. Each asks about {chains.ANGLES[chain]}."),
              inside("findings", "\n".join(map(_finding_line, findings))), files_block(sources)]
     if note.strip():
         parts.append(inside("my_part", note))
     if already_asked:
-        parts.append(inside("already_asked", "\n".join(already_asked)))
+        parts.append(inside("already_asked", "\n".join(f"{n}. {q}" for n, q in enumerate(already_asked, 1))))
     answer = await model.ask(QuestionsAnswer, "project_questions", "\n".join(parts), 8000)
     return answer.questions
 
 
-async def rewrite(model: Model, question: str, finding: Finding | None, old_answer: str, reason: str) -> str:
-    found = _finding_line(finding) if finding else "(nothing about this in the files)"
-    user = "\n".join([inside("question", question), inside("found", found), inside("old_answer", old_answer), inside("reason", reason)])
+async def rewrite(model: Model, question: str, reason: str) -> str:
+    """The learner's reason with its grammar put right. The model is given nothing else it could add from."""
+    user = "\n".join([inside("question", question), inside("reason", reason)])
     return (await model.ask(RewriteAnswer, "project_my_reason", user, 2000)).answer

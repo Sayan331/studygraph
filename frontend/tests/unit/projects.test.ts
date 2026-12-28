@@ -1,6 +1,6 @@
 /** The words on the project screens: the label under an answer, the sentence for a missing reason, which links are clickable, what is sent. */
 import { describe, expect, it } from "vitest";
-import { isWorking, labelText, missingReason, moreCost, projectStep, safeLink, sentNotice } from "@/lib/projects";
+import { isWorking, labelText, missingReason, moreCost, nothingNewTitles, projectStep, safeLink, sentNotice, splitBlanks } from "@/lib/projects";
 import { projectView } from "@/lib/schemas";
 import fixture from "../fixtures/project-view.json";
 
@@ -32,7 +32,7 @@ describe("projects", () => {
   });
   it("knows when a job is still working and which step it is on", () => {
     expect(isWorking({ job: null })).toBe(false);
-    expect(isWorking({ job: { id: "j", status: "running", stage: "writing", error: null } })).toBe(true);
+    expect(isWorking({ job: { id: "j", status: "running", stage: "writing", error: null, nothing_new: [] } })).toBe(true);
     expect([projectStep("starting"), projectStep("reading"), projectStep("writing")]).toEqual([0, 0, 2]);
   });
 });
@@ -42,5 +42,22 @@ describe("the server's answer", () => {
     const view = projectView.parse(fixture);
     expect(view.chains.map((c) => c.questions.length)).toEqual([5, 5, 5, 5, 5, 5]);
     expect(view.complete).toBe(true);
+  });
+});
+
+describe("blanks and repeats", () => {
+  it("cuts an answer at its blanks so they can be marked", () => {
+    const parts = splitBlanks("I kept a list. [Your reason: why a list?] It is read once.");
+    expect(parts.map((p) => p.blank)).toEqual([false, true, false]);
+    expect(parts.map((p) => p.text).join("")).toBe("I kept a list. [Your reason: why a list?] It is read once.");
+    expect(splitBlanks("See rows[0] in the file.").every((p) => !p.blank)).toBe(true);
+  });
+
+  it("names the chains a finished job got nothing new for", () => {
+    const chains = projectView.parse(fixture).chains;
+    const job = { id: "j", status: "done" as const, stage: "done", error: null, nothing_new: [chains[2]!.id] };
+    expect(nothingNewTitles({ job, chains })).toEqual([chains[2]!.title]);
+    expect(nothingNewTitles({ job: { ...job, status: "failed" }, chains })).toEqual([]);
+    expect(nothingNewTitles({ job: null, chains })).toEqual([]);
   });
 });

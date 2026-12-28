@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { continueProject, getProject, giveReason, moreQuestions } from "@/lib/api";
-import { droppedLine, isWorking, labelText, missingReason, moreCost, PROJECT_STEPS, projectStep, safeLink, written } from "@/lib/projects";
+import { BLANKS_HINT, droppedLine, isWorking, KEPT_WORDS, labelText, missingReason, moreCost, NOTHING_NEW, nothingNewTitles, PROJECT_STEPS, projectStep, safeLink, splitBlanks, written } from "@/lib/projects";
 import type { ProjectQuestion, ProjectView } from "@/lib/schemas";
 import { llmHeaders, useSettings } from "@/lib/settings";
 
@@ -39,7 +39,7 @@ function MyReason({ projectId, q }: { projectId: string; q: ProjectQuestion }) {
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} rows={3}
           className="mt-1 block w-full rounded-lg border border-line-strong bg-transparent px-3 py-2 text-white" />
       </label>
-      <p className="mt-1 text-xs text-muted">The answer is rewritten from your words. 1 model call with your key.</p>
+      <p className="mt-1 text-xs text-muted">Your words become the answer, with only grammar and order put right. 1 model call with your key.</p>
       {rewrite.isError && <p role="alert" className="mt-2 text-sm text-bad">{rewrite.error.message}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="submit" className="btn-secondary btn-sm" disabled={reason.trim().length < 3 || rewrite.isPending}>{rewrite.isPending ? "Rewriting…" : "Rewrite the answer"}</button>
@@ -52,6 +52,7 @@ function MyReason({ projectId, q }: { projectId: string; q: ProjectQuestion }) {
 function Question({ project, chain, q }: { project: ProjectView; chain: string; q: ProjectQuestion }) {
   const label = labelText(q.label, project.kind);
   const missing = q.my_reason ? null : missingReason(q.label, chain, project.kind);
+  const parts = splitBlanks(q.answer);
   return (
     <li className="card p-4 sm:p-5">
       <details className="group">
@@ -64,7 +65,11 @@ function Question({ project, chain, q }: { project: ProjectView; chain: string; 
         </summary>
         <div className="mt-3 border-t border-line pt-3">
           {missing && <><p className="text-sm text-warn">{missing}</p><p className="mt-2 text-sm font-medium">An honest way to defend it</p></>}
-          <p className="mt-1 whitespace-pre-line break-words">{q.answer}</p>
+          <p className="mt-1 whitespace-pre-line break-words">
+            {parts.map((part, i) => (part.blank ? <mark key={i} className="rounded bg-warn/15 px-1 text-warn">{part.text}</mark> : <span key={i}>{part.text}</span>))}
+          </p>
+          {parts.some((part) => part.blank) && <p className="mt-2 text-xs text-muted">{BLANKS_HINT}</p>}
+          {q.my_reason === q.answer && <p className="mt-2 text-xs text-muted">{KEPT_WORDS}</p>}
           {q.my_reason && <p className="mt-3 break-words text-sm text-muted">You said: {q.my_reason}</p>}
           {q.interviewer_checks && <p className="mt-3 break-words text-sm text-muted"><span className="text-white">What the interviewer checks: </span>{q.interviewer_checks}</p>}
           {q.common_mistake && <p className="mt-2 break-words text-sm text-muted"><span className="text-white">A common mistake: </span>{q.common_mistake}</p>}
@@ -78,6 +83,10 @@ function Question({ project, chain, q }: { project: ProjectView; chain: string; 
       </details>
     </li>
   );
+}
+
+function NothingNew({ project, chain }: { project: ProjectView; chain: Chain }) {
+  return project.job?.status === "done" && project.job.nothing_new.includes(chain.id) ? <p role="status" className="mb-3 text-sm text-warn">{NOTHING_NEW}</p> : null;
 }
 
 function More({ project, chain }: { project: ProjectView; chain: Chain }) {
@@ -126,7 +135,7 @@ function Status({ project }: { project: ProjectView }) {
   if (!failed && project.complete) return null;
   return (
     <div className="card mt-6 border-warn/50 p-5">
-      <p role="alert" className="break-words">{project.job?.error ?? "Some chains of questions are not written yet."}</p>
+      <p role="alert" className="break-words">{project.job?.error ?? (nothingNewTitles(project).length ? `Nothing new was found for: ${nothingNewTitles(project).join(", ")}.` : "Some chains of questions are not written yet.")}</p>
       {resume.isError && <p role="alert" className="mt-2 text-sm text-bad">{resume.error.message}</p>}
       {!project.complete && (
         <button type="button" className="btn-secondary btn-sm mt-3" disabled={resume.isPending} onClick={() => resume.mutate()}>
@@ -207,7 +216,7 @@ export function ProjectScreen({ id }: { id: string }) {
                   <button type="button" onClick={() => setPicked(c.id)} aria-current={picked === c.id ? "true" : undefined}
                     className={`w-full rounded-xl border px-4 py-3 text-left text-sm ${c.id === chain.id ? "border-line lg:border-accent lg:bg-accent/15" : "border-line"}`}>
                     <span className="block font-medium">{c.title}</span>
-                    <span className="block text-xs text-muted">{c.questions.length === 0 ? "Not written yet" : `${c.questions.length} questions`}</span>
+                    <span className="block text-xs text-muted">{c.questions.length > 0 ? `${c.questions.length} questions` : project.job?.nothing_new.includes(c.id) ? "Nothing new found" : "Not written yet"}</span>
                   </button>
                 </li>
               ))}
@@ -219,7 +228,7 @@ export function ProjectScreen({ id }: { id: string }) {
             <ul className="mt-3 space-y-3">
               {chain.questions.map((item) => <Question key={item.id} project={project} chain={chain.id} q={item} />)}
             </ul>
-            <div className="mt-4"><More key={chain.id} project={project} chain={chain} /></div>
+            <div className="mt-4"><NothingNew project={project} chain={chain} /><More key={chain.id} project={project} chain={chain} /></div>
           </section>
         </div>
       )}

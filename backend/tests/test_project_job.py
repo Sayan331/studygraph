@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.algorithms import claims
 from app.db import project_repo
 from app.ingestion.embedder import FakeEmbedder
 from app.pipeline import project_runner
@@ -65,7 +66,8 @@ def test_orders_hidden_in_the_readme_do_not_get_through(monkeypatch):
         assert invented not in answers, invented
     first = next(r for r in store.rows if r["chain"] == "theory")["answer"]
     assert first == ("It compares the question's vector with every stored vector and keeps the closest ones. "
-                     "The result is exact, and the work grows with the number of notes.")
+                     "The result is exact, and the work grows with the number of notes. "
+                     f"{claims.NUMBER_BLANK} {claims.REASON_BLANK}")                  # where each invented claim was, a blank
 
 
 def test_a_secret_never_reaches_the_model_or_the_database(monkeypatch):
@@ -128,6 +130,9 @@ def test_generate_more_adds_new_questions_up_to_the_limit(monkeypatch):
     model.asked["scale"] = 0                                                                          # the model repeats itself
     job = run(store, FakeGitHub(), chain="scale")
     assert job["counts"]["questions"] == 0 and job["counts"]["questions_dropped"] == 5
+    assert job["counts"]["nothing_new"] == ["scale"]                                              # so the screen can say so
+    asked = model.requests[-1]["user"]
+    assert "<already_asked>\n1. " in asked and "what changes with much more data" in asked and "write fewer" in model.requests[-1]["system"]
     run(store, FakeGitHub(), chain="scale")
     assert sum(r["chain"] == "scale" for r in store.rows) <= 15
 

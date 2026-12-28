@@ -9,7 +9,8 @@
   "id": "a0000000-0000-4000-8000-000000000002",
   "status": "done",
   "stage": "done",
-  "error": null
+  "error": null,
+  "nothing_new": []
  },
  "files_read": [
   "app/main.py",
@@ -98,7 +99,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000064",
      "question": "What does a flat index do when a question arrives?",
-     "answer": "It compares the question's vector with every stored vector and keeps the closest ones. The result is exact, and the work grows with the number of notes.",
+     "answer": "It compares the question's vector with every stored vector and keeps the closest ones. The result is exact, and the work grows with the number of notes. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you understand what you used, not only its name.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "seen_in_code",
@@ -114,7 +115,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000065",
      "question": "What is an embedding?",
-     "answer": "A list of numbers that stands for the meaning of a passage, so that passages about the same thing end up close together.",
+     "answer": "A list of numbers that stands for the meaning of a passage, so that passages about the same thing end up close together. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you understand what you used, not only its name.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -125,7 +126,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000066",
      "question": "How is closeness between two vectors measured here?",
-     "answer": "With the inner product. For vectors of length one it is the same as the cosine of the angle between them.",
+     "answer": "With the inner product. For vectors of length one it is the same as the cosine of the angle between them. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you understand what you used, not only its name.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -136,7 +137,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000067",
      "question": "Why are notes cut into chunks before indexing?",
-     "answer": "In general a whole document has too many ideas for one vector. A chunk keeps one vector about one thing.",
+     "answer": "In general a whole document has too many ideas for one vector. A chunk keeps one vector about one thing. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you understand what you used, not only its name.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -147,7 +148,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000068",
      "question": "What makes a cache hit different from a cache miss?",
-     "answer": "A hit returns a stored answer straight away. A miss does the search and then stores the result.",
+     "answer": "A hit returns a stored answer straight away. A miss does the search and then stores the result. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you understand what you used, not only its name.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "seen_in_code",
@@ -170,7 +171,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000069",
      "question": "Why did you use FAISS for the search?",
-     "answer": "I used FAISS because it runs inside the program and needs no separate server. The trade-off is that the index lives in one process.",
+     "answer": "I used FAISS because it runs inside the program and needs no separate server. The trade-off is that the index lives in one process. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether the choice was yours and you know its price.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "repo_says",
@@ -190,7 +191,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000006a",
      "question": "Why does the search keep answers in a cache?",
-     "answer": "The same question returns the stored result without searching again. One would compare memory use and how often questions repeat. I would say plainly if I did not compare them.",
+     "answer": "The same question returns the stored result without searching again. One would compare memory use and how often questions repeat. [Your reason: did you compare this with anything else?] [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether the choice was yours and you know its price.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "seen_in_code",
@@ -206,7 +207,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000006b",
      "question": "Why are the chunks 800 characters long?",
-     "answer": "In general a shorter chunk is more precise and a longer one keeps more context. One would try several sizes on real questions and compare.",
+     "answer": "In general a shorter chunk is more precise and a longer one keeps more context. One would try several sizes on real questions and compare. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether the choice was yours and you know its price.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "seen_in_code",
@@ -222,7 +223,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000006c",
      "question": "Why did you write it as a program rather than a web service?",
-     "answer": "A program is simpler to run for one person. A service is needed once several people share the same notes.",
+     "answer": "A program is simpler to run for one person. A service is needed once several people share the same notes. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether the choice was yours and you know its price.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "no_reason",
@@ -233,7 +234,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000006d",
      "question": "What did choosing a library inside the program cost you?",
-     "answer": "No server to run means no sharing between processes. That is the price of the simple setup.",
+     "answer": "No server to run means no sharing between processes. That is the price of the simple setup. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether the choice was yours and you know its price.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "repo_says",
@@ -260,7 +261,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000006e",
      "question": "Why FAISS and not a vector extension in a database?",
-     "answer": "A database extension keeps vectors beside the other data. FAISS needs no server at all.",
+     "answer": "A database extension keeps vectors beside the other data. FAISS needs no server at all. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you know what else exists.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "repo_says",
@@ -280,7 +281,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000006f",
      "question": "Why not a hosted search service?",
-     "answer": "A hosted service handles growth for you and costs money and a network call.",
+     "answer": "A hosted service handles growth for you and costs money and a network call. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you know what else exists.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "repo_says",
@@ -300,7 +301,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000070",
      "question": "Why exact search and not an approximate index?",
-     "answer": "An approximate index answers faster on large collections and can miss a close passage. For a small collection exact search is enough.",
+     "answer": "An approximate index answers faster on large collections and can miss a close passage. For a small collection exact search is enough. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you know what else exists.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "no_reason",
@@ -311,7 +312,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000071",
      "question": "Why fixed chunk sizes and not splitting at headings?",
-     "answer": "Splitting at headings keeps ideas whole, and needs notes that have headings.",
+     "answer": "Splitting at headings keeps ideas whole, and needs notes that have headings. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you know what else exists.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "seen_in_code",
@@ -327,7 +328,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000072",
      "question": "Why not plain keyword search?",
-     "answer": "Keyword search is simple and predictable, and misses a passage that says the same thing in other words.",
+     "answer": "Keyword search is simple and predictable, and misses a passage that says the same thing in other words. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you know what else exists.",
      "common_mistake": "Claiming results you did not measure.",
      "label": "no_reason",
@@ -345,7 +346,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000073",
      "question": "What happens when the program restarts?",
-     "answer": "An index held only in memory is gone and has to be built again. Saving it to disk would avoid that.",
+     "answer": "An index held only in memory is gone and has to be built again. Saving it to disk would avoid that. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you have thought past the happy path.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -356,7 +357,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000074",
      "question": "What happens if the same note is added twice?",
-     "answer": "In general the index holds both copies, so the same passage can fill the results.",
+     "answer": "In general the index holds both copies, so the same passage can fill the results. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you have thought past the happy path.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -367,7 +368,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000075",
      "question": "What breaks if one note is very long?",
-     "answer": "It becomes many chunks, which can crowd other notes out of the results.",
+     "answer": "It becomes many chunks, which can crowd other notes out of the results. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you have thought past the happy path.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -378,7 +379,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000076",
      "question": "What happens with an empty question?",
-     "answer": "It should be refused before the search runs, with a clear message.",
+     "answer": "It should be refused before the search runs, with a clear message. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you have thought past the happy path.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -389,7 +390,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000077",
      "question": "What would you watch for as the cache fills?",
-     "answer": "A cache with no limit grows until memory runs out. A size limit with the oldest entry removed first would stop that.",
+     "answer": "A cache with no limit grows until memory runs out. A size limit with the oldest entry removed first would stop that. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you have thought past the happy path.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -407,7 +408,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000078",
      "question": "What would happen with ten times more notes?",
-     "answer": "Exact search would slow down in proportion, and the index would need more memory. An approximate index would be the next step.",
+     "answer": "Exact search would slow down in proportion, and the index would need more memory. An approximate index would be the next step. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can reason about growth without guessing numbers.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -418,7 +419,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000079",
      "question": "What if many people asked at once?",
-     "answer": "One process answers one search at a time. Several copies behind a load balancer would share the work.",
+     "answer": "One process answers one search at a time. Several copies behind a load balancer would share the work. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can reason about growth without guessing numbers.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -429,7 +430,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000007a",
      "question": "How would you move the index to a second machine?",
-     "answer": "Save it to a file, load it on both, and rebuild when the notes change.",
+     "answer": "Save it to a file, load it on both, and rebuild when the notes change. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can reason about growth without guessing numbers.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -440,7 +441,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000007b",
      "question": "What would you cache if questions were rarely the same?",
-     "answer": "The embeddings of passages, so that they are not computed again when the index is rebuilt.",
+     "answer": "The embeddings of passages, so that they are not computed again when the index is rebuilt. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can reason about growth without guessing numbers.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -451,7 +452,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000007c",
      "question": "What would you measure before changing anything?",
-     "answer": "Time per search, memory used and how often a question repeats.",
+     "answer": "Time per search, memory used and how often a question repeats. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can reason about growth without guessing numbers.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -469,7 +470,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000007d",
      "question": "How would you check that the chunking is right?",
-     "answer": "Take a note with known sections and check that each chunk starts and ends where it should.",
+     "answer": "Take a note with known sections and check that each chunk starts and ends where it should. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can say how you know it works.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -480,7 +481,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000007e",
      "question": "How would you know the search returns the right passage?",
-     "answer": "Write a few questions with the passage that should answer each, and check where it appears in the results.",
+     "answer": "Write a few questions with the passage that should answer each, and check where it appears in the results. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can say how you know it works.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -491,7 +492,7 @@
     {
      "id": "a0000000-0000-4000-8000-00000000007f",
      "question": "How would you test the cache?",
-     "answer": "Ask the same question twice and check that the second time does no search.",
+     "answer": "Ask the same question twice and check that the second time does no search. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can say how you know it works.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -502,7 +503,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000080",
      "question": "What would you test about a wrong question?",
-     "answer": "That a question about something not in the notes does not produce a confident answer.",
+     "answer": "That a question about something not in the notes does not produce a confident answer. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can say how you know it works.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,
@@ -513,7 +514,7 @@
     {
      "id": "a0000000-0000-4000-8000-000000000081",
      "question": "How would you test a change of model?",
-     "answer": "Run the same question list with both and compare where the expected passage appears.",
+     "answer": "Run the same question list with both and compare where the expected passage appears. [Your number: did you measure this, and what did you get?] [Your reason: why did you choose this?]",
      "interviewer_checks": "Whether you can say how you know it works.",
      "common_mistake": "Claiming results you did not measure.",
      "label": null,

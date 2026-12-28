@@ -142,7 +142,7 @@ async def run_project_job(
     recorder_token = gateway.call_recorder.set(records)
     label_token = gateway.call_label.set(str(job_id)[:8])
     client = client or github.GitHubClient()
-    counts: dict[str, int] = {}
+    counts: dict[str, object] = {}
 
     async def write(fn, *args, **kwargs) -> None:
         async with factory() as session, session.begin():
@@ -203,6 +203,8 @@ async def run_project_job(
                                                 similar=limits.similar_question)
             await write(project_repo.add_questions, roadmap_id, project_id, name, _rows(kept, project, commit))
             asked += [d.question for d in kept]
+            if not kept:          # every question repeated one already asked, or none was left to ask: the screen says so
+                counts["nothing_new"] = [*counts.get("nothing_new", []), name]
             counts.update(questions=counts["questions"] + len(kept), questions_dropped=counts["questions_dropped"] + dropped)
             await write(repo.update_job, job_id, stage="writing", counts=counts)
 
