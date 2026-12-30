@@ -1,13 +1,4 @@
-"""
-path_runner.py - the background job of kind `build_path`, and the database store it uses.
-
-Why this file exists:
-- `POST /roadmaps/{id}/path` must answer at once; the educator call can take a minute on the free tier. This wraps
-  `pipeline/path_builder.build_path` the way `resolve_runner.py` wraps the resolver: job row updates per stage, an overall deadline,
-  every outcome written to the job row (it never raises), the learner's key used for the educator call only and never stored or logged.
-- Building is repeatable: it reads the candidates (never overwritten) and rewrites `chosen_segments`, so re-running after a gap is
-  filled or a module is re-resolved gives a fresh, consistent path.
-"""
+"""Run path-building jobs and save their outcomes."""
 import asyncio
 import logging
 from uuid import UUID
@@ -46,7 +37,6 @@ async def run_build_path_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, module_id: UUID, provider: str, api_key: str,
     session_factory: SessionFactory | None = None, deps: PathDeps | None = None, deadline_seconds: float = BUILD_DEADLINE_SECONDS,
 ) -> None:
-    """Run one build_path job. Never raises: every outcome ends in the job row."""
     factory = session_factory or _default_factory()
     records: list[CallRecord] = []
     recorder_token = gateway.call_recorder.set(records)

@@ -1,14 +1,4 @@
-"""
-resolve_runner.py - the background job of kind `resolve_module`.
-
-Why this file exists:
-- `POST /roadmaps/{id}/resolve` must answer at once; finding videos, fetching transcripts and judging chunks take
-  minutes. This wraps `pipeline/resolver.resolve_module` the way `runner.py` wraps the planning pipeline: job row
-  updates per stage, an overall deadline, and every outcome written to the job row (it never raises).
-- Finished work is kept on any failure: transcripts, chunks, judgements and segments are saved as they are produced,
-  and a retry (the same POST again) finds them in the cache, so it only pays for what is missing.
-- The learner's LLM key is a plain argument: used for the judge calls, never stored or logged.
-"""
+"""Run transcript resolution and save job outcomes."""
 import asyncio
 import logging
 from functools import lru_cache
@@ -33,19 +23,19 @@ from app.settings import get_settings
 
 log = logging.getLogger("studygraph.resolve")
 
-RESOLVE_DEADLINE_SECONDS = 900      # same 15 minutes as the planning job
+RESOLVE_DEADLINE_SECONDS = 900
 
 
 @lru_cache
 def get_embedder() -> FastEmbedder:
-    """One embedder per process: the model loads once (it takes ~200 MB, see the memory gate report)."""
+    """Load the process-wide embedder once."""
     return FastEmbedder()
 
 
 def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id: str | None = None, job_id: UUID | None = None,
                user_id: str | None = None) -> Deps:
     settings = get_settings()
-    ledger = DbLedger(factory, job_id=job_id)             # job_id: each transcript credit is recorded on this job's row as it is bought
+    ledger = DbLedger(factory, job_id=job_id)             # Record each transcript credit on the active job.
 
     async def spent(module_id: str) -> Spent:
         async with factory() as session:
@@ -53,7 +43,7 @@ def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id:
         return Spent(used, of_module, get_limits().supadata.credits_per_roadmap)
 
     async def rebuild(module_id: str) -> None:
-        from app.pipeline.path_runner import DbPathStore          # here, because path_runner imports the embedder from this file
+        from app.pipeline.path_runner import DbPathStore          # Import the embedder here to avoid loading it in the path runner.
         deps = PathDeps(store=DbPathStore(factory), provider=provider, api_key=api_key, embedder=get_embedder())
         await build_path(deps, roadmap_id=roadmap_id, user_id=user_id, module_id=module_id)
 
@@ -71,7 +61,6 @@ async def run_resolve_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, module_id: UUID, provider: str, api_key: str,
     session_factory: SessionFactory | None = None, deps: Deps | None = None, deadline_seconds: float = RESOLVE_DEADLINE_SECONDS,
 ) -> None:
-    """Run one resolve job. Never raises: every outcome ends in the job row."""
     factory = session_factory or _default_factory()
     records: list[CallRecord] = []
     recorder_token = gateway.call_recorder.set(records)

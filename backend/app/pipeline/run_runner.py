@@ -1,14 +1,4 @@
-"""
-run_runner.py - the background job of kind `run_roadmap`: the whole orchestrated run for a planned roadmap.
-
-Why this file exists: it connects the LangGraph orchestrator (pipeline/orchestrator.py) to the real stages and to the job row.
-- The stages are the same functions the single jobs use (`resolve_module`, `fill_gaps`, `build_path`, `review_path`), called in-process
-  with one set of dependencies, so one job row shows the whole run and LLM calls are tallied once.
-- The review loop's fill and rebuild steps call `fill_gaps` and `build_path` for just the modules and concepts the reviewer flagged.
-- Resumable: nothing is held in memory that the database does not also know (see the orchestrator). A server restart marks the job
-  `needs_key` (`repo.interrupt_unfinished_jobs`); sending the same POST again with the key continues from what is saved.
-- The overall deadline is one hour (module 15 minutes x several); the learner's key is a plain argument, never stored.
-"""
+"""Run roadmap preparation jobs."""
 import asyncio
 import logging
 from uuid import UUID
@@ -94,7 +84,7 @@ def build_orchestrator(factory: SessionFactory, *, roadmap_id: str, user_id: str
     async def rebuild(module_id: str) -> None:
         await build_path(path_deps, module_id=module_id, **kw)
 
-    async def reviewer(profile, topics, path):                    # a reviewer from another provider would be built here instead
+    async def reviewer(profile, topics, path):
         return await run_reviewer(profile, topics, path, provider=provider, api_key=api_key)
 
     async def review() -> ReviewRecord:
@@ -107,7 +97,6 @@ async def run_roadmap_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, provider: str, api_key: str, session_factory: SessionFactory | None = None,
     deps: OrchestratorDeps | None = None, deadline_seconds: float = RUN_DEADLINE_SECONDS, module_id: UUID | None = None,
 ) -> None:
-    """Run one whole-roadmap job (or, with `module_id`, prepare just that module on demand). Never raises: every outcome ends in the job row."""
     factory = session_factory or _default_factory()
     records: list[CallRecord] = []
     recorder_token = gateway.call_recorder.set(records)

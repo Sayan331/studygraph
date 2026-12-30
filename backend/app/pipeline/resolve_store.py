@@ -1,11 +1,4 @@
-"""
-resolve_store.py - the real database behind the resolver (`ResolveStore`, see pipeline/resolver.py).
-
-Why this file exists:
-- The resolver talks to a store interface so it can be tested with fakes. This class is the production
-  implementation: every method is one short transaction on its own session (a crash keeps finished work).
-- It only translates between the resolver's objects and the SQL in `db/repo.py` and `db/resources_repo.py`.
-"""
+"""Store resolver data in the database."""
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 
@@ -36,7 +29,7 @@ class DbResolveStore(DbStore):
             rows = await repo.load_module_rows(session, roadmap_id, user_id, module_id)
         if rows is None:
             return None
-        usable = [r for r in rows["concepts"] if r["description"]]            # '' = details missing after a failed job
+        usable = [r for r in rows["concepts"] if r["description"]]            # An empty value marks details missing after a failed job.
         return ModuleWork(topics=rows["topics"], preferred_channels=list(rows["intake"].get("preferred_channels", [])),
                           concepts=[ConceptWork(str(r["id"]), _concept(r)) for r in usable],
                           skipped_no_details=len(rows["concepts"]) - len(usable))

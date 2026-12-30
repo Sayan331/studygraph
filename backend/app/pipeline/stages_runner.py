@@ -1,22 +1,4 @@
-"""
-stages_runner.py - the background job of kind `build_stages`: the subjects of one roadmap, one after the other, each as a stage.
-
-Why this file exists:
-- A roadmap of several subjects takes many model calls. Each subject is planned by itself and saved as soon as it is done, so a failure, a daily
-  limit, a "Stop" or a server restart loses nothing that was finished. "Continue" starts this job again, and it does only what is missing.
-- Prepared stages are copied before the job starts and are usable at once. Here they only get their personal part.
-- A planned stage is a PLAN (topics, links, order) with empty notes. The notes are written when the stage is first opened (notes_runner.py).
-
-When it pauses (the stages not yet planned are marked, with the reason, and "Continue" goes on):
-- the daily number of planned subjects is reached;
-- the stronger model's daily limit is used up (the learner may go on with the light model);
-- the key's daily limit is used up, the key is rejected, or the model's service fails twice in a row.
-A single subject that cannot be planned is marked failed and the others are planned anyway.
-
-Things a beginner may find surprising:
-- Before every write the job reads its own row. If it is no longer running (stopped, or its roadmap deleted), it writes nothing more.
-- A background job opens its own database sessions, and the learner's key is only a function argument, never stored or logged.
-"""
+"""Plan and build stages for a multi-subject roadmap."""
 import asyncio
 import logging
 from uuid import UUID
@@ -51,7 +33,7 @@ ONE_PERSONAL_MINUTES = 7
 
 
 class Stopped(Exception):
-    """The job is no longer running: stop without writing."""
+    """Raised when a build job is stopped."""
 
 
 class _Build:
@@ -62,15 +44,14 @@ class _Build:
         self.counts: dict = {"stages_planned": 0}
         self.records: list[CallRecord] = []
         self.web: CountingLedger | None = None
-        self.problems: list[tuple[str, str]] = []          # (error kind, message) of everything that did not finish
-        self.strong_spent = False                          # the stronger model said its daily limit is used up
+        self.problems: list[tuple[str, str]] = []
+        self.strong_spent = False
 
     @property
     def embedder(self) -> Embedder:
         self._embedder = self._embedder or get_embedder()
         return self._embedder
 
-    # ---------- the job's row and safe writing ----------
 
     async def guard(self, session) -> None:
         if not await stages_repo.job_active(session, self.job_id):
@@ -100,13 +81,11 @@ class _Build:
     async def load(self) -> dict:
         built = await self.read(subjects_repo.load_built, self.roadmap_id, self.user_id)
         if built is None:
-            raise Stopped()                     # deleted
+            raise Stopped()
         return built
 
-    # ---------- what every planned stage needs ----------
 
     async def shared_inputs(self, built: dict):
-        """The learner profile and the market analysis, made once for the whole roadmap and reused by "Continue"."""
         intake = Intake.model_validate(built["intake"])
         saved = await self.read(repo.load_resume_state, self.roadmap_id, self.user_id)
         profile = saved.profile if saved else None
@@ -139,10 +118,8 @@ class _Build:
             await self.write(repo.merge_plan, self.roadmap_id, {"market_done": True})
         return intake, profile, market
 
-    # ---------- one stage ----------
 
     async def plan(self, built: dict, stage: dict, intake, profile, market) -> None:
-        """Plan one subject and write its topics. Each finished part is saved at once, so a retry does not ask for it again."""
         slug, plan = stage["slug"], stage["plan"]
         planner = built["plan"].get("planner")
         others = [s["title"] for s in built["stages"] if s["slug"] != slug]
@@ -191,7 +168,7 @@ class _Build:
             await self.write(stages_repo.set_stage, self.roadmap_id, slug, patch={"shared": shared})
         ids = {item["topic"]: item["id"] for item in shared}
         kept, links = rules.without_shared(outline, ids)
-        if not kept.concepts:                                   # the whole subject is already taught: keep it, better a repeat than nothing
+        if not kept.concepts:
             kept, links = outline, []
         keep = {c.slug for c in kept.concepts}
         known = personal_rules.known([(c.slug, c.title) for c in kept.concepts], intake.known_topics)
@@ -211,7 +188,6 @@ class _Build:
             await stages_repo.set_status(session, self.roadmap_id)
 
     async def find_shared(self, stage: dict, outline) -> list[dict]:
-        """Topics of this subject that a finished stage already teaches: the titles must be very close AND the light model must say "same"."""
         earlier = await self.read(stages_repo.existing_topics, self.roadmap_id, stage["slug"])
         if not earlier:
             return []
@@ -236,14 +212,12 @@ class _Build:
                 for n, (slug, i) in enumerate(pairs, 1) if n in same]
 
     async def reorder(self, session) -> None:
-        """Stages in the order the learner saw them, except where one needs a topic another one teaches."""
         built = await subjects_repo.load_built(session, self.roadmap_id, self.user_id)
         listed = sorted(built["stages"], key=lambda s: s["plan"].get("listed", 0))
         needs = await stages_repo.stage_needs(session, self.roadmap_id)
         await stages_repo.reorder(session, self.roadmap_id, rules.order_stages([s["slug"] for s in listed], needs))
 
     async def personal(self, built: dict, stage: dict) -> None:
-        """The personal part of one stage. A failure is noted on the stage and does not stop the build."""
         if stage["plan"].get("personal", {}).get("state") not in ("pending", "failed"):
             return
         await self.show(f"fitting {stage['title']}")
@@ -255,7 +229,7 @@ class _Build:
                                         embedder=self.embedder, notes_now="core" in stage["plan"], guard=self.guard)
         except Stopped:
             raise
-        except Exception as err:            # only the kind or type: a database error can hold what the learner typed
+        except Exception as err:            # Expose only the error type; database messages may contain learner text.
             if isinstance(err, LLMError):
                 kind, message = err.kind, self.cleaned(str(err))
             else:
@@ -267,7 +241,6 @@ class _Build:
         for key, value in found.items():
             self.counts[key] = self.counts.get(key, 0) + value
 
-    # ---------- the whole job ----------
 
     async def pause(self, stages: list[dict], why: str) -> None:
         for stage in stages:
@@ -279,7 +252,7 @@ class _Build:
         built = await self.load()
         total = len(built["stages"])
         await self.show("starting", stages=total)
-        for stage in [s for s in built["stages"] if s["state"] == "ready"]:         # prepared ones first: they are usable already
+        for stage in [s for s in built["stages"] if s["state"] == "ready"]:
             await self.personal(built, stage)
 
         todo = [s["slug"] for s in built["stages"] if s["state"] != "ready"]
@@ -348,14 +321,13 @@ class _Build:
         self.problems.append((kind, message))
 
     async def finish(self, status: str | None = None, error: str | None = None) -> None:
-        """Write the job's last state. A job that was stopped is left as the stop left it."""
         built = await self.read(subjects_repo.load_built, self.roadmap_id, self.user_id)
         async with self.factory() as session, session.begin():
             if built:
                 unfinished = [s for s in built["stages"] if s["state"] != "ready"
                               or s["plan"].get("personal", {}).get("state") in ("pending", "failed")]
                 if not unfinished and "texts" in built["analysis"]:
-                    # the form's texts were kept only for the personal parts: drop them, so only the subjects and their short quotes stay
+                    # Keep form text only for the personal stage.
                     await subjects_repo.save_analysis(session, self.roadmap_id,
                                                       {k: v for k, v in built["analysis"].items() if k != "texts"})
                 self.counts["stages_ready"] = sum(s["state"] == "ready" for s in built["stages"])
@@ -378,7 +350,6 @@ async def run_build_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, provider: str, api_key: str, light: bool = False,
     session_factory=None, embedder: Embedder | None = None,
 ) -> None:
-    """Never raises: every outcome ends in the job row and in the stages' states."""
     build = _Build(job_id, roadmap_id, user_id, provider, api_key, light, session_factory or runner._default_factory(), embedder)
     recorder_token = gateway.call_recorder.set(build.records)
     label_token = gateway.call_label.set(str(job_id)[:8])
@@ -388,7 +359,7 @@ async def run_build_job(
         await build.finish()
     except Stopped:
         log.info("job %s: stopped, nothing more is written", job_id)
-    except Exception as err:          # only the type: a database error message can hold what the learner typed
+    except Exception as err:          # Expose only the error type; database messages may contain learner text.
         log.error("job %s: unexpected error (%s)", job_id, type(err).__name__)
         try:
             await build.finish("failed", repo.format_error("internal", f"Something went wrong ({type(err).__name__}). What was finished is kept."))

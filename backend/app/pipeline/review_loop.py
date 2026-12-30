@@ -1,18 +1,4 @@
-"""
-review_loop.py - review the whole path, fix what can be fixed, review again: at most 2 rounds.
-
-Why this file exists:
-- The reviewer (an LLM) only REPORTS issues. Everything that costs quota or changes data is decided here, in code:
-  * routable = a "gap" issue of severity >= 2 about a concept that has no video and no fallback yet. Those go to the gap filler
-    (`fill`), then the touched modules' paths are rebuilt (`rebuild`), then the next round reviews the new state.
-  * video retry: a severity-3 gap whose concept has only article fallback items gets ONE more try for a video
-    (library + YouTube search, `video_only`), at most `review.video_retries_per_roadmap` per roadmap, inside the credit caps.
-  * everything else (missing concepts, ordering, shallow coverage, nits, gaps that already have a fallback) is NOT acted on: it is kept as
-    a "known gap" and shown to the learner. A missing concept needs a new graph, which is a design decision, not an automatic fix.
-- A round ends the loop early when there is nothing routable. After the last round, any issue that is not cleared by a real video becomes
-  a known gap. If the reviewer call fails the failure is recorded and the loop stops: a review never blocks a finished path.
-- The saved record (`roadmaps.review`) lists every round: issues, concepts routed, what each got, the model used.
-"""
+"""Review completed roadmap modules."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -41,9 +27,9 @@ class ReviewStore(Protocol):
 @dataclass
 class ReviewDeps:
     store: ReviewStore
-    review: Callable[[LearnerProfile | None, list[str], PathView], Awaitable[ReviewResult]]   # a different-provider reviewer plugs in here
-    fill: Callable[..., Awaitable[dict[str, str]]]                   # (module_id, concept ids, video_only=False) -> {slug: stage}
-    rebuild: Callable[[str], Awaitable[None]]                        # module_id -> rebuild its path
+    review: Callable[[LearnerProfile | None, list[str], PathView], Awaitable[ReviewResult]]
+    fill: Callable[..., Awaitable[dict[str, str]]]
+    rebuild: Callable[[str], Awaitable[None]]
 
 
 def routable(issues: list[ReviewIssue], path: PathView) -> list[ReviewIssue]:
@@ -57,8 +43,7 @@ def routable(issues: list[ReviewIssue], path: PathView) -> list[ReviewIssue]:
 
 
 def video_retryable(issues: list[ReviewIssue], path: PathView, limit: int) -> list[ReviewIssue]:
-    """Severity-3 gaps whose concept has NO video and only article fallback items: worth one more try for a video, at most
-    `limit` per roadmap. A note-only or bare gap goes through the normal filler instead; a severity-2 gap is only reported."""
+    """Find severe gaps that may benefit from another video."""
     steps = {s.concept_slug: s for s in path.steps}
     out: list[ReviewIssue] = []
     for item in issues:
@@ -70,8 +55,7 @@ def video_retryable(issues: list[ReviewIssue], path: PathView, limit: int) -> li
 
 
 def built_only(path: PathView) -> PathView:
-    """Only modules whose steps are ALL built: with lazy resolution later modules are not prepared yet, and reviewing them would
-    report every concept as a gap."""
+    """Keep modules whose steps are all built."""
     ready: dict[str, bool] = {}
     for step in path.steps:
         ready[str(step.module_id)] = ready.get(str(step.module_id), True) and step.built

@@ -1,26 +1,4 @@
-"""
-runner.py - the background job that turns an intake into a saved roadmap (planning pipeline).
-
-Why this file exists:
-- POST /roadmaps must answer at once, but the agents take minutes (strong models on the free tier
-  can take 1-2 minutes per call). FastAPI runs `run_generate_job` after the response.
-- Steps: profiler -> market analyst -> architect (outline, details) -> study order (toposort) -> save.
-  After each step the job row says which stage it is in, so the progress screen can poll it.
-- An overall deadline stops a job that would otherwise keep retrying for many minutes. What was
-  finished is kept: the outline and the modules whose details exist are saved, and the roadmap is
-  marked 'failed' with a clear reason.
-
-Things a beginner may find surprising:
-- A background job must open its OWN database sessions. The request's session is closed once the
-  response has been sent.
-- The learner's key is a plain function argument: it is never written to the database or the logs.
-- A retry (`resume=True`) reads the saved intake, profile, market snapshot and architect progress back
-  from the database and only does what is missing; the learner passes just their key again.
-- With NEW_PLANNER on, a new job plans area by area (agents/area_planner.py) instead of asking the architect for
-  everything at once. A retry uses whichever planner STARTED the roadmap, whatever the switch says now.
-- Every database write here is its own short transaction, so a job's status is visible to pollers
-  immediately and a crash cannot leave a half-saved roadmap.
-"""
+"""Run roadmap generation jobs."""
 import asyncio
 import logging
 from collections import Counter
@@ -42,9 +20,7 @@ from app.llm.gateway import CallRecord, LLMError, resolve_model
 from app.settings import NEW_PLANNER_DEADLINE_SECONDS, Settings, get_settings
 
 def market_search(factory, ledger=None):
-    """Web search for the market analyst, or None when no key is configured: then the snapshot stays model-knowledge only.
-    Capped at two searches per roadmap and counted in the shared ledger (`web_searches`). `ledger` lets the job pass a CountingLedger
-    around the shared one, so it can save its own spend in the job's counts."""
+    """Return a market search function when a key is configured."""
     from app.ingestion.ledger import DbLedger
     from app.ingestion.websearch import LimitedSearch, SearchNotConfigured, make_web_search
     settings = get_settings()
@@ -55,7 +31,6 @@ def market_search(factory, ledger=None):
 
 
 def get_embedder():
-    """The process's one embedder (the area planner compares topics with it). Imported late: that module imports this one."""
     from app.pipeline.resolve_runner import get_embedder as shared
     return shared()
 
@@ -67,13 +42,13 @@ SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 @dataclass
 class _JobState:
-    """What the job knows so far; the deadline handler reads it after cancelling the work."""
+    """State retained if the deadline handler cancels the work."""
 
     progress: ArchitectProgress | None = None
-    outline_saved: bool = False                       # roadmaps.outline already holds step 1's result
-    counts: dict[str, int] = field(default_factory=dict)   # last progress numbers, kept for failure reports
-    web: CountingLedger | None = None                 # this job's own web-search credits (market analyst), saved as `web_credits_used`
-    order: list[str] | None = None                    # area planner only: its study order and priorities, for a partial save
+    outline_saved: bool = False
+    counts: dict[str, int] = field(default_factory=dict)
+    web: CountingLedger | None = None
+    order: list[str] | None = None
     priorities: dict[str, tuple[str, int]] = field(default_factory=dict)
 
     def web_credits(self) -> dict[str, int]:
@@ -81,15 +56,13 @@ class _JobState:
 
 
 async def _web_credits_left(factory, user_id: str) -> int:
-    """What is left of this learner's daily web searches (credits), counted from their own job rows (creation included)."""
     async with factory() as session:
         used = await quota_repo.web_credits_today(session, user_id)
     return max(0, get_limits().per_user.web_searches_per_day - used)
 
 
 def tally(records: list[CallRecord], provider: str) -> dict[str, Any]:
-    """Numbers computed in code from every request made (failed ones and retries included). If any failed, `failed_by_reason` counts them
-    by error kind and HTTP status, e.g. {"unavailable:503": 4, "timeout": 1}, so the reasons outlive the server's logs."""
+    """Summarize every provider request, including failures and retries."""
     strong_models = {resolve_model(provider, "strong")}
     if strong_models == {gateway.GEMINI_HELIUM}:
         strong_models.add(gateway.GEMINI_HELIUM_BACKUP)
@@ -113,7 +86,7 @@ def _modules_done(progress: ArchitectProgress) -> int:
 
 
 def _default_factory() -> SessionFactory:
-    from app.db.session import SessionLocal   # imported late: it needs DATABASE_URL at import time
+    from app.db.session import SessionLocal   # Import late because this module needs DATABASE_URL.
     return SessionLocal
 
 
@@ -122,15 +95,10 @@ async def run_generate_job(
     resume: bool = False, session_factory: SessionFactory | None = None,
     deadline_seconds: float | None = None,
 ) -> None:
-    """Run the whole pipeline. Never raises: every outcome ends in the job row (done or failed).
-
-    resume=True: take the intake and everything already saved from the database (`intake` is ignored)
-    and build only what is missing.
-    """
     factory = session_factory or _default_factory()
     settings = get_settings()
     state = _JobState()
-    records: list[CallRecord] = []     # the gateway appends one per provider request, win or lose
+    records: list[CallRecord] = []
     recorder_token = gateway.call_recorder.set(records)
     label_token = gateway.call_label.set(str(job_id)[:8])
     try:
@@ -145,7 +113,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
     new_planner = settings.new_planner
 
     async def write(fn, *args, **kwargs) -> None:
-        """One short transaction per write."""
         async with factory() as session, session.begin():
             await fn(session, *args, **kwargs)
 
@@ -156,10 +123,10 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
 
     async def checkpoint(progress: ArchitectProgress) -> None:
         state.progress = progress
-        if not state.outline_saved:       # step 1 is the slow, strong-tier part: never lose it
+        if not state.outline_saved:       # Keep the slow outline step after a later failure.
             await write(repo.save_outline, roadmap_id, progress.outline)
             state.outline_saved = True
-        if new_planner and progress.details:   # saved as they arrive, so a restart does not lose finished modules
+        if new_planner and progress.details:   # Save finished modules as they arrive so retries can resume.
             await write(repo.save_details, roadmap_id, progress.details)
         state.counts = {
             "concepts": len(progress.outline.concepts), "modules": len(progress.outline.modules),
@@ -168,13 +135,12 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         await write(repo.update_job, job_id, counts=state.counts)
 
     async def save_step(patch: dict[str, Any], numbers: dict[str, int]) -> None:
-        """Area planner: keep a finished step, then show how far the job is (which also shows it is alive)."""
+        """Save a planner step and update job progress."""
         await write(repo.merge_plan, roadmap_id, patch)
         state.counts = numbers
         await write(repo.update_job, job_id, counts=numbers)
 
     async def planned(progress: ArchitectProgress, order: list[str], priorities: dict[str, tuple[str, int]]) -> None:
-        """Area planner: what a failure or the deadline would save, once the list of concepts is fixed."""
         state.progress, state.order, state.priorities = progress, order, priorities
 
     async def fail(kind: str, message: str) -> None:
@@ -184,11 +150,11 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             await write(repo.update_job, job_id, status=status, error=repo.format_error(kind, message),
                         counts=state.counts | tally(records, provider) | state.web_credits())
             await write(repo.set_roadmap_status, roadmap_id, "failed")
-        except Exception:   # the database itself is the problem: nothing more we can do
+        except Exception:
             log.exception("job %s: could not record the failure", job_id)
 
     async def keep_finished_work(_reason: str) -> str:
-        """Save what exists (outline + finished modules). Returns text to append to the message."""
+        """Save the outline and completed modules after a failure."""
         if state.progress is None:
             return ""
         try:
@@ -205,14 +171,14 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         return f" Finished work was kept: {done} of {total} concepts have details."
 
     def said_by(what: str, result) -> None:
-        if use_areas:                  # the area planner logs which model answered every step, these two included
+        if use_areas:
             log.info("job %s planner step %s: answered by %s", job_id, what, result.calls[-1].model)
 
     started = asyncio.get_running_loop().time()
     await write(repo.update_job, job_id, status="running", stage="profiler")
     saved = None
     use_areas = new_planner and not resume
-    if use_areas:                       # written first, so that even a job that fails at once is retried with the same planner
+    if use_areas:                       # Save the planner choice before work so retries use it again.
         await write(repo.merge_plan, roadmap_id, {"planner": area_planner.NAME})
     if resume:
         async with factory() as session:
@@ -225,7 +191,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         state.outline_saved = saved.progress is not None
         use_areas = saved.plan.get("planner") == area_planner.NAME
     deadline_seconds = deadline_seconds or (NEW_PLANNER_DEADLINE_SECONDS if use_areas else settings.planning_deadline_seconds)
-    # The area planner names the step in a failure and asks again after a wrong or cut-off answer. The other planner is called as before.
     named = area_planner.step if use_areas else lambda _label: nullcontext()
     again = {"attempts": get_limits().planner.step_attempts} if use_areas else {}
     of_profile = {"planner": True} | again if use_areas else {}
@@ -236,7 +201,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                 log.info("job %s resume: reusing the saved learner profile", job_id)
             else:
                 answers = {a.question: a.answer for a in intake.answers if a.answer.strip()}
-                # Nobody is waiting on this request, so both cheap steps ride out an overload as the later ones do.
+                # Background requests can wait through provider overloads.
                 with named("your learner profile"):
                     profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key, patience="background",
                                                            **of_profile)
@@ -253,7 +218,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             if market_value is not None:
                 log.info("job %s resume: reusing the saved market snapshot", job_id)
             elif (web_left := await _web_credits_left(factory, user_id)) <= 0:
-                # The learner has used today's web searches: take a saved snapshot if there is one (free), else the model's own knowledge (search=None). Spend 0.
+                # Use a saved snapshot or model knowledge when the daily search limit is reached.
                 async with factory() as session:
                     market_value = await repo.load_latest_market_snapshot(session, domain)
                 if market_value is None:
@@ -267,7 +232,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                 else:
                     log.info("job %s: web-search allowance used up, reusing the saved market snapshot", job_id)
             else:
-                state.web = CountingLedger(DbLedger(factory), caps={"web_searches": web_left})      # can never spend more than the learner has left today
+                state.web = CountingLedger(DbLedger(factory), caps={"web_searches": web_left})
                 with named("what interviewers ask"):
                     market = await market_analyst.analyse(domain, intake.target_role, provider=provider, api_key=api_key,
                                                           search=market_search(factory, state.web), patience="background", **again)
@@ -281,7 +246,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                     intake, profile_value, market_value, provider=provider, api_key=api_key, saved=saved.plan if saved else {},
                     save=save_step, embedder=get_embedder(), checkpoint=planned)
                 await stage("saving")
-                async with factory() as session, session.begin():    # all of it or none: a half-written plan must never look finished
+                async with factory() as session, session.begin():    # Keep partial plans from appearing complete.
                     await repo.save_graph(session, roadmap_id, plan.graph, plan.order)
                     await repo.set_concept_priority(session, roadmap_id, plan.priorities)
                     await repo.merge_plan(session, roadmap_id, {"result": plan.record})
@@ -303,14 +268,14 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         await fail("has_work", f"{err} Nothing was deleted.")
         return
     except PartialGraphError as err:
-        state.progress = err.progress          # the architect's own, final view of what is finished
+        state.progress = err.progress
         await fail(err.kind, f"{err}{await keep_finished_work(err.kind)}")
         return
     except LLMError as err:
         await fail(err.kind, f"{err}{await keep_finished_work(err.kind)}")
         return
     except TimeoutError:
-        if not limit.expired():      # a timeout from somewhere else is a bug, not our deadline
+        if not limit.expired():
             log.exception("job %s: unexpected TimeoutError", job_id)
             await fail("internal", "Unexpected error (TimeoutError).")
             return
@@ -320,7 +285,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         await fail("deadline", f"The job took longer than {deadline_seconds / 60:.0f} minutes and was stopped.{kept}")
         return
     except Exception as err:
-        # Only the type name: the message could contain request details.
+        # Expose only the error type; messages may contain request details.
         log.exception("job %s: unexpected error", job_id)
         await fail("internal", f"Unexpected error ({type(err).__name__}).")
         return

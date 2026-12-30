@@ -1,21 +1,4 @@
-"""
-gap_filler.py - gives every concept that has no video something honest to study. The body of the `fill_gaps` job.
-
-Why this file exists:
-- After resolve, some concepts are still gaps. Fallback order for each one, stopping at the first stage that gives it something:
-    1. library: map it again against ALL cached transcripts (another module's paid transcript may now cover it; 0 credits, cheap judge calls)
-    2. channel fallback: already done inside `resolve_module` (pre- and post-judging); nothing to do here
-    3. web articles: ONE web search, a cheap LLM picks pages and writes OUR summary (link + section + summary, never page text)
-    4. YouTube search + transcript: costs 100 YouTube units AND one Supadata credit, so it comes after the free stages; capped per run
-    5. a note "written by StudyGraph", clearly labelled
-- Code computes every limit: searches per run, credits per run, the daily search cap (ledger `youtube_searches`), web search credits
-  (ledger `web_searches`). The LLM only judges snippets and writes short text.
-- A failed search or a refused cap never stops the job: that concept simply falls to the next stage. Quota errors are counted.
-- Idempotent: concepts that already have a fallback are skipped unless `refill=True` (used by POST /nodes/{id}/regenerate).
-- `video_only=True` (the review loop's retry of an article-only gap): only the library and the YouTube-search stages run, for concepts that
-  already have a fallback; no web search and no note, and a concept that still finds no video keeps its article untouched.
-- Returns integer counts plus `outcomes` ({concept slug: stage}) so a report can say what each gap got and from where.
-"""
+"""Fill missing concepts with sources and study notes."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -40,8 +23,8 @@ log = logging.getLogger("studygraph.gaps")
 
 @dataclass
 class GapDeps:
-    resolve: Deps                              # store, youtube, transcripts, embedder, ledger, provider, api_key (shared with the resolver)
-    search: WebSearchProvider | None = None    # None = no web search key configured: the article stage is skipped
+    resolve: Deps
+    search: WebSearchProvider | None = None    # Without a search key, skip the article stage.
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -69,7 +52,7 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     counts: dict[str, Any] = {"gaps": len(gaps), "outcomes": {}}
     if not gaps:
         return counts
-    if zero_budget():                              # every remaining stage may call the LLM: refuse loudly in a no-spend run
+    if zero_budget():                              # These stages call the LLM; refuse them in no-spend runs.
         raise BudgetExceeded("llm_gap_filler_calls", 0, len(gaps), 0)
     youtube_before = await base.ledger.used("youtube_units")
     credits_before = await base.ledger.used("supadata_credits")
@@ -83,7 +66,6 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     def left() -> list[ConceptWork]:
         return [w for w in gaps if w.concept.slug not in outcomes]
 
-    # 1. library ---------------------------------------------------------------------------------------------
     await stage("library")
     mapped = await resolver.map_concepts(base, roadmap_id, gaps, set(), counts, {"judge_calls": 0}, save_empty=not video_only)
     for w in gaps:
@@ -91,7 +73,6 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
             outcomes[w.concept.slug] = "library"
             bump("stage_library")
 
-    # 3. web articles ----------------------------------------------------------------------------------------
     if left() and not video_only:
         await stage("articles")
     if video_only:
@@ -122,13 +103,12 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
                 outcomes[w.concept.slug] = "article"
                 bump("stage_article")
 
-    # 4. YouTube search + transcript ---------------------------------------------------------------------------
     searches = 0
     credits_left = limits.gap_fill.transcripts_per_run
-    if base.spent is not None:            # the module's share, the same one the resolver draws from: no separate allowance
+    if base.spent is not None:            # Use the resolver’s module credit share.
         credits_left = min(credits_left, share_left(await base.store.load_plans(roadmap_id, user_id), module_id, await base.spent(module_id)))
     cap, _ = cap_for("supadata_credits", limits)
-    if left() and (credits_left <= 0 or cap - await base.ledger.used("supadata_credits") <= 0):         # a search could not be followed by a transcript: do not spend 100 units
+    if left() and (credits_left <= 0 or cap - await base.ledger.used("supadata_credits") <= 0):         # Do not spend credits when a search has no transcript.
         counts["youtube_search_skipped_no_credits"] = 1
         credits_left = 0
     if left() and credits_left > 0:
@@ -137,7 +117,7 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
         if searches >= limits.youtube.search_fallback_per_roadmap or credits_left <= 0:
             break
         try:
-            await base.ledger.spend("youtube_searches", 1)                 # the global daily cap; the 100 units are counted by the client
+            await base.ledger.spend("youtube_searches", 1)                 # The client enforces the daily cap and counts units.
         except BudgetExceeded:
             counts["youtube_search_stopped"] = 1
             break
@@ -166,7 +146,6 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
             bump("stage_youtube_search")
     counts["youtube_searches"] = searches
 
-    # 5. the labelled note -----------------------------------------------------------------------------------------
     if left() and not video_only:
         await stage("notes")
     for w in ([] if video_only else left()):

@@ -1,17 +1,4 @@
-"""
-path_builder.py - build the ordered path for one module: choose segments (set cover), let the educator write and veto, save.
-
-Why this file exists:
-- It is the body of the `build_path` job. Steps, in order:
-    1. choose segments with the set cover over the concepts' candidates (code only, no LLM);
-    2. ONE educator call for the module: a `why_next` line per step and at most one validated veto per concept;
-    3. apply vetoes (next best takes over, or the concept becomes a gap), save `chosen_segments`, `gap`, `why_next`, `built_at`.
-- The educator improves a path but never blocks it: if its call fails, the path is saved without `why_next` lines and the job counts
-  `educator_failed`. In a zero-budget run (`STUDYGRAPH_ZERO_BUDGET=1`) the educator is refused loudly instead.
-- Order is whatever `path_steps.position` already says (computed in code at planning time); nothing here reorders it.
-- Counts (all integers, computed in Python): steps, gaps, follow-ups, shared stretches, educator vetoes and the veto rate in percent
-  (`educator_veto_rate_percent`): the first judge-quality signal.
-"""
+"""Build a learning path from resolved concepts."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -49,18 +36,18 @@ class PathDeps:
     provider: str
     api_key: str
     educator: Educator = run_educator
-    embedder: Embedder | None = None       # compares video titles with the concept (tie-break); None = no title information
+    embedder: Embedder | None = None
 
 
 async def _title_similarity(embedder: Embedder | None, module: ModuleInput, videos: dict[str, VideoInfo],
                             counts: dict[str, int]) -> dict[str, dict[str, float]]:
-    """{concept slug: {youtube_id: cosine(video title, concept)}} for the tie-break. Any failure only means no title information."""
+    """Build title similarities for tie-breaking."""
     if embedder is None or not videos:
         return {}
     try:
         ids = sorted(videos)
         vectors = await embedder.embed([f"{s.title}. {s.description}" for s in module.steps] + [videos[v].title for v in ids])
-    except Exception as err:                                   # an embedding problem must never stop a path
+    except Exception as err:                                   # An embedding failure must not block path building.
         counts["title_similarity_failed"] = 1
         log.warning("title similarity skipped: %s", err)
         return {}
@@ -88,19 +75,19 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
     all_videos = await deps.store.load_videos(all_ids)
     title_sim = await _title_similarity(deps.embedder, module, all_videos, counts)
     chosen = choose_segments(candidates, limits, title_sim)
-    merged = merged_candidates(candidates, limits)          # a veto promotes from the merged ranges, never from the raw pieces
+    merged = merged_candidates(candidates, limits)          # Promote a vetoed segment from merged ranges only.
     shown_ids = {seg.youtube_id for segs in chosen.values() for seg in segs}
     videos = {v: info for v, info in all_videos.items() if v in shown_ids}
 
     await stage("educating")
     result = EducatorResult()
     inputs = [EducatorInput(s.slug, s.title, s.level, s.description, s.est_minutes, chosen[s.slug], not chosen[s.slug]) for s in module.steps]
-    if zero_budget():                                           # an LLM call spends a free-tier request: refuse in a no-spend run
+    if zero_budget():                                           # Refuse LLM calls in no-spend runs.
         raise BudgetExceeded("llm_educator_calls", 0, 1, 0)
     try:
         counts["educator_called"] = 1
         result = await deps.educator(module.profile, module.title, inputs, videos, provider=deps.provider, api_key=deps.api_key)
-    except (LLMError, ValueError) as err:                       # ValueError covers pydantic validation errors
+    except (LLMError, ValueError) as err:
         counts["educator_failed"] = 1
         log.warning("educator skipped for module %s: %s", module_id, err)
 
@@ -110,7 +97,7 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
         new, gone = apply_veto(slug, chosen[slug], merged[slug], ref, reason, limits)
         if gone is not None:
             chosen[slug], vetoed[slug] = new, gone
-        else:                                                   # reconcile() already checked the ref: this is only a safety net
+        else:                                                   # Validate the segment reference again before use.
             result.vetoes_rejected += 1
     chosen = refresh_sharing(chosen)
     saved = [SavedStep(s.concept_id, chosen[s.slug] + ([vetoed[s.slug]] if s.slug in vetoed else []), gap=not chosen[s.slug],

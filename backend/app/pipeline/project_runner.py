@@ -1,14 +1,4 @@
-"""
-project_runner.py - the background job of kind `project_questions`: read a project, check what was found, write the question chains.
-
-Why this file exists:
-- Reading a repository and writing six chains takes a few minutes on a free key, so the route answers at once and this runs behind it. It never
-  raises: every outcome ends in the job row.
-- Each step is saved as soon as it is done (the findings, then each chain), so "Continue" after a failure asks only for what is missing.
-- Everything read is cleaned first: secrets and contact details are taken out before any text reaches a model or the database.
-- No file is kept. To write more questions the same files are read again, at the same commit.
-- Only ids and error kinds are logged: a log must not hold what is in somebody's project.
-"""
+"""Read project files and build interview question chains."""
 import asyncio
 import json
 import logging
@@ -28,7 +18,7 @@ from app.schemas.projects import ProjectFindings, ReadSummary
 log = logging.getLogger("studygraph.projects")
 
 DEADLINE_SECONDS = 900
-AT_ONCE = 5                      # files downloaded at the same time
+AT_ONCE = 5
 ANSWER_TITLES = {"problem": "Problem", "my_part": "My part", "tools_and_why": "Tools and why", "hardest_part": "Hardest part", "result": "Result"}
 
 
@@ -39,7 +29,7 @@ class ProjectError(Exception):
 
 
 def _notebook(text: str) -> str:
-    """The code and words of a notebook, without its saved outputs."""
+    """Remove stored output cells from a notebook."""
     try:
         cells = json.loads(text)["cells"]
         return "\n\n".join("".join(c.get("source") or []) for c in cells)
@@ -54,7 +44,7 @@ def _cut(text: str, limit: int) -> str:
 
 
 def clean_files(raw: dict[str, str], limits: ProjectLimits) -> tuple[dict[str, str], list[dict]]:
-    """(what may be sent on, in the order given and within the size budget; where secrets were removed)."""
+    """Redact and trim repository files to the size budget."""
     sources: dict[str, str] = {}
     secrets: list[dict] = []
     total = 0
@@ -74,7 +64,6 @@ def clean_files(raw: dict[str, str], limits: ProjectLimits) -> tuple[dict[str, s
 
 
 async def _download(client: github.GitHubClient, owner: str, name: str, wanted: dict[str, str]) -> dict[str, str]:
-    """path -> text for path -> blob id. The first file is fetched alone: its answer says how many requests are left."""
     if not wanted:
         return {}
     paths = list(wanted)
@@ -91,7 +80,7 @@ async def _download(client: github.GitHubClient, owner: str, name: str, wanted: 
 
 
 async def read_repository(client: github.GitHubClient, project: dict, limits: ProjectLimits) -> tuple[dict[str, str], ReadSummary, str]:
-    """(cleaned files, what was read, the commit). The first time the files are chosen; later the same ones are read again."""
+    """Read the selected files and return their cleaned text."""
     owner, name = github.parse_repo(project["repo_url"])
     known: ReadSummary = project["findings"].read
     commit = project["commit_sha"]
@@ -135,7 +124,7 @@ async def run_project_job(
     session_factory: SessionFactory | None = None, client: github.GitHubClient | None = None, embedder=None,
     deadline_seconds: float = DEADLINE_SECONDS,
 ) -> None:
-    """Read (if needed), find (once), then write the missing chains, or five more questions for `chain`. Never raises."""
+    """Run project analysis and save the question chains."""
     factory = session_factory or _default_factory()
     limits = get_limits().projects
     records: list[CallRecord] = []
@@ -203,7 +192,7 @@ async def run_project_job(
                                                 similar=limits.similar_question)
             await write(project_repo.add_questions, roadmap_id, project_id, name, _rows(kept, project, commit))
             asked += [d.question for d in kept]
-            if not kept:          # every question repeated one already asked, or none was left to ask: the screen says so
+            if not kept:
                 counts["nothing_new"] = [*counts.get("nothing_new", []), name]
             counts.update(questions=counts["questions"] + len(kept), questions_dropped=counts["questions_dropped"] + dropped)
             await write(repo.update_job, job_id, stage="writing", counts=counts)
@@ -222,7 +211,7 @@ async def run_project_job(
             await fail(err.kind, str(err))
         except TimeoutError:
             await fail("deadline", "This took too long. What was finished is kept: press Continue.")
-    except Exception as exc:          # only the type: a database error message can hold the project's text
+    except Exception as exc:          # Expose only the error type; database messages may contain project text.
         await fail("internal", f"Something went wrong ({type(exc).__name__}). What was finished is kept.")
     finally:
         await client.close()

@@ -1,13 +1,4 @@
-"""
-core_planner.py - plans one subject from a blank form, to make a subject core (scripts/subject_core.py).
-
-Why this file exists:
-- A core must not carry anything of a particular learner. So the planner is given the subject's name and nothing else: no background, no target
-  role, no saved profile, no roadmap, and no web search results.
-- The planning itself is the same code a learner's roadmap uses; only what goes in and where the answer goes differ.
-
-It asks the model, so it spends the owner's own key. Finished steps of the new planner are handed to `save`, and a second run skips them.
-"""
+"""Plan subjects and compare planned topics."""
 from collections.abc import Callable
 from typing import Any
 
@@ -20,7 +11,6 @@ from app.schemas.profile import Intake, LearnerProfile
 
 async def plan_subject(subject: str, *, planner: str, provider: str, api_key: str, embedder: Embedder, saved: dict[str, Any],
                        save: Callable[[dict[str, Any]], None], must_share: float) -> tuple[Any, list[str], dict[str, str], list[str]]:
-    """Returns (concept graph, study order, {slug: priority}, the models that answered). `saved` is updated and handed to `save` after each step."""
     intake = Intake(topics=[subject])
     models: list[str] = list(saved.get("models", []))
 
@@ -57,7 +47,7 @@ async def plan_subject(subject: str, *, planner: str, provider: str, api_key: st
     models.extend(c.model for c in result.calls if c.model not in models)
     graph = result.value
     order = architect.study_order(graph)
-    # The old planner gives each topic a weight but no priority: the heaviest share is must-know.
+    # The old planner has weights but no priority; the heaviest share is must-know.
     weight = {c.slug: c.market_weight for c in graph.concepts}
     heaviest = sorted(order, key=lambda slug: (-weight[slug], order.index(slug)))[:int(must_share * len(order))]
     return graph, order, {slug: "must" if slug in heaviest else "good" for slug in order}, models
@@ -68,8 +58,7 @@ def _topics(core: CoreFile) -> list[tuple[str, str]]:
 
 
 async def topic_similarity(core: CoreFile, others: list[CoreFile], embedder: Embedder) -> dict[tuple[str, str, str], float]:
-    """How alike each topic of `core` is to each topic of other subjects' cores, by meaning (the free local model): {(topic, their subject,
-    their topic): 0-1}. Publishing refuses undecided pairs that are close."""
+    """Compare planned topics with topics in other prepared subjects."""
     theirs = [(other.subject, topic, text) for other in others for topic, text in _topics(other)]
     if not theirs:
         return {}
@@ -80,7 +69,6 @@ async def topic_similarity(core: CoreFile, others: list[CoreFile], embedder: Emb
 
 
 async def alike_within(core: CoreFile, embedder: Embedder, at: float) -> list[tuple[float, str, str]]:
-    """Pairs of the core's OWN topics that look like one lesson, closest first. A list for a person to read, not a refusal."""
     topics = _topics(core)
     vectors = await embedder.embed([text for _, text in topics])
     pairs = [(sum(a * b for a, b in zip(vectors[i], vectors[j])), topics[i][0], topics[j][0])

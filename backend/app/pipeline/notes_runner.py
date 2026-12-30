@@ -1,16 +1,4 @@
-"""
-notes_runner.py - the background job of kind `write_notes`: the notes of one planned stage, written when it is first opened.
-
-Why this file exists:
-- A stage is planned with its topics, links and order but no notes, so a big roadmap is usable long before every word of it is written, and a
-  stage nobody opens costs nothing.
-- The notes are written with the same prompts the planner uses (each planner its own), module by module, and saved after every request. A
-  failure or a stop keeps what was written; asking again writes only what is missing.
-
-Things a beginner may find surprising:
-- The request includes the whole stage's plan, so the model writes each topic knowing what comes before and after it.
-- Before every write the job reads its own row: a stopped or deleted job writes nothing.
-"""
+"""Write study notes for a roadmap stage."""
 import asyncio
 import logging
 from uuid import UUID
@@ -29,7 +17,7 @@ from app.schemas.profile import Intake, LearnerProfile
 log = logging.getLogger("studygraph.subjects")
 
 DEADLINE_SECONDS = 30 * 60
-STOP_AT_ONCE = {"auth", "quota_exhausted"}       # asking for the next module would fail the same way
+STOP_AT_ONCE = {"auth", "quota_exhausted"}       # Stop rather than retrying the same failing module.
 
 
 class Stopped(Exception):
@@ -37,11 +25,11 @@ class Stopped(Exception):
 
 
 def outline_of(plan: dict, planner: str, concepts: list[dict]):
-    """The stage's plan as an outline, with the topics added for the learner (they are not in the planner's outline) in their own module."""
+    """Combine the stage outline with topics added for this learner."""
     model = PlannedOutline if planner == area_planner.NAME else ConceptOutline
     outline = model.model_validate(plan["outline"])
     present = {c["slug"] for c in concepts}
-    kept = [c for c in outline.concepts if c.slug in present]                          # topics an earlier stage teaches are not here
+    kept = [c for c in outline.concepts if c.slug in present]
     known = {c.slug for c in outline.concepts}
     extras = [c for c in concepts if c["slug"] not in known]
     modules = [m for m in outline.modules if any(c.module == m.slug for c in kept)]
@@ -50,7 +38,7 @@ def outline_of(plan: dict, planner: str, concepts: list[dict]):
                             est_minutes=c["est_minutes"], market_weight=1.0) for c in extras]
     slugs = {c.slug for c in kept}
     edges = [e for e in outline.edges if e.source in slugs and e.target in slugs]
-    # model_copy: the planner's outline was checked when it was made; topics taken out or added must not fail its size rules
+    # Editing an outline must not recheck its original size limits.
     return outline.model_copy(update={"modules": modules, "concepts": kept + added, "edges": edges})
 
 
@@ -58,7 +46,6 @@ async def run_notes_job(
     *, job_id: UUID, roadmap_id: UUID, user_id: str, stage: str, provider: str, api_key: str, session_factory=None,
     deadline_seconds: float = DEADLINE_SECONDS,
 ) -> None:
-    """Never raises: every outcome ends in the job row."""
     factory = session_factory or runner._default_factory()
     records: list[CallRecord] = []
     recorder_token = gateway.call_recorder.set(records)
@@ -78,7 +65,7 @@ async def run_notes_job(
             built = await subjects_repo.load_built(session, roadmap_id, user_id)
             row = next((s for s in built["stages"] if s["slug"] == stage), None) if built else None
             if row is None or "outline" not in row["plan"]:
-                return                                  # deleted, or a prepared stage: it has its notes
+                return
             concepts = await stages_repo.stage_concepts(session, roadmap_id, stage)
             saved = await repo.load_resume_state(session, roadmap_id, user_id)
             intake = Intake.model_validate(built["intake"])
@@ -147,7 +134,7 @@ async def run_notes_job(
             await update(status="needs_key" if err.kind == "auth" else "failed", error=repo.format_error(err.kind, message[:600]))
         except TimeoutError:
             await update(status="failed", error=repo.format_error("deadline", "Writing took too long. What was written is kept: try again."))
-    except Exception as err:          # only the type: a database error message can hold what the learner typed
+    except Exception as err:          # Expose only the error type; database messages may contain learner text.
         log.error("notes job %s: unexpected error (%s)", job_id, type(err).__name__)
         try:
             await update(status="failed", error=repo.format_error("internal", f"Something went wrong ({type(err).__name__})."))

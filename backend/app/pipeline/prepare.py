@@ -1,10 +1,4 @@
-"""
-prepare.py - the estimate shown before "Prepare this module".
-
-Why this file exists: a learner opening a module that has no resources yet should see, BEFORE pressing the button, the most Supadata credits the
-preparation can spend (this module's share of the roadmap's credits, algorithms/fair_share.py) and what is left of the roadmap budget
-(`supadata.credits_per_roadmap`) and of the monthly cycle. The number is an upper bound computed in code from the limits file (LLMs judge, code computes): cached transcripts cost nothing, so the real spend is often 0.
-"""
+"""Estimate the work needed to prepare a module."""
 from app.db import quota_repo, repo
 from app.ingestion.ledger import DbLedger, cap_for
 from app.limits import Limits, get_limits
@@ -27,7 +21,6 @@ def estimate_prepare(*, steps: int, resolved: int, built: int, roadmap_credits_u
 
 
 async def prepare_numbers(session, roadmap_id: str, module_id: str, user_id: str) -> dict[str, int]:
-    """The measured inputs of `estimate_prepare` for one module (database reads only)."""
     from app.pipeline.resolve_store import DbResolveStore
     from app.pipeline.runner import _default_factory
 

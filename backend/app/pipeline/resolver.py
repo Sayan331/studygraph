@@ -1,23 +1,4 @@
-"""
-resolver.py - the `resolve_module` pipeline: find videos, get transcripts, map segments to concepts.
-
-Why this file exists:
-- Planning a roadmap only names concepts. Resolving a module attaches to each of its concepts the exact
-  timestamped video segments that teach it. Steps, each testable alone:
-    1. scout    - build a catalogue of videos from trusted channels (YouTube API, cheap) and rank candidates for EVERY concept of the roadmap
-    2. cache    - add what is free (transcripts already paid for, chapter titles) and map this module's concepts against the library
-    3. buy      - before the first purchase, one cheap LLM call rates the candidates, those of the backup channels too, by title and chapter
-                  titles (agents/video_rater.py). Then, while concepts have no video and the module's share of credits lasts: buy ONE transcript,
-                  the one that helps most concepts (algorithms/fair_share.py), then map again. transcript -> chunks -> vectors -> saved.
-                  A backup-channel video is bought on a rating only if rated 2 or 3 for a concept. The rating gets 45 s at most; if it is late,
-                  fails or answers nothing, the usual channels decide by similarity, exactly as without a rating.
-    4. share    - modules prepared earlier whose gap concepts list a newly bought video are mapped and rebuilt
-  Mapping, per concept: retrieve the closest chunks, one cheap LLM call judges them, code merges and scores.
-- All outside contact goes through injected parts (`Deps`) and one `ResolveStore`, so the whole flow runs in tests
-  with fakes and no network (tests/test_resolver.py).
-- It returns plain counts (`videos_considered`, `transcripts_fetched`, `cache_hits`, `credits_used`, `units_used`...)
-  computed in code, for the job row. Transcript text never leaves this module's storage calls.
-"""
+"""Resolve concepts to useful video segments."""
 import asyncio
 import logging
 import time
@@ -44,9 +25,9 @@ from app.schemas.resources import ChannelInfo, VideoMeta
 
 log = logging.getLogger("studygraph.resolver")
 
-MIN_VIDEO_SECONDS = 240          # shorter videos are shorts/trailers, not lessons
-MAX_VIDEO_SECONDS = 6 * 3600     # longer ones are streams/courses we cannot sensibly chunk and pay for
-PREFERRED_FUNNEL_BONUS = 0.1     # nudges the choice of video to buy towards the learner's own channels
+MIN_VIDEO_SECONDS = 240          # Treat very short videos as clips, not lessons.
+MAX_VIDEO_SECONDS = 6 * 3600     # Avoid paying to chunk long streams or courses.
+PREFERRED_FUNNEL_BONUS = 0.1     # Prefer channels chosen by the learner.
 
 
 @dataclass
@@ -65,12 +46,12 @@ class ModuleWork:
 
 @dataclass
 class ModulePlan:
-    """One module of the roadmap, as far as choosing videos needs to know it."""
+    """The module data needed to choose videos."""
     module_id: str
-    concepts: list[ConceptWork]                          # concepts with details
-    size: int                                            # all concepts of the module: what its share of credits is proportional to
-    prepared: bool = False                               # its path has been built
-    without_video: set[str] = field(default_factory=set)         # concept ids that have no video segment
+    concepts: list[ConceptWork]
+    size: int
+    prepared: bool = False
+    without_video: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -113,17 +94,17 @@ class Deps:
     transcripts: TranscriptProvider
     embedder: Embedder
     ledger: Ledger
-    provider: str                       # LLM provider name, e.g. 'gemini'
-    api_key: str                        # the learner's key: used for the judge calls only, never stored
+    provider: str
+    api_key: str
     seeds: list[SeedChannel] = field(default_factory=load_seed_channels)
-    spent: Callable[[str], Awaitable[Spent]] | None = None       # module id -> credits recorded on the roadmap and for that module; None = no roadmap cap
-    rebuild: Callable[[str], Awaitable[object]] | None = None    # module id -> build that module's path again (a prepared module gained a video)
-    rate: Callable[..., Awaitable[dict[str, dict[str, int]]]] | None = None     # agents.video_rater.rate_videos; None = choose by similarity alone
-    record_rating: Callable[[str, dict], Awaitable[None]] | None = None          # module id, what the rating gave: saved on the job row
+    spent: Callable[[str], Awaitable[Spent]] | None = None
+    rebuild: Callable[[str], Awaitable[object]] | None = None
+    rate: Callable[..., Awaitable[dict[str, dict[str, int]]]] | None = None
+    record_rating: Callable[[str, dict], Awaitable[None]] | None = None
 
 
 class ResolveError(Exception):
-    """The module cannot be resolved (for example it does not exist). `kind` goes to the job row."""
+    """Raised when a module cannot be resolved."""
 
     def __init__(self, kind: str, message: str) -> None:
         super().__init__(message)
@@ -131,9 +112,7 @@ class ResolveError(Exception):
 
 
 async def _build_catalog(deps: Deps, channels: list[tuple[str, str]], counts: dict[str, int]) -> tuple[list[VideoMeta], list[str]]:
-    """Videos from the given (channel_id, uploads_playlist_id) pairs. Channels listed within `channel_refresh_days` are read
-    from the database (0 YouTube units). A failing channel is skipped; a spent daily budget stops the listing early and the
-    run continues with what was found. Returns (videos, channel ids that were freshly listed)."""
+    """Build candidates from the configured channel playlists."""
     cap = get_limits().youtube.channel_upload_cap
     cached = await deps.store.load_catalog([c for c, _ in channels], get_limits().youtube.channel_refresh_days)
     found: dict[str, VideoMeta] = {}
@@ -173,7 +152,7 @@ async def _pick_channels(deps: Deps, work: ModuleWork, counts: dict[str, int]) -
                 continue
         counts["preferred_unmatched"] = counts.get("preferred_unmatched", 0) + 1
     preferred_ids = {c.channel_id for c in matched} | {c.channel_id for c in extra}
-    pairs: dict[str, str] = {c.channel_id: c.uploads_playlist_id for c in matched}      # preferred first
+    pairs: dict[str, str] = {c.channel_id: c.uploads_playlist_id for c in matched}
     pairs.update({c.channel_id: c.uploads_playlist_id for c in extra if c.uploads_playlist_id})
     pairs.update({c.channel_id: c.uploads_playlist_id for c in chosen})
     second = {c.channel_id: c.uploads_playlist_id for c in fallback_channels(work.topics, deps.seeds) if c.channel_id not in pairs}
@@ -181,13 +160,12 @@ async def _pick_channels(deps: Deps, work: ModuleWork, counts: dict[str, int]) -
 
 
 def _merge(first: list[Candidate], more: list[Candidate]) -> list[Candidate]:
-    """`first` followed by the candidates of `more` whose video is not in it yet."""
     seen = {c.youtube_id for c in first}
     return first + [c for c in more if c.youtube_id not in seen]
 
 
 def diversify(chunks: list[RetrievedChunk], per_video: int, limit: int) -> list[RetrievedChunk]:
-    """Best-first, at most `per_video` chunks from any one video, at most `limit` in total (pure function: counts are code's job)."""
+    """Limit chunks per video while keeping the best candidates first."""
     taken: dict[str, int] = {}
     kept: list[RetrievedChunk] = []
     for chunk in sorted(chunks, key=lambda c: -c.similarity):
@@ -202,15 +180,13 @@ def diversify(chunks: list[RetrievedChunk], per_video: int, limit: int) -> list[
 
 async def map_concepts(deps: Deps, roadmap_id: str, works: list[ConceptWork], preferred_ids: set[str], counts: dict[str, int],
                        totals: dict[str, int], save_empty: bool = True) -> set[str]:
-    """Map concepts to segments from ALL cached transcripts (retrieve -> judge fresh chunks -> merge and score -> save). Returns the
-    slugs that got at least one segment. `save_empty=False` leaves a concept with no result untouched (the gap filler's video-only retry
-    must not wipe the article a concept already has). Used by the resolve job and by the gap filler, so both behave the same."""
+    """Find and save transcript segments for each concept."""
     limits = get_limits()
     mapped: set[str] = set()
     query_vectors = await deps.embedder.embed([concept_query(w.concept) for w in works])
     for w, qvec in zip(works, query_vectors):
-        # ALL cached transcripts compete for every concept: paid transcripts are reused across concepts and roadmaps
-        # look wide, then keep at most N chunks per video so one long video cannot crowd out the rest
+        # Reuse cached transcripts across concepts and roadmaps.
+        # Cap chunks per video so one long transcript cannot crowd out others.
         chunks = diversify(await deps.store.retrieve(qvec, limits.mapper.candidate_pool), limits.mapper.max_chunks_per_video,
                            limits.mapper.retrieve_top_chunks)
         key = concept_key(w.concept)
@@ -219,14 +195,14 @@ async def map_concepts(deps: Deps, roadmap_id: str, works: list[ConceptWork], pr
         todo = [JudgeChunk(c.chunk_id, c.start_s, c.end_s, c.text) for c in fresh_chunks[:limits.mapper.max_chunks_to_judge]]
         counts["chunks_over_judge_cap"] = counts.get("chunks_over_judge_cap", 0) + len(fresh_chunks) - len(todo)
         if todo:
-            if zero_budget():                  # a judge call spends a free-tier LLM request: refuse in a no-spend run
+            if zero_budget():                  # Refuse judge calls in no-spend runs.
                 raise BudgetExceeded("llm_judge_calls", 0, len(todo), 0)
             fresh, model = await judge_chunks(w.concept, todo, provider=deps.provider, api_key=deps.api_key)
             totals["judge_calls"] += 1
             await deps.store.save_judgements(key, fresh, model)
             verdicts.update(fresh)
         judged = [JudgedChunk(c.youtube_id, c.start_s, c.end_s, verdicts[c.chunk_id], c.channel_id in preferred_ids, c.low_confidence)
-                  for c in chunks if c.chunk_id in verdicts]          # chunks over the judge cap are not used this run
+                  for c in chunks if c.chunk_id in verdicts]          # Skip chunks above the judge limit.
         segments = merge_and_score(judged, w.concept.level)
         if segments or save_empty:
             await deps.store.save_segments(roadmap_id, w.id, segments)
@@ -238,7 +214,6 @@ async def map_concepts(deps: Deps, roadmap_id: str, works: list[ConceptWork], pr
 async def resolve_module(
     deps: Deps, *, roadmap_id: str, user_id: str, module_id: str, on_stage: Callable[[str], Awaitable[None]] | None = None,
 ) -> dict[str, int]:
-    """Resolve one module. Returns counts for the job row. Raises ResolveError / BudgetExceeded / LLMError."""
     limits = get_limits()
 
     async def stage(name: str) -> None:
@@ -257,7 +232,6 @@ async def resolve_module(
     others = [p for p in plans if p.module_id != module_id]
     own_slugs = {w.concept.slug for w in work.concepts}
 
-    # 1. scout: every concept of the roadmap, so the choice of videos can see what else a transcript would help ---------
     await stage("scouting")
     channel_pairs, second_pairs, preferred_ids = await _pick_channels(deps, work, counts)
     concepts = [w.concept for w in work.concepts] + [w.concept for p in others for w in p.concepts]
@@ -265,7 +239,6 @@ async def resolve_module(
     counts["videos_in_catalog"] = len(catalog)
     candidates, vectors = await scout(concepts, catalog, deps.embedder, preferred_ids,
                                       known_vectors=await deps.store.known_vectors([v.youtube_id for v in catalog]))
-    # Second tier (changed 19 Dec): concepts nothing in the first-tier channels matched look in the broader channels.
     unmatched = [c for c in concepts if not candidates.get(c.slug)]
     if unmatched and second_pairs:
         units_before = await deps.ledger.used("youtube_units")
@@ -284,28 +257,27 @@ async def resolve_module(
         counts["videos_in_catalog"] = len(catalog)
     await deps.store.save_catalog([(v, vectors[v.youtube_id]) for v in catalog if v.youtube_id in vectors])
     await deps.store.mark_channels_fetched(listed)
-    for w in work.concepts + [w for p in others if not p.prepared for w in p.concepts]:      # a prepared module keeps the candidates it was built from
+    for w in work.concepts + [w for p in others if not p.prepared for w in p.concepts]:      # Keep the candidates used to build a prepared module.
         await deps.store.save_candidates(roadmap_id, w.id, candidates.get(w.concept.slug, []))
     by_id = {v.youtube_id: v for v in catalog}
     counts["videos_considered"] = len({c.youtube_id for slug in own_slugs for c in candidates.get(slug, [])})
 
-    # 2-3. cache first, then buy one video at a time --------------------------------------------------------------------
     mapped_slugs: set[str] = set()
-    new_videos: set[str] = set()                  # videos that reached the library in THIS job
+    new_videos: set[str] = set()
     totals = {"cache_hits": 0, "transcripts_fetched": 0, "no_transcript": 0, "chapters_fallback": 0, "ingest_failed": 0, "videos_ready": 0,
               "videos_selected": 0, "judge_calls": 0}
     already_today = await deps.store.transcripts_fetched_today(user_id)
     budget = max(0, min(limits.supadata.transcripts_per_roadmap, limits.supadata.transcripts_per_user_per_day - already_today))
     if deps.spent is not None:
-        budget = min(budget, share_left(plans, module_id, await deps.spent(module_id)))       # this module's share of the roadmap's credits
+        budget = min(budget, share_left(plans, module_id, await deps.spent(module_id)))
     counts["transcript_budget"], counts["chapter_only_budget"] = budget, limits.funnel.chapter_only_per_resolve
-    slots_used = 0                                                    # provider requests so far in this job (a request may cost a credit)
+    slots_used = 0
     tried: set[str] = set()
     failures_in_a_row = 0
 
     def scores_for(works: list[ConceptWork], pool: dict[str, VideoMeta], states: dict, found: dict | None = None) -> dict[str, dict[str, float]]:
         found = candidates if found is None else found
-        weight = limits.funnel.unflagged_caption_weight                 # YouTube's caption flag is a hint, not a fact
+        weight = limits.funnel.unflagged_caption_weight
         return {w.concept.slug: {
                     c.youtube_id: (c.similarity + (PREFERRED_FUNNEL_BONUS if c.preferred else 0.0)) * (1.0 if pool[c.youtube_id].has_captions else weight)
                     for c in found.get(w.concept.slug, [])
@@ -331,12 +303,12 @@ async def resolve_module(
         await stage("mapping")
         mapped_slugs.update(await map_concepts(deps, roadmap_id, works, preferred_ids, counts, totals, save_empty=False))
 
-    ratings: dict[str, dict[str, int]] = {}                             # {video: {concept slug: 1-3}}, from the one rating call
+    ratings: dict[str, dict[str, int]] = {}
     backup_ids = {channel_id for channel_id, _ in second_pairs}
     rating_asked = False
 
     async def record(outcome: dict) -> None:
-        """Saved at once, not with the job's final counts: it must survive a later failure. Never allowed to change or stop the choice."""
+        """Save provider usage immediately for job accounting."""
         if deps.record_rating is None:
             return
         try:
@@ -345,9 +317,7 @@ async def resolve_module(
             log.exception("video rating: could not save the result on the job row")
 
     async def rate(gaps: list[ConceptWork], pool: dict[str, VideoMeta]) -> None:
-        """Once per job, right before the first purchase: have the candidates that would cost a credit, those of the backup channels too, rated
-        by title and chapters. Only a rating that arrives changes anything: when it is late, fails or is empty, `candidates` and `pool` stay as
-        they were."""
+        """Rate candidate videos before the first transcript purchase."""
         nonlocal rating_asked
         if rating_asked or deps.rate is None or zero_budget():
             return
@@ -374,16 +344,16 @@ async def resolve_module(
         await stage("rating")
         counts["videos_to_rate"] = len(best)
         budget = limits.funnel.rating_timeout_s
-        result, started = "failed", time.monotonic()                    # an empty answer is recorded as failed too: nothing was used
-        try:                        # a learner is waiting on this job: the whole call, retries included, gets `budget` seconds and no more
+        result, started = "failed", time.monotonic()                    # Record an empty rating as a failure.
+        try:                        # The interactive time budget includes retries.
             ratings.update(await asyncio.wait_for(
                 deps.rate([w.concept for w in gaps], [wider_pool[v] for v in sorted(best, key=lambda v: (-best[v], v))],
                           provider=deps.provider, api_key=deps.api_key), budget))
-        except TimeoutError:        # the gateway reports its own time limits as LLMError, so this one is ours
+        except TimeoutError:        # Gateway timeouts are already reported as LLMError.
             result = "timed_out"
             counts["rating_timed_out"] = 1
             log.warning("video rating: not finished in %.0f s, choosing as without it", budget)
-        except Exception as err:                                        # any failure: as if there were no rating
+        except Exception as err:
             counts["rating_failed"] = 1
             log.warning("video rating: failed (%s), choosing as without it", getattr(err, "kind", None) or type(err).__name__)
         else:
@@ -408,11 +378,11 @@ async def resolve_module(
         weights = limits.funnel.rating_weights
         floor = {v: (limits.scout.min_similarity + (PREFERRED_FUNNEL_BONUS if video.channel_id in preferred_ids else 0.0))
                     * (1.0 if video.has_captions else limits.funnel.unflagged_caption_weight) for v, video in pool.items()}
-        # a backup-channel video counts for a concept only when the model is fairly sure of it (rating 2 or 3)
+        # Count backup-channel videos only at ratings 2 or 3.
         own = {slug: {v: score if pool[v].channel_id not in backup_ids or ratings.get(v, {}).get(slug, 0) >= 2 else 0.0
                       for v, score in per_video.items()}
                for slug, per_video in apply_ratings(own, ratings, weights, floor).items()}
-        # another module's concepts were not rated: a video counts for them as much as its best rating here allows
+        # Use this rating for unrated concepts in other modules.
         worth = {v: max(weights[rated.get(w.concept.slug, 0)] for w in gaps) for v, rated in ratings.items()}
         others = {slug: {v: score * worth.get(v, weights[1]) for v, score in per_video.items()} for slug, per_video in others.items()}
         return own, others
@@ -420,7 +390,7 @@ async def resolve_module(
     async def cover(works: list[ConceptWork], pool: dict[str, VideoMeta]) -> None:
         nonlocal slots_used, failures_in_a_row
         states = await deps.store.states(list(pool))
-        # free videos: already paid for, or known to have no transcript and rebuilt from chapter titles (0 credits)
+        # These videos need no additional transcript credits.
         chapter_only = {v for v, video in pool.items() if states.get(v) == "none" and video.chapters}
         free = select_videos(scores_for(works, pool, states), {v for v, st in states.items() if st in ("transcript", "raw")}, 0, chapter_only,
                              limits.funnel.chapter_only_per_resolve)
@@ -443,15 +413,13 @@ async def resolve_module(
             stats = await ingest([pick], pool, states)
             slots_used += stats.provider_calls
             failures_in_a_row = failures_in_a_row + 1 if stats.failed else 0
-            if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:        # a wrong key would otherwise burn through every candidate
+            if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:        # Stop on an invalid key instead of trying every candidate.
                 counts["ingest_stopped_failures"] = 1
             if stats.ready:
                 await map_now(gaps)
 
     await cover(work.concepts, by_id)
 
-    # post-judging fallback (approved 19 Dec): concepts that are STILL gaps after judging look in the broader ai-ml channels,
-    # unless they already did (the pre-judging tier-2 pass covers concepts with no candidate at all).
     gaps = [w for w in work.concepts if w.concept.slug not in mapped_slugs]
     retry = [w for w in gaps if w.concept not in unmatched]
     if retry and second_pairs:
@@ -476,18 +444,17 @@ async def resolve_module(
         await cover(retry, pool)
         counts["post_judging_concepts_mapped"] = len(mapped_slugs) - before
 
-    # a transcript bought later may teach an already mapped concept better: map those once more (judge verdicts are cached)
+    # Remap concepts after a later transcript purchase; verdicts are cached.
     if new_videos:
         await map_now([w for w in work.concepts if w.concept.slug in mapped_slugs])
-    # only now are the remaining concepts written as gaps: a job stopped before this point is resolved again, not skipped
+    # Write remaining gaps last so an interrupted job can retry them.
     for w in work.concepts:
         if w.concept.slug not in mapped_slugs:
             await deps.store.save_segments(roadmap_id, w.id, [])
 
-    # 4. modules prepared earlier whose gap concepts list one of the new videos -----------------------------------------
     for plan in others:
         if not plan.prepared:
-            continue                                                  # it will find the transcript in the library when it is prepared
+            continue                                                  # The transcript is already in the shared library.
         affected = [w for w in plan.concepts if w.id in plan.without_video
                     and any(c.youtube_id in new_videos for c in candidates.get(w.concept.slug, []))]
         if not affected:
@@ -497,11 +464,11 @@ async def resolve_module(
                 if deps.rebuild is not None:
                     await deps.rebuild(plan.module_id)
                 counts["other_modules_updated"] = counts.get("other_modules_updated", 0) + 1
-        except Exception:                                             # a bonus for another module must not fail this one
+        except Exception:                                             # A bonus failure must not fail the current module.
             log.exception("could not update module %s with the new videos", plan.module_id)
             counts["other_modules_failed"] = counts.get("other_modules_failed", 0) + 1
 
-    fetches = getattr(deps.transcripts, "fetch_log", [])        # the Supadata provider records which branch each fetch took
+    fetches = getattr(deps.transcripts, "fetch_log", [])
     totals["fetches_sync"] = sum(1 for e in fetches if e["path"] == "sync")
     totals["fetches_async"] = sum(1 for e in fetches if e["path"] == "async")
     counts.update(totals)
