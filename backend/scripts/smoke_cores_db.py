@@ -1,13 +1,4 @@
-"""
-smoke_cores_db.py - publishing, copying and withdrawing subject cores on a real Postgres, on a LOCAL copy only, and rolled back.
-
-Why this file exists: the unit tests cannot show that the copy's SQL fits the real tables, that the screens' queries can read a copy, or that
-deleting still works. This does. It refuses to run unless DATABASE_URL points at this PC, and everything happens in one transaction that is
-rolled back. No model, no YouTube, no web search: a call to the model fails the run.
-
-Run from backend/:  set DATABASE_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/copy  then  python -m scripts.smoke_cores_db
-(exit 1 if a check fails, 2 if it did not run)
-"""
+"""Smoke-test subject-core database operations on a local copy."""
 import asyncio
 import json
 import sys
@@ -68,7 +59,6 @@ async def scenario(factory) -> None:
     await publish(factory, beta())
     same("two made-up cores are stored beside what was there", len(await rows(factory, "select 1 from field_maps")), published_before + 2)
 
-    # ---------- copying ----------
     async with factory() as session, session.begin():
         first = await core_repo.copy_core(session, user, "ztest-alpha")
     rid = first.roadmap_id
@@ -101,7 +91,6 @@ async def scenario(factory) -> None:
         mine = next(r for r in await progress_repo.list_roadmaps(session, user) if str(r.id) == rid)
         same("a tick shows in My roadmaps", (mine.done, mine.concepts), (1, 3))
 
-    # ---------- a second core, with a topic the first already teaches ----------
     async with factory() as session, session.begin():
         second = await core_repo.copy_core(session, user, "ztest-beta", UUID(rid))
     same("overlap: the shared topic is not made twice", (second.concepts, second.shared), (2, {"again": "ztest-alpha.one"}))
@@ -123,7 +112,6 @@ async def scenario(factory) -> None:
         except core_repo.CoreRefused:
             same(f"refused: {label}", "refused", "refused")
 
-    # ---------- versions and withdrawing ----------
     changed = alpha()
     changed["concepts"][0]["description"] = "A new description."
     same("publishing again adds a version", await publish(factory, changed), 2)
@@ -162,7 +150,6 @@ async def scenario(factory) -> None:
 
     await real_core(factory, user)
 
-    # ---------- existing roadmaps, then deleting ----------
     same(f"the {len(others)} roadmaps that were there read the same",
           [(r, p and p.model_dump()) for r, p in [await views(factory, i, u) for i, u in others]],
           [(r, p and p.model_dump()) for r, p in before])
@@ -181,7 +168,7 @@ async def scenario(factory) -> None:
 
 
 async def real_core(factory, user: str) -> None:
-    """The core that is published on this local copy, if there is one, copied as a learner would get it."""
+    """Copy any published core into the local test."""
     async with factory() as session:
         real = [c for s, c in (await core_repo.current_cores(session)).items() if not s.startswith("ztest-")]
     for published in real:
