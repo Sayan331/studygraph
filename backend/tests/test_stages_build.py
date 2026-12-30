@@ -12,6 +12,7 @@ import pytest
 
 from app.algorithms import stages as rules
 from app.ingestion.embedder import FakeEmbedder
+from app.llm import gateway
 from app.llm.gateway import load_models, resolve_model
 from app.main import app
 from app.pipeline import notes_runner, stages_runner
@@ -22,6 +23,7 @@ from tests.fakes_subjects import JOB
 from tests.test_subject_routes import ALPHA, KEY, build, client, model, plan_of, run_job, store  # noqa: F401  (pytest fixtures)
 
 STRONG = resolve_model("gemini", "strong")
+STRONG_BACKUP = gateway.GEMINI_HELIUM_BACKUP
 
 
 def ticked(*names: str) -> list[dict]:
@@ -228,8 +230,25 @@ def test_two_failures_of_the_service_in_a_row_pause_the_rest(store, model):  # n
     assert set(store.states().values()) == {"ready"} and store.status == "ready"
 
 
-def test_the_strong_models_daily_limit_pauses_before_the_next_subject(store, model):  # noqa: F811
-    model.script = lambda step, user: "quota_exhausted" if step == "ConceptOutline" and STRONG in model_of(model) else None
+def test_helium_daily_limit_uses_the_backup_without_pausing_or_marking_basic(store, model):  # noqa: F811
+    failed = False
+
+    def script(step, _user):
+        nonlocal failed
+        if step == "ConceptOutline" and model_of(model) == STRONG and not failed:
+            failed = True
+            return "quota_exhausted"
+        return None
+
+    model.script = script
+    plain(store, model, "Python", "Databases")
+    assert store.states() == {"python": "ready", "databases": "ready"} and plan_of(store)["pause"] == ""
+    assert [r["model"] for r in model.requests if r["step"] == "ConceptOutline"] == [STRONG, STRONG_BACKUP, STRONG]
+    assert all(s["basic"] is False for s in plan_of(store)["subjects"])
+
+
+def test_both_strong_models_daily_limits_pause_before_the_next_subject(store, model):  # noqa: F811
+    model.script = lambda step, _user: "quota_exhausted" if step == "ConceptOutline" and model_of(model) in {STRONG, STRONG_BACKUP} else None
     plain(store, model, "Python", "Databases", "Git")
     assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"} and store.stage("python")["basic"] is True
     assert [s["basic"] for s in plan_of(store)["subjects"]] == [True, False, False]

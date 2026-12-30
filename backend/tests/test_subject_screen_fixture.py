@@ -17,7 +17,7 @@ from uuid import UUID
 from tests.fakes_subjects import JOB, found
 from app.llm import gateway
 from tests import fakes_stages
-from tests.test_stages_build import STRONG
+from tests.test_stages_build import STRONG, STRONG_BACKUP
 from tests.test_subject_routes import build, client, find, model, plan_of, run_job, store  # noqa: F401  (pytest fixtures)
 
 FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures" / "subjects.json"
@@ -63,7 +63,7 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatc
         return await answer(**kwargs)
 
     monkeypatch.setattr(gateway, "_request", request)
-    model.script = lambda step, user: "quota_exhausted" if step == "ConceptOutline" and STRONG in asking[-1] else None
+    model.script = lambda step, user: "quota_exhausted" if step == "ConceptOutline" and asking[-1] in {STRONG, STRONG_BACKUP} else None
     run_job(store)
     plan_paused = plan_of(store)
     assert [s["state"] for s in plan_paused["subjects"]] == ["ready", "ready", "paused", "not_chosen"] and plan_paused["pause"] == "strong"

@@ -179,8 +179,11 @@ class _Build:
             outline = (PlannedOutline if planner == area_planner.NAME else ConceptOutline).model_validate(plan["outline"])
             order = plan["order"]
         priorities = {k: tuple(v) for k, v in plan["priorities"].items()}
-        self.strong_spent = not self.light and any(
-            r.error_kind == "quota_exhausted" and r.model == resolve_model(self.provider, "strong") for r in self.records[first_record:])
+        strong_models = {resolve_model(self.provider, "strong")}
+        if strong_models == {gateway.GEMINI_HELIUM}:
+            strong_models.add(gateway.GEMINI_HELIUM_BACKUP)
+        quota_models = {r.model for r in self.records[first_record:] if r.error_kind == "quota_exhausted"}
+        self.strong_spent = not self.light and strong_models <= quota_models
 
         shared = plan.get("shared")
         if shared is None:

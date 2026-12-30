@@ -142,6 +142,14 @@ def test_happy_path_stages_and_final_counts(world):
     assert world.log[-2][0] == "set_roadmap_status" and world.log[-2][1][1] == "ready"
 
 
+def test_gemini_3_6_backup_counts_as_strong():
+    records = [CallRecord(model=gateway.GEMINI_HELIUM, ok=False, seconds=0.1, error_kind="unavailable"),
+               CallRecord(model=gateway.GEMINI_HELIUM_BACKUP, ok=True, seconds=0.1),
+               CallRecord(model=gateway.load_models()["gemini"]["cheap"], ok=True, seconds=0.1)]
+    counts = runner.tally(records, "gemini")
+    assert (counts["strong_calls"], counts["cheap_calls"], counts["fallback_calls"]) == (2, 1, 0)
+
+
 def test_checkpoints_report_modules_done(world):
     world.run()
     counts = [u["counts"] for u in _job_updates(world) if "counts" in u and "modules_done" in u["counts"] and u["counts"].get("llm_calls") is None]

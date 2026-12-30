@@ -63,6 +63,7 @@ BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before e
 
 HARD_LIMIT_MARGIN = 5.0  # seconds added to `timeout` for the wall-clock cap in _call_once
 GEMINI_HELIUM = "gemini/gemini-helium"
+GEMINI_HELIUM_BACKUP = "gemini/gemini-3.6-flash"
 GEMINI_HELIUM_OUTPUT_LIMIT = 65_536
 
 log = logging.getLogger("studygraph.llm")
@@ -416,8 +417,14 @@ async def complete(
     try:
         return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], waits=retry_waits, **call)
     except LLMError as err:
+        if tier == "strong" and model == GEMINI_HELIUM and err.kind in FALLBACK_KINDS:
+            try:
+                return await _call_with_retries(model=GEMINI_HELIUM_BACKUP, timeout=timeout or TIMEOUTS["strong"], waits=[],
+                                                **(call | {"max_tokens": original_max_tokens, "thinking": original_thinking}))
+            except LLMError as backup_err:
+                err = backup_err
         if not (fallback_to_cheap and tier == "strong" and err.kind in FALLBACK_KINDS):
-            raise
+            raise err
 
     cheap_model = resolve_model(provider, "cheap")
     # Keep the caller's timeout: a big job (like a whole module's details) needs it on any model.

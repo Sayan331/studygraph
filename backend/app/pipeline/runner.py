@@ -90,8 +90,10 @@ async def _web_credits_left(factory, user_id: str) -> int:
 def tally(records: list[CallRecord], provider: str) -> dict[str, Any]:
     """Numbers computed in code from every request made (failed ones and retries included). If any failed, `failed_by_reason` counts them
     by error kind and HTTP status, e.g. {"unavailable:503": 4, "timeout": 1}, so the reasons outlive the server's logs."""
-    strong_model = resolve_model(provider, "strong")
-    strong = sum(1 for c in records if c.model == strong_model)
+    strong_models = {resolve_model(provider, "strong")}
+    if strong_models == {gateway.GEMINI_HELIUM}:
+        strong_models.add(gateway.GEMINI_HELIUM_BACKUP)
+    strong = sum(1 for c in records if c.model in strong_models)
     reasons = Counter(f"{c.error_kind}:{c.status}" if c.status else str(c.error_kind) for c in records if not c.ok)
     return ({"failed_by_reason": dict(reasons)} if reasons else {}) | {
         "llm_calls": len(records), "failed_calls": sum(1 for c in records if not c.ok),
