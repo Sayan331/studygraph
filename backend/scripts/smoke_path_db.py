@@ -1,11 +1,4 @@
-"""
-smoke_path_db.py - run the path repo's real SQL (save_steps, load_path, load_module_input) against the real database and ROLL BACK.
-
-Why this file exists: unit tests use an in-memory store; this proves the SQL itself is valid (needs migration 008). It writes a fake chosen
-segment onto the first step of the sample roadmap inside a transaction that is always rolled back, then checks the row is unchanged.
-It also checks that what a search saves reaches the path view.
-No quota is used. Run from backend/:  python -m scripts.smoke_path_db
-"""
+"""Check path repository SQL inside a rolled-back transaction."""
 import asyncio
 import sys
 from uuid import UUID
@@ -21,7 +14,7 @@ ROADMAP = "b03300fa-df93-4e8b-ae31-86a673012a23"
 
 
 async def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")       # a video title may hold any character
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")       # Titles may contain any character.
     user = get_settings().dev_user_id
     async with SessionLocal() as session:
         module_id = (await session.execute(text("select id::text from modules where roadmap_id = cast(:r as uuid) order by position limit 1"),
@@ -40,7 +33,6 @@ async def main() -> None:
         print("inside the transaction: shown", [s.ref for s in step.segments], "| vetoed", [(s.ref, s.veto_reason) for s in step.vetoed_segments],
               "| why:", step.why_next, "| built:", step.built, "| video:", {k: v.title[:25] for k, v in step.videos.items()})
         print("step 2: gap =", view.steps[1].gap, "built =", view.steps[1].built, "| step 3 built =", view.steps[2].built)
-        # what a search saves must reach the screen, which reads another column
         article = {"kind": "article", "title": "smoke article", "url": "https://example.org/a", "summary": "smoke"}
         await repo.save_path_fallback(session, ROADMAP, second.concept_id, [article])
         await path_repo.show_found(session, ROADMAP, {second.concept_id})
