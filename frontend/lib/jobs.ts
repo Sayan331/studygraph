@@ -1,13 +1,7 @@
-/**
- * jobs.ts - turning a job row from the backend into words and steps a learner can follow.
- * Why: the backend reports `stage` names like "market_analyst" and error kinds like "quota_exhausted"; this file is the one place that
- * translates them, so the screens stay simple and the wording is easy to review.
- */
 import type { JobStatus, LatestJob, RoadmapListItem } from "./schemas";
 
-export type Step = { id: string; label: string; match?: string };      // `match`: the step is current while the stage text contains it
+export type Step = { id: string; label: string; match?: string };
 
-/** The planning job (`generate`): profiler -> market -> outline and details -> saved. */
 export const PLAN_STEPS: Step[] = [
   { id: "profiler", label: "Understanding your background" },
   { id: "market_analyst", label: "Checking what interviewers ask" },
@@ -15,14 +9,12 @@ export const PLAN_STEPS: Step[] = [
   { id: "saving", label: "Saving your roadmap" },
 ];
 
-/** Index of the step in progress (all steps done = steps.length). */
 export function stepIndex(job: Pick<JobStatus, "status" | "stage">, steps: Step[]): number {
   if (job.status === "done") return steps.length;
   const i = steps.findIndex((s) => s.id === job.stage || (s.match !== undefined && (job.stage ?? "").includes(s.match)));
   return i < 0 ? 0 : i;
 }
 
-/** The one-module preparation job (stage text looks like "module 1/1: resolving"). */
 export const PREPARE_STEPS: Step[] = [
   { id: "resolve", match: "resolving", label: "Finding the best video segments" },
   { id: "fill", match: "filling", label: "Filling gaps with articles or notes" },
@@ -47,10 +39,6 @@ export function failureHelp(job: Pick<JobStatus, "error" | "error_kind">): strin
   return help ?? job.error ?? "Something went wrong.";
 }
 
-/**
- * What to offer after a failed job. Only planning (`generate`) can be retried: the server's retry plans the roadmap again. Any other job is
- * started again from its own route ("again"), which keeps finished work; with no way to start it again, there is no button.
- */
 export function failedJobAction(kind: string, canStartAgain: boolean): "retry" | "again" | "none" {
   if (kind === "generate") return "retry";
   return canStartAgain ? "again" : "none";
@@ -60,10 +48,8 @@ export function needsNewKey(job: Pick<JobStatus, "status" | "error_kind">): bool
   return job.status === "needs_key" || job.error_kind === "auth";
 }
 
-/** "Find a video for this concept". */
 export const FIND_VIDEO_STEPS: Step[] = [{ id: "fill", match: "filling", label: "Looking for a video (this can use a Supadata credit)" }];
 
-/** Planning the subjects of a roadmap one after another, then the part for the learner's job and projects. */
 export const BUILD_STEPS: Step[] = [
   { id: "starting", label: "Getting ready" },
   { id: "profiler", label: "Understanding your background" },
@@ -72,7 +58,6 @@ export const BUILD_STEPS: Step[] = [
   { id: "fitting", match: "fitting", label: "Fitting it to your job and projects" },
 ];
 
-/** The notes of one stage, written when it is first opened. */
 export const NOTES_STEPS: Step[] = [{ id: "writing", label: "Writing the notes of this stage" }];
 
 export const stepsFor = (kind: string): Step[] =>
@@ -81,7 +66,6 @@ export const stepsFor = (kind: string): Step[] =>
 
 export const isRunning = (job: Pick<JobStatus, "status">): boolean => job.status === "queued" || job.status === "running";
 
-/** What the job is doing, in a few words; `name` is the module's or concept's title when it is known. */
 export function jobName(kind: string, name?: string): string {
   if (kind === "generate") return "Planning your roadmap";
   if (kind === "regenerate_node") return name ? `Looking for a video: ${name}` : "Looking for a video";
@@ -90,7 +74,6 @@ export function jobName(kind: string, name?: string): string {
   return name ? `Preparing "${name}"` : "Preparing a module";
 }
 
-/** One line for a card or banner: "Planning, step 2 of 4", or "Stopped: Retry" with the button the learner will find. */
 export function jobLine(job: Pick<LatestJob, "kind" | "status" | "stage">): string {
   const again = job.kind === "generate" ? "Retry" : job.kind === "build_stages" ? "Continue"
     : job.kind === "regenerate_node" || job.kind === "write_notes" ? "Try again" : "Prepare again";
@@ -101,10 +84,8 @@ export function jobLine(job: Pick<LatestJob, "kind" | "status" | "stage">): stri
   return steps.length === 1 ? word : `${word}, step ${stepIndex(job, steps) + 1} of ${steps.length}`;
 }
 
-/** A stopped job older than this is no longer announced across the site (it is still on the roadmap itself). */
 export const ANNOUNCE_STOPPED_DAYS = 7;
 
-/** Roadmaps worth announcing: work in progress first, then recently stopped work the learner has not dismissed. */
 export function announcedJobs(roadmaps: RoadmapListItem[], now: number, dismissed: readonly string[]): (RoadmapListItem & { latest_job: LatestJob })[] {
   const withJob = roadmaps.filter((r): r is RoadmapListItem & { latest_job: LatestJob } => r.latest_job !== null && r.latest_job.status !== "done");
   const running = withJob.filter((r) => isRunning(r.latest_job));

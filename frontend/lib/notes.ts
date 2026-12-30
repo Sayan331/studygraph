@@ -1,21 +1,16 @@
-/**
- * notes.ts - reads the layout of a written note: paragraphs, lists and indented code (no React, unit-tested).
- * Why: a note is plain text with one line per paragraph or list item. Shown as one block it is hard to read. Every line is kept as written;
- * this only says which lines belong together, so the screen can space paragraphs and indent lists.
- */
 export type NoteBlock =
   | { kind: "text"; text: string }
-  | { kind: "code"; text: string }                                  // indented lines, with the line that opens them; shown exactly as written
-  | { kind: "list"; items: { marker: string; text: string }[] };     // marker is what the note wrote: "-" or "3."
+  | { kind: "code"; text: string }
+  | { kind: "list"; items: { marker: string; text: string }[] };
 
 const ITEM = /^(-|•|\*|\d{1,3}[.)]) +(.*)$/;
-const OPENS = /[([{:]$/;                                            // "def f(x):" or "Pipeline([" : the indented lines belong to it
+const OPENS = /[([{:]$/;
 const CLOSES = /^[)\]}]/;
 
 export function noteBlocks(note: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   for (const line of note.split(/\r?\n/)) {
-    if (!line.trim()) continue;                                     // blocks are spaced by the screen, so a blank line adds nothing
+    if (!line.trim()) continue;
     const last = blocks.at(-1);
     const item = ITEM.exec(line);
     if (/^\s/.test(line)) {
@@ -32,11 +27,8 @@ export function noteBlocks(note: string): NoteBlock[] {
   return blocks;
 }
 
-/** How a line of code starts in the roadmap's practice texts (lower case, so a sentence starting "With ..." is not taken for SQL). */
 const CODE_START = /^(def |class |import |from \S+ import |for .+:$|create |insert |select |with \S+ as |@\w|[A-Za-z_]\w* ?= ?\S|[a-z_]+(,[a-z_]+)+$)/;
 
-/** Practice instructions are prose, then sometimes code after an empty line, with its own empty lines and unindented lines. A paragraph (the
- * text between empty lines) that starts like code or has an indented line is code; neighbouring ones stay together, exactly as written. */
 export function practiceBlocks(text: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   let code: string[] = [];

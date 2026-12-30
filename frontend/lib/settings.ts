@@ -1,9 +1,3 @@
-/**
- * settings.ts - the learner's BYOK settings (provider, keys, models, thinking level), kept in this browser only.
- * Why: StudyGraph never stores a user's LLM key on its server. The key lives in localStorage and is attached to requests as the
- * X-LLM-Key header by `llmHeaders` below, and nowhere else (not in URLs, not in React Query keys, not in logs).
- * Keys are stored per provider so switching provider does not lose the other one. Models and thinking are per provider too.
- */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -32,15 +26,14 @@ export const useSettings = create<SettingsState>()(
       choices: {},
       setProvider: (provider) => set({ provider }),
       setKey: (provider, key) => set((s) => ({ keys: { ...s.keys, [provider]: key } })),
-      clearAllKeys: () => set({ keys: {} }),                  // sign-out: the next person on a shared computer must not be able to use this key
+      clearAllKeys: () => set({ keys: {} }),                  // Clear stored keys on sign-out for shared devices.
       clearKey: (provider) => set((s) => ({ keys: Object.fromEntries(Object.entries(s.keys).filter(([k]) => k !== provider)) })),
       setChoice: (provider, patch) => set((s) => ({ choices: { ...s.choices, [provider]: { ...(s.choices[provider] ?? EMPTY_CHOICE), ...patch } } })),
     }),
-    { name: "studygraph.settings.v1", skipHydration: true },   // hydrated after mount (see useHydrated) so server and browser first renders match
+    { name: "studygraph.settings.v1", skipHydration: true },   // Hydrate after mount to keep server and browser first renders aligned.
   ),
 );
 
-/** The BYOK headers for one request. Model/thinking headers are sent only when the learner chose something other than the default. */
 export function llmHeaders(s: Pick<SettingsState, "provider" | "keys" | "choices">): Record<string, string> {
   const key = s.keys[s.provider];
   if (!key) throw new MissingKeyError();

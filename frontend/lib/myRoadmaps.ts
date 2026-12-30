@@ -1,8 +1,3 @@
-/**
- * myRoadmaps.ts - the words and dates on the "My roadmaps" cards (pure functions, unit-tested).
- * Why: the server's status values ("resolving", "failed") are internal; the learner sees plain words, and an unknown future status degrades to
- * "Unknown" instead of leaking a raw value.
- */
 export type Tone = "ok" | "bad" | "neutral";
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -20,7 +15,6 @@ export function modulesLine(prepared: number, total: number): string {
   return `${prepared} of ${total} module${total === 1 ? "" : "s"} prepared`;
 }
 
-/** "19 Dec 2026" in the viewer's own time zone; "" for a date that cannot be read. */
 export function createdLabel(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";

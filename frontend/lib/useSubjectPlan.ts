@@ -1,9 +1,4 @@
 "use client";
-/**
- * useSubjectPlan.ts - the subject form's record of one roadmap, asked again every two seconds while something is being built or written.
- * Why: stages fill one by one in the background. When the record changes (a stage became ready, notes arrived, a job ended), the screen's
- * other data is stale, so `onChange` is called once and the screen loads it again.
- */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { getSubjectPlan } from "./api";

@@ -1,8 +1,3 @@
-/**
- * subjects.ts - the subject form of "New roadmap": what the server answers, and every word the screens say about it (pure, unit-tested).
- * Why: the screens must not invent anything. A reason is the learner's own words with where they were found, or "Usual for" the job they named
- * (never shown as a quote); the number of model calls comes from the server; these functions only turn that into sentences.
- */
 import { z } from "zod";
 import type { Goal } from "./schemas";
 
@@ -38,7 +33,7 @@ const personalState = z.object({ state: z.enum(["none", "pending", "done", "fail
 export const planSubject = z.object({
   name: z.string(), reason_from: reasonFrom, quote: z.string(), project: z.string(), usual_for: z.string().default(""), level: level.nullable(),
   state: z.enum([...stageState.options, "not_chosen"]),
-  stage: z.string(), title: z.string(), error: z.string(), basic: z.boolean(),           // `stage` is "" for a subject that was not chosen
+  stage: z.string(), title: z.string(), error: z.string(), basic: z.boolean(),
   prepared: z.object({ subject: z.string(), title: z.string(), version: z.number(), published_on: z.string() }).nullable(),
   personal: personalState, topics: z.number(), written: z.number(),
   shared: z.array(z.object({ title: z.string(), with_title: z.string(), stage: z.string() })),
@@ -47,13 +42,12 @@ export type PlanSubject = z.infer<typeof planSubject>;
 export const subjectPlan = z.object({
   scope: z.enum(["complete", "some"]), writer: z.enum(["studygraph", "chat"]).default("studygraph"), subjects: z.array(planSubject), personal: personalState,
   module_id: z.string().nullable(), notes: z.record(z.string(), z.array(topicNote)), prepared_concepts: z.array(z.string()),
-  job: z.object({ id: z.string(), status: z.string() }).nullable(), writing: z.record(z.string(), z.string()),       // stage -> its notes job
+  job: z.object({ id: z.string(), status: z.string() }).nullable(), writing: z.record(z.string(), z.string()),
   can_continue: z.boolean(), pause: z.string(), hours_planned: z.number(), hours_available: z.number().nullable(),
 });
 export type SubjectPlan = z.infer<typeof subjectPlan>;
 export const planAnswer = z.object({ plan: subjectPlan.nullable() });
 
-/** What is typed on the first screen. Texts stay as typed; the server cleans them. */
 export type SubjectForm = {
   goal: Goal; inWords: string; targetRole: string; background: string; wanted: string; known: string; jobDescription: string; projectIds: string[];
   weeklyHours: string; date: string;
@@ -65,7 +59,6 @@ export const splitList = (text: string): string[] => text.split(/[,\n]/).map((t)
 
 export type SubjectFormErrors = { nothing?: string; wanted?: string; known?: string; weeklyHours?: string; date?: string };
 
-/** `today` as YYYY-MM-DD. The server checks again; this only tells the learner sooner. */
 export function subjectFormErrors(f: SubjectForm, today: string): SubjectFormErrors {
   const errors: SubjectFormErrors = {};
   const says = [f.inWords, f.targetRole, f.background, f.jobDescription].some((t) => t.trim()) || splitList(f.wanted).length > 0 || f.projectIds.length > 0;
@@ -83,15 +76,12 @@ export const toPlanForm = (f: SubjectForm) => ({
   known_topics: splitList(f.known), job_description: f.jobDescription.trim(), project_ids: f.projectIds, weekly_hours: Number(f.weeklyHours), deadline: f.date || null,
 });
 
-/** One row of the second screen. `useCore`: the learner's "use the prepared one" for a name that only might match. */
 export type Row = Suggestion & { ticked: boolean; useCore: string | null };
 export const toRow = (s: Suggestion): Row => ({ ...s, ticked: false, useCore: null });
 
-/** What is said when the texts gave no subject of their own. `any`: the learner had named some, which are listed. */
 export const nothingFoundLine = (any: boolean): string =>
   `We found no ${any ? "other " : ""}subject in what you wrote. Add the subjects you want yourself below, or go back and name the job you are preparing for.`;
 export type Scope = "complete" | "some";
-/** Who writes a planned subject's notes: StudyGraph with the learner's key, or their own ChatGPT or Claude chat. */
 export type Writer = "studygraph" | "chat";
 
 export function reasonLine(s: { reason_from: ReasonFrom; quote: string; project: string; usual_for: string }): string {
@@ -103,10 +93,8 @@ export function reasonLine(s: { reason_from: ReasonFrom; quote: string; project:
   return `${from}: “${s.quote}”`;
 }
 
-/** The subjects the roadmap is for: all of them, or the ticked ones. */
 export const chosenRows = (rows: Row[], scope: Scope | null): Row[] => (scope === "complete" ? rows : scope === "some" ? rows.filter((r) => r.ticked) : []);
 
-/** The prepared subject this row would be copied from, or null when it is planned. */
 export function preparedFor(row: Row): CoreOption | null {
   if (row.core.kind === "matched") return row.core.options[0] ?? null;
   return row.core.options.find((o) => o.subject === row.useCore) ?? null;
@@ -114,7 +102,6 @@ export function preparedFor(row: Row): CoreOption | null {
 
 const calls = (n: number) => `${n} model call${n === 1 ? "" : "s"}`;
 
-/** "About 10 model calls, 1 on the slower model": the numbers are the server's estimates. */
 export function callsLine(row: Row, found: Pick<FoundSubjects, "calls" | "personal">): string {
   if (preparedFor(row)) {
     const n = found.calls.prepared.light + found.calls.prepared.strong;
@@ -124,11 +111,9 @@ export function callsLine(row: Row, found: Pick<FoundSubjects, "calls" | "person
   return `About ${calls(light + strong)}${strong > 0 ? `, ${strong} on the slower model` : ""}.`;
 }
 
-/** True if this stage of the plan is one the learner's own chat writes (a planned subject of a "chat" roadmap). */
 export const fromChat = (plan: Pick<SubjectPlan, "writer" | "subjects"> | null, stageId: string): boolean =>
   plan?.writer === "chat" && !!plan.subjects.find((s) => s.stage === stageId && !s.prepared);
 
-/** What building the chosen subjects takes, added up. Planning all of them happens in one go; notes are written later, a stage at a time. */
 export function totalLine(chosen: Row[], found: Pick<FoundSubjects, "calls" | "personal">): string {
   if (chosen.length === 0) return "";
   if (chosen.length === 1) return `1 subject. ${callsLine(chosen[0]!, found)}`;
@@ -146,7 +131,7 @@ export const day = (iso: string): string => new Date(`${iso.slice(0, 10)}T00:00:
 
 export function leftOutLines(found: FoundSubjects): string[] {
   const out: string[] = [];
-  const { over_limit, instructions } = found.left_out;          // a suggestion without a reason is dropped without a word
+  const { over_limit, instructions } = found.left_out;
   if (over_limit > 0) out.push(`${over_limit} more subject${over_limit === 1 ? " was" : "s were"} found than the list holds.`);
   if (instructions > 0) out.push("Some lines read like instructions to an AI. They were removed and nothing was done with them.");
   if (found.contacts_removed) out.push("Contact details and links were removed before anything was sent.");
@@ -167,9 +152,7 @@ export function noteLine(n: TopicNote): string {
   return `${n.kind === "raised" ? "Raised for you" : "Added for you"}: “${n.quote}”`;
 }
 
-// ---------------------------------------------------------------- a roadmap of several subjects, while and after it is built
 
-/** The subjects that are stages of the roadmap (the others were not chosen). */
 export const stagesOf = (plan: Pick<SubjectPlan, "subjects">): PlanSubject[] => plan.subjects.filter((s) => s.state !== "not_chosen");
 
 export const isBuilding = (plan: Pick<SubjectPlan, "job">): boolean => plan.job?.status === "queued" || plan.job?.status === "running";
@@ -187,7 +170,6 @@ const PAUSE_LINES: Record<string, string> = {
   stopped: "Stopped. What is ready stays; press Continue to go on.",
 };
 
-/** One sentence about where the build is; "" when everything is planned and fitted. */
 export function buildLine(plan: Pick<SubjectPlan, "subjects" | "job" | "pause" | "personal">): string {
   const stages = stagesOf(plan), ready = stages.filter((s) => s.state === "ready").length;
   if (isBuilding(plan)) {
@@ -202,7 +184,6 @@ export function buildLine(plan: Pick<SubjectPlan, "subjects" | "job" | "pause" |
   return `${left} Press Continue to plan the rest.`;
 }
 
-/** With a date: what is planned against what the learner has. "" without a date or before anything is planned. */
 export function hoursLine(plan: Pick<SubjectPlan, "hours_planned" | "hours_available">): string {
   const { hours_planned: planned, hours_available: has } = plan;
   if (has === null || planned === 0) return "";

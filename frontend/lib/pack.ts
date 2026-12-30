@@ -1,8 +1,3 @@
-/**
- * pack.ts - the prompt pack's data: what the server answers, and the few sentences the screen makes from it (pure, unit-tested).
- * Why: a learner whose own chat writes the notes copies one prompt per part and pastes the answer back. The server builds the prompts and checks
- * the answers; the screen only shows them.
- */
 import { z } from "zod";
 import { stageState } from "./subjects";
 
@@ -27,7 +22,6 @@ export type PackResult = z.infer<typeof packResult>;
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** "26 topics in 4 parts. 8 have notes." */
 export function stageLine(s: Pick<PackStage, "topics" | "written" | "parts">): string {
   const size = `${plural(s.topics, "topic")} in ${plural(s.parts.length, "part")}.`;
   if (s.written === 0) return `${size} None has notes yet.`;
@@ -37,10 +31,8 @@ export function stageLine(s: Pick<PackStage, "topics" | "written" | "parts">): s
 
 export const partDone = (p: PackPart): number => p.topics.filter((t) => t.done).length;
 
-/** True for a part that has notes and not one video, which the screen says in a line of its own. */
 export const noVideos = (p: PackPart): boolean => partDone(p) > 0 && !p.topics.some((t) => t.video);
 
-/** One line for the top of an answer's result. */
 export function resultLine(r: Pick<PackResult, "added" | "problems" | "videos_left_out">): string {
   const lines = [r.added.length === 0 ? "Nothing was added." : `${plural(r.added.length, "topic")} added.`];
   const bad = r.problems.length, without = r.videos_left_out.length;

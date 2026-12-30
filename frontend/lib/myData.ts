@@ -1,13 +1,7 @@
-/**
- * myData.ts - the words on the "My data" page (pure functions, unit-tested).
- * Why: the page has to say exactly what is stored, what a delete removes and what it keeps. Keeping the sentences in one place keeps the page
- * and the two confirmation boxes saying the same thing.
- */
 import type { StoredRoadmap } from "./schemas";
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-/** What is stored for one roadmap, one line per kind of thing. */
 export function storedLines(r: StoredRoadmap): string[] {
   if (r.is_project) return [...r.projects.flatMap(projectLines), ...(r.jobs > 0 ? [`${count(r.jobs, "job record")} (what ran, when, and what it used)`] : [])];
   const lines = [r.kept === "curated" ? "Its title and topics" : "Its title, topics and what you typed to make it"];
@@ -20,7 +14,6 @@ export function storedLines(r: StoredRoadmap): string[] {
   return [...lines, ...r.projects.flatMap(projectLines)];
 }
 
-/** What a project adds: no file is kept, only the short quotes, the questions and what the learner typed. */
 function projectLines(p: StoredRoadmap["projects"][number]): string[] {
   const from = p.kind === "repo" ? "its files (no file itself is kept)" : "your answers";
   const lines = [p.kind === "repo" ? "The repository's name and what you typed about your part" : "The project's name and your answers about it"];
@@ -33,7 +26,6 @@ function projectLines(p: StoredRoadmap["projects"][number]): string[] {
 export const protectedNote = (kept: StoredRoadmap["kept"]): string =>
   kept === "" ? "" : `This is ${kept === "curated" ? "a curated roadmap" : "the public sample"}. It cannot be deleted here, not even by its owner.`;
 
-/** What has to be typed, exactly, before "Delete everything" works. */
 export const CONFIRM_WORD = "DELETE";
 
 export const KEPT_ALWAYS = [

@@ -1,8 +1,3 @@
-/**
- * intake.ts - turning the intake form's text boxes into the `Intake` the backend expects, and validating them.
- * Why: pure functions (no React) so the rules are unit-tested: topics and lists are comma-separated, hours and days are numbers,
- * limits match the backend's (topics 1-5, known topics 30, channels 10, background 1000 characters).
- */
 import type { Goal, Intake } from "./schemas";
 
 export type IntakeForm = {

@@ -1,10 +1,3 @@
-/**
- * graphModel.ts - the pure logic behind the knowledge graph (no React): layout, status, prerequisite chain, label wrapping.
- * Why: layout and status rules are the part most likely to be wrong, so they are plain functions with unit tests on the real sample roadmap.
- * Layout (the chosen design): one horizontal lane per module (in module order); inside a lane a concept's column is its prerequisite depth
- * across the whole roadmap, and concepts that share a column stack in rows. Spacing is chosen so a circle and its two-line label never overlap
- * another node.
- */
 import type { PathStep, RoadmapView } from "./schemas";
 
 export const COLUMN_W = 200;
@@ -19,7 +12,7 @@ export type GraphLayout = { nodes: LayoutNode[]; lanes: Lane[]; width: number; h
 
 export const radiusFor = (level: string): number => (level === "advanced" ? 24 : level === "foundation" ? 18 : 21);
 
-/** An "alternative_to" link says two concepts can stand in for each other, not that one comes first: layout and chain leave it out. */
+/** Alternative links do not impose study order. */
 export const saysOrder = (e: RoadmapView["edges"][number]): boolean => e.kind !== "alternative_to";
 
 export function layoutGraph(roadmap: RoadmapView): GraphLayout {
@@ -34,7 +27,7 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   const depth = (slug: string): number => {
     const known = column.get(slug);
     if (known !== undefined) return known;
-    if (visiting.has(slug)) return 0;                      // a cycle (should not happen): break it instead of looping forever
+    if (visiting.has(slug)) return 0;                      // Break a cycle instead of recursing forever.
     visiting.add(slug);
     const d = 1 + Math.max(-1, ...(parents.get(slug) ?? []).map(depth));
     visiting.delete(slug);
@@ -62,7 +55,7 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   const lanes: Lane[] = [];
   let y = 16;
   modules.forEach((m, i) => {
-    const height = LANE_TITLE_H + rowsInLane[i]! * ROW_H + 18;      // room under the last row so two-line labels never touch the lane edge
+    const height = LANE_TITLE_H + rowsInLane[i]! * ROW_H + 18;      // Leave room for two-line labels below the last row.
     lanes.push({ moduleId: m.id, title: m.title, index: i, x: 6, y, width: width - 12, height });
     y += height + LANE_PAD;
   });
@@ -76,7 +69,6 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   return { nodes, lanes, width, height: y, minColumnGap: COLUMN_W - 8, minRowGap: ROW_H - 8 };
 }
 
-/** The concept, everything it needs (ancestors) and everything it unlocks (descendants). */
 export function chainOf(roadmap: Pick<RoadmapView, "edges">, slug: string): Set<string> {
   const out = new Set([slug]);
   for (const [from, to] of [["source", "target"], ["target", "source"]] as const) {
@@ -91,7 +83,6 @@ export function chainOf(roadmap: Pick<RoadmapView, "edges">, slug: string): Set<
 
 export type ConceptStatus = "video" | "article" | "note" | "pending";
 
-/** What a concept has: a video segment, only articles, only a written note, or nothing prepared yet. */
 export function conceptStatus(step: Pick<PathStep, "segments" | "fallback"> | undefined): ConceptStatus {
   if (!step) return "pending";
   if (step.segments.length > 0) return "video";
@@ -100,7 +91,6 @@ export function conceptStatus(step: Pick<PathStep, "segments" | "fallback"> | un
   return "pending";
 }
 
-/** Title in at most two lines, split as evenly as possible; the full title is never cut (the layout leaves room for it). */
 export function wrapTitle(title: string): string[] {
   const words = title.split(/\s+/).filter(Boolean);
   const whole = words.join(" ");
@@ -113,14 +103,12 @@ export function wrapTitle(title: string): string[] {
   return best;
 }
 
-/** One line to draw per pair of concepts. A pair can carry two edges (say "prerequisite" and "alternative_to"); two lines would lie on top of
- * each other and share one React key. The edge that says an order wins over an "alternative_to". */
+/** Keep one edge per pair to avoid overlapping lines and keys. */
 export function drawnEdges(roadmap: Pick<RoadmapView, "edges">): RoadmapView["edges"] {
-  const ordered = [...roadmap.edges].sort((a, b) => Number(saysOrder(a)) - Number(saysOrder(b)));       // later entries win in a Map
+  const ordered = [...roadmap.edges].sort((a, b) => Number(saysOrder(a)) - Number(saysOrder(b)));
   return [...new Map(ordered.map((e) => [`${e.source}->${e.target}`, e])).values()];
 }
 
-/** What a concept needs first and what it unlocks. Only prerequisite edges say that: an "alternative_to" concept may well be studied later. */
 export function neighbours(roadmap: Pick<RoadmapView, "edges">, slug: string): { needs: string[]; unlocks: string[] } {
   const before = roadmap.edges.filter((e) => e.kind === "prerequisite");
   return { needs: before.filter((e) => e.target === slug).map((e) => e.source), unlocks: before.filter((e) => e.source === slug).map((e) => e.target) };

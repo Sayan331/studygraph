@@ -1,8 +1,3 @@
-/**
- * modules.ts - which modules of a roadmap are prepared (every concept has a built path step) and which still wait for the learner.
- * Why: after the first two modules the run job stops (lazy resolution); the learner prepares the others on demand, so the screens must
- * know the difference. Pure functions, unit-tested.
- */
 import type { PathStep, RoadmapView } from "./schemas";
 
 export type ModuleState = { moduleId: string; title: string; position: number; concepts: number; built: number; prepared: boolean };
