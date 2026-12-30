@@ -304,6 +304,26 @@ def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, p
     assert db.plan["result"]["basic"] is False
 
 
+def test_a_strong_writer_answered_by_the_light_model_is_labelled_basic(monkeypatch):
+    db, _model = make(monkeypatch)
+    cheap = gateway.load_models()["anthropic"]["cheap"]
+    real = area_planner.generate_structured
+    replaced = False
+
+    async def generate(schema, **kwargs):
+        nonlocal replaced
+        result = await real(schema, **kwargs)
+        if not replaced and kwargs["tier"] == "strong" and schema.__name__ in {"TopicList", "StarterTopicList", "CourseList"}:
+            result.calls[-1].model = cheap
+            replaced = True
+        return result
+
+    monkeypatch.setattr(area_planner, "generate_structured", generate)
+    db.run(provider="anthropic")
+    writer_models = [model for key, model in db.plan["result"]["models"].items() if key.startswith(("topics.", "second."))]
+    assert replaced and writer_models.count(cheap) == 1 and db.plan["result"]["basic"] is True
+
+
 # ---------- stop after every saved step, then retry ----------
 
 def test_a_stop_after_any_step_then_a_retry_asks_nothing_twice(monkeypatch):

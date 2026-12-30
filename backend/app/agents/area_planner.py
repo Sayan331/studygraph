@@ -425,7 +425,8 @@ async def build_plan(
         "topics_models": sorted(set(writers)),
         "models": {key: value["model"] for key, value in answers.items()},       # which model really answered every step
         "fallbacks": {key: value["fell_back"] for key, value in answers.items() if value.get("fell_back")},
-        "basic": any(is_light(provider, model) for model in deciders),
+        "basic": any(is_light(provider, model) for model in deciders) or
+                 (planner_tier_for(provider) == "strong" and any(is_light(provider, model) for model in writers)),
         "usual_background": listed.usual_background,
         "headings": heading_report,
         "editor": changes.record(),
