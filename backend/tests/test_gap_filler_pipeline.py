@@ -95,7 +95,6 @@ def test_the_cached_library_is_tried_before_any_search(fakes):
     good = video("hnswv", "HNSW graph indexing", "graph based approximate nearest neighbour index hnsw")
     search = FakeSearch(article_results())
     deps, store, provider, _ = rig(search=search, videos=[good])
-    # put the video's transcript in the shared cache first, as an earlier resolve of ANOTHER module would have
     from app.ingestion.ingest import ingest_videos
     asyncio.run(ingest_videos([good], store, provider, deps.resolve.embedder))
     provider.calls.clear()
@@ -105,12 +104,12 @@ def test_the_cached_library_is_tried_before_any_search(fakes):
 
 def test_without_articles_a_youtube_search_buys_one_transcript_and_maps_it(fakes):
     good = video("hnswv", "HNSW graph indexing", "graph based approximate nearest neighbour index hnsw")
-    search = FakeSearch([])                                              # the web has nothing
+    search = FakeSearch([])
     deps, store, provider, ledger = rig(search=search, videos=[good])
     counts = go(deps)
     assert counts["outcomes"] == {"rag.hnsw": "youtube_search"} and store.segments["id-rag.hnsw"][0].youtube_id == "hnswv"
     assert provider.calls == ["hnswv"] and counts["youtube_searches"] == 1
-    assert asyncio.run(ledger.used("youtube_searches")) == 1               # counted in the ledger
+    assert asyncio.run(ledger.used("youtube_searches")) == 1
     assert "id-rag.hnsw" not in store.fallback
 
 
@@ -132,11 +131,11 @@ def test_the_youtube_search_cap_per_run_is_three_and_the_rest_fall_to_notes(fake
 
 def test_the_transcript_cap_per_run_limits_credits(fakes):
     names = ["alpha", "beta", "gamma"]
-    vids = [video(f"v{n}", f"{n} hnsw explained", f"{n} hnsw {n} {n}") for n in names]          # each concept matches its OWN video best
+    vids = [video(f"v{n}", f"{n} hnsw explained", f"{n} hnsw {n} {n}") for n in names]
     many = tuple(concept(f"rag.hnsw.{n}", f"{n} hnsw", f"{n} hnsw {n} {n}") for n in names)
     deps, store, provider, _ = rig(concepts=many, search=FakeSearch([]), videos=vids)
     go(deps)
-    assert len(provider.calls) == get_limits().gap_fill.transcripts_per_run == 2                  # three searches, but only two credits
+    assert len(provider.calls) == get_limits().gap_fill.transcripts_per_run == 2
     assert sorted(provider.calls) == ["valpha", "vbeta"]
 
 
@@ -190,7 +189,7 @@ def test_stages_are_reported_in_order(fakes):
 
 
 def test_the_youtube_search_is_skipped_when_no_supadata_credit_is_left_so_no_units_are_wasted(fakes, monkeypatch):
-    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")                   # credits blocked, everything else allowed
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
     good = video("hnswv", "HNSW graph indexing", "hnsw")
     deps, store, provider, ledger = rig(search=FakeSearch([]), videos=[good])
     counts = go(deps)
@@ -209,7 +208,6 @@ def test_the_roadmap_credit_cap_stops_the_youtube_search_stage(fakes):
     assert deps.resolve.youtube.calls == [] and counts["youtube_search_skipped_no_credits"] == 1 and counts["outcomes"] == {"rag.hnsw": "note"}
 
 
-# ---------------------------------------------------------------- video_only mode (review loop's retry of article-only gaps)
 
 def with_article(store, cid="id-rag.hnsw"):
     store.fallback[cid] = [FallbackItem(kind="article", title="HNSW guide", url="https://blog.example/hnsw", summary="Our summary.")]
@@ -222,7 +220,7 @@ def test_video_only_finds_a_video_for_an_article_only_concept_and_makes_no_web_s
     with_article(store)
     counts = go(deps, only_concept_ids={"id-rag.hnsw"}, video_only=True)
     assert counts["outcomes"] == {"rag.hnsw": "youtube_search"} and search.queries == [] and fakes["notes"] == 0 and fakes["articles"] == 0
-    assert store.segments["id-rag.hnsw"] and "id-rag.hnsw" not in store.fallback            # the video replaced the article
+    assert store.segments["id-rag.hnsw"] and "id-rag.hnsw" not in store.fallback
 
 
 def test_video_only_keeps_the_article_when_no_video_is_found(fakes):
@@ -230,7 +228,7 @@ def test_video_only_keeps_the_article_when_no_video_is_found(fakes):
     with_article(store, "id-rag.sourdough")
     counts = go(deps, only_concept_ids={"id-rag.sourdough"}, video_only=True)
     assert counts["outcomes"] == {} and store.fallback["id-rag.sourdough"][0].kind == "article" and fakes["notes"] == 0
-    assert counts["youtube_searches"] == 1                                    # it did try
+    assert counts["youtube_searches"] == 1
 
 
 def test_video_only_without_credits_changes_nothing_and_spends_nothing(fakes, monkeypatch):
