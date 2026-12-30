@@ -1,6 +1,3 @@
-/**
- * projects/page.tsx - the "Projects" screen: the learner's projects and adding one.
- */
 import { Projects } from "@/components/Projects";
 import { RequireAuth } from "@/components/RequireAuth";
 

@@ -1,6 +1,3 @@
-/**
- * settings/page.tsx - the Settings screen: provider, key, models, thinking level (the form is a client component), and the way to "My data".
- */
 import Link from "next/link";
 import { SettingsForm } from "@/components/SettingsForm";
 

@@ -1,6 +1,3 @@
-/**
- * roadmaps/page.tsx - the "My roadmaps" screen: every roadmap of the current learner with its status and progress.
- */
 import { MyRoadmaps } from "@/components/MyRoadmaps";
 import { RequireAuth } from "@/components/RequireAuth";
 

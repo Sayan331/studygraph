@@ -1,6 +1,3 @@
-/**
- * projects/[id]/page.tsx - one project and its question chains.
- */
 import { ProjectScreen } from "@/components/ProjectScreen";
 import { RequireAuth } from "@/components/RequireAuth";
 

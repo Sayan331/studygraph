@@ -1,6 +1,3 @@
-/**
- * new/page.tsx - the New roadmap screen. The form is a client component (NewEntry chooses which); Suspense is required because it reads the address (?job=...).
- */
 import { Suspense } from "react";
 import { NewEntry } from "@/components/NewEntry";
 import { RequireAuth } from "@/components/RequireAuth";

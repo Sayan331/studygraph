@@ -1,6 +1,3 @@
-/**
- * samples/page.tsx - "Sample roadmaps": choose one of the public roadmaps. Open to everybody, signed in or not.
- */
 import type { Metadata } from "next";
 import { SampleChoice } from "@/components/SampleChoice";
 

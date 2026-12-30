@@ -1,6 +1,3 @@
-/**
- * sign-in/page.tsx - the sign-in screen (GitHub or an email link). Anyone may open it; the form is a client component.
- */
 import { SignInForm } from "@/components/SignInForm";
 
 export default function SignInPage() {

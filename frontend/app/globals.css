@@ -1,14 +1,7 @@
 @import "tailwindcss";
 
-/*
- * globals.css - the StudyGraph look (redesign of 20 Dec 2026, from a Webflow template; tokens measured from it).
- * - Page #121116, cards #1C1825 with a 0.8px rgba(255,255,255,.12) border and 24px radius, one accent: purple #6B4CEB, used sparingly.
- * - Text white, secondary #C3C3C3. Deep navy #0B1023 / #02071A for dark text on white sections and on white buttons.
- * - Accent text on dark backgrounds uses the lighter tint #B3A3FF (same hue) because #6B4CEB itself is below 4.5:1 there.
- * Module hues for the graph live in lib/theme.ts (softened to sit inside this palette).
- */
 :root {
-  color-scheme: dark;   /* scrollbars and native form controls are drawn for a dark page */
+  color-scheme: dark;   /* Match native controls and scrollbars to the dark theme. */
   --bg: #121116;
   --panel: #1c1825;
   --panel-2: #241f31;
@@ -47,7 +40,6 @@ html { scroll-behavior: smooth; }
 }
 
 @layer components {
-  /* Primary = white pill with near-black text, slight scale-up on hover (template: radius 60px, padding 12px 24px, weight 500). */
   .btn-primary {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
     border-radius: 60px; padding: 12px 24px; background: #fff; color: var(--ink); font-weight: 500; line-height: 1.5;
@@ -55,7 +47,6 @@ html { scroll-behavior: smooth; }
   }
   .btn-primary:hover:not(:disabled) { transform: scale(1.04); }
   .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
-  /* Secondary = transparent with a subtle white border. */
   .btn-secondary {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
     border-radius: 60px; padding: 11px 23px; border: 1px solid var(--line-strong); background: transparent; color: #fff; font-weight: 500; line-height: 1.5;
@@ -65,11 +56,8 @@ html { scroll-behavior: smooth; }
   .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-sm { padding: 8px 18px; font-size: 0.875rem; }
   .btn-secondary.btn-sm { padding: 7px 17px; }
-  /* Card: the template's surface. */
   .card { background: var(--panel); border: 0.8px solid var(--line); border-radius: 24px; }
-  /* Small pill label above section titles ("How it works"). */
   .pill { display: inline-flex; align-items: center; border-radius: 60px; border: 0.8px solid var(--line-strong); background: rgba(255, 255, 255, 0.06); padding: 8px 20px; font-size: 0.95rem; font-weight: 500; }
-  /* Headings with the template's metrics (scaled on phones). */
   .h1-display { font-size: clamp(2.6rem, 7.2vw, 4.5rem); line-height: 1; letter-spacing: -0.06em; font-weight: 400; }
   .h2-display { font-size: clamp(2.1rem, 5.6vw, 3.75rem); line-height: 1.2; letter-spacing: -0.035em; font-weight: 400; }
   .h3-display { font-size: 1.5rem; line-height: 1.33; letter-spacing: -0.035em; font-weight: 400; }
@@ -83,11 +71,7 @@ html { scroll-behavior: smooth; }
   .btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { transform: none; }
 }
 
-/*
- * The knowledge graph's canvas (not the landing page's pictures): soft dark purple with a faint dot pattern. The dots are painted in screen
- * pixels, so they look the same at every zoom; the module bands are half-transparent so the dots show through them.
- * GraphView sets data-detail and the --zoom / --line-scale / --title-size values from the current zoom.
- */
+/* Keep graph dots fixed in screen pixels across zoom levels. */
 .graph-canvas {
   --canvas: #1b1631;
   --halo: #221c3a;
@@ -109,14 +93,13 @@ html { scroll-behavior: smooth; }
 [data-detail="overview"] .concept:hover .concept-label,
 [data-detail="overview"] .concept:focus-within .concept-label,
 [data-detail="overview"] .concept-selected .concept-label { opacity: 1; transform: translateX(-50%) scale(calc(0.85 / var(--zoom, 1))); }
-/* the pointed concept's enlarged name must sit above its neighbours */
+/* Keep active labels above neighboring nodes. */
 [data-detail="overview"] .react-flow__node-concept:hover, [data-detail="overview"] .react-flow__node-concept:focus-within { z-index: 20 !important; }
-[data-detail="overview"] .lane-title { opacity: 0; visibility: hidden; }            /* hidden also takes the button out of reach: too small to click */
+[data-detail="overview"] .lane-title { opacity: 0; visibility: hidden; }            /* Hide the small button from keyboard navigation. */
 [data-detail="overview"] .lane-title button { pointer-events: none; }
 [data-detail="overview"] .lane-overview { opacity: 1; visibility: visible; padding: 0 0.4em; border-radius: 0.4em; background: rgba(27, 22, 49, 0.88); }
-[data-detail="overview"] .graph-minimap { display: none; }                           /* the whole roadmap is already on screen */
+[data-detail="overview"] .graph-minimap { display: none; }                           /* The fitted view already shows the full roadmap. */
 
-/* React Flow controls and minimap in the app palette. */
 .react-flow__controls { border-radius: 14px; overflow: hidden; border: 0.8px solid var(--line); box-shadow: none; }
 .react-flow__controls-button { background: var(--panel); color: #fff; border-bottom: 0.8px solid var(--line); width: 32px; height: 32px; }
 .react-flow__controls-button:hover { background: var(--panel-2); }

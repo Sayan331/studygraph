@@ -1,6 +1,3 @@
-/**
- * auth/callback/page.tsx - where sign-in links arrive (GitHub's return trip and the email link). See components/AuthCallback.tsx.
- */
 import { AuthCallback } from "@/components/AuthCallback";
 
 export default function CallbackPage() {

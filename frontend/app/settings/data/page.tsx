@@ -1,6 +1,3 @@
-/**
- * settings/data/page.tsx - the "My data" screen: what is stored for the signed-in learner, and deleting it.
- */
 import { MyData } from "@/components/MyData";
 import { RequireAuth } from "@/components/RequireAuth";
 
