@@ -1,15 +1,4 @@
-"""
-smoke_erase_db.py - deleting, proven on the real database server, on COPIES of the tables, and rolled back.
-
-Why this file exists: the unit tests cannot show that the delete leaves no word behind in any table, that the limits count the same afterwards, or
-that the database really refuses a late write. This does, without applying migration 014 and without touching a live row:
-- Inside one transaction that is always rolled back, it makes TEMPORARY copies of the tables. Postgres looks in temporary tables first, so the
-  app's own SQL uses the copies. The live tables are only read from, and never locked against the site.
-- The copies are made as the tables were before 014; then 014's real SQL runs on them, and at the end its real undo.
-- Everything in the copies is made up. Each roadmap's text carries its own marker word, so what is left of it can be searched for in every table.
-Not covered here: two requests at the very same moment (temporary tables belong to one connection).
-No quota is used. Run from backend/:  python -m scripts.smoke_erase_db   (exit 1 if a check fails)
-"""
+"""Check roadmap erasure against rolled-back temporary tables."""
 import asyncio
 import json
 import re
@@ -31,12 +20,11 @@ MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "014_m10_storag
 OLD_TABLES = ("roadmaps", "modules", "concepts", "concept_edges", "path_steps", "progress", "learner_profiles", "jobs", "concept_candidates",
               "roadmap_versions", "market_snapshots", "segment_judgements", "profiles", "usage_counters")
 NEW_TABLES = ("roadmap_stages", "projects", "project_questions")
-STUCK = 30                                                                    # minutes without a sign of life
+STUCK = 30                                                                    # Minutes without a heartbeat.
 
 
 def statements(sql: str) -> list[str]:
-    """The SQL's statements for the temporary copies: no comments, no begin/commit, `public.` pointed at the temporary schema (the updated_at
-    helper stays the real one), and no link to the accounts table (a temporary table may not point at a permanent one)."""
+    """Split migration SQL without breaking function bodies."""
     code = "\n".join(re.sub(r"--.*", "", line) for line in sql.splitlines())
     code = re.sub(r"public\.(?!set_updated_at)(?=\w)", "pg_temp.", code).replace("references auth.users(id) on delete cascade", "")
     parts, current, quoted = [], "", False
@@ -68,16 +56,15 @@ async def columns(session) -> set[str]:
 
 
 async def make_copies(session, sql: str) -> set[str]:
-    """Temporary copies of the tables as they were before 014, then 014 on them. Returns the columns they had before it."""
+    """Create temporary table copies and return their original columns."""
     for table in OLD_TABLES:
         await session.execute(text(f"create temporary table {table} (like public.{table} including all) on commit drop"))
-    # If 014 has been applied to the live database by now, take its additions off the copies first, so it can run on them again.
     await session.execute(text("alter table pg_temp.roadmaps drop column if exists erased_at cascade, drop column if exists analysis cascade"))
     await session.execute(text("alter table pg_temp.concepts drop column if exists seen_in"))
     cascades = [*CASCADES, ("concept_candidates", "concept_id", "concepts"), ("roadmap_versions", "roadmap_id", "roadmaps")]
     for table, column, parent in cascades:
         await session.execute(text(f"alter table pg_temp.{table} add foreign key ({column}) references pg_temp.{parent}(id) on delete cascade"))
-    for table in ("roadmaps", "jobs", "progress"):                             # LIKE does not copy triggers, and the limits read updated_at
+    for table in ("roadmaps", "jobs", "progress"):                             # LIKE does not copy triggers.
         await session.execute(text(f"create trigger {table}_updated before update on pg_temp.{table} for each row execute function public.set_updated_at()"))
     before = await columns(session)
     for statement in statements(sql):
@@ -87,10 +74,10 @@ async def make_copies(session, sql: str) -> set[str]:
 
 async def seed(session, user: str, mark: str, *, status: str = "ready", sample: bool = False, curated: bool = False, modules: bool = True,
                topics: list[str] | None = None) -> str:
-    """One made-up roadmap with `mark` in every text column of every table that can hold its content."""
+    """Create a roadmap marked for later searches."""
     rid, m = str(uuid4()), f"{mark} text"
     j = json.dumps({"k": m})
-    listed = json.dumps([{"k": m, "minutes": 5}])                                             # segments, interview questions and practice items are lists
+    listed = json.dumps([{"k": m, "minutes": 5}])
     topics = topics or [f"{mark} topic"]
     await session.execute(
         text("""insert into roadmaps (id, user_id, title, topics, status, preferred_channels, intake, outline, plan, review, analysis, is_sample, origin)
@@ -146,7 +133,7 @@ async def seed(session, user: str, mark: str, *, status: str = "ready", sample: 
 
 
 async def left_of(session, mark: str) -> dict[str, int]:
-    """{table: rows that still contain the marker word}, over every copy."""
+    """Find copied rows that still contain a marker."""
     found = {}
     for table in (*OLD_TABLES, *NEW_TABLES):
         n = await scalar(session, f"select count(*) from {table} x where x::text ilike :m", m=f"%{mark}%")
@@ -156,7 +143,7 @@ async def left_of(session, mark: str) -> dict[str, int]:
 
 
 async def snapshot(session, only: str | None = None) -> dict[str, list[str]]:
-    """Every row of every copy as text; with `only`, the rows of one roadmap."""
+    """Return copied rows as text."""
     out = {}
     for table in (*OLD_TABLES, *NEW_TABLES):
         if only and table in ("market_snapshots", "segment_judgements", "profiles", "usage_counters"):
@@ -168,7 +155,7 @@ async def snapshot(session, only: str | None = None) -> dict[str, list[str]]:
 
 
 async def refused(factory, work) -> bool:
-    """True if the database refused the write because the roadmap was deleted."""
+    """Check whether a write was refused."""
     try:
         async with factory() as session, session.begin():
             await work(session)
@@ -178,7 +165,7 @@ async def refused(factory, work) -> bool:
 
 
 async def delete(factory, work) -> int | str:
-    """As the route does it: one transaction. Returns how many roadmaps were emptied, or the refusal's status."""
+    """Run an erase operation in one transaction."""
     try:
         async with factory() as session, session.begin():
             return await work(session)
@@ -197,7 +184,7 @@ async def one_roadmap(factory, owner: str, stranger: str, ids: dict[str, str]) -
     a = UUID(ids["full"])
     async with factory() as session:
         before = await snapshot(session)
-        # concept_edges and progress hold only ids, so no marker word can be in them; their rows are counted instead
+        # These tables hold only IDs, so count rows instead of searching text.
         texts = {*OLD_TABLES, *NEW_TABLES} - {"concept_edges", "progress", "profiles", "usage_counters"}
         check("the made-up roadmap's words are in every table that holds text", set(await left_of(session, "alpha")) == texts, await left_of(session, "alpha"))
         had = [len(before_one) for before_one in (await snapshot(session, only=ids["full"])).values()]
@@ -257,7 +244,7 @@ async def late_writes(factory, owner: str, ids: dict[str, str]) -> None:
         check(f"while a job is running, {label} is refused (409)", await delete(factory, work) == "409")
         async with factory() as session:
             check(f"and {label} changed nothing", await snapshot(session) == before)
-    async with factory() as session, session.begin():                           # silent for two hours: the server counts it as dead
+    async with factory() as session, session.begin():
         await session.execute(text("alter table jobs disable trigger jobs_updated"))
         await session.execute(text("update jobs set updated_at = now() - interval '2 hours' where id = cast(:j as uuid)"), {"j": str(job)})
         await session.execute(text("alter table jobs enable trigger jobs_updated"))
@@ -288,10 +275,10 @@ async def late_writes(factory, owner: str, ids: dict[str, str]) -> None:
     }
     for name, work in writes.items():
         check(f"refused: {name}", await refused(factory, work))
-    async with factory() as session, session.begin():                           # a late job's own row: what it spent stays, its words do not
+    async with factory() as session, session.begin():
         await repo.update_job(session, job, status="done", stage="bravo", error="internal: bravo",
                               counts={"web_credits_used": 4, "note": "bravo", "modules": 1})
-        await quota_repo.record_job_credits(session, str(job), 2, str(uuid4()))       # filed under the module's id, never its name
+        await quota_repo.record_job_credits(session, str(job), 2, str(uuid4()))       # Credits use a module ID, not its name.
     async with factory() as session:
         check("still no word of it in any table", await left_of(session, "bravo") == {}, await left_of(session, "bravo"))
         row = (await session.execute(text("select stage, error, counts->>'web_credits_used' as web, counts->>'credits_used' as credits from jobs where id = cast(:j as uuid)"),
@@ -378,7 +365,7 @@ async def everything(factory, owner: str, stranger: str, ids: dict[str, str]) ->
 async def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sql = MIGRATION.read_text(encoding="utf-8")
-    owner, stranger = str(uuid4()), str(uuid4())                       # the copies have no link to the accounts table
+    owner, stranger = str(uuid4()), str(uuid4())                       # Temporary copies cannot reference auth.users.
     public_columns = "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public'"
     async with engine.connect() as conn:
         public_before = {r[0] for r in await conn.execute(text(public_columns))}
