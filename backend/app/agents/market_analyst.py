@@ -1,17 +1,4 @@
-"""
-market_analyst.py - the market analyst agent.
-
-Why this file exists:
-- For a domain and target role, lists the skills employers test most, each with a weight (0-1)
-  and a trend. The architect uses the weights to decide where to go deeper.
-- Without web search (no key, a refused or failed search, no results) the model uses its own knowledge and CODE sets
-  verified=False and clears sources, so a saved snapshot can never claim to be live market data (an old rule, kept).
-- With web search: code runs at most `QUERIES` searches, shows the model numbered sources (title, site and the
-  provider's short snippet, never stored), and the model lists the refs it relied on. CODE maps those refs to the real URLs; unknown
-  refs and anything that is not one of ours are dropped. `verified` is True only if at least one real source was cited. The snapshot is
-  still the model's synthesis of snippets, so "verified" means "informed by these sources", not "every skill was checked".
-Cheap tier: this is recall and ranking, not deep reasoning. Snapshots get cached per domain later.
-"""
+"""Summarize market demand for one learning domain."""
 import logging
 from urllib.parse import urlparse
 
@@ -48,7 +35,6 @@ def sources_block(results: list[SearchResult]) -> str:
 
 
 def cited_urls(cited: list[str], results: list[SearchResult]) -> list[str]:
-    """Map the model's refs (s1, s2, ...) to our real URLs. Anything that is not one of our refs is dropped."""
     urls: list[str] = []
     for ref in cited:
         ref = ref.strip().lower()
@@ -61,7 +47,7 @@ async def analyse(
     domain: str, target_role: str, *, provider: str, api_key: str, search: WebSearchProvider | None = None,
     patience: Patience = "interactive", attempts: int = 1,
 ) -> StructuredResult[MarketSnapshot]:
-    """Skill-demand snapshot for one domain: from web sources when `search` works, otherwise from the model's own knowledge (unverified)."""
+    """Summarize skill demand using web sources or model knowledge."""
     results = await _find_sources(domain, target_role, search) if search is not None else []
     user = f"<domain>{domain}</domain>\n<role>{target_role or 'not specified'}</role>" + (sources_block(results) if results else "")
     result = await generate_structured(
@@ -73,10 +59,10 @@ async def analyse(
         tier="cheap",
         max_tokens=3072,
         patience=patience,
-        attempts=attempts,          # only the model is asked again: the web searches above are not repeated
+        attempts=attempts,          # Retry the model call without repeating web searches.
     )
 
-    # Code owns these fields: the model must not decide what counts as verified.
+    # Code determines which fields count as verified.
     snapshot = result.value
     snapshot.domain = domain
     snapshot.sources = cited_urls(snapshot.sources, results)

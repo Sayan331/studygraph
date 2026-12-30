@@ -1,12 +1,4 @@
-"""
-projects.py - the four model steps of a project: find things, check the stated reasons, write one chain of questions, tidy the learner's own reason.
-
-Why this file exists:
-- Each step is one small request on the light model, with a fixed answer shape. The model has no tools: it cannot open a file, follow a link
-  or ask for anything; it only answers about the text it was given.
-- All project text goes inside tags in the user message. Text that tries to look like one of those tags is defused, so a README cannot "close"
-  its block and speak as an instruction.
-"""
+"""Find project evidence and build interview question chains."""
 import json
 import re
 from dataclasses import dataclass
@@ -22,7 +14,7 @@ _OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:files|file|note|decisions|chain|find
 
 
 def inside(tag: str, text: str, attributes: str = "") -> str:
-    """`text` wrapped in <tag>; a look-alike tag inside it is turned into a harmless character."""
+    """Wrap text in a tag and escape nested tag lookalikes."""
     return f"<{tag}{attributes}>\n{_OUR_TAGS.sub('‹', text)}\n</{tag}>"
 
 
@@ -52,7 +44,7 @@ async def find(model: Model, sources: dict[str, str], note: str) -> FindingsAnsw
 
 
 async def check_reasons(model: Model, findings: list[Finding]) -> set[str]:
-    """The ids of decisions whose passage really states why. No passage to check: no request."""
+    """Keep only decisions with evidence for their reason."""
     with_reason = [f for f in findings if f.reason]
     if not with_reason:
         return set()
@@ -68,7 +60,6 @@ def _finding_line(f: Finding) -> str:
 
 async def write_chain(model: Model, chain: str, findings: list[Finding], *, sources: dict[str, str], note: str, already_asked: list[str],
                       count: int) -> list[QuestionAnswer]:
-    """Questions of one kind, written with the files in view. For a project without code the "files" are the learner's own answers."""
     parts = [inside("chain", f"{chains.TITLES[chain]} ({chain}). Questions wanted: {count}. Each asks about {chains.ANGLES[chain]}."),
              inside("findings", "\n".join(map(_finding_line, findings))), files_block(sources)]
     if note.strip():
@@ -80,6 +71,6 @@ async def write_chain(model: Model, chain: str, findings: list[Finding], *, sour
 
 
 async def rewrite(model: Model, question: str, reason: str) -> str:
-    """The learner's reason with its grammar put right. The model is given nothing else it could add from."""
+    """Correct the learner’s grammar without adding project facts."""
     user = "\n".join([inside("question", question), inside("reason", reason)])
     return (await model.ask(RewriteAnswer, "project_my_reason", user, 2000)).answer

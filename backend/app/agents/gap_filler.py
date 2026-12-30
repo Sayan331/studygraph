@@ -1,14 +1,4 @@
-"""
-gap_filler.py - the two small LLM jobs of the gap filler: pick useful web articles, and write a clearly labelled note.
-
-Why this file exists:
-- Searching and fetching are done by code (websearch.py, YouTube client, ledger). The model only judges snippets and writes short text.
-- Articles: the model sees titles, links and the provider's short snippets (never a full page) and returns picks. Code keeps only real refs
-  with relevance >= 2, drops YouTube links (videos have their own stage), de-duplicates, cuts lengths and builds the `FallbackItem`s.
-  Our item holds a link, a section and OUR OWN summary: no page text.
-- Note: the last resort. It is always labelled `NOTE_LABEL` so the learner can tell it from a real source.
-- Both calls are cheap-tier and run inside background jobs only (rule: strong tier only in jobs; interactive never).
-"""
+"""Find sources and write notes for uncovered concepts."""
 import re
 from urllib.parse import urlparse
 
@@ -31,20 +21,17 @@ def _host(url: str) -> str:
 
 
 def host_matches(host: str, domains: list[str]) -> bool:
-    """True if `host` is one of `domains` or a subdomain of one (udemy.com matches www.udemy.com and business.udemy.com)."""
     return any(host == d or host.endswith("." + d) for d in (x.lower().removeprefix("www.") for x in domains))
 
 
 def is_preferred(url: str) -> bool:
-    """Official docs, engineering blogs and well-known references (limits.yaml gap_fill.preferred_*)."""
     cfg = get_limits().gap_fill
     host = _host(url)
     return host_matches(host, cfg.preferred_domains) or host.split(".")[0] in cfg.preferred_host_prefixes
 
 
 def usable_results(results: list[SearchResult]) -> list[SearchResult]:
-    """Web results worth showing to the model: not YouTube (videos have their own stage), not a course-sales or paywalled site, no repeats.
-    Preferred sources come first (stable: the provider's order is kept inside each group), so they also win ties."""
+    """Filter web results to sources suitable for notes."""
     blocked = get_limits().gap_fill.blocked_domains
     seen: set[str] = set()
     out = []
@@ -62,7 +49,7 @@ def _site_words(host: str) -> set[str]:
 
 
 def is_site_name_only(title: str, url: str) -> bool:
-    """True for titles like "Medium", "Medium.com" or "Towards Data Science | Medium": the title says where, not what."""
+    """Detect titles that name only the site."""
     words = re.sub(r"[^a-z0-9 ]+", " ", title.lower()).split()
     if not words:
         return True
@@ -71,16 +58,16 @@ def is_site_name_only(title: str, url: str) -> bool:
 
 
 def title_from_url(url: str) -> str:
-    """A readable title from the last path segment (".../intro-to-hnsw-3f9a8b2c1d" -> "Intro to hnsw"), or "" if there is none."""
+    """Build a fallback title from a URL path."""
     slug = [s for s in urlparse(url).path.split("/") if s][-1:] or [""]
     text = re.sub(r"\.(html?|php|aspx?)$", "", slug[0])
-    text = re.sub(r"[-_ ]*[0-9a-f]{10,12}$", "", text)                       # Medium's trailing hex id
+    text = re.sub(r"[-_ ]*[0-9a-f]{10,12}$", "", text)                       # Remove Medium’s trailing hexadecimal ID.
     words = [w for w in re.split(r"[-_+ ]+", text) if w and not w.isdigit()]
     return " ".join(words).capitalize() if len(words) >= 2 else ""
 
 
 def real_title(title: str, url: str, section: str) -> str:
-    """The page's own title, unless that is only the site's name; then the section heading the model named, else a title from the link."""
+    """Choose a useful title from page metadata or headings."""
     if not is_site_name_only(title, url):
         return title.strip()
     return section.strip() or title_from_url(url) or title.strip()
@@ -94,7 +81,7 @@ def build_article_message(concept: Concept, results: list[SearchResult]) -> str:
 
 
 def reconcile_articles(shown: list[SearchResult], picks: ArticlePicks, max_items: int) -> list[FallbackItem]:
-    """`shown` is exactly the list the model saw (r1 = shown[0]). Keep real refs, relevance >= 2, best first, no repeats."""
+    """Keep relevant article refs that the model actually saw."""
     items: list[FallbackItem] = []
     seen: set[int] = set()
     for pick in sorted(picks.picks, key=lambda p: (-p.relevance, not is_preferred(shown[int(p.ref[1:]) - 1].url) if p.ref[1:].isdigit() and 0 < int(p.ref[1:]) <= len(shown) else True)):
@@ -117,7 +104,7 @@ def reconcile_articles(shown: list[SearchResult], picks: ArticlePicks, max_items
 async def run_article_picker(concept: Concept, results: list[SearchResult], *, provider: str, api_key: str, max_items: int) -> list[FallbackItem]:
     shown = usable_results(results)
     if not shown:
-        return []                                                       # nothing to judge: no LLM call
+        return []
     result = await generate_structured(
         ArticlePicks, provider=provider, api_key=api_key, system=load_prompt("gap_filler_articles"),
         user=build_article_message(concept, results), tier="cheap", max_tokens=2048, patience="background")

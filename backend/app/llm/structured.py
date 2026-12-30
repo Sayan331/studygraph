@@ -1,19 +1,4 @@
-"""
-structured.py - ask an LLM for JSON and get back a validated Pydantic object.
-
-Why this file exists:
-- Agents need data, not prose. This shows the model the exact JSON Schema of the class we
-  want, parses its reply, and validates it with Pydantic.
-- If the reply is broken (bad JSON, missing fields, broken references), the specific problems
-  are sent back to the model ONCE to fix. A second failure raises LLMError(kind="bad_output")
-  rather than letting half-valid data into the system.
-- A reply cut off at max_tokens (finish_reason "length") raises kind="truncated" at once, with
-  NO repair call: the repair prompt would contain the cut-off text, grow the input, and hit the
-  same limit again, burning a slow strong request.
-- A caller can ask for more than one try (`attempts`). A new try starts from the original question, after
-  a wrong answer (also the repair failed), a cut-off one (with more room) or a timeout. Default: one try.
-- Every LLM call made is returned too, so callers can count tokens and time.
-"""
+"""Generate and validate structured model responses."""
 import json
 import logging
 import re
@@ -27,9 +12,8 @@ from app.llm.gateway import LLMError, LLMResult, Patience, Thinking, Tier, compl
 T = TypeVar("T", bound=BaseModel)
 
 log = logging.getLogger("studygraph.llm")
-AGAIN_KINDS = {"bad_output", "truncated", "timeout"}      # a fresh try can fix these; overloads are retried by the gateway itself
+AGAIN_KINDS = {"bad_output", "truncated", "timeout"}
 
-# Some models wrap JSON in ```json ... ``` despite being told not to; strip that.
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 
@@ -60,7 +44,7 @@ def _parse(text: str) -> object:
 
 
 def _describe(exc: Exception) -> str:
-    """Turn a parsing or validation error into short lines the model can act on."""
+    """Summarize a validation error for a repair request."""
     if isinstance(exc, ValidationError):
         lines = []
         for err in exc.errors()[:20]:
@@ -71,7 +55,7 @@ def _describe(exc: Exception) -> str:
 
 
 async def generate_structured(schema: type[T], *, attempts: int = 1, max_tokens: int = 4096, **kwargs) -> StructuredResult[T]:
-    """Ask for JSON matching `schema`, at most `attempts` times; each try validates and repairs once. See `_ask` for the other arguments."""
+    """Generate a validated response and repair format errors once."""
     for attempt in range(1, attempts):
         try:
             return await _ask(schema, max_tokens=max_tokens, **kwargs)
@@ -100,7 +84,6 @@ async def _ask(
     patience: Patience = "interactive",
     retry_waits: list[float] | None = None,
 ) -> StructuredResult[T]:
-    """Ask for JSON matching `schema`; validate; repair once if needed."""
     schema_text = json.dumps(schema.model_json_schema(), separators=(",", ":"))
     messages = [
         {
@@ -147,7 +130,6 @@ async def _ask(
                     f"The model's answer did not match the expected format after one repair attempt:\n{problems}",
                     "bad_output",
                 ) from None
-            # Show the model its own answer and exactly what was wrong with it.
             messages = messages + [
                 {"role": "assistant", "content": result.text},
                 {
@@ -157,4 +139,4 @@ async def _ask(
                 },
             ]
 
-    raise LLMError("Structured generation failed.", "bad_output")  # not reached
+    raise LLMError("Structured generation failed.", "bad_output")

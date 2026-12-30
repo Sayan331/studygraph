@@ -1,10 +1,4 @@
-"""
-planner_prompts.py - the system prompt of each step of the area-by-area planner.
-
-Why this file exists: several planner prompts have a {{goal}} hole that code fills, so the model never reads the rules of a goal it is not
-planning for. Two prompts also have a version for a learner who says they are a beginner, and code (never the model) chooses it. Today every plan
-is for ONE subject and a job interview. The prompts for an exam goal and for a job role are in config/prompts too, but nothing chooses them yet.
-"""
+"""Build system prompts for area-by-area planning."""
 from typing import Literal
 
 from app.llm.prompts import load_prompt, render
@@ -13,7 +7,7 @@ Step = Literal["areas", "topics", "course_list", "editor", "priority", "links", 
 
 
 def system_prompt(step: Step, *, beginner: bool = False, starter: bool = False) -> str:
-    """`beginner`: the learner says they are one in something the subject needs. `starter`: the topics of a starter area are asked."""
+    """Build the system prompt for one planning step."""
     goal = load_prompt("planner_goal_placement").strip()
     learner = "beginner" if beginner else "usual"
     if step == "areas":

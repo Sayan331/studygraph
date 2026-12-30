@@ -1,12 +1,4 @@
-"""
-subjects.py - the three model steps of the subject form: find subjects, fit a prepared subject to one person, write notes for added topics.
-
-Why this file exists:
-- Each step is one small request on the light model with a fixed answer shape. The model has no tools.
-- Every text of the form goes inside tags in the user message. A look-alike tag inside it is defused, so a job description cannot "close" its
-  block and speak as an instruction.
-- What the model answers is only a proposal: algorithms/subjects.py and algorithms/personal.py decide what is kept.
-"""
+"""Plan subjects, personal adaptations, and added topic notes."""
 import json
 import re
 from dataclasses import dataclass
@@ -70,7 +62,7 @@ def notes_message(subject: str, wanted: list[tuple[str, str]]) -> str:
 
 
 def shared_message(pairs: list[tuple[str, str, str]]) -> str:
-    """`pairs`: (topic of the new subject, earlier topic, the earlier topic's subject)."""
+    """Build the prompt for topics shared with earlier subjects."""
     listed = "\n".join(json.dumps({"n": n, "new": new, "earlier": old, "earlier_subject": subject}, ensure_ascii=False)
                        for n, (new, old, subject) in enumerate(pairs, 1))
     return inside("pairs", listed)
