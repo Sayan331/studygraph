@@ -21,7 +21,7 @@ def dot(a, b):
 def test_fake_vectors_are_deterministic_unit_length_and_right_size():
     fake = FakeEmbedder()
     a, a2 = asyncio.run(fake.embed(["Chunking in RAG"])), asyncio.run(FakeEmbedder().embed(["chunking in rag!"]))
-    assert len(a[0]) == 384 and a == a2                      # case and punctuation do not matter
+    assert len(a[0]) == 384 and a == a2
     assert math.isclose(dot(a[0], a[0]), 1.0, rel_tol=1e-9)
     assert asyncio.run(fake.embed([])) == []
 
@@ -45,9 +45,6 @@ def test_fast_embedder_reads_its_settings_from_limits_without_loading_the_model(
 @pytest.mark.skipif(os.environ.get("RUN_SLOW") != "1", reason="loads the real model; set RUN_SLOW=1")
 def test_real_model_gives_384_unit_vectors_and_sensible_similarity():
     real = FastEmbedder()
-    # Measured 19 Dec: a bare acronym ("RAG") is ambiguous for this model (0.474 to the RAG sentence vs 0.481 to a
-    # cookie recipe: no signal). Concept queries must carry words, so the mapper always embeds
-    # title + description + key terms, never a bare name (see plan, retrieval step).
     q, rel, unrel = asyncio.run(real.embed([
         "Retrieval-augmented generation (RAG). Combines a retriever with a generator so answers cite sources. Key terms: retriever, context, grounding",
         "Retrieval-augmented generation grounds a language model's answer in retrieved documents",
