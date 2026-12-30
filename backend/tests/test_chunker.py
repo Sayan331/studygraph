@@ -38,10 +38,8 @@ def check_guarantees(segments, chunks, lim=LIM):
         biggest_single = max((s.end_s - s.start_s for s in cleaned if s.start_s >= c.start_s and s.end_s <= c.end_s), default=0)
         assert c.end_s - c.start_s <= max(lim.max_seconds, biggest_single) + 1e-9
         assert c.text.strip()
-    # no gaps: each chunk starts at or before the previous chunk's end
     for a, b in zip(chunks, chunks[1:]):
         assert b.start_s <= a.end_s + 1e-9
-    # no lost lines: every cleaned line lies inside at least one chunk's time span and text
     for s in cleaned:
         assert any(c.start_s <= s.start_s + 1e-9 and s.end_s <= c.end_s + 1e-9 and s.text in c.text for c in chunks), s
 
@@ -60,7 +58,7 @@ def test_consecutive_chunks_overlap_by_about_fifteen_seconds():
     chunks = chunk_transcript(lecture(10), LIM)
     for a, b in zip(chunks, chunks[1:]):
         overlap = a.end_s - b.start_s
-        assert 0 <= overlap <= 15 + 4          # the overlap window plus at most one caption line
+        assert 0 <= overlap <= 15 + 4
 
 
 def test_automatic_captions_without_punctuation_still_chunk():
@@ -68,7 +66,7 @@ def test_automatic_captions_without_punctuation_still_chunk():
     chunks = chunk_transcript(segments, LIM)
     check_guarantees(segments, chunks)
     assert all(c.end_s - c.start_s <= 90 for c in chunks)
-    assert max(c.end_s - c.start_s for c in chunks) >= 84         # fills the window, does not cut early
+    assert max(c.end_s - c.start_s for c in chunks) >= 84
 
 
 def test_short_transcript_is_one_chunk_and_empty_is_none():
