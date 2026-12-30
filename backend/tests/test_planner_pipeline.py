@@ -85,7 +85,7 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     assert 0 < len(must) <= 0.4 * len(graph.concepts)
     assert all(db.priorities[e.source][0] in ("must", "good") for e in graph.edges if db.priorities[e.target][0] == "must")
     record = db.plan["result"]
-    assert record["source"] == "model only" and record["basic"] is True
+    assert record["source"] == "model only" and record["basic"] is False
     strong = gateway.load_models()["gemini"]["strong"]
     assert record["areas_model"] == record["editor_model"] == strong and record["fallbacks"] == {}
     assert set(record["models"]) == ({"areas", "links", "editor"} | {k for k in db.plan if k.startswith(("topics.", "second.", "priority.", "detail."))})
@@ -301,7 +301,7 @@ def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, p
     for step, tier, thinking in [("topics", writer_tier, "medium"), ("course", writer_tier, "medium"), ("editor", "strong", "medium"),
                                  ("priority", "cheap", None), ("links", "cheap", None), ("areas", "strong", "medium")]:
         assert {(r["model"], r["thinking"]) for r in model.calls(step)} == {(models[tier], thinking)}, step
-    assert db.plan["result"]["basic"] is (writer_tier == "cheap")
+    assert db.plan["result"]["basic"] is False
 
 
 # ---------- stop after every saved step, then retry ----------

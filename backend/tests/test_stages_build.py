@@ -95,9 +95,11 @@ def test_levels_about_other_subjects_are_not_shown_to_one_stage():
 
 # ---------------------------------------------------------------- a build that goes through
 
-def test_three_subjects_become_three_planned_stages(store, model):  # noqa: F811
+def test_three_subjects_become_three_planned_stages(store, model, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(get_settings(), "new_planner", False)
     plain(store, model, "Python", "Databases", "System Design")
     assert store.states() == {"python": "ready", "databases": "ready", "system-design": "ready"} and store.status == "ready"
+    assert store.plan["planner"] == "architect"
     whole(store)
     counts = store.job()["counts"]
     assert store.job()["status"] == "done" and counts["stages_planned"] == 3 and counts["stages_ready"] == 3
@@ -230,6 +232,7 @@ def test_the_strong_models_daily_limit_pauses_before_the_next_subject(store, mod
     model.script = lambda step, user: "quota_exhausted" if step == "ConceptOutline" and STRONG in model_of(model) else None
     plain(store, model, "Python", "Databases", "Git")
     assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"} and store.stage("python")["basic"] is True
+    assert [s["basic"] for s in plan_of(store)["subjects"]] == [True, False, False]
     plan = plan_of(store)
     assert plan["pause"] == "strong" and plan["can_continue"] is True
     before = len(model.requests)
@@ -483,6 +486,7 @@ def test_the_area_planner_plans_each_subject_without_notes(store, model, monkeyp
     model.answers["SharedAnswer"] = {"pairs": []}
     plain(store, model, "Bicycle repair", "Bicycle touring")
     assert set(store.states().values()) == {"ready"} and store.plan["planner"] == "areas" and store.job()["status"] == "done"
+    assert all(s["basic"] is False for s in plan_of(store)["subjects"])
     assert not any(c["description"] for c in store.concepts) and "ExactDetails" not in {r["step"] for r in model.requests}
     saved = store.stage("bicycle-repair")["plan"]["saved"]
     assert "areas" in saved and "editor" in saved and saved is not store.stage("bicycle-touring")["plan"]["saved"]
