@@ -1,9 +1,4 @@
-"""
-test_gateway_quota.py - tests for how the gateway reacts to rate-limit errors.
-
-Why: a daily-quota 429 must stop at once (kind "quota_exhausted"), while a short rate limit or
-a 429 without a hint must still be retried. No network: `_call_once` is replaced by a fake.
-"""
+"""Tests gateway handling of provider quota hints."""
 import asyncio
 
 import pytest
@@ -25,7 +20,7 @@ def test_describe_wait():
 
 
 def _run_with_fake(monkeypatch, errors, patience="background"):
-    """Call _call_with_retries where each call raises the next error (or succeeds when none left)."""
+    """Run retries against a sequence of fake provider errors."""
     calls = {"n": 0}
     sleeps: list[float] = []
 

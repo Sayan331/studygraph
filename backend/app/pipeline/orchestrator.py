@@ -1,16 +1,4 @@
-"""
-orchestrator.py - one run for a whole roadmap: for each module resolve -> fill gaps -> build path, then the review loop.
-
-Why this file exists:
-- Before this graph, every stage was started by hand (three kinds of job per module). This is the single graph that does it all, as a LangGraph
-  `StateGraph`: typed state, a conditional loop over the modules, and a final review node.
-- The checkpoint is OUR OWN saved state, not a checkpointer library: every node first asks the database what is
-  already done (`module_progress`: steps resolved, steps built; `is_reviewed`) and skips it. So after a crash or a restart, running the same
-  request again repeats nothing that finished and loses nothing; transcripts, judgements and segments are cached by the stages themselves.
-- Each node is a thin call into the existing stage functions (injected as callables, so this file is tested with fakes). A quota or LLM error
-  in a stage stops the run and propagates to the job row; the fill and review stages record their own soft failures instead.
-- Counts are summed in code; the job row stage reads like "module 2/7: resolving".
-"""
+"""Runs each roadmap module through its stages."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -29,9 +17,9 @@ SUMMED = ("credits_used", "units_used", "web_credits_used", "transcripts_fetched
 
 @dataclass
 class ModuleProgress:
-    total: int          # steps in the module
-    resolved: int       # steps the resolver has run for (they have segments or are flagged a gap)
-    built: int          # steps the path builder has saved (`built_at`)
+    total: int
+    resolved: int       # Includes steps flagged as gaps.
+    built: int
 
     @property
     def resolved_all(self) -> bool:
@@ -48,7 +36,7 @@ class RunStore(Protocol):
     async def is_reviewed(self, roadmap_id: str) -> bool: ...
 
 
-Stage = Callable[[str], Awaitable[dict[str, Any]]]          # module_id -> counts
+Stage = Callable[[str], Awaitable[dict[str, Any]]]
 
 
 @dataclass
@@ -58,7 +46,7 @@ class OrchestratorDeps:
     fill: Stage
     build: Stage
     review: Callable[[], Awaitable[ReviewRecord]]
-    eager_modules: int | None = None            # None = the limits file's `run.eager_modules`; modules after the first N wait for the learner
+    eager_modules: int | None = None
 
 
 class RunState(TypedDict, total=False):
@@ -81,7 +69,6 @@ def _add(state: RunState, counts: dict[str, Any]) -> dict[str, int]:
 
 async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str, only_module: str | None = None,
                       on_stage: Callable[[str], Awaitable[None]] | None = None) -> dict[str, Any]:
-    """`only_module` = prepare exactly that module on demand (the learner pressed "Prepare this module"): no eager limit, no review."""
     async def stage(name: str) -> None:
         if on_stage:
             await on_stage(name)
@@ -95,7 +82,7 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str, 
             raise LookupError("That module is not part of this roadmap.")
         modules = [only_module]
     else:
-        modules = everything[:eager]        # the rest resolve on demand when the learner opens them (shared transcript library + lazy resolution)
+        modules = everything[:eager]        # Remaining modules are prepared on demand.
     total = len(modules)
 
     async def run_module(state: RunState) -> RunState:
@@ -109,7 +96,7 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str, 
             return {"index": n + 1, "modules_skipped": state.get("modules_skipped", 0) + 1}
         for name, call in (("resolve", deps.resolve), ("fill", deps.fill), ("build", deps.build)):
             if name == "resolve" and progress.resolved_all:
-                continue                                           # resolved before a restart: skip the (cached but slow) pass
+                continue                                           # Already resolved before restart.
             await stage(f"{label}: {'resolving' if name == 'resolve' else 'filling gaps' if name == 'fill' else 'building path'}")
             counts = await call(module_id)
             stages[f"{module_id}:{name}"] = {k: v for k, v in counts.items() if isinstance(v, (int, str))}
