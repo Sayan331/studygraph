@@ -1,19 +1,4 @@
-"""
-run_eval.py - measures a finished roadmap. It only READS the database (read-only transaction) and uses the local embedding model:
-no LLM, transcript or search call is made, so it costs nothing and cannot touch a quota. Roadmaps are built on the site beforehand.
-
-Why this file exists: the claims about the product (concept recall, coverage, watch time saved) need numbers anybody can re-check.
-
-Run from backend/ (the roadmap id is the one in the site's address):
-    python -m scripts.run_eval match    --gold rag --roadmap ID     writes a review file: which generated concept matches each gold one
-    python -m scripts.run_eval recall   --gold rag --roadmap ID     core recall (headline) and full recall from your verdicts
-    python -m scripts.run_eval metrics  --roadmap ID                study-order violations, coverage, watch time, cost and time
-    python -m scripts.run_eval segments --roadmap ID                writes 20 segments for you to watch and rate
-    python -m scripts.run_eval ratings  --roadmap ID                summary of your ratings
-    python -m scripts.run_eval snapshot --roadmap ID --snapshot FILE  saves the roadmap as it is now; add --snapshot FILE to any command
-                                                                    above to measure that copy instead of the database
-Gold lists: evals/gold/<name>.json (format in evals/gold/README.md). Output: evals/results/. A review file is never overwritten without --overwrite.
-"""
+"""Measure completed roadmaps."""
 import argparse
 import asyncio
 import csv
@@ -41,8 +26,6 @@ def _json(value):
 
 
 async def fetch_tables(roadmap_id: str) -> dict:
-    """One roadmap's rows exactly as stored, read in one read-only transaction: what a snapshot file holds and what every measurement is
-    computed from. No transcript text, no embedding and no user id is selected."""
     p = {"r": roadmap_id}
     async with engine.connect() as conn:
         await conn.execute(text("set transaction read only"))
@@ -54,7 +37,7 @@ async def fetch_tables(roadmap_id: str) -> dict:
                                             from roadmaps where id = cast(:r as uuid)""")}
         if not tables["roadmaps"]:
             raise SystemExit("No roadmap with that id.")
-        # to_jsonb, so that this also works before the column exists
+        # to_jsonb keeps this query compatible with schemas before the column exists.
         if (await rows("select to_jsonb(r)->>'origin' as origin from roadmaps r where id = cast(:r as uuid)"))[0]["origin"] == "curated":
             raise SystemExit("This roadmap was written by hand, so measuring it would say nothing about the planner: refused.")
         tables["learner_profiles"] = await rows("select profile, created_at from learner_profiles where roadmap_id = cast(:r as uuid)")
@@ -81,7 +64,7 @@ async def fetch_tables(roadmap_id: str) -> dict:
 
 
 def shape(tables: dict) -> dict:
-    """The rows of one roadmap (from the database or a snapshot file) as the measurements need them."""
+    """Shape roadmap rows for evaluation."""
     parsed, relevant = [], set()
     for row in tables["path_steps"]:
         shown, fallback = split_stored(_json(row["chosen_segments"]) or [])
@@ -116,7 +99,6 @@ def code_commit() -> str:
 
 
 async def save_snapshot(roadmap_id: str, path: Path) -> None:
-    """Keep the roadmap exactly as it is now, so that later hand corrections cannot change a published number. Never overwrites."""
     if path.exists():
         raise SystemExit(f"{path} already exists. A snapshot is never overwritten: choose another name.")
     tables = await fetch_tables(roadmap_id)
@@ -137,7 +119,7 @@ def load_gold(name: str) -> list[core.Gold]:
 
 
 def safe_cell(value):
-    """Titles come from a model or from YouTube: a text starting like a spreadsheet formula must stay text."""
+    """Escape values that spreadsheets could treat as formulas."""
     return "'" + value if isinstance(value, str) and value[:1] in ("=", "+", "-", "@") else value
 
 
@@ -158,7 +140,7 @@ def read_csv(path: Path) -> list[dict]:
     try:
         content = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        content = raw.decode("cp1252")                  # Excel saves plain "CSV" this way
+        content = raw.decode("cp1252")                  # Excel saves plain CSV as cp1252.
     return [{k: (v or "").removeprefix("'") for k, v in row.items() if k} for row in csv.DictReader(io.StringIO(content))]
 
 
@@ -181,7 +163,7 @@ async def run(args, embedder=None) -> None:
     if args.command == "snapshot":
         await save_snapshot(str(UUID(args.roadmap)), Path(args.snapshot))
         return
-    if args.snapshot:                                   # measure the saved copy: the database is not opened at all
+    if args.snapshot:
         saved = read_snapshot(Path(args.snapshot))
         if args.roadmap and str(UUID(args.roadmap)) != saved["roadmap"]:
             raise SystemExit("--roadmap and --snapshot are about different roadmaps.")
