@@ -170,8 +170,6 @@ def test_vetoing_a_follow_up_just_drops_it_and_an_unknown_ref_changes_nothing():
     assert same == chosen and none is None
 
 
-# ---------------------------------------------------------------- tie rule of 20 Dec: margin 0.02; coverage, then title similarity, then per minute
-
 LIM02 = LIM.model_copy(update={"score_tie_margin": 0.02})
 
 
