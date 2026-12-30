@@ -56,7 +56,7 @@ def test_duplicates_and_empty_summaries_are_dropped_and_long_text_is_cut():
 
 def test_article_text_is_never_part_of_the_item():
     out = reconcile_articles(RESULTS[:1], ArticlePicks(picks=[pick("r1")]), max_items=1)
-    assert "Hierarchical navigable" not in out[0].model_dump_json()               # the provider snippet is read, never stored
+    assert "Hierarchical navigable" not in out[0].model_dump_json()
 
 
 def test_the_picker_makes_one_cheap_call_and_skips_youtube_results(monkeypatch):

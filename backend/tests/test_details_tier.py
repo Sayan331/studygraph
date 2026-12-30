@@ -77,5 +77,5 @@ def test_educator_tier_real_config_and_defaults(monkeypatch):
     monkeypatch.setattr(gateway, "load_models", lambda: {"a": {"cheap": "x", "strong": "y"}, "b": {"educator_tier": "medium"},
                                                           "c": {"details_tier": "cheap"}})
     assert gateway.educator_tier_for("a") == "strong" and gateway.educator_tier_for("b") == "strong"
-    assert gateway.educator_tier_for("c") == "strong"          # independent of details_tier
+    assert gateway.educator_tier_for("c") == "strong"
     assert gateway.educator_tier_for("unknown") == "strong"

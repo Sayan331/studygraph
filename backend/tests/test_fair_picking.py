@@ -99,7 +99,7 @@ def judge(monkeypatch):
     monkeypatch.setattr(resolver, "get_limits", lambda: wide)
 
 
-SIZES = [4, 5, 3, 6]          # 18 concepts, 12 credits
+SIZES = [4, 5, 3, 6]
 
 
 @pytest.mark.parametrize("order", [["m0", "m1", "m2", "m3"], ["m3", "m2", "m1", "m0"]], ids=["in order", "in reverse"])
@@ -117,7 +117,7 @@ def test_preparing_only_two_modules_holds_the_rest_of_the_credits_back():
     roadmap = Roadmap(SIZES)
     roadmap.prepare("m0")
     roadmap.prepare("m1")
-    assert roadmap.bought_for("m0") == 3 and roadmap.bought_for("m1") == 4 and roadmap.spent == 7       # ceil(12*4/18), ceil(9*5/14)
+    assert roadmap.bought_for("m0") == 3 and roadmap.bought_for("m1") == 4 and roadmap.spent == 7
 
 
 def test_with_all_credits_spent_nothing_more_is_bought():
@@ -129,11 +129,11 @@ def test_with_all_credits_spent_nothing_more_is_bought():
 
 def test_credits_a_module_did_not_need_go_to_the_modules_prepared_later():
     roadmap = Roadmap([2, 6, 6])
-    roadmap.prepare("m0")                                        # its share is 2 (ceil 12*2/14); it uses them
+    roadmap.prepare("m0")
     roadmap.prepare("m1")
-    assert roadmap.bought_for("m1") == 5                          # ceil(10*6/12)
+    assert roadmap.bought_for("m1") == 5
     roadmap.prepare("m2")
-    assert roadmap.bought_for("m2") == 5 and roadmap.spent == 12  # the last module takes all that is left
+    assert roadmap.bought_for("m2") == 5 and roadmap.spent == 12
 
 
 def test_a_module_the_library_already_covers_buys_nothing():
@@ -155,21 +155,21 @@ def test_when_the_judge_rejects_a_video_the_next_one_is_tried():
     roadmap = Roadmap([1])
     word = words("alpha")
     roadmap.youtube.videos.insert(0, video("decoy", word, word))
-    roadmap.youtube.videos[0] = roadmap.youtube.videos[0].model_copy(update={"duration_s": 300})          # shorter: tried first on a tie
+    roadmap.youtube.videos[0] = roadmap.youtube.videos[0].model_copy(update={"duration_s": 300})
     roadmap.provider.transcripts["decoy"] = transcript("nothing about it here.")
     counts = roadmap.prepare("m0")
     assert roadmap.provider.calls == ["decoy", "valpha"] and counts["concepts_gap"] == 0
 
 
 def test_a_prepared_module_that_listed_a_newly_bought_video_is_mapped_and_rebuilt(monkeypatch):
-    base = channel_scout.get_limits()                             # one video about two topics is only half about each
+    base = channel_scout.get_limits()
     loose = base.model_copy(update={"scout": base.scout.model_copy(update={"min_similarity": 0.5})})
     monkeypatch.setattr(channel_scout, "get_limits", lambda: loose)
     roadmap = Roadmap([1, 1])
     shared = f"{words('alpha')} {words('bravo')}"
     roadmap.youtube.videos[:] = [video("both", shared, shared)]
     for plan in roadmap.store.plans:
-        plan.prepared = plan.module_id == "m0"                    # m0 was prepared earlier and found nothing
+        plan.prepared = plan.module_id == "m0"
     roadmap.provider.transcripts = {"both": transcript(f"{words('alpha')} and {words('bravo')}.")}
     roadmap.prepare("m1")
     assert roadmap.rebuilt == ["m0"] and roadmap.mapped("m0") == 1 and roadmap.spent == 1
@@ -183,4 +183,4 @@ def test_a_module_stopped_while_buying_is_not_marked_as_resolved():
     roadmap.provider.fetch = broken
     with pytest.raises(RuntimeError):
         roadmap.prepare("m0")
-    assert roadmap.store.segments == {}                           # no concept was written as a gap, so a retry resolves it again
+    assert roadmap.store.segments == {}

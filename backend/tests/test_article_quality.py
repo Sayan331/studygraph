@@ -56,7 +56,7 @@ def test_real_title_prefers_the_page_title_then_the_section_then_the_link():
     assert gf.real_title("How HNSW works", "https://medium.com/x", "Intro") == "How HNSW works"
     assert gf.real_title("Medium", "https://medium.com/@x/intro-to-hnsw-3f9a8b2c1d4e", "Building the graph") == "Building the graph"
     assert gf.real_title("Medium", "https://medium.com/@x/intro-to-hnsw-3f9a8b2c1d4e", "") == "Intro to hnsw"
-    assert gf.real_title("Medium", "https://medium.com/", "") == "Medium"             # nothing better exists
+    assert gf.real_title("Medium", "https://medium.com/", "") == "Medium"
 
 
 def test_reconciled_articles_carry_the_domain_separately_and_a_real_title():

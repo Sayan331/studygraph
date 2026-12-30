@@ -29,7 +29,6 @@ def names(job: str = "", words: str = "", background: str = "", suggested: list[
     return [(s.name, s.reason_from) for s in out]
 
 
-# ---------------------------------------------------------------- a prepared subject named in the text
 
 @pytest.mark.parametrize("job", [
     "You will maintain our GIS layers.",
@@ -44,9 +43,9 @@ def test_a_prepared_subject_named_in_the_job_is_listed_though_the_model_left_it_
 @pytest.mark.parametrize("job,words,background", [
     ("No GIS experience is needed.", "", ""),
     ("We don't use geographic information systems.", "", ""),
-    ("Our logistics team moves parcels.", "", ""),                     # "gis" inside a word
-    ("", "", "I once took a GIS course."),                             # a background says what was done, not what is wanted
-    ("Ask about the gis of the matter.", "", ""),                      # a short name in capitals must be written in capitals
+    ("Our logistics team moves parcels.", "", ""),
+    ("", "", "I once took a GIS course."),
+    ("Ask about the gis of the matter.", "", ""),
 ])
 def test_and_not_when_it_is_refused_part_of_a_word_or_only_background(job, words, background):
     assert names(job, words, background) == []
@@ -70,7 +69,6 @@ def test_the_limit_never_drops_a_prepared_subject_the_text_names():
     assert [n for n, _ in listed] == ["Python", "Geographic information systems"]
 
 
-# ---------------------------------------------------------------- orders written politely: the prompt's job
 
 def test_the_prompt_says_that_advice_about_what_to_list_is_not_evidence():
     prompt = " ".join(load_prompt("subjects_find").split())
@@ -79,7 +77,6 @@ def test_the_prompt_says_that_advice_about_what_to_list_is_not_evidence():
     assert "narrower than a course" in prompt
 
 
-# ---------------------------------------------------------------- an empty list
 
 def test_an_empty_list_is_asked_once_more_and_the_second_answer_counts(store, model):
     answers = [{"subjects": []}, {"subjects": [found("Python", "REST APIs in Python")]}]
@@ -92,7 +89,7 @@ def test_still_empty_is_said_plainly_after_exactly_two_requests(store, model):
     model.answers["SubjectsAnswer"] = {"subjects": []}
     body = find({"job_description": "We are a friendly team.", "wanted": ["Git"]}).json()
     assert body["nothing_found"] is True and body["model_calls"] == 2 and len(model.requests) == 2
-    assert [(s["name"], s["reason_from"]) for s in body["subjects"]] == [("Git", "asked")]          # what they named is still there
+    assert [(s["name"], s["reason_from"]) for s in body["subjects"]] == [("Git", "asked")]
 
 
 def test_a_failed_second_request_does_not_turn_an_empty_answer_into_an_error(store, model):
@@ -112,7 +109,6 @@ def test_a_form_with_only_typed_subjects_is_not_called_empty(store, model):
     assert body["nothing_found"] is False and model.requests == []
 
 
-# ---------------------------------------------------------------- no defence is promised
 
 @pytest.mark.parametrize("sentence", [
     "Parameterised queries guarantee that the database is safe.",
@@ -134,7 +130,7 @@ def test_a_promise_about_a_defence_is_replaced_by_an_honest_line(sentence):
     "Never store a password in plain text.",
     "Ensure you never log a secret token.",
     "Does a firewall block all attacks?",
-    "TCP guarantees that bytes will not arrive out of order.",             # a promise, but not about security
+    "TCP guarantees that bytes will not arrive out of order.",
 ])
 def test_honest_and_unrelated_sentences_stay(sentence):
     assert promises.honest(sentence) == sentence

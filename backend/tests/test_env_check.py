@@ -27,7 +27,7 @@ def test_statuses(tmp_path):
     assert dict(rows) == {"DATABASE_URL": "set", "SUPABASE_URL": "set", "YOUTUBE_API_KEY": "set", "TAVILY_API_KEY": "empty",
                           "ALLOWED_EMAILS": "empty", "APP_ENV": "set", "OPTIONAL": "missing"}
     assert unknown == ["TYPO_VARIABLE"]
-    assert [n for n, _ in rows][:2] == ["DATABASE_URL", "SUPABASE_URL"]           # .env.example order
+    assert [n for n, _ in rows][:2] == ["DATABASE_URL", "SUPABASE_URL"]
 
 
 def test_quotes_comments_and_whitespace_are_not_values(tmp_path):
@@ -41,7 +41,7 @@ def test_output_never_contains_a_value(tmp_path, capsys, monkeypatch):
     write(tmp_path, ".env", ENV)
     assert env_check.main([]) == 0
     out = capsys.readouterr().out
-    for secret in SECRETS + ["hunter2", "my key", "local"]:                    # "local" is APP_ENV's value: even harmless values are not shown
+    for secret in SECRETS + ["hunter2", "my key", "local"]:
         assert secret not in out, f"a value leaked into the output: {secret!r}"
     assert "DATABASE_URL" in out and "set" in out and "empty" in out and "missing" in out and "TYPO_VARIABLE" in out
     assert "4 set, 2 empty, 1 missing" in out
@@ -51,7 +51,7 @@ def test_a_secret_that_looks_like_a_name_is_not_echoed_either(tmp_path):
     """Names come only from the part before '='; a value is never parsed into a name."""
     env = write(tmp_path, "env", "REAL=abc\nSECRET_VALUE_AS_LINE\nsk-live-1234=notaname-but-has-eq\n")
     names = env_check.read_names(env)
-    assert "SECRET_VALUE_AS_LINE" not in names                                 # no '=' -> not a variable line
+    assert "SECRET_VALUE_AS_LINE" not in names
     rows, unknown = env_check.check(write(tmp_path, "ex", "REAL=\n"), env)
     assert "abc" not in env_check.render(rows, unknown, "env")
 
@@ -69,4 +69,4 @@ def test_the_real_example_file_lists_the_names_the_settings_class_reads():
     example = set(env_check.read_names(env_check.BACKEND / ".env.example"))
     fields = {f.upper() for f in Settings.model_fields}
     assert {"DATABASE_URL", "ALLOWED_EMAILS", "ALLOWED_ORIGINS"} <= example
-    assert fields & example                                                    # the two lists overlap: the example is about the same settings
+    assert fields & example

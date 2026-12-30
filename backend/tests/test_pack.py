@@ -38,7 +38,6 @@ def read(text: str, known=("rag.embeddings", "rag.chunking"), most: int = 16) ->
     return pack.read_answer(text, set(known), most)
 
 
-# ---------------------------------------------------------------- parts and the prompt
 
 def test_a_subject_is_split_into_parts_of_at_most_eight():
     assert [len(p) for p in pack.parts(list(range(17)), 8)] == [8, 8, 1] and pack.parts([], 8) == []
@@ -84,7 +83,6 @@ def test_braces_in_the_learners_words_are_not_read_as_placeholders():
     assert '"{{example}} {{topics}}"' in text
 
 
-# ---------------------------------------------------------------- finding the JSON
 
 @pytest.mark.parametrize("wrapped", [
     "{}", "Sure! Here are your notes:\n```json\n{}\n```\nTell me if you want more.", "Use {{id}} like this.\n\n{}", "﻿{}\n\n-- done"])
@@ -115,7 +113,6 @@ def test_broken_answers_are_named_and_add_nothing(text, why):
     assert got.topics == {} and why in got.general[0], got.general
 
 
-# ---------------------------------------------------------------- the topics
 
 def test_an_id_that_is_not_in_the_list_is_refused_and_named():
     got = read(answer(topic("rag.made-up"), topic()))
@@ -197,12 +194,11 @@ def test_very_long_fields_and_deep_nesting_inside_a_topic():
     long = read(answer(topic(note="x" * 150_000)))
     assert long.topics == {} and "longer than 1500" in long.problems["rag.embeddings"][0]
     deep = "[" * 500 + "]" * 500
-    assert list(read(answer(topic(extra="@")).replace('"@"', deep)).topics) == ["rag.embeddings"]          # an extra field is dropped
+    assert list(read(answer(topic(extra="@")).replace('"@"', deep)).topics) == ["rag.embeddings"]
     deeper = read(answer(topic(extra="@")).replace('"@"', "[" * 50_000 + "]" * 50_000))
     assert deeper.topics == {} and "nested" in deeper.general[0]
 
 
-# ---------------------------------------------------------------- videos
 
 def one(**video) -> PackTopic:
     return PackTopic.model_validate(topic(videos=[topic()["videos"][0] | video]))
@@ -330,7 +326,6 @@ def test_the_same_video_twice_is_kept_once_and_two_parts_of_it_are_both_kept():
     assert problems == [] and [s["role"] for s in segments] == ["primary", "follow_up"]
 
 
-# ---------------------------------------------------------------- pages
 
 @pytest.mark.parametrize("url", [
     "http://example.org/a", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "DATA:text/html;base64,PGI+", "vbscript:x",
@@ -369,7 +364,6 @@ def test_what_is_stored_for_a_good_topic():
     assert pack.content(PackTopic.model_validate(topic(videos=[])), []).gap is True
 
 
-# ---------------------------------------------------------------- the "fix this" message
 
 def test_the_fix_message_names_what_to_redo():
     text = pack.fix_message([PackProblem(id="rag.chunking", title="Chunking", messages=["'note' is missing"])], [], ["rag.zzz"],

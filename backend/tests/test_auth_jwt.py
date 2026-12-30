@@ -40,7 +40,6 @@ def rejected(w, token, status=401):
     return err.value
 
 
-# ---------------------------------------------------------------- the good token
 
 def test_a_valid_token_gives_the_user(world):
     c = claims()
@@ -56,7 +55,6 @@ def test_a_little_clock_drift_is_tolerated(world):
     assert verify(world, sign(world.private, claims(exp=int(time.time()) - 5)))
 
 
-# ---------------------------------------------------------------- bad tokens
 
 def test_expired_token(world):
     rejected(world, sign(world.private, claims(exp=int(time.time()) - 600)))
@@ -89,7 +87,7 @@ def test_hs256_signed_with_the_public_key_is_refused(world):
     signing_input = f"{b64(json.dumps({'alg': 'HS256', 'typ': 'JWT', 'kid': KID}).encode())}.{b64(json.dumps(claims()).encode())}"
     signature = b64(hmac.new(public_pem, signing_input.encode(), hashlib.sha256).digest())
     rejected(world, f"{signing_input}.{signature}")
-    assert world.server.calls == 0                       # refused on the algorithm alone, before any key was even looked up
+    assert world.server.calls == 0
 
 
 def test_token_signed_by_a_different_key(world):
@@ -125,7 +123,6 @@ def test_error_messages_do_not_leak_details(world):
     assert "audience" not in err.detail.lower() and err.detail == "Invalid or expired login. Please sign in again."
 
 
-# ---------------------------------------------------------------- key cache rules
 
 def test_keys_are_fetched_once_and_reused(world):
     for _ in range(5):
@@ -144,7 +141,7 @@ def test_unknown_kid_refetches_once_and_a_rotated_key_works(world):
     verify(world, sign(world.private, claims()))
     new_private, new_jwk = make_key("key-2")
     world.server.keys.append(new_jwk)
-    world.clock.now += 61                                  # a minute later: refetching for an unknown kid is allowed
+    world.clock.now += 61
     assert verify(world, sign(new_private, claims(), kid="key-2"))
     assert world.server.calls == 2
 
@@ -154,7 +151,7 @@ def test_unknown_kid_cannot_make_us_hammer_the_server(world):
     stranger, _ = make_key("nobody")
     for _ in range(10):
         rejected(world, sign(stranger, claims(), kid="nobody"))
-    assert world.server.calls == 1                         # all ten were turned away without asking Supabase again
+    assert world.server.calls == 1
     world.clock.now += 61
     rejected(world, sign(stranger, claims(), kid="nobody"))
     assert world.server.calls == 2
@@ -168,11 +165,10 @@ def test_jwks_outage_is_503_not_401(world):
 def test_outage_after_a_good_fetch_keeps_using_the_cached_keys(world):
     verify(world, sign(world.private, claims()))
     world.server.down = True
-    world.clock.now += 601                                 # cache is stale but the old keys are still better than logging everyone out
+    world.clock.now += 601
     assert verify(world, sign(world.private, claims()))
 
 
-# ---------------------------------------------------------------- the Authorization header
 
 def test_parse_bearer():
     assert parse_bearer(None) is None

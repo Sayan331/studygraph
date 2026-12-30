@@ -89,7 +89,6 @@ def test_key_server_outage_is_503(world):
     assert r.status_code == 503
 
 
-# ---------------------------------------------------------------- the dev bypass
 
 def local_bypass(**over):
     return settings(app_env="local", allow_dev_bypass=True, dev_user_id=DEV, **over)

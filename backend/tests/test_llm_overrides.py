@@ -85,8 +85,8 @@ def test_strong_to_cheap_fallback_uses_the_cheap_override(monkeypatch, overrides
 
 def test_the_thinking_level_replaces_the_agents_level_but_never_switches_thinking_on(spy, overrides):
     overrides(thinking="high")
-    run(tier="strong", thinking="medium")        # the agent wanted thinking: the learner's level wins
-    run(tier="cheap", thinking=None)             # the agent wanted none (a short judgement): stays off
+    run(tier="strong", thinking="medium")
+    run(tier="cheap", thinking=None)
     assert [c["thinking"] for c in spy.calls] == ["high", None]
 
 
@@ -96,7 +96,6 @@ def test_default_thinking_changes_nothing(spy, overrides):
     assert spy.calls[0]["thinking"] == "medium"
 
 
-# ---------------------------------------------------------------- the allow-list and GET /models
 
 @pytest.fixture
 def client():
@@ -111,7 +110,7 @@ def test_get_models_lists_providers_with_defaults_and_the_allow_list(client):
     cfg = gateway.load_models()["gemini"]
     assert gem["default_cheap"] == cfg["cheap"] and gem["default_strong"] == cfg["strong"]
     ids = [m["id"] for m in gem["models"]]
-    assert cfg["cheap"] in ids and cfg["strong"] in ids and len(ids) == len(set(ids))        # defaults are always allowed, no duplicates
+    assert cfg["cheap"] in ids and cfg["strong"] in ids and len(ids) == len(set(ids))
     assert body["thinking_levels"] == ["default", "low", "medium", "high"]
     assert all({"id", "label", "thinking"} <= set(m) for m in gem["models"])
 
@@ -137,7 +136,6 @@ def test_validate_accepts_listed_models_and_rejects_others():
             models_api.validate_overrides("gemini", **{"cheap": None, "strong": None, "thinking": None, **bad})
 
 
-# ---------------------------------------------------------------- the dependency: headers -> context variable, seen by a background task
 
 def build_app():
     from fastapi import BackgroundTasks, Header

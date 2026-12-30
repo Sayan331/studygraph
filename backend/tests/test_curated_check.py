@@ -79,7 +79,6 @@ def test_a_good_file_has_no_findings():
     assert (report.must, report.check, report.notes) == ([], [], [])
 
 
-# ---------- shape ----------
 
 def test_invalid_json_says_where():
     report = checks.Report()
@@ -132,7 +131,6 @@ def test_one_mistake_does_not_hide_another():
     assert has(report.must, "'level'") and has(report.must, "'nothing.here' does not exist")
 
 
-# ---------- structure and order ----------
 
 @pytest.mark.parametrize("key, words", [("concepts", "two concepts"), ("modules", "two modules"), ("stages", "two stages")])
 def test_repeated_ids(key, words):
@@ -213,7 +211,6 @@ def test_a_concept_with_nothing_is_listed():
     assert not report.must and has(report.check, "no video, article or note", "idx.tree")
 
 
-# ---------- resource rules ----------
 
 @pytest.mark.parametrize("resources, words", [
     ([video(end_s=None)], "only one of start_s and end_s"),
@@ -233,7 +230,6 @@ def test_a_long_follow_up_is_allowed():
     assert not report.must and not report.check
 
 
-# ---------- videos ----------
 
 @pytest.mark.parametrize("found, words", [
     ({}, "no video with id"),
@@ -292,7 +288,6 @@ def test_videos_are_listed_as_unchecked_when_youtube_cannot_be_asked():
     assert has(report.check, "was NOT checked: quota used up", "dicts.use")
 
 
-# ---------- links ----------
 
 URL = "https://docs.example.org/guide"
 
@@ -386,7 +381,6 @@ def test_only_a_link_that_did_not_answer_is_asked_a_second_time():
     assert sorted(asked) == [("/busy", 15), ("/fine", 15), ("/flaky", 15), ("/flaky", 45)]
 
 
-# ---------- sources ----------
 
 def test_sources_and_their_note_are_accepted():
     data = broken(lambda d: d.update(sources=[{"title": "Syllabus", "url": URL}], sources_note="Built from the syllabus."))
@@ -414,7 +408,6 @@ def test_source_links_are_opened_like_articles():
     assert has(report.must, "page not found (404)", "(file)") and has(report.check, "course site", "(file)")
 
 
-# ---------- private details ----------
 
 @pytest.mark.parametrize("text, words", [
     ("Written by jane for practice.", 'contains "Jane"'),
@@ -439,12 +432,11 @@ def test_ordinary_numbers_and_words_are_not_private():
     assert not check(broken(lambda d: d["concepts"][2].update(note=text))).must
 
 
-# ---------- hours ----------
 
 def test_hours_are_video_time_once_plus_practice():
     data = good()
     data["concepts"][0]["resources"] = [video(start_s=0, end_s=600)]
-    data["concepts"][1]["resources"] = [video(start_s=300, end_s=900), article()]           # overlaps the first by 300 s
+    data["concepts"][1]["resources"] = [video(start_s=300, end_s=900), article()]
     data["concepts"][1]["practice"] = [{"type": "task", "title": "t", "instructions": "i", "minutes": 30}]
     data["stages"][0]["project"] = {"type": "project", "title": "p", "instructions": "i", "minutes": 60}
     data["stages"][0]["author_hours"] = 5
@@ -456,7 +448,6 @@ def test_hours_are_video_time_once_plus_practice():
     assert "article reading not counted" in text and "author's estimate, including reading and revision: 5 h" in text
 
 
-# ---------- the script ----------
 
 def test_files_are_read_only_from_the_private_folder(tmp_path):
     repo, folder = tmp_path / "repo", tmp_path / "private" / "roadmap"
@@ -487,14 +478,14 @@ def test_youtube_answers_become_facts():
             "status": {"privacyStatus": "unlisted", "uploadStatus": "processed"}}
     got = script.facts_from(item)
     assert (got.duration_s, got.chapters[1], got.privacy, got.blocked_in_india, got.age_restricted) == (300, (60, "B"), "unlisted", True, True)
-    assert str(got.chapters[1][0]) == "60"                  # whole seconds, so the suggested times can be copied into the file
+    assert str(got.chapters[1][0]) == "60"
 
 
 def test_a_whole_run_spends_only_youtube_units_and_writes_both_files(tmp_path):
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.host == "www.googleapis.com":
             assert "status" in request.url.params["part"]
-            return httpx.Response(200, json={"items": []})                      # the video does not exist
+            return httpx.Response(200, json={"items": []})
         return httpx.Response(200)
 
     ledger = MemoryLedger()
@@ -512,7 +503,6 @@ def test_a_whole_run_spends_only_youtube_units_and_writes_both_files(tmp_path):
     assert "1 must fix, 0 to check by hand, 2 concepts fine" in report and "dicts.hash | Hash tables | no problem found" in report
 
 
-# ---------- links on sites that block scripts, and things confirmed by hand ----------
 
 BLOCKED = "https://leetcode.com/problems/two-sum/"
 

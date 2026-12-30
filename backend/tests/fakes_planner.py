@@ -35,13 +35,13 @@ AREAS = [("Hand Tools", "Spanners, tyre levers and a chain tool.", "starter"),
          ("Whole Bicycle Faults", "One real ride followed through, and finding the cause of common faults.", "cases")]
 
 TOPIC_WORDS = {
-    "Hand Tools": ["spanner", "wrench", "allen", "stand", "gauge", "brush", "grease"],      # 7: more than a starter area may hold
+    "Hand Tools": ["spanner", "wrench", "allen", "stand", "gauge", "brush", "grease"],
     "Wheels and Tyres": ["rim", "spoke", "hub", "tube", "pressure", "truing", "bearing", "valve"],
     "Gears and Chain": ["chain", "cog", "derailleur", "cable", "ratio", "cassette", "shifting", "wear"],
     "Brakes": ["pad", "rotor", "lever", "fluid", "caliper", "bleeding", "fade", "squeal"],
     "Whole Bicycle Faults": ["creak", "wobble", "skip", "drag", "puncture", "misalignment", "looseness", "corrosion"],
 }
-UNCLAIMED = "Lights and reflectors"     # a standard part that no area claims and no list writes a topic for
+UNCLAIMED = "Lights and reflectors"
 
 MARKET = {"domain": "x", "skills": [{"skill": "Truing", "category": "fundamental", "weight": 0.8}]}
 PROFILE = {"levels": [{"domain": "Bicycle repair", "level": "beginner", "reason": "Not mentioned in the form."}], "known_concepts": [],
@@ -66,8 +66,8 @@ class FakeModel:
     def __init__(self, areas=None, words=None) -> None:
         self.areas, self.words = areas or AREAS, words or TOPIC_WORDS
         self.profile = PROFILE
-        self.edit: dict | None = None           # a test may give the editor's whole answer
-        self.requests: list[dict] = []          # every request: step, what was sent, whether a usable answer came back
+        self.edit: dict | None = None
+        self.requests: list[dict] = []
         self.script = lambda _step, _user: None
 
     def calls(self, step: str) -> list[dict]:
@@ -131,7 +131,7 @@ class FakeModel:
             return {"course": list(self.words[area]), "asked": [],
                     "topics": [{"name": name, "line": f"Explain: {name}.", "level": "foundation" if i < 2 else "core" if i < 5 else "advanced",
                                 "type": "concept", "needs": [names[0]] if i == 2 else []} for i, name in enumerate(names)]}
-        if step == "course":       # a name the plan has (words in another order), a basic and a main topic it lacks, and a near repeat
+        if step == "course":
             area = user.split("<area>\n")[1].split("\n")[0]
             word = self.words[area][0]
             rows = [(f"A bicycle {word}", "core"), (f"Parts around the {word}", "foundation"), (f"Choosing a {word}", "core"),
@@ -187,16 +187,16 @@ class _Session:
 class FakeDB:
     def __init__(self, intake: Intake | None = None) -> None:
         self.intake = intake or Intake(topics=["Bicycle repair"])
-        self.ids = (uuid4(), uuid4())                       # roadmap, job
-        self.writes: list[tuple[str, list]] = []            # committed writes, in order
+        self.ids = (uuid4(), uuid4())
+        self.writes: list[tuple[str, list]] = []
         self.job: dict = {}
         self.profile = self.market = self.outline = self.graph = self.order = self.partial = None
         self.details: dict = {}
         self.plan: dict = {}
         self.priorities: dict = {}
         self.status = "planning"
-        self.stop = None                                    # (db) -> True: stop the job right after this commit
-        self.fail_write = None                              # name of a repo function that raises inside its transaction
+        self.stop = None
+        self.fail_write = None
 
     @asynccontextmanager
     async def session(self):

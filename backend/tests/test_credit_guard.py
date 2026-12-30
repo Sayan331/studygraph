@@ -21,8 +21,8 @@ def test_the_cap_comes_from_the_limits_file_by_default():
 
 def test_only_modules_not_yet_prepared_compete_with_the_module_asked_about():
     plans = [Plan("a", 4), Plan("b", 4), Plan("c", 4, prepared=True)]
-    assert share_left(plans, "a", Spent(0, 0)) == 6                  # 12 shared by a and b
-    assert share_left(plans, "c", Spent(0, 0)) == 4                  # a prepared module asking again shares with both unprepared ones
+    assert share_left(plans, "a", Spent(0, 0)) == 6
+    assert share_left(plans, "c", Spent(0, 0)) == 4
 
 
 def test_an_unknown_module_gets_nothing():

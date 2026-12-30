@@ -62,7 +62,7 @@ def test_known_vectors_are_not_embedded_again():
     _, vectors = run([concept()], catalog, fake, limits=LIM)
     fake2 = FakeEmbedder()
     result, _ = run([concept()], catalog, fake2, known_vectors=vectors, limits=LIM)
-    assert result["rag.chunking"] and fake2.calls == 1            # only the concept query was embedded
+    assert result["rag.chunking"] and fake2.calls == 1
 
 
 def test_no_concepts_or_empty_catalog_is_fine():

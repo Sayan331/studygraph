@@ -83,7 +83,6 @@ def test_a_job_counts_as_running_for_as_long_here_as_for_the_quotas():
     assert quota.stuck_minutes() >= max(get_limits().per_user.stuck_after_minutes, get_settings().planning_deadline_seconds // 60)
 
 
-# ---------------------------------------------------------------- the rules, with the SQL faked
 
 class World:
     def __init__(self):
@@ -172,10 +171,10 @@ def test_delete_everything_with_no_roadmaps_still_forgets_the_person(world):
 
 
 @pytest.mark.parametrize("access,status", [
-    (None, 404),                                                                     # someone else's, or nothing
-    (RoadmapAccess(is_owner=True, is_sample=True), 403),                             # the public sample, even for its owner
+    (None, 404),
+    (RoadmapAccess(is_owner=True, is_sample=True), 403),
     (RoadmapAccess(is_owner=False, is_sample=True), 403),
-    (RoadmapAccess(is_owner=True, is_sample=False, is_curated=True), 403),           # curated, public or not
+    (RoadmapAccess(is_owner=True, is_sample=False, is_curated=True), 403),
 ])
 def test_who_may_not_delete_a_roadmap(world, access, status):
     world.access = access

@@ -9,7 +9,7 @@ from app.algorithms.funnel import select_videos
 def test_prefers_the_video_that_serves_many_concepts():
     scores = {"c1": {"big": 0.6, "a": 0.7}, "c2": {"big": 0.6, "b": 0.7}, "c3": {"big": 0.6, "c": 0.7}}
     r = select_videos(scores, set(), budget=1)
-    assert r.fetch == ["big"] and r.covered == {"c1", "c2", "c3"}   # 1.8 total beats any single 0.7
+    assert r.fetch == ["big"] and r.covered == {"c1", "c2", "c3"}
 
 
 def test_budget_is_a_hard_limit_and_leftovers_are_reported():
@@ -58,13 +58,13 @@ def test_random_inputs_keep_the_invariants():
         assert r == select_videos(scores, cached, budget)
         assert r.covered | r.uncovered == set(scores) and not (r.covered & r.uncovered)
         bigger = select_videos(scores, cached, budget + 1)
-        assert len(bigger.covered) >= len(r.covered)           # more budget never covers fewer concepts
+        assert len(bigger.covered) >= len(r.covered)
 
 
 def test_chapter_only_videos_do_not_use_transcript_slots():
     scores = {"c1": {"chap": 0.9}, "c2": {"chap2": 0.7}, "c3": {"cap": 0.8}, "c4": {"cap2": 0.6}}
     r = select_videos(scores, set(), budget=1, chapter_only={"chap", "chap2"}, chapter_budget=2)
-    assert r.fetch == ["cap"] and sorted(r.chapters) == ["chap", "chap2"]       # 1 credit slot, 2 free slots, 3 videos chosen
+    assert r.fetch == ["cap"] and sorted(r.chapters) == ["chap", "chap2"]
     assert r.uncovered == {"c4"}
 
 

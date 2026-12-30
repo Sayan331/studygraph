@@ -39,7 +39,7 @@ def test_every_allowed_model_has_a_known_cost_hint_and_the_defaults_are_allowed(
     for p in PROVIDERS:
         allowed = {e["model"]: e for e in cfg(p)["allowed"]}
         assert cfg(p)["cheap"] in allowed and cfg(p)["strong"] in allowed
-        assert len(allowed) == len(cfg(p)["allowed"])                      # no duplicates
+        assert len(allowed) == len(cfg(p)["allowed"])
         for model, entry in allowed.items():
             assert model.startswith(p + "/") and entry["cost_hint"] in HINTS, (p, model)
 
@@ -49,7 +49,7 @@ def test_the_cheapest_hint_is_on_the_cheap_default_and_the_expensive_one_is_neve
         by = {e["model"]: e["cost_hint"] for e in cfg(p)["allowed"]}
         assert by[cfg(p)["cheap"]] == "cheapest"
         assert by[cfg(p)["strong"]] in {"balanced", "high cost"}
-        assert "most expensive" in by.values() or p == "gemini"            # Gemini's free-tier models have no pricey option
+        assert "most expensive" in by.values() or p == "gemini"
 
 
 def test_user_facing_model_text_has_no_internal_references():

@@ -69,7 +69,7 @@ def act_as_owner(app, monkeypatch, user_id: str = "user-1"):
         return repo.RoadmapAccess(is_owner=True, is_sample=False)
 
     async def fake_auth_user():
-        return AuthUser(id=user_id, email="owner@example.com", email_verified=True, dev=True)     # dev=True: counts as invited, who may do what is tested elsewhere
+        return AuthUser(id=user_id, email="owner@example.com", email_verified=True, dev=True)
 
     app.dependency_overrides[deps.current_user_id] = fake_user
     app.dependency_overrides[deps.optional_user_id] = fake_user

@@ -46,7 +46,7 @@ def test_a_step_counts_only_the_videos_running_time_and_says_articles_are_not_co
     assert (step.time_label, step.watch_minutes, step.time_note) == ("7 min of video", 6.5, "Video running time. Article reading is not counted.")
     assert [(s.ref, s.whole) for s in step.segments] == [("vid00000001:60-360", False), ("vid00000002:0-90", True)]
     assert step.videos["vid00000001"].channel_title == "Ch" and step.done and not step.gap and step.built and step.why_next == ""
-    assert not {"score", "coverage"} & set(step.segments[0].model_dump())            # nothing was judged, so nothing is invented
+    assert not {"score", "coverage"} & set(step.segments[0].model_dump())
 
 
 def test_a_step_with_nothing_chosen_or_only_reading_has_no_invented_time():

@@ -24,7 +24,7 @@ def test_spend_up_to_the_cap_then_refuse_without_spending():
     run(ledger.spend("supadata_credits", 1))
     with pytest.raises(BudgetExceeded) as info:
         run(ledger.spend("supadata_credits", 1))
-    assert run(ledger.used("supadata_credits")) == cap                     # the refused call spent nothing
+    assert run(ledger.used("supadata_credits")) == cap
     assert info.value.cap == cap and "used up" in str(info.value)
 
 
@@ -32,7 +32,7 @@ def test_a_request_that_would_cross_the_cap_is_refused_whole():
     ledger = MemoryLedger()
     run(ledger.spend("youtube_units", 7990))
     with pytest.raises(BudgetExceeded):
-        run(ledger.spend("youtube_units", 100))                           # a search.list would pass 8,000
+        run(ledger.spend("youtube_units", 100))
     run(ledger.spend("youtube_units", 10))
 
 
@@ -53,7 +53,7 @@ def test_services_are_counted_separately():
 
 def test_period_comes_from_the_limits_file():
     assert cap_for("youtube_units", get_limits()) == (8000, "day")
-    assert cap_for("supadata_credits", get_limits()) == (90, "cycle")                # 100 credits per monthly cycle, reset day 17
+    assert cap_for("supadata_credits", get_limits()) == (90, "cycle")
 
 
 class FakeSession:
@@ -95,10 +95,10 @@ class FakeSession:
 def test_db_ledger_locks_checks_then_writes_and_refuses_at_the_cap():
     store = {"amount": 88, "sql": []}
     ledger = DbLedger(lambda: FakeSession(store))
-    run(ledger.spend("supadata_credits", 2))                               # 88 + 2 = 90 = cap
+    run(ledger.spend("supadata_credits", 2))
     assert store["amount"] == 90
     assert store["sql"][0].startswith("select pg_advisory_xact_lock")      # lock first, so two jobs cannot both pass
-    assert "where service = :s and day >= :cycle_start" in store["sql"][2]   # the billing cycle, not every day ever
+    assert "where service = :s and day >= :cycle_start" in store["sql"][2]
     assert store["params"][0]["cycle_start"] == date(2026, 12, 17)
     with pytest.raises(BudgetExceeded):
         run(ledger.spend("supadata_credits", 1))
@@ -126,15 +126,15 @@ def test_zero_budget_mode_refuses_every_spend_and_every_provider_call(monkeypatc
         run(YouTubeClient("k", ledger, http).channel_by_handle("@x"))
     with pytest.raises(BudgetExceeded):
         run(SupadataProvider("k", ledger, http).fetch("abc"))
-    assert sent == []                                              # nothing left the machine
+    assert sent == []
     monkeypatch.delenv("STUDYGRAPH_ZERO_BUDGET")
-    run(ledger.spend("youtube_units", 1))                          # and normal mode is unaffected
+    run(ledger.spend("youtube_units", 1))
 
 
 def test_supadata_only_zero_mode_blocks_credits_but_not_youtube_units(monkeypatch):
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
     ledger = MemoryLedger()
-    run(ledger.spend("youtube_units", 5))                          # allowed
+    run(ledger.spend("youtube_units", 5))
     with pytest.raises(BudgetExceeded):
         run(ledger.spend("supadata_credits", 1))
 
@@ -157,14 +157,13 @@ def test_zero_budget_also_refuses_searches(monkeypatch):
             run(MemoryLedger().spend(service, 1))
 
 
-# ---------------------------------------------------------------- Supadata billing cycle (100 credits per cycle, reset day 17)
 
 @pytest.mark.parametrize("today,start", [
-    (date(2026, 12, 20), date(2026, 12, 17)),     # after the reset day: this month's 17th
-    (date(2026, 12, 17), date(2026, 12, 17)),     # the reset day itself starts the new cycle
-    (date(2027, 1, 16), date(2026, 12, 17)),      # the day before the reset: still the old cycle (next reset 17 Jan 2027)
+    (date(2026, 12, 20), date(2026, 12, 17)),
+    (date(2026, 12, 17), date(2026, 12, 17)),
+    (date(2027, 1, 16), date(2026, 12, 17)),
     (date(2027, 1, 17), date(2027, 1, 17)),
-    (date(2027, 1, 1), date(2026, 12, 17)),       # across the year boundary
+    (date(2027, 1, 1), date(2026, 12, 17)),
     (date(2027, 3, 5), date(2027, 2, 17)),
 ])
 def test_the_cycle_starts_on_the_reset_day(today, start):
@@ -175,10 +174,10 @@ def test_the_boundary_uses_the_cycle_start_so_old_credits_stop_counting_and_curr
     store = {"amount": 11, "sql": [], "today": date(2027, 1, 16)}
     ledger = DbLedger(lambda: FakeSession(store))
     run(ledger.used("supadata_credits"))
-    assert store["params"][-1]["cycle_start"] == date(2026, 12, 17)               # 19-20 Dec credits still count on 16 Jan
+    assert store["params"][-1]["cycle_start"] == date(2026, 12, 17)
     store["today"] = date(2027, 1, 17)
     run(ledger.used("supadata_credits"))
-    assert store["params"][-1]["cycle_start"] == date(2027, 1, 17)                # on 17 Jan they no longer do (the filter moves, no row is changed)
+    assert store["params"][-1]["cycle_start"] == date(2027, 1, 17)
     assert not any(s.startswith(("update api_usage", "delete")) for s in store["sql"])
 
 
@@ -188,7 +187,6 @@ def test_memory_ledger_and_zero_budget_still_work_with_the_cycle_period(monkeypa
     assert cap_for("supadata_credits", get_limits()) == (0, "total")
 
 
-# ---------------------------------------------------------------- CountingLedger
 
 def test_counting_ledger_counts_only_what_its_owner_spent_net_of_refunds():
     import asyncio
@@ -197,13 +195,13 @@ def test_counting_ledger_counts_only_what_its_owner_spent_net_of_refunds():
     mine = CountingLedger(shared)
 
     async def go():
-        await shared.spend("web_searches", 5)                       # somebody else
+        await shared.spend("web_searches", 5)
         await mine.spend("web_searches", 2)
         await mine.spend("web_searches", 1)
-        await mine.refund("web_searches", 1)                        # the provider said it did not charge
-        await mine.refund("web_searches", 9)                        # never below zero
+        await mine.refund("web_searches", 1)
+        await mine.refund("web_searches", 9)
         await mine.spend("web_searches", 1)
-        await mine.used("web_searches")                              # reading passes through
+        await mine.used("web_searches")
     asyncio.run(go())
     assert mine.net("web_searches") == 1
     assert mine.net("supadata_credits") == 0
@@ -234,9 +232,9 @@ def test_counting_ledger_caps_stop_a_spend_before_the_inner_ledger_sees_it():
     async def go():
         await mine.spend("web_searches", 2)
         with pytest.raises(BudgetExceeded) as err:
-            await mine.spend("web_searches", 2)                         # 2 + 2 > 3: refused whole
+            await mine.spend("web_searches", 2)
         assert err.value.cap == 3
-        await mine.spend("web_searches", 1)                              # exactly the allowance is fine
-        await mine.spend("supadata_credits", 1)                          # services without a cap are not limited
+        await mine.spend("web_searches", 1)
+        await mine.spend("supadata_credits", 1)
     asyncio.run(go())
     assert mine.net("web_searches") == 3 and inner.amounts["web_searches"] == 3

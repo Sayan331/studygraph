@@ -15,7 +15,7 @@ def test_topics_pick_domains_by_whole_words():
     assert domains_for_topics(["RAG"]) == {"rag"}
     assert domains_for_topics(["machine learning and AI"]) == {"ai-ml"}
     assert domains_for_topics(["Rust ownership"]) == set()
-    assert domains_for_topics(["training"]) == set()          # 'ai' inside 'training' is not a word match
+    assert domains_for_topics(["training"]) == set()
 
 
 def test_rag_selects_rag_tagged_channels_and_unknown_topics_fall_back_to_all():

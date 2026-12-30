@@ -19,7 +19,7 @@ def _raw() -> dict:
 
 def test_shipped_file_loads_with_the_agreed_values():
     lim = get_limits()
-    assert lim.supadata.credit_cap == 90 and lim.supadata.credit_cap_period == "monthly" and lim.supadata.credit_reset_day == 17   # confirmed from the dashboard 20 Dec
+    assert lim.supadata.credit_cap == 90 and lim.supadata.credit_cap_period == "monthly" and lim.supadata.credit_reset_day == 17
     assert lim.supadata.transcripts_per_roadmap == 6 and lim.supadata.transcripts_per_user_per_day == 10
     assert lim.youtube.daily_unit_cap == 8000 and lim.youtube.search_fallback_per_roadmap == 3
     assert (lim.chunking.min_seconds, lim.chunking.max_seconds, lim.chunking.overlap_seconds) == (60, 90, 15)
@@ -36,12 +36,12 @@ def _with(section, key, value) -> dict:
 @pytest.mark.parametrize("section,key,value", [
     ("supadata", "credit_cap", -1),
     ("supadata", "credit_cap_period", "week"),
-    ("supadata", "credit_reset_day", 31),             # must exist in every month
-    ("youtube", "daily_unit_cap", 20_000),            # more than the free quota
-    ("chunking", "overlap_seconds", 60),              # not smaller than min_seconds
-    ("chunking", "min_seconds", 120),                 # larger than max_seconds
-    ("embedding", "dimensions", 768),                 # the database column is vector(384)
-    ("scoring", "coverage", 0.9),                     # weights no longer add up to 1
+    ("supadata", "credit_reset_day", 31),
+    ("youtube", "daily_unit_cap", 20_000),
+    ("chunking", "overlap_seconds", 60),
+    ("chunking", "min_seconds", 120),
+    ("embedding", "dimensions", 768),
+    ("scoring", "coverage", 0.9),
     ("scout", "top_k_per_concept", 0),
 ])
 def test_nonsense_values_are_rejected(section, key, value):

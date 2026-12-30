@@ -63,7 +63,7 @@ def test_chapters_are_used_only_after_the_provider_really_has_no_transcript_and_
     assert store.saved["c"]["source"] == "chapters"
     provider.calls.clear()
     second = run([video("c", captions=False, chapters=4)], store, provider)
-    assert provider.calls == [] and second.cache_hits == 1                      # asked once, never again
+    assert provider.calls == [] and second.cache_hits == 1
 
 
 def test_negative_cache_with_chapters_still_gets_the_chapter_fallback():
@@ -129,9 +129,9 @@ def test_a_transcript_is_saved_the_moment_it_arrives_even_if_processing_fails_af
     store, provider = MemoryStore(), FixtureProvider({"a": transcript()})
     with pytest.raises(RuntimeError, match="embedding failed"):
         run([video("a")], store, provider, ExplodingEmbedder())
-    assert provider.calls == ["a"]                                     # the credit was spent once
-    assert store.raw["a"] == transcript()                              # ...and what it bought is saved (raw segments)
-    assert store.state["a"] == "raw" and "a" not in store.saved        # saved but not finished: no chunks yet
+    assert provider.calls == ["a"]
+    assert store.raw["a"] == transcript()
+    assert store.state["a"] == "raw" and "a" not in store.saved
 
 
 def test_the_next_run_finishes_a_raw_video_without_calling_the_provider_again():
@@ -140,7 +140,7 @@ def test_the_next_run_finishes_a_raw_video_without_calling_the_provider_again():
     with pytest.raises(RuntimeError):
         run([video("a")], store, provider, ExplodingEmbedder())
     provider.calls.clear()
-    stats = run([video("a")], store, provider)                         # embedder works now
+    stats = run([video("a")], store, provider)
     assert provider.calls == [] and stats.raw_recovered == 1 and stats.provider_calls == 0 and stats.ready == ["a"]
     assert store.state["a"] == "transcript" and len(store.saved["a"]["chunks"]) >= 4
 

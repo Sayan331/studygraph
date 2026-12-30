@@ -78,7 +78,7 @@ def test_a_quota_error_stops_the_run_and_what_finished_is_kept():
     with pytest.raises(BudgetExceeded):
         go(w, eager=10)
     assert w.calls[-1] == ("resolve", "m2") and ("resolve", "m3") not in w.calls and w.progress["m1"].built == 4
-    w.fail_on = None                                   # the same request again resumes: module 1 is skipped, 2 and 3 run
+    w.fail_on = None
     w.calls.clear()
     counts = go(w, eager=10)
     assert w.calls[0] == ("resolve", "m2") and counts["modules_skipped"] == 1
@@ -100,7 +100,6 @@ def test_the_eager_limit_defaults_to_the_limits_file():
     assert OrchestratorDeps(store=None, resolve=None, fill=None, build=None, review=None).eager_modules is None
 
 
-# ---------------------------------------------------------------- prepare one module on demand (the learner opens a module and presses the button)
 
 def test_only_module_prepares_exactly_that_module_even_beyond_the_eager_limit_and_skips_the_review():
     w = World(modules=("m1", "m2", "m3", "m4"))

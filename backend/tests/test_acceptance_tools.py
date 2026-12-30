@@ -24,7 +24,7 @@ def test_parse_cpu_times_rejects_other_text():
 
 def test_steal_percent_is_the_stolen_share_of_the_time_between_two_readings():
     before = {"user": 100, "idle": 800, "steal": 20}
-    after = {"user": 300, "idle": 1600, "steal": 100}          # 1080 ticks passed, 80 of them stolen
+    after = {"user": 300, "idle": 1600, "steal": 100}
     assert accept_embed.steal_percent(before, after) == pytest.approx(7.41, abs=0.01)
 
 
@@ -62,7 +62,7 @@ def test_the_limits_are_the_agreed_ones():
 
 
 def test_summarize_gives_median_p95_and_max():
-    summary = accept_db.summarize([float(i) for i in range(1, 201)])          # 1..200 ms
+    summary = accept_db.summarize([float(i) for i in range(1, 201)])
     assert summary == {"count": 200, "median_ms": 100.5, "p95_ms": 190.0, "max_ms": 200.0}
 
 
@@ -93,7 +93,7 @@ def test_a_page_passes_only_when_both_the_median_and_the_p95_are_inside_the_mark
 
 def test_distance_cost_is_query_time_minus_what_the_same_queries_cost_next_door():
     assert accept_job.distance_cost_seconds(query_seconds=30.0, statements=400) == pytest.approx(28.8)
-    assert accept_job.distance_cost_seconds(query_seconds=0.5, statements=400) == 0.0          # never negative
+    assert accept_job.distance_cost_seconds(query_seconds=0.5, statements=400) == 0.0
 
 
 def test_the_job_script_refuses_the_public_sample_and_unknown_roadmaps():
@@ -113,8 +113,8 @@ def test_the_job_script_refuses_the_public_sample_and_unknown_roadmaps():
 
 
 def test_job_verdict_needs_a_finished_job_in_time_with_a_small_distance_share():
-    assert accept_job.job_verdict("done", 300.0, 20.0)["passed"]                  # 6.7 %
-    assert not accept_job.job_verdict("done", 300.0, 31.0)["passed"]              # 10.3 %
+    assert accept_job.job_verdict("done", 300.0, 20.0)["passed"]
+    assert not accept_job.job_verdict("done", 300.0, 31.0)["passed"]
     assert not accept_job.job_verdict("failed", 300.0, 1.0)["passed"]
     slow = accept_job.job_verdict("done", 901.0, 1.0)
     assert not slow["passed"] and not slow["in_time"]
@@ -144,20 +144,18 @@ def test_the_job_script_refuses_to_run_without_the_no_spend_switch(monkeypatch):
 
 def test_spoof_check_passes_only_when_a_429_appears():
     assert check_proxy.spoof_verdict([200] * 60 + [429] * 15)
-    assert not check_proxy.spoof_verdict([200] * 75)             # the forged addresses were believed
+    assert not check_proxy.spoof_verdict([200] * 75)
 
 
 def test_burst_check_needs_200s_first_then_a_429():
     assert check_proxy.burst_verdict([200] * 60 + [429] * 10, limit=60)
-    assert not check_proxy.burst_verdict([429] * 70, limit=60)                  # already limited before we started
-    assert not check_proxy.burst_verdict([200] * 70, limit=60)                  # never limited
-    assert not check_proxy.burst_verdict([200] * 65 + [429] * 5, limit=60)      # more served than the limit allows
+    assert not check_proxy.burst_verdict([429] * 70, limit=60)
+    assert not check_proxy.burst_verdict([200] * 70, limit=60)
+    assert not check_proxy.burst_verdict([200] * 65 + [429] * 5, limit=60)
 
 
-# ---- the CPU burst test ----
 
 def test_speed_in_seconds_per_video_hour_follows_from_the_round_time():
-    # 100 chunks in 20 s, and a video-hour holds 65 chunks -> 13 s of work per video-hour
     assert accept_burst.seconds_per_video_hour(20.0, 100, 65.0) == pytest.approx(13.0)
 
 
@@ -168,7 +166,7 @@ def test_the_knee_is_where_the_speed_falls_and_stays_down():
 
 
 def test_a_short_dip_is_not_a_knee_but_a_lasting_one_is():
-    speeds = [10.0] * 6 + [40.0, 40.0] + [10.0] * 6              # two slow rounds only: below the 3 in a row needed
+    speeds = [10.0] * 6 + [40.0, 40.0] + [10.0] * 6
     assert accept_burst.find_knee(speeds) is None
     assert accept_burst.find_knee([10.0] * 6 + [40.0, 40.0, 40.0] + [10.0] * 3) == 6
 

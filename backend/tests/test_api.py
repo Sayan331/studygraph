@@ -69,16 +69,16 @@ def test_post_starts_job_and_never_returns_the_key(api):
     assert set(body) == {"roadmap_id", "job_id"} and KEY not in r.text
     assert state.created == [("user-1", ["RAG"])]
     task = state.tasks[0]
-    assert task["api_key"] == KEY and task["provider"] == "gemini"          # lower-cased
+    assert task["api_key"] == KEY and task["provider"] == "gemini"
     assert str(task["job_id"]) == body["job_id"] and task["user_id"] == "user-1"
 
 
 def test_bad_requests_create_nothing(api):
     client, state = api
-    assert client.post("/roadmaps", json={"topics": ["RAG"]}).status_code == 422                  # no key header
+    assert client.post("/roadmaps", json={"topics": ["RAG"]}).status_code == 422
     assert client.post("/roadmaps", json={"topics": ["RAG"]},
                        headers={"X-LLM-Key": KEY, "X-LLM-Provider": "nope"}).status_code == 400
-    r = client.post("/roadmaps", json={"topics": []}, headers={"X-LLM-Key": KEY})                 # empty topics
+    r = client.post("/roadmaps", json={"topics": []}, headers={"X-LLM-Key": KEY})
     assert r.status_code == 422 and KEY not in r.text
     assert state.created == [] and state.tasks == []
 
@@ -100,7 +100,6 @@ def test_get_job_and_roadmap_404_then_data(api):
     assert client.get(f"/roadmaps/{state.roadmap.id}").json()["study_order"] == ["a", "b"]
 
 
-# ---------------------------------------------------------------- POST /jobs/{id}/retry
 
 @pytest.fixture
 def retry_api(monkeypatch):
@@ -168,24 +167,24 @@ def test_retry_starts_a_resuming_job_with_the_key_in_memory_only(retry_api):
     assert r.json() == {"roadmap_id": str(state.roadmap_id), "job_id": str(state.new_job)}
     task = state.tasks[0]
     assert task["resume"] is True and task["api_key"] == KEY and task["job_id"] == state.new_job
-    assert "intake" not in task                                   # the runner reads it from the database
+    assert "intake" not in task
     assert state.new_status == ["planning"] and state.committed == 1
 
 
 def test_retry_is_refused_when_it_would_be_wrong(retry_api):
     client, state = retry_api
-    assert client.post(f"/jobs/{uuid4()}/retry").status_code == 422                       # no key header
+    assert client.post(f"/jobs/{uuid4()}/retry").status_code == 422
     assert _retry(client, **{"X-LLM-Provider": "nope"}).status_code == 400
     state.job = state.job.model_copy(update={"status": "running"})
-    assert _retry(client).status_code == 409                                              # only failed jobs
+    assert _retry(client).status_code == 409
     state.job = state.job.model_copy(update={"status": "done"})
     assert _retry(client).status_code == 409
-    state.job = state.job.model_copy(update={"status": "needs_key"})                     # a wrong key can be fixed
+    state.job = state.job.model_copy(update={"status": "needs_key"})
     state.active = True
-    assert _retry(client).status_code == 409                                              # another job is running
+    assert _retry(client).status_code == 409
     state.active = False
     state.saved = state.saved.__class__(intake=None, profile=None, progress=None)
-    assert _retry(client).status_code == 409                                              # old roadmap: no intake saved
+    assert _retry(client).status_code == 409
     assert state.tasks == [] and state.committed == 0
 
 
@@ -202,7 +201,7 @@ def test_retry_refuses_every_job_that_is_not_planning(retry_api, kind, status):
 
 def test_retry_of_planning_is_refused_when_the_roadmap_has_prepared_work(retry_api):
     client, state = retry_api
-    state.has_work = True                                       # a partly planned roadmap whose modules were prepared afterwards
+    state.has_work = True
     r = _retry(client)
     assert r.status_code == 409 and "would delete them" in r.json()["detail"]
     assert state.tasks == [] and state.committed == 0 and state.new_status == []

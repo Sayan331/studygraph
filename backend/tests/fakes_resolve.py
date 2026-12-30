@@ -20,8 +20,8 @@ class MemoryResolveStore(MemoryStore):
         self.chunks: list[RetrievedChunk] = []
         self.fresh_channels: set[str] = set()
         self.fallback: dict[str, list] = {}
-        self.gap_ids: set[str] | None = None            # None = every concept without segments
-        self.plans: list[ModulePlan] | None = None      # None = a roadmap with just the one module in `work`
+        self.gap_ids: set[str] | None = None
+        self.plans: list[ModulePlan] | None = None
 
     async def load_work(self, roadmap_id, user_id, module_id):
         return self.work

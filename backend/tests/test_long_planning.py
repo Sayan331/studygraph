@@ -44,7 +44,7 @@ def test_the_job_saves_module_details_and_frees_slots_only_with_the_switch_on(wo
         seen["free"] = free_slot_while_waiting
         outline = ConceptOutline(modules=_graph().modules, concepts=[
             OutlineConcept(slug=s, title=s, module=m, level="core", summary="x", est_minutes=30) for s, m in (("a", "m1"), ("b", "m2"))])
-        await checkpoint(ArchitectProgress(outline=outline))                                   # the outline alone: no details yet
+        await checkpoint(ArchitectProgress(outline=outline))
         await checkpoint(ArchitectProgress(outline=outline, details={"a": _detail("a")}))
         return SimpleNamespace(value=_graph(), calls=[])
 
@@ -107,7 +107,7 @@ def test_a_module_waiting_to_retry_lets_the_next_one_start(monkeypatch, free):
     result = asyncio.run(architect.build_graph(None, None, None, provider="gemini", api_key="k", free_slot_while_waiting=free,
                                                resume=ArchitectProgress(outline=outline)))
     assert len(result.value.concepts) == 3
-    assert order.index("m3") == (2 if free else 4)     # free: before any retry; otherwise only after both had retried
+    assert order.index("m3") == (2 if free else 4)
 
 
 def test_a_job_cancelled_during_a_freed_wait_does_not_release_the_place_twice():
@@ -120,14 +120,14 @@ def test_a_job_cancelled_during_a_freed_wait_does_not_release_the_place_twice():
 
         task = asyncio.create_task(waiting())
         await asyncio.sleep(0.01)
-        assert not gate.locked()                       # handed back while waiting
+        assert not gate.locked()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
         await gate.acquire()
         return gate.locked()
 
-    assert asyncio.run(scenario())                     # still exactly one place
+    assert asyncio.run(scenario())
 
 
 def test_a_retry_reuses_details_saved_beside_the_outline_and_finished_rows_win():

@@ -32,7 +32,6 @@ def pins(path: Path) -> dict[str, str]:
     return found
 
 
-# ---- lock file ----
 
 def test_every_direct_requirement_is_in_the_lock_file_at_the_same_version():
     direct, locked = pins(BACKEND / "requirements.txt"), pins(BACKEND / "requirements.lock")
@@ -40,13 +39,12 @@ def test_every_direct_requirement_is_in_the_lock_file_at_the_same_version():
 
 
 def test_the_lock_file_is_complete_and_fully_pinned():
-    locked = pins(BACKEND / "requirements.lock")            # asserts every line is name==version
+    locked = pins(BACKEND / "requirements.lock")
     assert len(locked) >= 100
     for must_have in ("pyjwt", "cryptography", "fastembed", "onnxruntime", "uvicorn", "httptools"):
         assert must_have in locked
 
 
-# ---- compose ----
 
 @pytest.fixture(scope="module")
 def compose() -> dict:
@@ -123,7 +121,6 @@ def test_no_secret_looking_value_appears_in_the_deploy_folder():
         assert not pattern.search(path.read_text(encoding="utf-8")), path.name
 
 
-# ---- Caddyfile ----
 
 def test_caddy_forwards_to_the_api_logs_no_request_headers_and_trusts_no_proxy():
     text = (DEPLOY / "Caddyfile").read_text(encoding="utf-8")
@@ -133,7 +130,6 @@ def test_caddy_forwards_to_the_api_logs_no_request_headers_and_trusts_no_proxy()
     assert "Strict-Transport-Security" in text
 
 
-# ---- Dockerfile and .dockerignore ----
 
 def test_the_image_installs_from_the_lock_file_runs_as_a_normal_user_and_bakes_in_the_model():
     text = (DEPLOY / "Dockerfile").read_text(encoding="utf-8")
@@ -153,7 +149,6 @@ def test_dockerignore_is_an_allowlist_that_never_lets_an_env_file_in():
     assert not any("env" in a for a in allowed)
 
 
-# ---- shell scripts ----
 
 def working_bash() -> str | None:
     bash = shutil.which("bash")

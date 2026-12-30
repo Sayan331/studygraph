@@ -40,7 +40,7 @@ def test_the_share_is_proportional_to_the_concepts_and_the_last_module_gets_all_
 def test_what_a_module_leaves_unspent_is_divided_among_the_modules_prepared_later():
     sizes = {"a": 4, "b": 4, "c": 4}
     assert prepare_in(["a", "b", "c"], sizes) == {"a": 4, "b": 4, "c": 4}
-    assert module_share(cap=CAP, roadmap_spent=1, module_spent=0, module_concepts=4, other_unprepared=[4]) == 6        # 'a' only used 1 of 4
+    assert module_share(cap=CAP, roadmap_spent=1, module_spent=0, module_concepts=4, other_unprepared=[4]) == 6
     assert module_share(cap=CAP, roadmap_spent=1, module_spent=0, module_concepts=4, other_unprepared=[]) == 11
 
 
@@ -65,7 +65,7 @@ def test_a_retry_gets_the_rest_of_its_share_not_a_second_one():
 
 def test_with_fewer_credits_than_modules_each_still_gets_one_until_they_run_out():
     sizes = {m: 4 for m in range(5)}
-    spent = 9                                                  # 3 credits left for 5 unprepared modules
+    spent = 9
     got = []
     for m in sizes:
         share = module_share(cap=CAP, roadmap_spent=spent, module_spent=0, module_concepts=4, other_unprepared=[4] * (4 - m))
@@ -79,7 +79,7 @@ def test_the_video_covering_more_gap_concepts_wins_and_other_modules_count_for_h
     assert choose_video(own, {}, {}, {"wide", "narrow"}, 0.5) == "wide"
     own = {"a": {"x": 0.8, "y": 0.9}}
     others = {"c": {"x": 0.8}}
-    assert choose_video(own, others, {}, {"x", "y"}, 0.5) == "x"          # 0.8 + 0.4 > 0.9
+    assert choose_video(own, others, {}, {"x", "y"}, 0.5) == "x"
     assert choose_video(own, others, {}, {"x", "y"}, 0.0) == "y"
 
 

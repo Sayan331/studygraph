@@ -28,7 +28,7 @@ def batch(*items):
 def test_the_prompt_input_has_titles_summaries_and_refs_but_no_transcript_field():
     msg = build_user_message(None, "NLP basics", steps(), {"v1": VideoInfo(youtube_id="v1", title="Tokenizer talk", channel_title="Chan")})
     assert 'ref="v1:0-120"' in msg and "Tokenizer talk (Chan)" in msg and "Explains tokens." in msg and "<gap/>" in msg
-    assert 'slug="a"' in msg and msg.index('slug="a"') < msg.index('slug="b"')                # the fixed order is kept
+    assert 'slug="a"' in msg and msg.index('slug="a"') < msg.index('slug="b"')
 
 
 def test_a_long_line_keeps_only_its_whole_sentences():
@@ -66,7 +66,7 @@ def test_a_veto_must_name_that_concepts_own_segment_and_give_a_reason():
         {"slug": "b", "why_next": "ok", "veto_ref": "v9:0-1", "veto_reason": "not shown"}), LIM)
     assert out.vetoes == {"a": ("v2:0-120", "repeats the first")} and out.vetoes_rejected == 1
     out = reconcile(steps(), batch({"slug": "a", "why_next": "ok", "veto_ref": "v1:0-120", "veto_reason": "  "}), LIM)
-    assert out.vetoes == {} and out.vetoes_rejected == 1                                    # no reason: not applied
+    assert out.vetoes == {} and out.vetoes_rejected == 1
 
 
 def test_vetoes_can_be_switched_off_in_config():

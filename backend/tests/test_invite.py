@@ -32,7 +32,7 @@ def test_an_unverified_email_is_not_invited(listed):
 def test_no_email_or_an_unlisted_one_is_not_invited(listed):
     assert not deps.is_invited(AuthUser(id="u", email=None, email_verified=True))
     assert not deps.is_invited(AuthUser(id="u", email="eve@example.com", email_verified=True))
-    assert not deps.is_invited(AuthUser(id="u", email="ann@example.com.evil.com", email_verified=True))      # exact match, not a prefix
+    assert not deps.is_invited(AuthUser(id="u", email="ann@example.com.evil.com", email_verified=True))
     assert not deps.is_invited(AuthUser(id="u", email="xann@example.com", email_verified=True))
 
 
@@ -50,7 +50,7 @@ def test_only_the_local_dev_bypass_skips_the_list(monkeypatch):
 def test_allowed_emails_setting_is_trimmed_lowercased_and_drops_blanks():
     s = Settings(_env_file=None, allowed_emails=" Ann@Example.com, bob@example.com ,, ", **ENV)
     assert s.allowed_emails_set == {"ann@example.com", "bob@example.com"}
-    assert Settings(_env_file=None, **ENV).allowed_emails_set == frozenset()                       # unset = nobody
+    assert Settings(_env_file=None, **ENV).allowed_emails_set == frozenset()
 
 
 def _user(**over):

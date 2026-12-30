@@ -51,7 +51,7 @@ def api(monkeypatch):
     monkeypatch.setattr(roadmaps.repo, "module_exists", lambda s, r, u, m: _async(state.module_ok))
     monkeypatch.setattr(roadmaps.repo, "is_prepared_by_core", lambda s, **ids: _async(False))
     monkeypatch.setattr(nodes.repo, "concept_location", lambda s, c, u: _async(state.where))
-    monkeypatch.setattr(nodes.repo, "roadmap_of_concept", lambda s, c: _async(uuid4()))          # which roadmap the concept is in (access is faked by act_as_owner)
+    monkeypatch.setattr(nodes.repo, "roadmap_of_concept", lambda s, c: _async(uuid4()))
     monkeypatch.setattr(roadmaps, "run_fill_job", task)
     monkeypatch.setattr(nodes, "run_fill_job", task)
     return TestClient(app), state
@@ -87,7 +87,7 @@ def test_regenerate_runs_the_fill_job_for_that_one_concept_with_refill(api):
     state.where = (rid, mid, False)
     r = client.post(f"/nodes/{cid}/regenerate", headers={"X-LLM-Key": KEY})
     assert r.status_code == 202 and KEY not in r.text and state.created == ["regenerate_node"]
-    assert state.targets == [(mid, cid)]                              # the job row says which module and concept
+    assert state.targets == [(mid, cid)]
     assert state.tasks[0]["only_concept_ids"] == {str(cid)} and state.tasks[0]["refill"] is True and state.tasks[0]["module_id"] == mid
 
 
@@ -104,7 +104,6 @@ def test_regenerate_refuses_unknown_concepts_concepts_with_a_video_and_busy_road
     assert state.created == [] and state.tasks == []
 
 
-# ---------------------------------------------------------------- runner
 
 @pytest.fixture
 def world(monkeypatch):
@@ -185,7 +184,7 @@ def test_what_was_found_is_shown_before_the_job_says_done(world):
     world.outcome = {"gaps": 1, "outcomes": {"a": "article"}}
     world.run(refill=True, only_concept_ids={"x"})
     assert world.shown == [{"x"}] and world.order.index("shown") < world.order.index("done")
-    world.run()                                                       # the module job: its gap concepts
+    world.run()
     assert world.shown[-1] == {"gap-1", "gap-2"}
 
 

@@ -110,7 +110,7 @@ def world(monkeypatch):
                     pass
             if then is not None:
                 await then()
-            return {"concepts_mapped": 1, "credits_used": 99}           # a wrong end-of-job figure must not replace the recorded one
+            return {"concepts_mapped": 1, "credits_used": 99}
 
         monkeypatch.setattr(resolve_runner, "resolve_module", fake_resolve)
         asyncio.run(resolve_runner.run_resolve_job(job_id=job, roadmap_id=ROADMAP, user_id=USER, module_id=uuid4(), provider="gemini",
@@ -156,18 +156,18 @@ def test_resuming_after_a_failure_counts_each_purchase_once_and_stops_at_the_roa
     async def boom():
         raise RuntimeError("stop")
     world.run(7, then=boom)
-    world.run(0)                                        # a retry that finds everything cached buys nothing and adds nothing
+    world.run(0)
     assert world.total(ROADMAP) == 7
     job = None
     try:
-        job = world.run(8)                              # tries to buy 8 more: only 5 are left of the 12
+        job = world.run(8)
     finally:
         assert world.total(ROADMAP) == 12
     assert world.status == "failed" and world.counts[job]["credits_used"] == 5
 
 
 def test_a_refused_or_refunded_request_records_nothing(world):
-    job = world.run(3, fetch_status=500)                # Supadata says it did not charge
+    job = world.run(3, fetch_status=500)
     assert world.counts[job]["credits_used"] == 0
 
 
@@ -180,10 +180,9 @@ def test_each_cap_refuses_the_purchase_that_would_pass_it(roadmap, cycle, today,
     with pytest.raises(BudgetExceeded) as info:
         check_purchase(amount=1, roadmap=roadmap, cycle=cycle, today=today, limits=get_limits())
     assert info.value.service == service
-    check_purchase(amount=1, roadmap=11, cycle=29, today=9, limits=get_limits())        # the last free place of each is allowed
+    check_purchase(amount=1, roadmap=11, cycle=29, today=9, limits=get_limits())
 
 
-# ---------------------------------------------------------------- the real DbLedger: one transaction, one lock
 
 class FakeDb:
     """Just enough of Postgres for DbLedger: writes appear only when their transaction commits, and `pg_advisory_xact_lock` makes a second
@@ -217,9 +216,9 @@ class FakeDb:
             async def begin(self):
                 try:
                     yield
-                    for apply in self.pending:                    # commit
+                    for apply in self.pending:
                         apply()
-                finally:                                          # an exception skips the commit: everything pending is lost
+                finally:
                     self.pending = []
                     if self.locked:
                         db.lock.release()

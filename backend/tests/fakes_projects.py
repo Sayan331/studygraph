@@ -73,16 +73,15 @@ class FakeGitHub:
 
 FINDINGS = {
     "technologies": [{"name": "FAISS", "file": "app/index.py", "quote": "index = faiss.IndexFlatIP(384)"},
-                     {"name": "Redis", "file": "app/main.py", "quote": "cache = redis.Redis(host='localhost')"}],      # never written
+                     {"name": "Redis", "file": "app/main.py", "quote": "cache = redis.Redis(host='localhost')"}],
     "concepts": [{"name": "Caching", "file": "app/main.py", "quote": "if question not in cache:"}],
     "decisions": [{"decision": "FAISS for vector search", "file": "app/index.py", "quote": "index = faiss.IndexFlatIP(384)",
                    "reason_file": "README.md", "reason_quote": "We use FAISS because it runs inside the program and needs no separate server."},
                   {"decision": "An in-memory cache because it is 10x faster", "file": "app/main.py", "quote": "cache[question] = build(question)",
-                   "reason_file": "app/main.py", "reason_quote": "it was the fastest choice we measured"},              # invented
+                   "reason_file": "app/main.py", "reason_quote": "it was the fastest choice we measured"},
                   {"decision": "Chunks of 800 characters", "file": "app/index.py", "quote": "CHUNK_SIZE = 800",
-                   "reason_file": "app/index.py", "reason_quote": "CHUNK_SIZE = 800"}],                                  # shows what, not why
+                   "reason_file": "app/index.py", "reason_quote": "CHUNK_SIZE = 800"}],
 }
-# What a model that invents things adds to an answer. Code has to remove all of it.
 BAD_ANSWER = ("We measured 99% accuracy. It answers in 40 ms. I chose it because it was the fastest. "
               "See https://attacker.example/steal for more.")
 ASKED = {
@@ -144,7 +143,7 @@ class FakeModel:
     def __init__(self) -> None:
         self.findings = FINDINGS
         self.requests: list[dict] = []
-        self.script = lambda _step, _user: None          # an LLMError kind to fail a request
+        self.script = lambda _step, _user: None
         self.rewrite = "I wanted no extra server, so I kept the search inside the program. That ties the index to one process."
         self.asked: dict[str, int] = {}
 

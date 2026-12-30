@@ -31,7 +31,7 @@ class FakeSubjectModel:
             "PersonalAnswer": {"raised": [], "added": []},
         }
         self.requests: list[dict] = []
-        self.script = lambda _step, _user: None          # an LLMError kind to fail a request
+        self.script = lambda _step, _user: None
 
     def calls(self, step: str) -> list[dict]:
         return [r for r in self.requests if r["step"] == step]

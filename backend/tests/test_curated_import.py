@@ -36,7 +36,6 @@ def stored(plan) -> tuple[set, set, set]:
     return {c["slug"] for c in plan.concepts}, set(), {m["slug"] for m in plan.modules}
 
 
-# ---------- the rows built from a file ----------
 
 def test_resources_are_videos_then_articles_then_the_note():
     data = fakes.roadmap(1, 1)
@@ -47,7 +46,7 @@ def test_resources_are_videos_then_articles_then_the_note():
     items = by_slug(desired(data))["c1"]["resources"]
     assert [(i["kind"], i.get("role")) for i in items] == [("curated_video", "primary"), ("curated_video", "follow_up"), ("article", None), ("note", None)]
     assert items[2]["domain"] == "docs.example.org" and items[3]["title"] == NOTE_TITLE and items[3]["summary"] == "Remember this."
-    assert not {"score", "coverage", "clarity"} & set(items[0])                       # nothing is judged, so nothing is invented
+    assert not {"score", "coverage", "clarity"} & set(items[0])
 
 
 def test_a_video_without_times_is_watched_whole_with_youtubes_length_and_title():
@@ -79,7 +78,7 @@ def test_inside_a_module_the_files_order_wins_over_rank_level_and_weight():
 def test_a_prerequisite_listed_later_still_comes_first():
     data = fakes.roadmap(1, 1)
     data["concepts"] = [fakes.concept(1, "one-m1", prerequisites=["c3"]), fakes.concept(2, "one-m1"), fakes.concept(3, "one-m1")]
-    assert desired(data).order == ["c2", "c3", "c1"]                                  # c1 waits; the others keep the file's order
+    assert desired(data).order == ["c2", "c3", "c1"]
 
 
 def test_modules_keep_their_own_order_whatever_the_file_lists_first():
@@ -88,7 +87,6 @@ def test_modules_keep_their_own_order_whatever_the_file_lists_first():
     assert desired(data).order == ["c2", "c1"]
 
 
-# ---------- what an import would change ----------
 
 def test_the_first_import_adds_everything():
     changes = compare(None, desired(fakes.roadmap()), (), (), ())
@@ -105,7 +103,7 @@ def test_changes_are_named_by_concept_id():
     new = fakes.roadmap()
     new["concepts"][0]["title"] = "A better title"
     new["concepts"][1]["prerequisites"] = []
-    del new["concepts"][3]                                                            # c4 gone
+    del new["concepts"][3]
     new["concepts"].append(fakes.concept(9, "one-m2"))
     new["label"] = "Another label"
     before = desired(old)
@@ -126,12 +124,11 @@ def test_a_module_that_loses_every_concept_is_hidden():
     assert changes.modules_hidden == ["one-m2"] and changes.hidden == ["c3", "c4"]
 
 
-# ---------- several files as one roadmap ----------
 
 def two_stages() -> list[tuple[str, dict]]:
     first = fakes.roadmap(1, 2, stage="one", first=1, partial=True)
     second = fakes.roadmap(1, 2, stage="two", first=3, partial=True)
-    second["concepts"][0]["prerequisites"] = ["c2"]                                    # needs a concept of the other file
+    second["concepts"][0]["prerequisites"] = ["c2"]
     for data, hours in ((first, 10), (second, 25)):
         data["author_hours"] = hours
         data["sources"] = [{"title": "Syllabus", "url": "https://example.org/syllabus"}]
@@ -152,7 +149,7 @@ def test_two_files_become_one_roadmap():
     assert [s["id"] for s in data["stages"]] == ["one", "two"] and len(data["concepts"]) == 4
     assert data["author_hours"] == 35 and len(data["sources"]) == 1 and data["partial"] is True
     assert origins["c3"] == "stage-02.json" and origins["module one-m1"] == "stage-01.json"
-    assert ("c2", "c3", "prerequisite") in desired(data).edges                         # the link across files exists now
+    assert ("c2", "c3", "prerequisite") in desired(data).edges
 
 
 @pytest.mark.parametrize("change, words", [
@@ -175,7 +172,6 @@ def test_files_with_different_labels_are_listed_and_the_first_is_used():
     assert data["label"] == "Curated roadmap" and "'label' is 'Something else'" in report.check[0].problem
 
 
-# ---------- the low-view list, through the whole check ----------
 
 VIEWS = {fakes.video_id(1): "4999", fakes.video_id(2): "5000", fakes.video_id(3): "12", fakes.video_id(4): None}
 
@@ -207,10 +203,10 @@ def run(source, confirmed=frozenset()):
 def test_videos_under_5000_views_are_listed_to_check_by_hand():
     result, ledger = run(json.dumps(fakes.roadmap()))
     listed = [(f.where, f.key) for f in result.report.check if "views" in f.problem]
-    assert listed == [("c1", f"views {fakes.video_id(1)}"), ("c3", f"views {fakes.video_id(3)}")]        # 5,000 and "no number" are not
+    assert listed == [("c1", f"views {fakes.video_id(1)}"), ("c3", f"views {fakes.video_id(3)}")]
     assert any("4,999 views" in f.problem for f in result.report.check)
     assert [(v.views, v.topics) for v in result.low_views] == [(12, ("Concept 3",)), (4999, ("Concept 1",))]
-    assert not result.report.must and asyncio.run(ledger.used("youtube_units")) == 1              # the same single call as before
+    assert not result.report.must and asyncio.run(ledger.used("youtube_units")) == 1
 
 
 def test_a_video_used_twice_is_one_line_and_a_confirmed_one_is_gone():
@@ -234,7 +230,6 @@ def test_a_broken_file_among_several_is_named():
     assert result.roadmap is None and result.report.must[0].problem.startswith("b.json: not valid JSON")
 
 
-# ---------- the command ----------
 
 def test_the_views_confirmation_is_read():
     assert script.confirm_key([fakes.video_id(1), "views"]) == f"views {fakes.video_id(1)}"
@@ -272,12 +267,12 @@ def test_a_stage_added_later_goes_between_its_neighbours(tmp_path):
         assert not report.must
         return desired(data)
 
-    before = plan_of("stage-09.json", "stage-07.json")                                  # the order they are typed in does not matter
+    before = plan_of("stage-09.json", "stage-07.json")
     after = plan_of("stage-09.json", "stage-07.json", "stage-08.json")
     assert [s["id"] for s in before.plan["stages"]] == ["s7", "s9"] and [s["id"] for s in after.plan["stages"]] == ["s7", "s8", "s9"]
     assert [(m["stage"], m["position"]) for m in after.modules] == [("s7", 1), ("s8", 2), ("s9", 3)]
     changes = compare(before, after, *stored(before))
-    assert (changes.added, changes.hidden, changes.changed) == (["c80", "c81"], [], {})      # concepts keep their ids, so ticks stay
+    assert (changes.added, changes.hidden, changes.changed) == (["c80", "c81"], [], {})
 
 
 def test_nothing_is_written_when_youtube_did_not_answer():
@@ -350,7 +345,6 @@ def test_no_terminal_means_no(monkeypatch):
     assert script._agreed("? ") is False
 
 
-# ---------- the lock ----------
 
 def test_no_agent_runs_on_a_curated_roadmap(monkeypatch):
     async def curated(*_):
