@@ -1,8 +1,3 @@
-"""
-test_throttle.py - the per-minute rate limits: the limiter itself, the 429 answer, the maintenance switch, the "who is the client address"
-rule, and an INVENTORY: every route of the app has exactly one limit class, and it is the class written in the table below. A new endpoint fails the build
-until someone decides how often it may be called (same idea as tests/test_route_access.py).
-"""
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
@@ -82,7 +77,6 @@ def test_public_routes_are_limited_per_address_with_retry_after():
 
 
 def test_a_spoofed_forwarded_for_header_does_not_change_the_address():
-    """We key on request.client.host only. (In production uvicorn rewrites it from X-Forwarded-For for the trusted proxy ONLY.)"""
     tiny(public=2)
     c = TestClient(app)
     assert c.get("/models", headers={"X-Forwarded-For": "1.1.1.1"}).status_code == 200
@@ -191,7 +185,6 @@ def routes_with_classes() -> dict[tuple[str, str], list[str]]:
 
 
 def test_every_route_has_exactly_the_limit_class_written_in_the_table():
-    """If this fails you added an endpoint: give it `dependencies=[Depends(rate_limit("public" | "read" | "job"))]` and add it to CLASS_OF."""
     actual = routes_with_classes()
     assert len(actual) >= 20, "the route walk found almost nothing, so this test would pass on an empty set"
     assert set(actual) == set(CLASS_OF), f"not in the table: {sorted(set(actual) - set(CLASS_OF))}; in the table but gone: {sorted(set(CLASS_OF) - set(actual))}"
@@ -200,7 +193,6 @@ def test_every_route_has_exactly_the_limit_class_written_in_the_table():
 
 
 def test_routes_that_start_work_are_never_in_the_cheap_classes():
-    """A route that starts a job or an LLM call must be in the strict class (an easy mistake when copying a decorator)."""
     for (method, path), kind in CLASS_OF.items():
         if method == "POST" and path != "/jobs/{job_id}/retry" or path in ("/jobs/{job_id}/retry",):
             assert kind == "job", (method, path)

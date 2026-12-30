@@ -1,8 +1,3 @@
-"""
-test_gap_filler.py - the gap filler agent: article picks and the labelled note are validated by code (no network, LLM mocked).
-
-Why: a fallback must never invent a link, never store a site's text, and never pose as a video or as someone else's writing.
-"""
 import asyncio
 from types import SimpleNamespace
 

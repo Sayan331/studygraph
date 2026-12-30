@@ -1,10 +1,4 @@
-"""
-fakes_stages.py - an in-memory database for roadmaps made of stages, and a fake model for every step of building one.
-
-Why this file exists: the routes, the build job and the notes job are real code; only the SQL and the model are replaced. So a test can stop a
-job at any single model call, fail it, delete the roadmap under it or run it again, and compare what is left. The real SQL has its own check:
-`python -m scripts.smoke_subjects_db` on a local database.
-"""
+"""In-memory roadmap stages and planner model for tests."""
 import copy
 import json
 import re
@@ -33,9 +27,7 @@ def core_published() -> PublishedCore:
 
 
 class FakeModel(FakeSubjectModel):
-    """The subject steps, plus the profile, market, outline and notes steps of the planner.
-
-    Every subject gets its own topics ("<subject> idea 0" ...). A test may set `words[subject]` to choose them, and `script` to fail or stop."""
+    """Fake model for subject and planner steps."""
 
     def __init__(self) -> None:
         super().__init__()

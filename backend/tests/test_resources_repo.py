@@ -1,9 +1,3 @@
-"""
-test_resources_repo.py - the video cache's rules, with a fake session (no database).
-
-The real SQL is checked by the live smoke test later; here we check what our code decides: states of cached
-videos, "fetched_at written last", all-or-nothing arguments, and that metadata refresh never erases a transcript.
-"""
 import asyncio
 from datetime import datetime, timezone
 

@@ -1,8 +1,3 @@
-"""
-test_channel_scout.py - candidate selection with the fake embedder (no network, no model).
-
-The fake embedder makes texts that share words close together, so the tests control "meaning" through words.
-"""
 import asyncio
 
 from app.agents.channel_scout import catalog_text, concept_query, is_usable, scout

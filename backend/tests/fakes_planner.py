@@ -1,15 +1,4 @@
-"""
-fakes_planner.py - a fake model and a fake database for running a whole planning job in a test (no network, no database, no cost).
-
-Why this file exists:
-- The model is faked at the lowest point (`gateway._request`), so everything above it is the real code: prompts, answer checking, repairs,
-  retries, the planners and the job runner.
-- The database fake keeps what was committed, so a test can stop a job at any point, run it again as a retry, and look at what was asked twice.
-  A write becomes visible only when its transaction ends without an error, as in the real database.
-
-The fake model knows which step is asking from the name of the JSON schema it was sent. `script` can change its answer: give a function
-(step, user message) -> None (answer normally) | "wrong" | "cut" | an LLMError kind.
-"""
+"""Fakes for planner job tests."""
 import asyncio
 import json
 import re

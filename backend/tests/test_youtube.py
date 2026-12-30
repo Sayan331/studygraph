@@ -1,10 +1,3 @@
-"""
-test_youtube.py - YouTube client with a fake HTTP layer. Responses are SYNTHETIC (hand-built in the documented
-API v3 shape), not recorded: no quota was spent writing these tests.
-
-Why: unit accounting must be exact (the daily cap is shared), the key must never leak into errors, and the
-duration and chapter parsers decide which videos the scout can use.
-"""
 import asyncio
 import json
 

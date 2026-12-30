@@ -1,9 +1,3 @@
-"""
-test_video_rating.py - rating candidate videos before a transcript is paid for (no network, no database, no LLM: search and model are faked).
-
-Why this file exists: similarity cannot tell neighbouring subjects apart, so a model reads titles and chapter titles first. These tests fix what
-CODE does with that answer: what is bought first, when the call is made, and that a failed call leaves the old ranking in place.
-"""
 import asyncio
 import logging
 import time
@@ -52,8 +46,7 @@ SPLITTERS = video("splitters", "Text Splitters in LangChain", "UCbbb",
 
 
 class SimilarityTable:
-    """Vectors chosen so that cosine similarity behaves like the real case: the semantic videos look MORE like both concepts than the
-    splitter video does, and the splitter video is under the 0.70 floor for fixed-size chunking."""
+    """Vectors for semantic and splitter videos."""
 
     VECTORS = {FIXED.title: (1.0, 0.0, 0.0), RECURSIVE.title: (0.9, 0.436, 0.0), METHODS.title: (0.74, 0.25, 0.624),
                SEMANTIC.title: (0.727, 0.227, 0.648), SPLITTERS.title: (0.60, 0.436, 0.671)}

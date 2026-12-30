@@ -1,11 +1,3 @@
-"""
-test_repo.py - repo.py builds the right rows, with a fake session (no database, no network).
-
-The real SQL is checked by the live end-to-end run; here we check what our own code decides:
-ids line up (edges and path steps point at the right concepts), the study order is saved as given,
-repeated edges are dropped, partial saves leave missing details empty, and job updates touch only
-the fields that were given.
-"""
 import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4

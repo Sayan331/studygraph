@@ -1,9 +1,3 @@
-"""
-test_frozen_eval.py - the planner comparison, rehearsed with a fake model, a fake web search, made-up reference lists and made-up
-verdicts. No network, no database, no real reference list is read. The frozen copy is a real Git worktree of a made-up repository.
-
-The runs go through the real planning job, the real gateway and both real planners; only the request to the provider is faked.
-"""
 import asyncio
 import csv
 import json
@@ -114,7 +108,6 @@ def busy() -> LLMError:
 
 
 def test_the_compared_models_are_named_exactly_not_by_a_moving_name():
-    """The freeze records model names only: a "latest" name could be moved to another model in the middle of the comparison."""
     models = gateway.load_models()[run.PROVIDER]
     assert not [models[tier] for tier in ("cheap", "strong") if "latest" in models[tier]]
 

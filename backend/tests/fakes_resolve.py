@@ -1,6 +1,4 @@
-"""
-fakes_resolve.py - in-memory stand-ins for the resolver's database store, YouTube client and judge (tests only).
-"""
+"""In-memory resolver dependencies for tests."""
 from app.agents.channel_scout import Candidate
 from app.ingestion.ingest import MemoryStore
 from app.pipeline.resolver import ModulePlan, ModuleWork, RetrievedChunk

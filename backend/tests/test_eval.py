@@ -1,8 +1,3 @@
-"""
-test_eval.py - the evaluation arithmetic and the review files. No database, no network, no model.
-
-Why this file exists: the numbers from scripts/run_eval.py are what gets published, so each one is checked on a small case worked out by hand.
-"""
 import asyncio
 import json
 

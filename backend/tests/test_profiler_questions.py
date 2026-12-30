@@ -1,9 +1,3 @@
-"""
-test_profiler_questions.py - pass 1 of the profiler must not ask about what the form already answered.
-
-The model saw hours per week = 10 in the JSON but still asked for it. The fix is two-sided: code lists the answered fields in plain words
-and the prompt forbids asking about them. The model's behaviour itself is judged live; here we test what we control.
-"""
 from app.agents.profiler import answered_fields, questions_user_message
 from app.llm.prompts import load_prompt
 from app.schemas.profile import Intake

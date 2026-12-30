@@ -1,9 +1,3 @@
-"""
-test_pack_routes.py - the prompt pack end to end: build a roadmap for one's own chat, copy a prompt, paste answers back, hostile ones included.
-
-Why this file exists: the routes and the build job are the real code; the database is the in-memory one, YouTube and the page links are made up,
-and the model is fake (it only plans the topics). The real SQL has its own check: `python -m scripts.smoke_subjects_db` on a local database.
-"""
 import asyncio
 import json
 from uuid import uuid4

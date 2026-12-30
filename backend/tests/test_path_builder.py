@@ -1,6 +1,3 @@
-"""
-test_path_builder.py - the build_path pipeline end to end with fakes: set cover, educator, vetoes, gaps, failure handling, no network.
-"""
 import asyncio
 
 import pytest

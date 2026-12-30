@@ -1,6 +1,3 @@
-"""
-test_project_api.py - what the project routes do with what a learner types: cleaning, the limit of five, "My real reason was", refusals.
-"""
 from contextlib import asynccontextmanager
 from uuid import uuid4
 

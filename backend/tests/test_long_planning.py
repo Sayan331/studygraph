@@ -1,8 +1,3 @@
-"""
-test_long_planning.py - what the `new_planner` switch changes for the single-reply planner, when it retries a roadmap it had started: a
-30-minute limit, module details saved as they arrive, and a waiting retry that hands back its place. With the switch off, planning behaves
-as before. (New jobs with the switch on use the area-by-area planner: test_planner_pipeline.py.) No network, no database.
-"""
 import asyncio
 from types import SimpleNamespace
 from uuid import uuid4
@@ -75,7 +70,6 @@ def test_the_job_saves_module_details_and_frees_slots_only_with_the_switch_on(wo
 
 @pytest.mark.parametrize("free", [False, True])
 def test_a_module_waiting_to_retry_lets_the_next_one_start(monkeypatch, free):
-    """Two places, three modules, the first two hit an overload. With the switch on the third starts during their wait."""
     outline = ConceptOutline(
         modules=[Module(slug=f"m{i}", title=f"M{i}") for i in (1, 2, 3)],
         concepts=[OutlineConcept(slug=f"c{i}", title=f"c{i}", module=f"m{i}", level="core", summary="x", est_minutes=30) for i in (1, 2, 3)])

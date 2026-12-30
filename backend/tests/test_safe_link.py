@@ -1,10 +1,3 @@
-"""
-test_safe_link.py - opening a stranger's link never reaches a private address: directly, through a name, or through a redirect.
-
-Why this file exists: no network is used. A made-up name server says where a name points and a made-up web server answers, so every trick can be
-played and what was really requested can be looked at. One test uses a real encrypted server on this PC, because only a real connection shows
-which address is dialled and which name the certificate is checked for.
-"""
 import asyncio
 import socket
 import ssl
@@ -201,8 +194,6 @@ def certificate(folder, name: str) -> ssl.SSLContext:
 
 
 def test_a_real_connection_goes_to_the_checked_address_and_checks_the_certificate_for_the_name(tmp_path, monkeypatch):
-    """The names exist in no name server, so reaching the server at all proves the checked address was dialled. This PC's own address stands for a
-    public one here, and another port than 443 is allowed."""
     server_tls = certificate(tmp_path, "made-up.example.com")
     names, requests = [], []
     server_tls.sni_callback = lambda _sock, name, _ctx: names.append(name)

@@ -1,9 +1,3 @@
-"""
-test_ingest.py - the ingest pipeline with FixtureProvider, FakeEmbedder and MemoryStore (no network, no database).
-
-Why: the cache rules are what protect the 100 credits. The key proof: running the same ingest twice makes zero
-provider calls the second time.
-"""
 import asyncio
 
 from app.ingestion.embedder import FakeEmbedder
@@ -156,7 +150,6 @@ def test_a_failure_while_chunking_also_keeps_the_raw_transcript(monkeypatch):
 
 
 def test_raw_is_saved_before_anything_else_happens_to_it():
-    """Order of operations: provider.fetch -> save_raw -> chunk/embed -> save."""
     order = []
 
     class Spy(MemoryStore):

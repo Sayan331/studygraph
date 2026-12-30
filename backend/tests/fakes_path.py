@@ -1,6 +1,4 @@
-"""
-fakes_path.py - in-memory stand-in for the path builder's database store (tests only).
-"""
+"""In-memory path builder store for tests."""
 from app.db.path_repo import ModuleInput, SavedStep
 from app.schemas.path import VideoInfo
 

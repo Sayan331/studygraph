@@ -1,10 +1,3 @@
-"""
-test_llm_overrides.py - per-request model and thinking choices.
-
-The user picks, in the browser settings, a cheap model, a strong model and a thinking level from the allow-list in models.yaml. They travel
-with the BYOK headers (X-LLM-Model-Cheap, X-LLM-Model-Strong, X-LLM-Thinking). The API layer validates them against the allow-list and puts them
-in a context variable; the gateway applies them. No network: `_call_with_retries` is replaced by a recorder.
-"""
 import asyncio
 
 import pytest

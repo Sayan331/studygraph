@@ -1,10 +1,3 @@
-"""
-test_stages_build.py - a roadmap of several subjects: the order of the stages, pauses, stop and retry at every model call, one failed subject,
-deleting during a build, ten subjects, and the notes written when a stage is first opened.
-
-Why this file exists: a build of many subjects runs for a long time and can be interrupted anywhere. Whatever happens, what was finished must be
-whole, nothing may be written after a stop or a delete, and "Continue" must end where an uninterrupted build ends. No real model or database.
-"""
 import asyncio
 from collections import Counter
 

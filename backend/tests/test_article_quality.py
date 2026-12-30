@@ -1,7 +1,3 @@
-"""
-test_article_quality.py - gap-filler article quality rules: a configurable blocklist of course-sales sites,
-preference for docs and engineering blogs, and real titles instead of bare site names ("Medium"). Pure functions, no network.
-"""
 from app.agents import gap_filler as gf
 from app.ingestion.websearch import SearchResult
 from app.limits import get_limits

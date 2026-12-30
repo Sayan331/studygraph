@@ -1,6 +1,3 @@
-"""
-test_timing.py - study time comes from real video, reading and questions; an unprepared concept is an estimate and says so.
-"""
 from app.algorithms.timing import study_time
 
 

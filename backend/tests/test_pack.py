@@ -1,9 +1,3 @@
-"""
-test_pack.py - the rules of the prompt pack: the parts, the prompt built by code, and what a pasted answer may and may not put in.
-
-Why this file exists: everything a stranger's text can reach is checked here without a network or a database: broken JSON, words around it, ids
-and videos that were made up, hostile texts and addresses.
-"""
 import json
 
 import pytest

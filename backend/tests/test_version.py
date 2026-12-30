@@ -1,6 +1,3 @@
-"""
-test_version.py - the running server reports which code it loaded, and proof scripts refuse a stale server.
-"""
 import io
 import json
 

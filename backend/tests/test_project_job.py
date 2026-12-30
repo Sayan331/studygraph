@@ -1,6 +1,3 @@
-"""
-test_project_job.py - the whole project job with a fake model and made-up GitHub answers, above all the hostile cases.
-"""
 import asyncio
 from uuid import uuid4
 

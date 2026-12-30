@@ -1,9 +1,3 @@
-"""
-test_credit_recording.py - every transcript credit counts against the roadmap and learner limits, even when the job fails or is killed.
-
-The real job runner and the real ingest and provider code run here. The job rows are a small in-memory stand-in that follows the two rules of the
-database (app/db/quota_repo.record_job_credits and app/db/repo.update_job); scripts/smoke_credits_db.py proves the SQL itself does the same.
-"""
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import date
@@ -185,8 +179,7 @@ def test_each_cap_refuses_the_purchase_that_would_pass_it(roadmap, cycle, today,
 
 
 class FakeDb:
-    """Just enough of Postgres for DbLedger: writes appear only when their transaction commits, and `pg_advisory_xact_lock` makes a second
-    transaction wait until the first one ends. Every statement yields once, so two purchases really do run interleaved."""
+    """Transactional in-memory fake for ledger tests."""
 
     def __init__(self, recorded: int = 0):
         self.ledger, self.job_row, self.lock = 0, recorded, asyncio.Lock()

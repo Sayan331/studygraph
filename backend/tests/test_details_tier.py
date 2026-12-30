@@ -1,8 +1,3 @@
-"""
-test_details_tier.py - which tier writes module details comes from models.yaml.
-
-No network: the outline and details steps are replaced by fakes that record their settings.
-"""
 import asyncio
 
 import pytest

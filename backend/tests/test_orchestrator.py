@@ -1,7 +1,3 @@
-"""
-test_orchestrator.py - the LangGraph run: for each module resolve -> fill gaps -> build path, then the review loop. Skips what is already done
-(that is the checkpoint: our own saved state), stops on a quota error, resumes by running again. Fakes only.
-"""
 import asyncio
 
 import pytest

@@ -1,8 +1,3 @@
-"""
-test_plan_editor.py - the limits code puts around the final editor's answer, with hand-written answers (bicycle repair). No model.
-
-The meaning vectors are written by hand too: topics with the same vector are "alike 1.0", all others are at right angles.
-"""
 import pytest
 from pydantic import ValidationError
 

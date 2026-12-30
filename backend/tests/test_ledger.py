@@ -1,8 +1,3 @@
-"""
-test_ledger.py - the quota ledger refuses to overspend, in memory and with a fake database.
-
-Why: the 100 Supadata credits and the 10,000 daily YouTube units are shared and cannot be bought back.
-"""
 import asyncio
 
 import pytest

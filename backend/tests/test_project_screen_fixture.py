@@ -1,11 +1,3 @@
-"""
-test_project_screen_fixture.py - the file the browser tests show is exactly what the server answers for the made-up repository.
-
-Why this file exists:
-- The browser tests mock the whole API. If they invented their own answers, the screens could drift from the server. Here the real job and the
-  real route run with the fake model and the made-up repository, and the result must equal frontend/tests/fixtures/project-view.json.
-- To write the file again after a change: set WRITE_FIXTURES=1 and run this test.
-"""
 import asyncio
 import json
 import os

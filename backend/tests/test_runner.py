@@ -1,9 +1,3 @@
-"""
-test_runner.py - the background job's stages, failures and deadline, all faked (no network, no database).
-
-The agents and the repo functions are replaced by recorders, so the test shows the order of stages,
-what is written to the job row, and that finished work is kept when the job stops early.
-"""
 import asyncio
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -281,7 +275,6 @@ def test_resume_without_saved_intake_fails_cleanly(resumable):
 
 
 def test_failed_job_still_reports_every_request_it_made(world):
-    """Requests made before the failure (even failed ones) are in the job's counts."""
     async def fails_after_calls(checkpoint):
         _call(resolve_model("gemini", "strong"), ok=False)
         _call(resolve_model("gemini", "strong"))
@@ -354,7 +347,6 @@ def test_credits_are_counted_not_searches(world, monkeypatch):
 
 
 def test_a_failed_generate_job_still_saves_the_credits_it_spent(world, monkeypatch):
-    """A job that fails after its searches (provider overloaded) has still spent those credits: they count."""
     _spending_market(monkeypatch, world, per_search=1, searches=2, then_fail=True)
     world.run()
     last = _job_updates(world)[-1]

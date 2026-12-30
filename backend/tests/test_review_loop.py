@@ -1,6 +1,3 @@
-"""
-test_review_loop.py - the review loop (max 2 rounds): code routes issues, the reviewer only reports. Fakes only.
-"""
 import asyncio
 from uuid import uuid4
 

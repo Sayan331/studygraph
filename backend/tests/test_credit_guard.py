@@ -1,6 +1,3 @@
-"""
-test_credit_guard.py - one roadmap may spend at most `supadata.credits_per_roadmap` credits over ALL its jobs, divided between its modules.
-"""
 from dataclasses import dataclass
 
 from app.limits import get_limits

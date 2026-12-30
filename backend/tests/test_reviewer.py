@@ -1,6 +1,3 @@
-"""
-test_reviewer.py - the reviewer agent (strict-interviewer audit of the whole path): input from summaries only, answer validated by code.
-"""
 import asyncio
 from types import SimpleNamespace
 from uuid import uuid4

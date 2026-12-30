@@ -1,9 +1,3 @@
-"""
-test_models_config.py - the three providers (Gemini, Claude, OpenAI) in models.yaml and what GET /models serves (20 Dec 2026).
-
-OpenAI was added from LiteLLM 1.114.0's model list and OpenAI's current docs; it is NOT live-verified (no OpenAI key was available), so
-every OpenAI behaviour here is tested with mocks. Cost hints come from models.yaml so users do not pick the most expensive model by accident.
-"""
 import asyncio
 from types import SimpleNamespace
 

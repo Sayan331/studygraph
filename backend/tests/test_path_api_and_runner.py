@@ -1,6 +1,3 @@
-"""
-test_path_api_and_runner.py - POST/GET /roadmaps/{id}/path and the build_path job's bookkeeping. All faked: no network, database or LLM.
-"""
 import asyncio
 from contextlib import asynccontextmanager
 from uuid import uuid4

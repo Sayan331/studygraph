@@ -1,7 +1,3 @@
-"""
-test_resolve_api_and_runner.py - POST /roadmaps/{id}/resolve, the resolve job's bookkeeping, and the rule that
-transcript text never leaves the server. All faked: no network, no database, no LLM.
-"""
 import asyncio
 import re
 from contextlib import asynccontextmanager

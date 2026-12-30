@@ -1,9 +1,3 @@
-"""
-test_architect_resume.py - finished modules must survive a failure and be reused on resume.
-
-No network: `_outline` and `_module_details` are replaced by fakes. Three one-concept modules;
-module "b" can be made to fail.
-"""
 import asyncio
 
 import pytest
@@ -81,7 +75,6 @@ def test_quota_exhausted_skips_the_solo_retry_calls(fakes):
 
 
 def test_allow_fallback_defaults_to_true_everywhere(monkeypatch):
-    """Normal app behaviour keeps the cheap fallback; only the A/B script turns it off."""
     import inspect
 
     for fn in (architect.build_graph, architect.build_outline):
@@ -112,7 +105,6 @@ def test_allow_fallback_defaults_to_true_everywhere(monkeypatch):
 
 
 def test_each_module_is_told_the_study_order_that_code_computed(monkeypatch):
-    """Listed order and study order differ here: "Second" is listed first but has the lower market weight."""
     from app.schemas.graph import ModuleDetails
 
     outline = ConceptOutline(

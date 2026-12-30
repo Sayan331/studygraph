@@ -1,10 +1,3 @@
-"""
-test_auth_deps.py -: how a request becomes "this user" (app/api/deps.py), with the real dependency code and a fake JWKS.
-
-Checks: no token = anonymous (or 401 where sign-in is required); a valid token = that user; a BAD token is always 401, never quietly anonymous and never
-rescued by the dev bypass; the dev bypass works only with APP_ENV=local + ALLOW_DEV_BYPASS + DEV_USER_ID, only without a token, only from the loopback
-address; in production DEV_USER_ID alone gives nothing; a key-server outage is 503; /health says which mode is active.
-"""
 from uuid import uuid4
 
 import pytest
@@ -132,7 +125,6 @@ def test_production_ignores_the_dev_user_completely(world):
 
 
 def test_bypass_settings_cannot_be_built_in_production():
-    """The same fact, at the root: the server cannot even start (see test_settings_auth.py for the full list)."""
     with pytest.raises(Exception):
         settings(app_env="production", allow_dev_bypass=True, dev_user_id=DEV)
 

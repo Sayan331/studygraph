@@ -1,9 +1,3 @@
-"""
-test_subjects.py - the code-only rules of the subject form and of the personal part (no model, no database).
-
-Why this file exists: these rules are what keeps a badly behaved model or a hostile text from changing what the learner sees: orders are removed,
-contact details are removed, a reason must be found in the form, one subject is shown once, and the personal part stays within its limits.
-"""
 from datetime import date
 
 import pytest

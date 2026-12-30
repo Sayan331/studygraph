@@ -1,7 +1,3 @@
-"""
-test_env_check.py - scripts/env_check.py must tell set / empty / missing and must NEVER print a value (it exists so nobody has to open.env on screen).
-Every test uses fake files in a temp folder; the real .env is never read here.
-"""
 from pathlib import Path
 
 import pytest
@@ -48,7 +44,6 @@ def test_output_never_contains_a_value(tmp_path, capsys, monkeypatch):
 
 
 def test_a_secret_that_looks_like_a_name_is_not_echoed_either(tmp_path):
-    """Names come only from the part before '='; a value is never parsed into a name."""
     env = write(tmp_path, "env", "REAL=abc\nSECRET_VALUE_AS_LINE\nsk-live-1234=notaname-but-has-eq\n")
     names = env_check.read_names(env)
     assert "SECRET_VALUE_AS_LINE" not in names
@@ -64,7 +59,6 @@ def test_a_missing_file_is_a_clear_message_not_a_traceback(tmp_path, capsys, mon
 
 
 def test_the_real_example_file_lists_the_names_the_settings_class_reads():
-    """Every setting the app reads from .env should be in .env.example, or env_check could never report it missing."""
     from app.settings import Settings
     example = set(env_check.read_names(env_check.BACKEND / ".env.example"))
     fields = {f.upper() for f in Settings.model_fields}

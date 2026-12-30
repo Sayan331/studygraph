@@ -1,10 +1,3 @@
-"""
-test_embedder.py - the embedder interface, the fake used by every other test, and (opt-in) the real model.
-
-The default `pytest` run needs no network and no model download. The real-model test runs only with
-RUN_SLOW=1 (it downloads ~130 MB the first time) and checks what we actually rely on: 384 dimensions, unit
-length, and that related texts are closer than unrelated ones.
-"""
 import asyncio
 import math
 import os

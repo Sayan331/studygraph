@@ -1,6 +1,3 @@
-"""
-test_project_checks.py - the code that does not trust the model: quotes that do not exist, invented numbers and events, labels, repeats.
-"""
 import asyncio
 
 import pytest

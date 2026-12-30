@@ -1,6 +1,3 @@
-"""
-test_fill_api_and_runner.py - POST /roadmaps/{id}/fill_gaps, POST /nodes/{id}/regenerate and the fill_gaps job's bookkeeping. All faked.
-"""
 import asyncio
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -180,7 +177,6 @@ def test_auth_failure_asks_for_a_new_key_and_the_deadline_stops_the_job(world):
 
 
 def test_what_was_found_is_shown_before_the_job_says_done(world):
-    """The screens read another column than the one the search writes, so the job must copy the result across."""
     world.outcome = {"gaps": 1, "outcomes": {"a": "article"}}
     world.run(refill=True, only_concept_ids={"x"})
     assert world.shown == [{"x"}] and world.order.index("shown") < world.order.index("done")

@@ -1,10 +1,3 @@
-"""
-test_planner_pipeline.py - whole planning jobs with NEW_PLANNER on, with a fake model and a fake database (see fakes_planner.py).
-
-What is checked: every step runs once; a job stopped after any saved step, or failing at any request, is retried without asking a finished
-step again and ends with the same roadmap; a wrong or cut-off answer is asked for again a set number of times and then fails the job by name;
-a half-written plan is never shown as finished; and a retry keeps the planner that started the job.
-"""
 import asyncio
 import json
 from collections import Counter
@@ -239,7 +232,6 @@ def test_a_strong_step_tries_only_so_often_and_then_the_light_model_answers(monk
 
 @pytest.mark.parametrize("step", STRONG_STEPS)
 def test_a_plan_whose_areas_or_editor_came_from_the_light_model_is_labelled_basic(monkeypatch, step):
-    """With a paid key the strong model writes every list, so only the fall-back can make the plan basic."""
     db, model = make(monkeypatch)
     strong = gateway.load_models()["anthropic"]["strong"]
     real = model.request

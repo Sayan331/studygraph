@@ -1,9 +1,3 @@
-"""
-test_testing_hooks.py - the failure-injection switch used for live retry tests (app/testing_hooks.py).
-
-Plus the end-to-end story with fakes: a module that keeps failing makes build_graph raise
-PartialGraphError with the other modules kept, and a later build_graph(resume=...) finishes it.
-"""
 import asyncio
 
 import pytest

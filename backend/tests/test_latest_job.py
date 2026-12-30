@@ -1,7 +1,3 @@
-"""
-test_latest_job.py - a module job records what it works on, and the roadmap can report its newest job.
-The real SQL is checked against the database by `python -m scripts.smoke_progress_db`.
-"""
 import asyncio
 import json
 from datetime import datetime, timezone

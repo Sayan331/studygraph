@@ -1,4 +1,3 @@
-"""Tests gateway handling of provider quota hints."""
 import asyncio
 
 import pytest

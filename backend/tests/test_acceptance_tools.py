@@ -1,8 +1,3 @@
-"""
-test_acceptance_tools.py - the measuring and judging logic of the server acceptance scripts (no network, no database, no server).
-
-Why it exists: these scripts decide whether a rented server is kept or cancelled, so the arithmetic and the pass/fail rules are tested here.
-"""
 import asyncio
 
 import pytest

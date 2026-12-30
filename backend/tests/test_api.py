@@ -1,10 +1,3 @@
-"""
-test_api.py - the HTTP layer with fakes (no network, no database, no LLM).
-
-Checks: POST /roadmaps answers 202 with ids and hands the key to the background task but never echoes
-it; unknown provider and missing key are rejected before any row is created; GET routes return 404 for
-unknown ids and the repo's data otherwise.
-"""
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -191,7 +184,6 @@ def test_retry_is_refused_when_it_would_be_wrong(retry_api):
 @pytest.mark.parametrize("kind", ["run_roadmap", "resolve_module", "regenerate_node", "build_path", "fill_gaps"])
 @pytest.mark.parametrize("status", ["failed", "needs_key"])
 def test_retry_refuses_every_job_that_is_not_planning(retry_api, kind, status):
-    """A failed "Prepare this module" (run_roadmap) used to be retried as planning, which replaces every concept of the roadmap."""
     client, state = retry_api
     state.job = state.job.model_copy(update={"kind": kind, "status": status})
     r = _retry(client)

@@ -1,8 +1,3 @@
-"""
-test_transcripts.py - the Supadata provider against SYNTHETIC responses (shapes taken from Supadata's
-documentation; none was recorded live, no credit was spent). Checks the money rules: mode=native, credit
-reserved first, refunded only when Supadata says it did not charge, cap respected, key never leaked.
-"""
 import asyncio
 
 import httpx
@@ -144,8 +139,6 @@ def test_segments_from_content_and_fixture_provider():
 
 
 def test_real_recorded_response_parses_and_chunks():
-    """tests/fixtures/ holds ONE real Supadata response (recorded 19 Dec 2026, 1 credit): video 5etgvUg0-gw,
-    'What is RAG?' by Code Briefs, licence CC BY (YouTube 'creativeCommon'), 7.1 minutes, native English captions."""
     import json
     from pathlib import Path
     from app.ingestion.chunker import chunk_transcript

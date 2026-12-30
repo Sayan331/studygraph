@@ -1,9 +1,3 @@
-"""
-test_segment_judge.py - the judge agent with a mocked LLM (no network).
-
-Why: the model's answer is untrusted. Code must map verdicts to the right chunks, fill gaps, keep transcript text
-out of summaries, and send the concept and chunks in tagged form.
-"""
 import asyncio
 from types import SimpleNamespace
 

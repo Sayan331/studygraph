@@ -1,6 +1,3 @@
-"""
-test_educator.py - the educator's input is built from summaries only and its answer is validated by code (no network).
-"""
 import asyncio
 
 from app.agents import educator

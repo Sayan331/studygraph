@@ -1,10 +1,3 @@
-"""
-test_curated_import.py - importing a curated roadmap, everything that needs no database: the rows built from a file, what an import would change,
-several files as one roadmap, the low-view list, the command line, and the lock against agents.
-
-The SQL itself (ticks kept, concepts hidden, going back) is proved on the real database, rolled back, by `python -m scripts.smoke_curated_db`.
-No network and no database here.
-"""
 import asyncio
 import json
 from uuid import uuid4

@@ -1,9 +1,4 @@
-"""
-fakes_cores.py - two small made-up subject cores, for the tests and for scripts/smoke_cores_db.py.
-
-Why this file exists: both need cores that are small, complete and obviously not real. "Alpha" has a topic with a video, one with an article and
-one with nothing; "Beta" teaches one of Alpha's topics again, so copying both shows what overlap does.
-"""
+"""Fake subject cores for tests and smoke scripts."""
 VIDEO = "zzzzzzzzzz1"
 
 

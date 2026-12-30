@@ -1,9 +1,3 @@
-"""
-test_public_curated.py - a curated roadmap made public: the command that publishes it, who sees whose ticks, and what never leaves the server.
-
-The routes are the real ones; the database is faked (a fake that keeps ticks per learner, as the `progress` table does). The real SQL, with the
-same people (owner, visitor, second learner, signed-out stranger), is proven on temporary copies by `python -m scripts.smoke_curated_db`.
-"""
 import asyncio
 from datetime import datetime, timezone
 from uuid import UUID, uuid4

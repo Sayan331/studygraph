@@ -1,7 +1,3 @@
-"""
-test_project_reading.py - how a project's repository is read safely: secrets and contact details removed, files chosen by code, GitHub's answers
-(all made up here) turned into clear messages. No network.
-"""
 import asyncio
 import base64
 import json

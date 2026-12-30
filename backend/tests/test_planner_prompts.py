@@ -1,9 +1,3 @@
-"""
-test_planner_prompts.py - the new planner's prompts load complete, and nothing the OLD planner sends to a model has changed.
-
-Why the second part: the old planner is what the new one is compared against, so its prompts and answer shapes must stay exactly as they are
-until that comparison is done. If a change here is wanted, update the fingerprint in the same commit and say why.
-"""
 import hashlib
 import json
 import re
@@ -44,7 +38,6 @@ def test_code_chooses_the_beginner_version_of_the_two_prompts_that_have_one():
 
 @pytest.mark.parametrize("step", ["areas", "topics", "course_list", "editor", "priority"])
 def test_no_planning_prompt_names_a_size_for_the_whole_plan(step):
-    """The hours and the number of topics are counted by code. A model that hears a target pads or cuts to reach it."""
     text = system_prompt(step).lower()
     assert "hour" not in text and not re.search(r"\d{2,} (topics|concepts)\b", text)
 

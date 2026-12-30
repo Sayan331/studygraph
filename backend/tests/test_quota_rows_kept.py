@@ -1,11 +1,3 @@
-"""
-test_quota_rows_kept.py - the rule behind: per-learner quotas are READ from the learner's own `roadmaps` and `jobs` rows, so those rows must never be deleted.
-
-Why this file exists: in the database `jobs.roadmap_id -> roadmaps` and `jobs.user_id`/`roadmaps.user_id -> auth.users` are ON DELETE CASCADE. Deleting a roadmap would
-silently delete its jobs and give the learner their daily quota back. So "delete" EMPTIES these two tables' rows and keeps them (app/db/erase_repo.py).
-This test fails if the code gains an SQL `delete from roadmaps|jobs`, or a DELETE route that is not one of the two that keep the rows. That the usage
-numbers really are unchanged after a delete is checked on the real database by `python -m scripts.smoke_erase_db`.
-"""
 import re
 from pathlib import Path
 

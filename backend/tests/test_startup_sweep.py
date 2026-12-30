@@ -1,9 +1,3 @@
-"""
-test_startup_sweep.py - who marks unfinished jobs as interrupted when the API starts.
-
-Why this file exists: a developer's PC and the live server use the same database. If a local start swept too, it would interrupt a learner's running job.
-No database is touched: the sweep itself is replaced by a recorder.
-"""
 import asyncio
 
 import pytest

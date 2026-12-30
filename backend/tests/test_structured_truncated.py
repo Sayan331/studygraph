@@ -1,10 +1,3 @@
-"""
-test_structured_truncated.py - a reply cut off at max_tokens must not trigger the repair call.
-
-Why: on 19 Dec the strong model spent 3,497 of its 6,000 output tokens on hidden thinking, so the
-JSON was cut mid-string. Sending that stump back for "repair" wastes a slow request and hits the
-same limit. No network: `complete` is replaced by a fake.
-"""
 import asyncio
 
 import pytest

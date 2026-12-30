@@ -1,6 +1,3 @@
-"""
-test_market_analyst_search.py - the market analyst can use web search: sources are real URLs chosen by code, `verified` is set by code.
-"""
 import asyncio
 from types import SimpleNamespace
 

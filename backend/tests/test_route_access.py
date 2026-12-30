@@ -1,19 +1,3 @@
-"""
-test_route_access.py - who may call EVERY route, in one table.
-
-Three things are checked, with the real FastAPI app and an in-memory fake of the database that behaves like our SQL does (returns nothing for a
-roadmap that is not yours):
-1. INVENTORY: every route of the app is in the table below. A new endpoint cannot ship without someone deciding who may call it: this test fails first.
-2. MATRIX: for every route, as anonymous / a signed-in stranger / the roadmap's owner, on a private roadmap and on the sample:
-   - not signed in -> 401 (except the public reads: /health, /models and the sample's roadmap and path)
-   - someone else's private data -> 404 (never 403: that would confirm it exists), identical to a roadmap that does not exist
-   - the sample: readable by anyone, progress ticks allowed for any signed-in user (stored under THEIR id), every other write 403, even for its owner
-   - the owner's own private roadmap: success, and background jobs receive the VERIFIED user id
-3. REAL TOKENS: the same app with the real auth dependency and a fake key server: a valid token gets in, a forged or missing one does not.
-4. INVITE LIST: a signed-in caller whose verified email is not on ALLOWED_EMAILS ("uninvited") gets 403 on every route that starts work or
-   spends quota, before anything else is looked at (so it reveals nothing about roadmaps); reading the sample, your own list and your jobs stay open.
-The real SQL filters are proved against the database by `python -m scripts.smoke_ownership_db`.
-"""
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -117,8 +101,7 @@ ROUTES = {
 
 
 def real_routes() -> set[tuple[str, str]]:
-    """Every (method, path) the app serves. This FastAPI version keeps included routers as nested objects, so walk them (adding any include prefix);
-    the walk must find routes in more than one router or the inventory test below would pass on an empty set."""
+    """Collect every route served by the app."""
     found: set[tuple[str, str]] = set()
 
     def walk(routes, prefix: str) -> None:
@@ -133,7 +116,6 @@ def real_routes() -> set[tuple[str, str]]:
 
 
 def test_every_route_is_in_the_access_table():
-    """If this fails you added (or renamed) an endpoint: add it to ROUTES with the kind of access it needs, and write down who may call it."""
     assert real_routes() == set(ROUTES), f"missing from the table: {sorted(real_routes() - set(ROUTES))}; in the table but not in the app: {sorted(set(ROUTES) - real_routes())}"
 
 
@@ -578,7 +560,6 @@ def test_invite_list_real_tokens(world, monkeypatch):
 
 
 def test_an_uninvited_user_learns_nothing_from_work_routes(world, monkeypatch):
-    """The invite check runs before any roadmap lookup: the answer is the same 403 for a real roadmap and for one that does not exist."""
     c, private = _invite_client(world, monkeypatch)
     h = {**_bearer(private, sub=NEWBIE, email="newbie@example.com", user_metadata={"email_verified": True}), **KEY_HEADER}
     real = c.post(f"/roadmaps/{PRIVATE.id}/run", headers=h)

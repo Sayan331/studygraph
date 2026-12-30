@@ -1,10 +1,3 @@
-"""
-test_subject_routes.py - the subject form end to end with a fake model and an in-memory stand-in for the database, hostile cases included.
-
-Why this file exists: it shows what reaches the model and what reaches the learner when the input is hostile (orders in a job description, contact
-details, nonsense, nothing at all) or the model misbehaves (broken answers, reasons it made up, one subject twice). The real SQL has its own check:
-`python -m scripts.smoke_subjects_db` on a local database.
-"""
 import asyncio
 from uuid import uuid4
 

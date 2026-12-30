@@ -1,7 +1,3 @@
-"""
-test_subject_cores.py - subject cores: the file's checks, publishing and withdrawing, matching names, overlap, copying, making. All faked: no
-network, no database, no model. The copy's SQL on real tables is proven by scripts/smoke_cores_db.py on a local copy.
-"""
 import ast
 import asyncio
 import copy
@@ -205,8 +201,6 @@ def test_only_the_script_can_publish_and_only_the_subject_form_copies():
 
 
 def test_making_a_core_reads_no_roadmap():
-    """A core is built from a file in the private folder or from the subject's name. None of the code that builds or publishes one reads a
-    learner's tables."""
     learner_tables = re.compile(r"\b(from|join)\s+(roadmaps|concepts|modules|path_steps|learner_profiles|progress|projects|project_questions)\b")
     for name in ("app/algorithms/core_make.py", "app/pipeline/core_planner.py", "scripts/subject_core.py"):
         source = (BACKEND / name).read_text(encoding="utf-8")
@@ -423,7 +417,6 @@ def test_a_video_youtube_does_not_know_stops_the_cut():
 
 @pytest.mark.parametrize("planner", ["old", "new"])
 def test_a_core_planned_from_a_blank_form(monkeypatch, planner):
-    """With the fake model: the request holds the subject's name and nothing about any person."""
     model = FakeModel()
     monkeypatch.setattr(gateway, "_request", model.request)
     monkeypatch.setattr(gateway, "BACKOFF_SECONDS", {name: [0.0] * len(w) for name, w in gateway.BACKOFF_SECONDS.items()})

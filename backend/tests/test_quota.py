@@ -1,8 +1,3 @@
-"""
-test_quota.py - the per-learner spending rules (app/quota.py): every rule as a plain function over plain numbers, the 429 answer, and an
-inventory proving that every route which creates work asks `quota.admit` first with the right kind. The SQL that produces the numbers is proved against the
-real database by `python -m scripts.smoke_quota_db`.
-"""
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
@@ -78,7 +73,6 @@ def test_the_generate_cap_is_independent_of_the_roadmap_cap_and_a_running_job_co
 
 
 def test_a_generate_job_with_web_credits_counts_toward_the_daily_web_searches():
-    """quota_repo sums web_credits_used over SPENDING_KINDS; `generate` must be in it, or creation's Tavily credits never reach the per-learner number."""
     from app.db import quota_repo
     assert "generate" in quota_repo.SPENDING_KINDS
     r = quota.decide("fill_gaps", usage(web_searches_today=10), LIMITS, NOON)
@@ -199,7 +193,6 @@ def test_each_work_route_admits_with_its_kind_and_a_refusal_starts_nothing(world
 
 
 def test_work_routes_table_covers_every_route_that_makes_a_job():
-    """A new POST route that creates a job must be added to WORK_ROUTES (or be deliberately LLM-only, listed here)."""
     llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason"),
                             ("POST", "/subjects/find"), ("POST", "/subjects/match"),
                             ("POST", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"),

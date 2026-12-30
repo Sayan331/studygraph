@@ -1,10 +1,3 @@
-"""
-test_resolver.py - the resolve_module pipeline end to end with fakes (no network, no database, no LLM).
-
-Proves: segments are saved with the right video and times, gaps are flagged, the second run costs nothing
-(no provider calls, no judge calls), the per-user daily transcript budget is honoured, and no transcript text
-ends up in the saved segments.
-"""
 import asyncio
 import json
 
@@ -165,7 +158,6 @@ def test_no_second_tier_lookup_when_every_concept_matched_in_the_first_tier(judg
 
 
 def test_zero_budget_run_refuses_judge_calls(judge, monkeypatch):
-    """Fakes bypass the ledger, so only the judge refusal is visible here; YouTube and Supadata refusals are in test_ledger.py."""
     from app.ingestion.ledger import BudgetExceeded
     deps, store, provider = rig()
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
@@ -204,8 +196,6 @@ def test_an_unflagged_video_with_a_real_transcript_teaches_the_concept(judge):
 
 
 def test_a_gap_after_judging_looks_in_the_ai_ml_channels_once(monkeypatch):
-    """A first-tier candidate passes the similarity floor but the judge finds it does not teach the concept: only then the broader
-    channels are listed, their best video is ingested, and the concept is mapped."""
     async def judge_by_word(concept, chunks, *, provider, api_key):
         return {c.chunk_id: ChunkVerdict(ref="", coverage=3 if "fermenting" in c.text else 0, depth="working", clarity=3,
                                          summary="Explains fermentation." if "fermenting" in c.text else "") for c in chunks}, "m"

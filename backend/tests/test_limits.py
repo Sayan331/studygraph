@@ -1,9 +1,3 @@
-"""
-test_limits.py - config/limits.yaml loads, and nonsense values are rejected loudly.
-
-Why: these numbers guard real quotas (YouTube units, the 100 Supadata credits). A typo must stop the app at
-startup, not overspend silently.
-"""
 import copy
 
 import pytest

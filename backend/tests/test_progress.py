@@ -1,15 +1,3 @@
-"""
-test_progress.py -: per-learner progress and the "My roadmaps" list, with fakes (no network, no database).
-
-Checks:
-- percent_of / summarize: rounded DOWN (never 100% early), 0 for an empty roadmap, repeated ids counted once.
-- progress_repo SQL: the ownership check runs first and carries the user id; ticking writes status 'done', unticking 'not_started' (the row is
-  kept, so its timestamp says when it changed); the upsert targets the table's primary key, so repeating a request is harmless.
-- list_roadmaps turns rows into items and computes the percentage in Python.
-- HTTP: PUT answers 200 with the new totals and commits; 404 when the concept is not in the learner's roadmap; 422 for a bad body;
-  GET /roadmaps lists only what the repo returns for the current user; RoadmapView and PathView carry progress.
-The real SQL is proven against the database (inside a rolled-back transaction) by `python -m scripts.smoke_progress_db`.
-"""
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone

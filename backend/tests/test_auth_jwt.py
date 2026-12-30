@@ -1,11 +1,3 @@
-"""
-test_auth_jwt.py -: verifying Supabase login tokens with the project's public keys (JWKS), no network.
-
-The tests make their own ES256 key pair and serve it as a fake JWKS, then try the tokens a real attacker (or a bug) could produce:
-valid, expired, wrong audience, wrong issuer, no signature (`alg: none`), the "sign with the public key as an HS256 secret" confusion attack,
-the project's anon key (role anon), an anonymous user, a missing or non-UUID `sub`, a token signed by some other key, an unknown `kid`.
-It also pins the caching rules: keys are reused; an unknown `kid` causes at most one refetch a minute; a JWKS outage is a 503, not a 401.
-"""
 import asyncio
 import json
 import time
@@ -80,7 +72,6 @@ def test_unsigned_token_alg_none(world):
 
 
 def test_hs256_signed_with_the_public_key_is_refused(world):
-    """The classic confusion attack: take the PUBLIC key (it is public!), use it as an HMAC secret, claim alg HS256."""
     public_pem = world.private.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
     import hashlib, hmac, base64                     # built by hand: PyJWT itself refuses to HMAC-sign with a PEM public key
     b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
@@ -96,7 +87,6 @@ def test_token_signed_by_a_different_key(world):
 
 
 def test_anon_key_role_is_refused(world):
-    """The project's public anon/publishable key is itself a JWT; it must never count as a user."""
     rejected(world, sign(world.private, claims(role="anon")))
     rejected(world, sign(world.private, claims(role=None)))
 

@@ -1,6 +1,3 @@
-"""
-test_fair_share.py - the arithmetic of dividing a roadmap's transcript credits between modules, and of choosing the next video.
-"""
 import itertools
 
 import pytest

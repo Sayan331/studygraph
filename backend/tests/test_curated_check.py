@@ -1,8 +1,3 @@
-"""
-test_curated_check.py - one test per check of a curated roadmap file: a valid made-up file, one thing broken, the finding it must produce.
-
-No network and no database: video facts and link answers are made up, and the end-to-end test uses a fake HTTP transport and the in-memory ledger.
-"""
 import asyncio
 import copy
 import json

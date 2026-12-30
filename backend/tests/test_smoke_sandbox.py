@@ -1,9 +1,3 @@
-"""
-test_smoke_sandbox.py - the guards that keep a database smoke script from changing real data (no network).
-
-Why this file exists: a smoke script runs against the real database, so "it cannot keep anything" has to be tested, not assumed: the sandbox
-always rolls back, refuses to run when a commit would be real, and the resolver smoke script writes only for the roadmap it created itself.
-"""
 import asyncio
 import inspect
 import re

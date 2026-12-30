@@ -1,12 +1,3 @@
-"""
-test_pack_screen_fixture.py - the answers the browser tests of the prompt pack show are exactly what the server answers.
-
-Why this file exists:
-- The browser tests mock the whole API. Here the real routes and the real build job run with the fake model, the in-memory store and made-up
-  YouTube and pages, and the result must equal frontend/tests/fixtures/pack.json. One roadmap of a prepared subject and two planned ones whose
-  notes come from the learner's own chat: the parts, one prompt, an answer with good and bad topics, and the parts afterwards.
-- To write the file again after a change: set WRITE_FIXTURES=1 and run this test.
-"""
 import asyncio
 import itertools
 import json

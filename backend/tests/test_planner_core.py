@@ -1,7 +1,3 @@
-"""
-test_planner_core.py - the code-only part of the area-by-area planner, with hand-written "model answers" (bicycle repair) and, for the
-ranking, saved answers of a real model (fixtures/planner_git_answers.json). No model, no network.
-"""
 import json
 from pathlib import Path
 
@@ -255,7 +251,6 @@ def test_must_know_is_the_top_of_the_ranking_and_what_it_needs_is_needed_first()
 
 
 def test_a_chain_of_prerequisites_does_not_push_the_main_commands_out_of_must_know():
-    """Saved answers for a plan of Git. Filling the 40% with each topic AND all it needs once left commit, push and pull out."""
     saved = json.loads((Path(__file__).parent / "fixtures" / "planner_git_answers.json").read_text(encoding="utf-8"))
     areas = planner.build_areas([Area(kind="subject", covers=[], **a) for a in saved["areas"]])
     planner.add_topics(areas, [[Topic(**t) for t in rows] for rows in saved["topics"]])
@@ -434,7 +429,6 @@ def test_a_name_given_to_a_starter_area_and_a_subject_area_is_a_subject_area():
 
 
 def test_every_standard_part_gets_exactly_one_area():
-    """In two areas: the first keeps it. In none: the closest subject area. Unknown numbers are forgotten."""
     parts = planner.numbered_headings(headings("Rims", "Pads", "Lamps", "Bells"))
     areas = planner.build_areas([area_of("Wheels", covers=[1, 2, 9, 1]), area_of("Brakes", covers=[2]), area_of("Faults", "cases")])
     homeless = planner.claim_headings(areas, parts)

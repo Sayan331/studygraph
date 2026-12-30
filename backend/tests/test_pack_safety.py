@@ -1,10 +1,3 @@
-"""
-test_pack_safety.py - nothing a learner uploads can become public or a prepared subject for others.
-
-Why this file exists: two things make a roadmap's content readable by other people: the public flag (`roadmaps.is_sample`) and a published subject
-core. Neither may be reachable from a route or a background job, and the one statement that sets the flag refuses every roadmap that was not
-imported from a file. These checks read the app's own source, so a route added later is covered too.
-"""
 import asyncio
 import re
 from pathlib import Path

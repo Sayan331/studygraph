@@ -1,8 +1,3 @@
-"""
-test_prepare.py - "Prepare this module": the estimate shown before the button, and the endpoints.
-
-The button shows the most credits the preparation can spend and what is left of the roadmap budget; nothing starts until it is pressed.
-"""
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import uuid4

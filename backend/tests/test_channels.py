@@ -1,6 +1,3 @@
-"""
-test_channels.py - seed channel loading and selection (pure; reads the real config/channels.yaml).
-"""
 from app.ingestion.channels import domains_for_topics, fallback_channels, load_seed_channels, match_preferred, select_channels
 
 

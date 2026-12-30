@@ -1,10 +1,3 @@
-"""
-test_gateway_hard_timeout.py - the gateway must enforce a wall-clock limit itself.
-
-Why: LiteLLM's `timeout` is per phase (connect/read), not for the whole request. `_call_once`
-also wraps the request in asyncio.wait_for. No network: `litellm.acompletion` is replaced by a fake
-that never finishes, and the margin is set to 0 so the test takes a fraction of a second.
-"""
 import asyncio
 
 import pytest

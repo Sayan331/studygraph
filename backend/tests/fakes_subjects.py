@@ -1,9 +1,4 @@
-"""
-fakes_subjects.py - a fake model for the subject form, good or deliberately badly behaved, for the tests and for local screenshot runs.
-
-Why this file exists: no test may call a real model. The fake answers the three steps the way a model might, and each test can make it obey an
-order it found in the text, invent a quote, leave a reason out, name a subject twice, or send back something that is not the asked shape.
-"""
+"""Fake subject form model for tests and screenshots."""
 import json
 
 from app.llm import gateway

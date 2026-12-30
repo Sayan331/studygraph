@@ -1,9 +1,3 @@
-"""
-test_toposort.py - checks the prerequisite algorithms on small graphs with known answers.
-
-Run from backend/ with the venv active:  python -m pytest -v
-Each test_ function is one check; pytest finds and runs them all.
-"""
 import pytest
 
 from app.algorithms.toposort import CycleError, find_cycle, topological_order

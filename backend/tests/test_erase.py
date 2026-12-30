@@ -1,7 +1,3 @@
-"""
-test_erase.py - deleting stored content: the table inventory, who is refused, and what the API answers. No database: the SQL itself is proven on the
-real database server, rolled back, by `python -m scripts.smoke_erase_db`.
-"""
 import asyncio
 import re
 from contextlib import asynccontextmanager
@@ -34,7 +30,6 @@ def sql_of(path: Path) -> str:
 
 
 def test_every_table_is_listed_with_what_deleting_does_to_it():
-    """If this fails a migration added a table: decide in app/db/erase_repo.py what a delete does to it."""
     created = {name for path in MIGRATIONS.glob("*.sql") for name in re.findall(r"create table (?:public\.)?(\w+)", sql_of(path))}
     listed = (erase_repo.ROADMAP_TABLES + erase_repo.EMPTIED_TABLES + erase_repo.NAMED_CACHE_TABLES + erase_repo.PERSON_TABLES
               + erase_repo.KEPT_TABLES)
@@ -70,7 +65,6 @@ def test_the_title_of_a_new_roadmap_is_never_blank():
 
 
 def test_every_way_of_saving_a_title_refuses_an_empty_one():
-    """The importer's file is the other place a title comes from (a learner's intake is covered above and below)."""
     header = {"format": "curated-roadmap-v1", "topics": [" ML "], "stages": [1], "modules": [1], "concepts": [1]}
     for blank in ("", "   ", "\n\t"):
         with pytest.raises(ValidationError):
@@ -79,7 +73,6 @@ def test_every_way_of_saving_a_title_refuses_an_empty_one():
 
 
 def test_a_job_counts_as_running_for_as_long_here_as_for_the_quotas():
-    """A delete and a new job use the same number, and it covers the longest planning job."""
     assert quota.stuck_minutes() >= max(get_limits().per_user.stuck_after_minutes, get_settings().planning_deadline_seconds // 60)
 
 

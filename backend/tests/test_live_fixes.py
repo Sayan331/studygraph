@@ -1,10 +1,3 @@
-"""
-test_live_fixes.py - what the first runs on a real model showed (28 Dec), each as a test on new made-up words and a fake model.
-
-Why this file exists: a subject written in a job description was left out, a polite sentence in one added a subject, an empty list was accepted
-without a word, and a note promised that a defence always works. Code now covers the first, third and fourth; the second rests on the prompt, so
-its test only holds the prompt to saying it.
-"""
 import pytest
 
 from app.algorithms import promises, subjects as rules

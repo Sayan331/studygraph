@@ -1,9 +1,3 @@
-"""
-test_curated_view.py - what a curated roadmap's screens are built from: the grouping into stages and one study step (no database).
-
-The SQL itself (who may read, one stage at a time, links across stages) is proved on the real database, rolled back, by
-`python -m scripts.smoke_curated_db`.
-"""
 from uuid import uuid4
 
 from app.algorithms.curated_view import curated_step, overview_stages, study_time

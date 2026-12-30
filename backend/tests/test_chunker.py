@@ -1,9 +1,3 @@
-"""
-test_chunker.py - the chunker's guarantees, on hand-made and random transcripts (no network, no model).
-
-Why: chunk boundaries decide what retrieval can find. A lost caption line or a gap would make part of a video
-unsearchable; an over-long chunk would blur the embedding.
-"""
 import random
 
 import pytest

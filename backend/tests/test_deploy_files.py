@@ -1,11 +1,3 @@
-"""
-test_deploy_files.py - guards for the deployment bundle in deploy/ and the lock file.
-
-Why it exists: nothing here can be started on a developer's PC (no Docker), so a typo in these files would only show up on the
-server. These tests check the things that must stay true: the lock file matches requirements.txt, the API is never published
-to the internet, the proxy address the API trusts is exactly Caddy's, secrets cannot be copied into the image, and the shell
-scripts reject an unsafe env file without ever printing its values.
-"""
 import re
 import shutil
 import subprocess
@@ -72,7 +64,6 @@ def test_the_api_trusts_exactly_caddys_fixed_address_for_the_forwarded_header(co
 
 
 def test_docker_cannot_give_caddys_fixed_address_to_another_container(compose):
-    """The API starts first and gets an automatic address; without ip_range it took Caddy's .2 and Caddy could not start."""
     import ipaddress
     config = compose["networks"]["edge"]["ipam"]["config"][0]
     subnet, auto = ipaddress.ip_network(config["subnet"]), ipaddress.ip_network(config["ip_range"])
@@ -81,7 +72,6 @@ def test_docker_cannot_give_caddys_fixed_address_to_another_container(compose):
 
 
 def test_the_shell_scripts_are_marked_executable_in_git():
-    """update.sh runs check_env.sh directly; a file committed from Windows without the executable mode failed with 'Permission denied'."""
     if shutil.which("git") is None:
         pytest.skip("git not available")
     listing = subprocess.run(["git", "ls-files", "-s", "--", "deploy/*.sh"], cwd=ROOT, capture_output=True, text=True)

@@ -1,7 +1,3 @@
-"""
-test_invite.py - the invite-only rules as plain functions: who is "invited", how ALLOWED_EMAILS is read, how the token's email facts
-are read. The same rules through the real HTTP routes are in test_route_access.py (the matrix and the real-token tests).
-"""
 import asyncio
 
 import pytest

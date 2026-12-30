@@ -1,8 +1,4 @@
-"""
-fakes_curated.py - a made-up curated roadmap and its made-up video facts, for the import tests and the database smoke script.
-
-Nothing here is real content: ids, titles and links are invented.
-"""
+"""Fake curated roadmap data for tests and smoke scripts."""
 
 
 def video_id(n: int) -> str:

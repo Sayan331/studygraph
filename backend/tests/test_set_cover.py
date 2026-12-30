@@ -1,7 +1,3 @@
-"""
-test_set_cover.py - choosing segments across one module: greedy weighted set cover, shared stretches,
-follow-ups, gaps, and what happens after an educator veto. Pure functions, hand-built segments, no network.
-"""
 from app.algorithms.set_cover import ConceptCandidates, apply_veto, choose_segments, merged_candidates, shown_after_search, stretch_ref
 from app.limits import PathLimits
 from app.schemas.mapping import Segment

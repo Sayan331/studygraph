@@ -1,10 +1,3 @@
-"""
-test_settings_auth.py -: the auth-related settings and the lock on the dev bypass.
-
-Checks: APP_ENV defaults to production (forgetting it is the safe mistake); ALLOW_DEV_BYPASS makes the server REFUSE to start unless
-APP_ENV=local and DEV_USER_ID is set; SUPABASE_SECRET_KEY is optional (nothing uses it); a typo in APP_ENV is rejected, not treated as local.
-Settings are built from explicit values with `_env_file=None`, so the developer's real .env cannot change the outcome.
-"""
 import pytest
 from pydantic import ValidationError
 
@@ -66,7 +59,6 @@ def test_a_typo_in_app_env_is_rejected():
 
 
 def test_a_startup_error_never_echoes_the_settings():
-    """pydantic normally prints `input_value=...` (the whole settings dict, truncated). With the database URL and keys in there, that is a leak waiting to happen."""
     with pytest.raises(ValidationError) as caught:
         Settings(_env_file=None, database_url="postgresql://user:SECRET-PASSWORD@host/db", supabase_url="https://x.supabase.co", allow_dev_bypass=True)
     text = str(caught.value)

@@ -1,6 +1,3 @@
-"""
-test_run_api_and_runner.py - POST /roadmaps/{id}/run, the run job's bookkeeping, and the startup sweep of interrupted jobs. All faked.
-"""
 import asyncio
 from contextlib import asynccontextmanager
 from uuid import uuid4

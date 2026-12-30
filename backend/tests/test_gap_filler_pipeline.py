@@ -1,9 +1,3 @@
-"""
-test_gap_filler_pipeline.py - fill_gaps: the fallback order for concepts with no video, with fakes (no network, no database, no LLM).
-
-Order under test: cached library -> web articles -> YouTube search + transcript -> a labelled note. (The channel fallback
-already ran inside resolve_module.) Each gap stops at the first stage that gives it something.
-"""
 import asyncio
 
 import pytest

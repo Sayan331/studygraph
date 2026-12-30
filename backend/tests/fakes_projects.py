@@ -1,12 +1,4 @@
-"""
-fakes_projects.py - made-up GitHub answers, a fake model and a fake database for the project job and its routes (no network, no cost).
-
-Why this file exists:
-- The repository lives in fixtures/project_repo.json and is served as GitHub's API would serve it, through httpx's mock transport, so the real
-  client code reads it. Options make it private, missing, too large for a full file list, or out of requests.
-- The model is faked at the lowest point (`gateway._request`), so prompts, answer checking and every check in code are the real ones. By default it
-  behaves badly on purpose: one quote that does not exist, one reason nobody wrote, invented numbers and events, and it obeys the orders in the README.
-"""
+"""Fakes for project job and route tests."""
 import base64
 import hashlib
 import json

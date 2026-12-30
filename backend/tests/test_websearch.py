@@ -1,8 +1,3 @@
-"""
-test_websearch.py - the web search providers (Tavily, Serper) behind one interface: ledger first, refunds, no key leaks, per-roadmap cap.
-
-Why: a search costs a limited shared quota. Everything is tested with a fake HTTP layer: no network, no quota.
-"""
 import asyncio
 import json
 

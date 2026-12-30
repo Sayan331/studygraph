@@ -1,13 +1,3 @@
-"""
-test_subject_screen_fixture.py - the answers the browser tests show are exactly what the server answers for the made-up form.
-
-Why this file exists:
-- The browser tests mock the whole API. If they invented their own answers, the screens could drift from the server. Here the real routes and the
-  real job run with the fake model and the in-memory store, and the result must equal frontend/tests/fixtures/subjects.json.
-- One roadmap of three subjects is followed from the start: one prepared and ready at once, one planned, one stopped at the stronger model's
-  daily limit and then finished with the light model.
-- To write the file again after a change: set WRITE_FIXTURES=1 and run this test.
-"""
 import itertools
 import json
 import os

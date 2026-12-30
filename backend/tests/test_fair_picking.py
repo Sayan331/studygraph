@@ -1,9 +1,3 @@
-"""
-test_fair_picking.py - the real resolver over a roadmap of several modules: what it buys, in any order of preparation.
-
-Fakes: the database store, YouTube, the judge (a chunk teaches a concept when it names it) and the transcript provider, which pays through the same
-cap check as the real ledger (tests/test_credit_recording.py: JobLedger).
-"""
 import asyncio
 
 import pytest

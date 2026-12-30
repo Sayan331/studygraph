@@ -1,6 +1,3 @@
-"""
-test_funnel.py - the video-selection algorithm: budget never exceeded, cache is free, deterministic, sensible.
-"""
 import random
 
 from app.algorithms.funnel import select_videos

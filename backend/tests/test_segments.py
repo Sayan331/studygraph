@@ -1,6 +1,3 @@
-"""
-test_segments.py - merging judged chunks and the score formula (pure; no network).
-"""
 import pytest
 
 from app.algorithms.scoring import depth_match, score_segment

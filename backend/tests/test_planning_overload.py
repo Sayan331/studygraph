@@ -1,10 +1,3 @@
-"""
-test_planning_overload.py - the planning job when the provider is overloaded or refuses the key, and what it records about failed calls.
-
-Why: the profile step and the market analyst used the short retries meant for a person waiting at the screen, so a few seconds of
-overload failed a whole job. Here the REAL profiler, market analyst, gateway and job runner run; only the provider call, the sleeping,
-the architect and the database are faked. The last tests check the HTTP status that is recorded, against a small local "provider".
-"""
 import asyncio
 import json
 import threading
@@ -38,8 +31,7 @@ def _overload():
 
 @pytest.fixture
 def provider(world, monkeypatch):
-    """Real agents on a scripted provider. `p.failures[step]` lists the errors to raise before that step answers;
-    `p.asked` and `p.waits` record the requests made and the seconds the job would have slept."""
+    """Script provider failures and record requests and waits."""
     monkeypatch.setattr(runner.profiler, "build_profile", REAL_BUILD_PROFILE)
     monkeypatch.setattr(runner.market_analyst, "analyse", REAL_ANALYSE)
     monkeypatch.setattr(runner, "market_search", lambda *_a: None)

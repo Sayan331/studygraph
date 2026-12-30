@@ -1,10 +1,3 @@
-"""
-test_planner_switch_off.py - with NEW_PLANNER off, the old planner asks the model exactly what it asked before and writes exactly the same.
-
-How: a whole job runs with a fake model and a fake database; every request sent to the model and every database write is turned into one
-fingerprint. The fingerprints below were taken from the code as it was BEFORE the area-by-area planner was wired in. If a change to the old
-planner is wanted, update them in the same commit and say why.
-"""
 import hashlib
 import json
 

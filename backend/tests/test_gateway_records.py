@@ -1,10 +1,3 @@
-"""
-test_gateway_records.py - every provider request is logged and recorded, even when it fails.
-
-Why: on 19 Dec a failed job lost its per-call details (model, tokens, finish reason, error kind) because the
-calls only came back inside a result that never arrived. Now the gateway records each request as it ends.
-No network: `litellm.acompletion` is replaced by a fake.
-"""
 import asyncio
 import logging
 from types import SimpleNamespace
