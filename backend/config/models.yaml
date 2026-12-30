@@ -45,7 +45,7 @@ gemini:
   reviewer_tier: strong
   allowed:
     - {model: gemini/gemini-3.5-flash-lite, cost_hint: cheapest, label: "Gemini 3.5 Flash-Lite (fast)", thinking: true, note: "Fast: usually answers in a few seconds."}
-    - {model: gemini/gemini-helium, cost_hint: balanced, label: "Gemini Helium", thinking: true, note: "Paid per 1M tokens: $1.50 input, $7.50 output (thinking included), $0.075 cached input; free: 5 requests/min, 20/day. Explicit context caching is not supported."}
+    - {model: gemini/gemini-helium, cost_hint: balanced, label: "Gemini Helium", thinking: true, note: "Google's newer model. A free key allows about 20 requests a day."}
     - {model: gemini/gemini-3.6-flash, cost_hint: balanced, label: "Gemini 3.6 Flash", thinking: true, note: "Slower on the free tier (half a minute or more) and limited to a small number of requests a day."}
     - {model: gemini/gemini-3.8-flash, cost_hint: balanced, label: "Gemini 3.8 Flash", thinking: true, note: "Often gave no answer to large requests on the free tier when we tried it."}
     # the earlier defaults stay selectable, so that a choice saved in a browser keeps working

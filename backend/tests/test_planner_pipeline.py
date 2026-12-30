@@ -177,42 +177,57 @@ def _strong_and_light() -> tuple[str, str]:
     return models["strong"], models["cheap"]
 
 
-def _script(model: FakeModel, step: str, outcomes: list):
-    """The strong model's requests of `step` get these outcomes in order; everything else answers normally."""
-    strong = _strong_and_light()[0]
+def _script(model: FakeModel, step: str, outcomes: list, backup_outcomes: list):
+    """The strong model and its backup get the given outcomes for `step`; everything else answers normally."""
+    strong, _cheap = _strong_and_light()
+    backup = gateway.GEMINI_HELIUM_BACKUP
     real = model.request
 
     async def request(**kwargs):
         title = json.loads(kwargs["messages"][0]["content"].split("It must match this JSON Schema:\n")[1])["title"]
         wanted = {"areas": "AreaList", "editor": "Editor"}[step]
-        model.script = lambda _s, _u: outcomes.pop(0) if title == wanted and kwargs["model"] == strong and outcomes else None
+        def script(_s, _u):
+            if title != wanted:
+                return None
+            if kwargs["model"] == strong and outcomes:
+                return outcomes.pop(0)
+            if kwargs["model"] == backup and backup_outcomes:
+                return backup_outcomes.pop(0)
+            return None
+        model.script = script
         return await real(**kwargs)
     return request
 
 
 @pytest.mark.parametrize("step", STRONG_STEPS)
-@pytest.mark.parametrize("outcomes,strong_requests,fell_back", [
-    (["unavailable"] * 2, 3, None),                              # busy twice, then an answer
-    (["unavailable"] * 4, 4, "unavailable"),                     # the answer and 3 tries after "busy", no more
-    (["unavailable", "rate_limit", "connection", "unavailable"], 4, "unavailable"),
-    (["timeout"], 1, "timeout"),                                 # a timeout or a used-up day goes to the light model at once
-    (["quota_exhausted"], 1, "quota_exhausted"),
-    (["wrong"], 2, None),                                        # one repair of a broken answer
-    (["wrong", "wrong"], 2, "bad_output"),
-    (["cut"], 1, "truncated"),
-    (["unavailable"] * 3 + ["wrong", "unavailable"], 5, "unavailable"),      # the repair has no new allowance of retries
+@pytest.mark.parametrize("outcomes,strong_requests,fell_back,backup_outcomes,uses_backup", [
+    (["unavailable"] * 2, 3, None, [], False),                              # busy twice, then an answer
+    (["unavailable"] * 4, 4, "unavailable", ["unavailable"], True),        # backup also busy
+    (["unavailable", "rate_limit", "connection", "unavailable"], 4, "unavailable", ["unavailable"], True),
+    (["timeout"], 1, "timeout", [], False),                                # timeout goes straight to the light model
+    (["quota_exhausted"], 1, "quota_exhausted", ["quota_exhausted"], True),
+    (["wrong"], 2, None, [], False),                                        # one repair of a broken answer
+    (["wrong", "wrong"], 2, "bad_output", [], False),
+    (["cut"], 1, "truncated", [], False),
+    (["unavailable"] * 3 + ["wrong", "unavailable"], 5, "unavailable", ["unavailable"], True),  # repair has no new retry allowance
 ])
 def test_a_strong_step_tries_only_so_often_and_then_the_light_model_answers(monkeypatch, caplog, step, outcomes, strong_requests,
-                                                                             fell_back):
+                                                                             fell_back, backup_outcomes, uses_backup):
     db, model = make(monkeypatch)
     strong, cheap = _strong_and_light()
-    monkeypatch.setattr(gateway, "_request", _script(model, step, list(outcomes)))
+    monkeypatch.setattr(gateway, "_request", _script(model, step, list(outcomes), list(backup_outcomes)))
     caplog.set_level("INFO", logger="studygraph.planner")
     db.run()
     assert db.job["status"] == "done", db.job
     used = [r for r in model.calls(step) if r["model"] == strong]
     assert len(used) == strong_requests
     assert {(r["thinking"], r["timeout"]) for r in used} == {("medium", 240)}
+    expected_models = [strong] * strong_requests
+    if uses_backup:
+        expected_models.append(gateway.GEMINI_HELIUM_BACKUP)
+    if fell_back:
+        expected_models.append(cheap)
+    assert [r["model"] for r in model.calls(step)] == expected_models
     light = [r for r in model.calls(step) if r["model"] == cheap]
     assert len(light) == (1 if fell_back else 0) and all(r["thinking"] == "medium" for r in light)
     record = db.plan["result"]

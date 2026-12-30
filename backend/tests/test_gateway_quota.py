@@ -112,6 +112,32 @@ def test_helium_busy_retries_then_uses_the_strong_backup(monkeypatch):
     assert result.model == backup and not result.fallback_used
 
 
+def test_helium_timeout_goes_straight_to_the_light_fallback(monkeypatch):
+    helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
+    cheap = gateway.load_models()["gemini"]["cheap"]
+    result, seen = _complete_gemini_with_outcomes(
+        monkeypatch, {helium: [LLMError("timeout", "timeout")], backup: [], cheap: [None]})
+    assert seen == [helium, cheap] and result.model == cheap and result.fallback_used
+
+
+def test_helium_rate_limit_retries_then_uses_the_strong_backup(monkeypatch):
+    helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
+    busy = [LLMError("busy", "rate_limit")] * 3
+    result, seen = _complete_gemini_with_outcomes(monkeypatch, {helium: busy, backup: [None]})
+    assert seen == [helium, helium, helium, backup]
+    assert result.model == backup and not result.fallback_used
+
+
+def test_unusual_backup_error_keeps_the_light_fallback(monkeypatch):
+    helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
+    cheap = gateway.load_models()["gemini"]["cheap"]
+    busy = [LLMError("busy", "unavailable")] * 3
+    result, seen = _complete_gemini_with_outcomes(
+        monkeypatch, {helium: busy, backup: [LLMError("wrong key", "auth")], cheap: [None]})
+    assert seen == [helium, helium, helium, backup, cheap]
+    assert result.model == cheap and result.fallback_used
+
+
 def test_both_strong_models_busy_then_use_the_existing_light_fallback(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     cheap = gateway.load_models()["gemini"]["cheap"]

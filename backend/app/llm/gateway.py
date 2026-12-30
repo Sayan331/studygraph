@@ -54,6 +54,7 @@ MODELS_FILE = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
 TIMEOUTS: dict[str, float] = {"cheap": 30.0, "strong": 150.0}  # seconds per attempt; free-tier strong took up to 108s
 RETRY_KINDS = {"unavailable", "rate_limit", "connection"}       # worth trying again
 FALLBACK_KINDS = {"unavailable", "timeout", "quota_exhausted"}  # strong -> cheap may still answer
+BACKUP_KINDS = {"unavailable", "rate_limit", "quota_exhausted"}
 BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before each retry
     "interactive": [2, 5],           # a person is waiting: give up after ~7 s of waiting
     "background": [5, 15, 30, 60],   # a job can ride out spikes of up to ~2 minutes
@@ -417,12 +418,13 @@ async def complete(
     try:
         return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], waits=retry_waits, **call)
     except LLMError as err:
-        if tier == "strong" and model == GEMINI_HELIUM and err.kind in FALLBACK_KINDS:
+        if tier == "strong" and model == GEMINI_HELIUM and err.kind in BACKUP_KINDS:
             try:
                 return await _call_with_retries(model=GEMINI_HELIUM_BACKUP, timeout=timeout or TIMEOUTS["strong"], waits=[],
                                                 **(call | {"max_tokens": original_max_tokens, "thinking": original_thinking}))
             except LLMError as backup_err:
-                err = backup_err
+                if backup_err.kind in FALLBACK_KINDS:
+                    err = backup_err
         if not (fallback_to_cheap and tier == "strong" and err.kind in FALLBACK_KINDS):
             raise err
 
