@@ -1,9 +1,4 @@
 "use client";
-/**
- * RoadmapScreen.tsx - the roadmap page: header, Graph / Path tabs, node panel. Graph is the desktop default, Path is the phone default.
- * Data: GET /roadmaps/{id} (concepts, edges) and GET /roadmaps/{id}/path (resources per concept); with the subject form switched on, also
- * GET /subjects/plans/{id} (how far the build is, why topics moved up). A roadmap of several subjects is sent on to the stage screens (/c/{id}).
- */
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -38,7 +33,7 @@ export function RoadmapScreen({ id }: { id: string }) {
   const subjectsOn = useHealth().data?.subjects === true;
   const { plan, refresh } = useSubjectPlan(id, subjectsOn && signedIn && roadmap.data?.is_sample === false);
   const router = useRouter();
-  const several = !!plan && (stagesOf(plan).length > 1 || plan.writer === "chat");     // the stage screens: they show practice and the pack
+  const several = !!plan && (stagesOf(plan).length > 1 || plan.writer === "chat");
   useEffect(() => { if (several) router.replace(`/c/${id}`); }, [several, router, id]);
   const shown: Tab = tab ?? (phone ? "path" : "graph");
   const steps = useMemo(() => path.data?.steps ?? [], [path.data]);
@@ -56,9 +51,7 @@ export function RoadmapScreen({ id }: { id: string }) {
   const waiting = states.filter((m) => !m.prepared).length;
   const preparing = states.find((m) => m.moduleId === prepareId && !m.prepared);
   const conceptModule = concept ? states.find((m) => m.moduleId === concept.module_id && !m.prepared) : undefined;
-  // Work in progress, or work that stopped, comes from the server, so it is found after closing the tab. A stopped module job is old news once the module is prepared.
   const latest = r.latest_job;
-  // A build and its failures are said by the plan notes (with "Continue" and "Stop"), not by a second job box.
   const inNotes = !!plan && (latest?.kind === "build_stages" || latest?.kind === "write_notes");
   const job = latest && !inNotes && latest.status !== "done" && !(latest.status === "failed" && latest.module_id && states.some((m) => m.moduleId === latest.module_id && m.prepared)) ? latest : null;
   const notes = plan && <PlanNotes roadmapId={r.id} plan={plan} titles={Object.fromEntries(r.concepts.map((c) => [c.id, c.title]))} onStarted={refresh} />;
@@ -85,7 +78,7 @@ export function RoadmapScreen({ id }: { id: string }) {
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title (zoom in to see it), or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>
       )}
       <div className="flex min-h-0 flex-1">
-        {/* The Path list scrolls in its own box, which must be `relative`: otherwise absolutely positioned things in the list make the whole page tall. */}
+        {/* The list needs a relative container for its absolutely positioned rows. */}
         <div className="relative min-w-0 flex-1" role="tabpanel">
           {shown === "graph"
             ? <GraphView roadmap={r} steps={steps} selected={selected} onSelect={select} onPrepareModule={prepareModule} phone={phone} />

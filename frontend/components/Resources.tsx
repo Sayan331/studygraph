@@ -1,16 +1,8 @@
-/**
- * Resources.tsx - what a concept offers to learn from: video segments (link to the exact second), articles, or a StudyGraph note.
- * Why: the node panel and the Path view show the same thing the same way. Articles and notes are clearly labelled so nobody mistakes a
- * generated note for a source; only http(s) links are rendered as links. On a curated roadmap, and for a step of a prepared subject, the note
- * sits beside the videos as "In short", with a plain document icon; it is always shown and never called StudyGraph's.
- */
 import { ExternalLink, File, FileText, Play, Sparkles } from "lucide-react";
 import { clock, safeHref, youtubeUrl } from "@/lib/format";
 import { noteBlocks, type NoteBlock } from "@/lib/notes";
 import type { PathStep } from "@/lib/schemas";
 
-/** A written text with its own words and line breaks: space between paragraphs, hanging indents for lists, code kept as it is.
- * `wrap` breaks long code lines instead of scrolling sideways. */
 export function WrittenText({ blocks, wrap = false }: { blocks: NoteBlock[]; wrap?: boolean }) {
   return (
     <div className="mt-1 space-y-2 break-words text-muted">

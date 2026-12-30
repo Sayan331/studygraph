@@ -1,10 +1,4 @@
 "use client";
-/**
- * SubjectPlanner.tsx - "New roadmap" with the subject form switched on: the form, then the subjects found, then they are built into one roadmap.
- * Why: the learner says what they are preparing for; the server finds the subjects, each with its reason; they are first shown as a plain list
- * with one question. Tick boxes and "Add a subject" appear only for "Only some subjects". The learner chooses, says who writes the notes of the
- * subjects that are not prepared, and only then is anything built. What was typed and found is kept in this tab (sessionStorage), so a refresh does not ask the model again.
- */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -54,7 +48,7 @@ const failure = (error: Error) => (error instanceof MissingKeyError ? "Add your 
 export function SubjectPlanner() {
   const router = useRouter();
   const qc = useQueryClient();
-  const [saved, setSaved] = useState<Saved>(load);                        // only rendered in the browser, after sign-in is known
+  const [saved, setSaved] = useState<Saved>(load);
   const [errors, setErrors] = useState<SubjectFormErrors>({});
   const [adding, setAdding] = useState("");
   const [notice, setNotice] = useState("");
@@ -73,14 +67,13 @@ export function SubjectPlanner() {
     if (Object.keys(errors).length) setErrors(subjectFormErrors(next, today()));
   };
   const setRow = (name: string, patch: Partial<Row>) => change({ rows: rows.map((r) => (r.name === name ? { ...r, ...patch } : r)) });
-  const headers = () => (keySet ? llmHeaders(useSettings.getState()) : {});      // the server says when a key is needed
+  const headers = () => (keySet ? llmHeaders(useSettings.getState()) : {});
 
   const find = useMutation({
     mutationFn: () => findSubjects(form, headers()),
-    // nothing of their own was found: the learner adds by hand, so what they typed is ticked and the add box is open
     onSuccess: (f) => change({ found: f, rows: f.subjects.map((x) => ({ ...toRow(x), ticked: f.nothing_found })), scope: f.nothing_found ? "some" : null }),
   });
-  const planned = chosenRows(rows, scope).some((r) => !preparedFor(r));          // prepared subjects alone need no writer
+  const planned = chosenRows(rows, scope).some((r) => !preparedFor(r));
   const byChat = planned && writer === "chat";
   const add = useMutation({
     mutationFn: () => matchSubject(adding.trim(), rows.map((r) => r.name)),
@@ -99,7 +92,7 @@ export function SubjectPlanner() {
     onSuccess: (r) => {
       sessionStorage.removeItem(STORE);
       void qc.invalidateQueries({ queryKey: ["roadmaps"] });
-      router.replace(r.stages > 1 || byChat ? `/c/${r.roadmap_id}` : `/r/${r.roadmap_id}`);       // both show the build's progress and what is ready
+      router.replace(r.stages > 1 || byChat ? `/c/${r.roadmap_id}` : `/r/${r.roadmap_id}`);
     },
   });
 

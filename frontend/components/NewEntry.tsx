@@ -1,9 +1,4 @@
 "use client";
-/**
- * NewEntry.tsx - decides which "New roadmap" form is shown, with the sentence above it.
- * Why: the subject form is behind a server switch. Off (or not known): the topic form as before. An address with ?job= is the progress of a
- * planning job, which both forms share.
- */
 import { useSearchParams } from "next/navigation";
 import { NewRoadmap } from "./NewRoadmap";
 import { SubjectPlanner } from "./SubjectPlanner";

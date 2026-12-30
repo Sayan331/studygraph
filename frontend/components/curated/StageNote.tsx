@@ -1,10 +1,4 @@
 "use client";
-/**
- * StageNote.tsx - the lines above one subject of a roadmap built from the subject form: is it planned, are its notes written, what was left out.
- * Why: a subject's notes are written when it is first opened, not when the roadmap is made, so that nothing is spent on subjects never looked at.
- * The writing starts by itself once; after a failure the learner presses the button, so a broken key is not tried again and again.
- * When the learner's own chat writes the notes, nothing is started: the line leads to the prompt pack.
- */
 import { useMutation } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +10,7 @@ import { fromChat, STATE_WORDS, type SubjectPlan } from "@/lib/subjects";
 
 type Props = { roadmapId: string; stage: CuratedStage; plan: SubjectPlan | null; onStarted: () => void };
 
-const asked = new Set<string>();          // the stages whose notes were asked for by themselves since the page was loaded
+const asked = new Set<string>();
 
 export function StageNote({ roadmapId, stage, plan, onStarted }: Props) {
   const subject = plan?.subjects.find((s) => s.stage === stage.id);

@@ -1,6 +1,3 @@
-/**
- * FinalCta.tsx - the closing call to action: a plain card, large headline, one white button (no glow: the hero has the page's only glow).
- */
 import Link from "next/link";
 import { AccessLink } from "../AccessLink";
 import { Reveal } from "./Reveal";

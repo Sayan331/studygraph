@@ -1,7 +1,3 @@
-/**
- * LandingNav.tsx - the landing page's top bar (template layout: logo left, links centred, white pill button right). On a phone the links
- * move into a small menu.
- */
 import Link from "next/link";
 import { MenuSignIn, UserMenu } from "../UserMenu";
 

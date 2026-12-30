@@ -1,8 +1,4 @@
 "use client";
-/**
- * HowItWorks.tsx - the white rounded section: four calm bento cards with small, polished mockups and dark text. The mockups use real data from
- * the bundled sample roadmap (the Karpathy tokenizer segment, a real path step, one real module's graph).
- */
 import { ReactFlowProvider } from "@xyflow/react";
 import { Check, Play } from "lucide-react";
 import { useState, type ReactNode } from "react";

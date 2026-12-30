@@ -1,10 +1,4 @@
 "use client";
-/**
- * NewRoadmap.tsx - the two-step intake and the planning progress.
- * Step 1: the form. Submit asks the profiler for follow-up questions (POST /roadmaps/profile, nothing is stored).
- * Step 2 (only if there are questions): answer or skip. Then POST /roadmaps creates the roadmap and its job.
- * Step 3: progress (polled), then a link to the roadmap. The job id is kept in the address so a refresh keeps the progress screen.
- */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -46,7 +40,7 @@ export function NewRoadmap() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const keySet = useSettings((s) => Boolean(s.keys[s.provider]));
-  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false, staleTime: 60_000 });          // invite list; a failure just shows the form
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false, staleTime: 60_000 });
 
   const start = useMutation({
     mutationFn: async (withAnswers: boolean) => {
@@ -77,7 +71,7 @@ export function NewRoadmap() {
 
   const error = ask.error ?? start.error;
   const busy = ask.isPending || start.isPending;
-  // Once the learner has seen errors, re-check on every edit so a fixed field's message disappears at once.
+  // Revalidate on edit after errors so fixed fields clear immediately.
   const set = (patch: Partial<IntakeForm>) => { const next = { ...form, ...patch }; setForm(next); if (Object.keys(errors).length) setErrors(validate(next)); };
 
   if (questions) {

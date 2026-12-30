@@ -1,14 +1,10 @@
-/**
- * Header.tsx - the top bar: product name, links to the screens (My roadmaps, New roadmap, Projects, Sample roadmaps, Settings) and the account menu (Sign in / avatar).
- * Why: one navigation component for every screen. On a phone "Sample roadmaps" and Settings move into a small menu and Projects shows only when signed in (the links plus the account control do not fit in 360 px).
- */
 import Link from "next/link";
 import { HeaderMenu } from "./HeaderMenu";
 import { ProjectsLink } from "./ProjectsLink";
 import { UserMenu } from "./UserMenu";
 
 export const SAMPLE_ROADMAP_ID = "95b3e170-6f94-41ab-bd98-c7fd4907548c";
-/** The curated roadmap the home page offers once it is public. Only its address is here: the title, counts and content come from the API. */
+// Keep only the public roadmap ID here; fetch its content from the API.
 export const CURATED_ROADMAP_ID = "4bad46a5-35ee-4914-88a3-0706ef011e47";
 
 export function Header() {

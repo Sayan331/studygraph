@@ -1,6 +1,3 @@
-/**
- * Legend.tsx - what the circle shapes mean (shown on the graph; the same shapes work without colour).
- */
 import { Check } from "lucide-react";
 import { DONE_BADGE, moduleColor, NODE_EMPTY } from "@/lib/theme";
 

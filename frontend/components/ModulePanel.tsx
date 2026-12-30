@@ -1,8 +1,4 @@
 "use client";
-/**
- * ModulePanel.tsx - the side panel (desktop) or bottom sheet (phone) opened by "Prepare this module" on a lane title in the graph.
- * It holds the same estimate-then-start card as the Path view (ModulePrepare), so the cost is always shown before anything starts.
- */
 import { X } from "lucide-react";
 import { ModulePrepare } from "./ModulePrepare";
 import type { ModuleState } from "@/lib/modules";

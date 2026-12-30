@@ -1,9 +1,4 @@
 "use client";
-/**
- * PackScreen.tsx - the prompt pack of one roadmap: its subjects in parts, each with a prompt to copy and a box for the answer.
- * Why: a learner whose own ChatGPT or Claude chat writes the notes works one part at a time. The whole prompt is shown before it is copied, and
- * after an answer is added the screen says which topics went in, which did not and why, with a ready message to paste back into the chat.
- */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -22,7 +17,7 @@ function Copy({ text, label, from, tip }: { text: string; label: string; from: R
       await navigator.clipboard.writeText(text);
       setSaid("Copied.");
     } catch {
-      from.current?.select();                                       // no clipboard here: leave the text selected to copy by hand
+      from.current?.select();                                       // Select the text when clipboard access is unavailable.
       setSaid("The text is selected: copy it by hand.");
     }
   }
@@ -90,7 +85,7 @@ function Part({ roadmapId, stage, part, maxBytes }: { roadmapId: string; stage: 
 
   async function read(input: HTMLInputElement) {
     const file = input.files?.[0];
-    input.value = "";                                               // the same file may be chosen again after a fix
+    input.value = "";                                               // Reset the input so the same file can be selected again.
     if (!file) return;
     if (file.size > maxBytes) return setFileNote(`That file is too large (at most ${Math.floor(maxBytes / 1000)} KB).`);
     setFileNote(`Read ${file.name}. Press "Check and add".`);

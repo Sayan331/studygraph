@@ -1,11 +1,4 @@
 "use client";
-/**
- * About.tsx - what stands above a curated roadmap (label, hours, sources) and above one stage (outcome, hours, project).
- * Why: the hours are computed by the server from the chosen videos and the practice minutes. The file also carries one estimate for the whole
- * roadmap with reading and revision in it; it is shown once, at the front, and never beside a stage, where the two numbers could disagree.
- * Sources and the project stay folded so the cards below are not pushed off the screen. Above a graph on a phone the whole block is folded to one
- * row (`folded`), or the graph would be left with half the screen.
- */
 import { ExternalLink } from "lucide-react";
 import { PracticeBody, summaryClass } from "./Practice";
 import type { CuratedOverview, CuratedStage, StudyTime } from "@/lib/curated";

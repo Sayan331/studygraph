@@ -1,11 +1,4 @@
 "use client";
-/**
- * NodePanel.tsx - details of the selected concept: why it matters, resources, prerequisites and what it unlocks, interview questions.
- * Desktop: a right-hand drawer. Phone: a bottom sheet that shows a short peek (title and first resource) and expands on request.
- * "Find a video" appears only when the concept has none; it calls POST /nodes/{id}/regenerate and shows live progress.
- * On a curated roadmap (`curated` given) there is no search: the links the view does not hold are listed with where they lead, and the file's
- * texts, practice and questions are shown.
- */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useState } from "react";
@@ -28,7 +21,7 @@ type Props = { concept: Concept; step: PathStep | undefined; waitingModule: Modu
 export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSelect, onClose, curated, plan }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [startedJob, setJobId] = useState<string | null>(null);
-  const latest = roadmap.latest_job;                                // a search started before the tab was closed
+  const latest = roadmap.latest_job;
   const jobId = startedJob ?? (latest && latest.kind === "regenerate_node" && latest.concept_id === concept.id && latest.status !== "done" ? latest.id : null);
   const qc = useQueryClient();
   const regenerate = useMutation({ mutationFn: () => regenerateNode(concept.id, llmHeaders(useSettings.getState())), onSuccess: (r) => { setJobId(r.job_id); void qc.invalidateQueries({ queryKey: ["roadmap", roadmap.id] }); void qc.invalidateQueries({ queryKey: ["roadmaps"] }); } });
@@ -36,14 +29,13 @@ export function NodePanel({ concept, step, waitingModule, roadmap, phone, onSele
   const title = (slug: string) => roadmap.concepts.find((c) => c.slug === slug)?.title ?? slug;
   const moduleTitle = roadmap.modules.find((m) => m.id === concept.module_id)?.title ?? "";
   const status = conceptStatus(step);
-  const prepared = plan?.prepared_concepts.includes(concept.id) ?? false;          // copied ready to study: nothing is searched for it
+  const prepared = plan?.prepared_concepts.includes(concept.id) ?? false;
   const peek = phone && !expanded;
-  // `curated.generated`: one module of a roadmap built from the subject form. It is viewed like a curated one, but its text and videos are generated.
   const file = curated !== undefined && !curated.generated;
-  const chat = curated?.chat ?? false;                       // the learner's own chat writes it: no job searches or rewrites
+  const chat = curated?.chat ?? false;
   const practice = (curated ? curated.extra?.practice : concept.practice) ?? [];
 
-  const inView = (slug: string) => !curated || curated.shown.has(slug);       // a link the view does not hold is one of `away`
+  const inView = (slug: string) => !curated || curated.shown.has(slug);
   const links = (slugs: string[], away: AwayLink[] = []) => slugs.filter(inView).length + away.length === 0 ? <p className="text-sm text-muted">None</p> : (
     <ul className="flex flex-wrap gap-2">{slugs.filter(inView).map((s) => <li key={s}><button type="button" onClick={() => onSelect(s)} className="rounded-full border border-line px-3 py-1 text-left text-sm hover:bg-panel2">{title(s)}</button></li>)}
       {away.map((a) => <li key={a.slug}><button type="button" onClick={() => curated?.onOpen(a)} className="rounded-full border border-dashed border-line-strong px-3 py-1 text-left text-sm hover:bg-panel2">{a.title} <span className="text-muted">({a.where})</span></button></li>)}</ul>);

@@ -1,9 +1,4 @@
 "use client";
-/**
- * SignInForm.tsx - the sign-in screen: "Continue with GitHub" and an email link (no password anywhere).
- * Why: StudyGraph keeps each learner's roadmaps and progress private, so a visitor must sign in first (the sample roadmaps are the public pages).
- * Both methods leave this site and come back to /auth/callback; the page to open afterwards is remembered first (lib/auth.ts), after a safety check.
- */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -26,7 +21,7 @@ export function SignInForm() {
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  useEffect(() => { if (status === "signedIn") router.replace(wantedPage()); }, [status, router]);     // already signed in: nothing to do here
+  useEffect(() => { if (status === "signedIn") router.replace(wantedPage()); }, [status, router]);
 
   if (!authConfigured) {
     return (

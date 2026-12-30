@@ -1,11 +1,4 @@
 "use client";
-/**
- * CardGraph.tsx - the stage level and the module level of a curated roadmap as a graph: one card each, arrows for "needed by".
- * Behaviour, the same as the concept graph:
- * - Opens readable at the first card, zooming stops where everything fits and at MAX_ZOOM, and it cannot be dragged out of view.
- * - A card is a real button: click, tap or Enter opens it. Pointing at or focusing it lights what it needs and what needs it, and fades the rest.
- * - Only neighbouring cards are joined all the time; a card's other links appear while it is pointed at or focused (see lib/curated.ts).
- */
 import { Background, BackgroundVariant, BaseEdge, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +15,7 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
   const percent = d.total ? (d.done / d.total) * 100 : 0;
   return (
     <div style={{ width: CARD.width, height: CARD.height, opacity: d.dimmed ? 0.4 : 1 }} className="transition-opacity"
-      // on movement, not on entering: a level that opens under a still mouse must not light whatever landed there
+      // Update hover on movement so opening under a still pointer does not select a card.
       onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.id); }} onPointerLeave={() => d.onPoint(null)}>
       <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
@@ -51,7 +44,7 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
   );
 }
 
-/** A line along the corners worked out for it, instead of React Flow's own curve. */
+/** Route links through gaps instead of using React Flow curves. */
 function RoutedEdge({ id, data, style, markerEnd }: EdgeProps<Edge<{ points: Point[] }, "routed">>) {
   return <BaseEdge id={id} path={data!.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} style={style} markerEnd={markerEnd} />;
 }
@@ -99,7 +92,6 @@ function Inner({ cards, links, kind, hue, phone, onOpen }: Props) {
   useEffect(() => {
     if (opened.current || !fit) return;
     opened.current = true;
-    // everything visible when that is readable, otherwise readable at the first card, centred across when the columns fit
     void rf.setViewport(fit.zoom >= OPEN_ZOOM ? fit : { x: Math.max(margins.left, (box.w - layout.width * OPEN_ZOOM) / 2), y: margins.top, zoom: OPEN_ZOOM });
   }, [rf, fit, margins, box.w, layout.width]);
   useKeepInside({ active: true, width: box.w, height: box.h, extent: limits.translateExtent, minZoom: fit?.zoom, opened });

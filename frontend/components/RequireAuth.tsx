@@ -1,9 +1,4 @@
 "use client";
-/**
- * RequireAuth.tsx - wraps a page that only makes sense when signed in (New roadmap, My roadmaps). A signed-out visitor is sent to the sign-in page,
- * which brings them back here afterwards. This is a convenience for the visitor: the REAL protection is the API, which refuses these calls without a login.
- * Nothing of the wrapped page is rendered (and so no request is made) until we know the learner is signed in.
- */
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { signInPath } from "@/lib/auth";

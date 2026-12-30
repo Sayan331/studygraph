@@ -1,9 +1,4 @@
 "use client";
-/**
- * Practice.tsx - one practice item of a curated roadmap (an exercise, a check, a task or a stage project).
- * Why: the concept's practice and the stage's project read the same way. The instructions keep their lines and code; the expected result and the
- * hint stay folded until clicked, so the learner can try first.
- */
 import { ExternalLink } from "lucide-react";
 import { WrittenText } from "../Resources";
 import type { PracticeItem } from "@/lib/curated";

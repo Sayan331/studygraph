@@ -1,7 +1,3 @@
-/**
- * InviteOnly.tsx - what a signed-in learner who is not on the invite list sees instead of a "New roadmap" form.
- * Why: both forms (the old one and the subject form) say the same thing.
- */
 import Link from "next/link";
 import { AccessLink } from "./AccessLink";
 

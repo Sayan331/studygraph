@@ -1,9 +1,4 @@
 "use client";
-/**
- * StepCard.tsx - one step of a study path: its number, title and time, "show in graph", the done box, why it comes next, and its resources.
- * Why: the path of a generated roadmap and the path of one module of a curated roadmap show a step the same way.
- * Signed out (`signInHref` given) the done box is a link to sign-in: a switched-off box would look like a button that does nothing.
- */
 import { Check, LogIn, Network } from "lucide-react";
 import Link from "next/link";
 import { Resources } from "./Resources";
@@ -11,12 +6,12 @@ import type { PathStep } from "@/lib/schemas";
 
 type Props = {
   step: PathStep; color: string; selected: boolean; signedIn: boolean; done: boolean; curated?: boolean;
-  signInHref?: string;                              // signed out: where the done box leads
-  place?: { number: number; of: number };          // counted within the module shown, instead of across the whole roadmap
-  priority?: string | null;                         // curated only: must, good or optional
-  description?: string;                             // curated only: what the concept is, directly under the title
-  onToggle: () => void; onShowInGraph: (slug: string) => void; children?: React.ReactNode;     // children: above the resources
-  after?: React.ReactNode;                          // below the resources
+  signInHref?: string;
+  place?: { number: number; of: number };
+  priority?: string | null;
+  description?: string;
+  onToggle: () => void; onShowInGraph: (slug: string) => void; children?: React.ReactNode;
+  after?: React.ReactNode;
 };
 
 export function StepCard({ step: s, color, selected, signedIn, signInHref, done, curated = false, place, priority, description, onToggle, onShowInGraph, children, after }: Props) {
@@ -36,8 +31,7 @@ export function StepCard({ step: s, color, selected, signedIn, signInHref, done,
           </Link>
         ) : (
         <label className={`relative grid size-11 shrink-0 place-items-center sm:size-9 ${signedIn ? "cursor-pointer" : "cursor-wait opacity-40"}`} title="Mark as done">
-          {/* A real checkbox (keyboard and screen readers) drawn as a custom box: 44px tap target on phones, purple when checked.
-              It is hidden with position:absolute, so the label is `relative`: the hidden box stays beside the drawn one. */}
+          {/* Keep a real checkbox for keyboard and screen-reader access. */}
           <input type="checkbox" className="peer sr-only" disabled={!signedIn} checked={done} onChange={onToggle} aria-label={`Mark ${s.concept_title} as done`} />
           <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
         </label>

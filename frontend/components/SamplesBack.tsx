@@ -1,7 +1,3 @@
-/**
- * SamplesBack.tsx - the way back from a sample roadmap to the page where one is chosen.
- * Why: both roadmap screens show it, only on public sample roadmaps. A phone has little room in those bars, so the label is shorter there.
- */
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 

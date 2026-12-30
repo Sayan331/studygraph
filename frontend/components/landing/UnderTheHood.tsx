@@ -1,7 +1,3 @@
-/**
- * UnderTheHood.tsx - three short cards for engineers. Every claim here is something the code does today.
- * GITHUB_URL is the public repository (published 20 Dec 2026).
- */
 import { Reveal } from "./Reveal";
 
 export const GITHUB_URL = "https://github.com/Sayan331/studygraph";

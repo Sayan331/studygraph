@@ -1,9 +1,4 @@
 "use client";
-/**
- * CardList.tsx - the stage level and the module level of a curated roadmap as a list (the Path view, and the phone default).
- * Why: the same cards as the graph, one under another in study order, with the progress of each. A module also says what it needs first,
- * because the graph shows most of those links only while a card is pointed at, and a phone cannot point.
- */
 import { doneLine, type Card, type ModuleNeed } from "@/lib/curated";
 import { moduleColor } from "@/lib/theme";
 
@@ -16,7 +11,6 @@ export function CardList({ cards, kind, hue, onOpen, needs, onOpenNeed }: Props)
   return (
     <ol className="space-y-3" aria-label={`${kind === "stage" ? "Stages" : "Modules"} in study order`}>
       {cards.map((c) => (
-        // The whole card opens: the button's ::after covers it. The "Needs first" buttons sit above that layer.
         <li key={c.id} className="relative rounded-3xl border-[0.8px] border-line bg-panel transition-colors hover:border-white/30 hover:bg-panel2">
           <button type="button" onClick={() => onOpen(c.id)} aria-label={[`Open ${kind} ${c.number}: ${c.title}`, c.detail, doneLine(c)].filter(Boolean).join(", ")}
             className="flex w-full items-center gap-3 p-4 text-left after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-white">

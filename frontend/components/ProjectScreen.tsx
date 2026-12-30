@@ -1,10 +1,4 @@
 "use client";
-/**
- * ProjectScreen.tsx - one project: progress while it is read, then the six chains of questions with their answers folded.
- * Why: the answers are for saying out loud, so they stay closed until asked for, and each one shows where it comes from: a label set by the
- * server and links to the exact lines. On a laptop the chains are on the left; on a phone the list of chains comes first, then one chain.
- * Everything from a repository or a model is shown as plain text; only links to github.com are clickable.
- */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -183,7 +177,7 @@ export function ProjectScreen({ id }: { id: string }) {
     queryKey: ["project", id], queryFn: () => getProject(id),
     refetchInterval: (query) => (query.state.data && isWorking(query.state.data) ? 2500 : false),
   });
-  const [picked, setPicked] = useState<string | null>(null);        // null on a phone = the list of chains; a laptop shows the first one
+  const [picked, setPicked] = useState<string | null>(null);
   if (q.isPending) return <p role="status" className="text-muted">Loading the project…</p>;
   if (q.isError) return (
     <div role="alert" className="card p-5">

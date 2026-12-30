@@ -1,9 +1,4 @@
 "use client";
-/**
- * MyRoadmaps.tsx - the list on the "My roadmaps" page (GET /roadmaps): one card per roadmap with status, date, prepared modules and progress.
- * Why: now that a learner's work lives on the server, so there must be a way back to it. With no roadmaps yet the page points at the two ways
- * in: build one, or look at the sample first. The whole card is one link (a stretched link on the title), so the tap target is large on a phone.
- */
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { listRoadmaps } from "@/lib/api";
@@ -38,7 +33,7 @@ function RoadmapCard({ r }: { r: RoadmapListItem }) {
 }
 
 export function MyRoadmaps() {
-  const q = useQuery({ queryKey: ["roadmaps"], queryFn: listRoadmaps });             // JobBanner keeps this fresh while work is running
+  const q = useQuery({ queryKey: ["roadmaps"], queryFn: listRoadmaps });
   if (q.isPending) return <p role="status" className="text-muted">Loading your roadmaps…</p>;
   if (q.isError) return (
     <div role="alert" className="card p-5">

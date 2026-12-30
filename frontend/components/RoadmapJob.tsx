@@ -1,10 +1,4 @@
 "use client";
-/**
- * RoadmapJob.tsx - the job of this roadmap that is running, or stopped, shown at the top of the roadmap page.
- * Why: the server keeps the job, so whoever opens the roadmap (a new tab, another device) sees how far it is, or the right next step after a failure:
- * "Retry" plans the roadmap again, "Prepare again" prepares the same module, "Try again" looks for a video for the same concept, "Continue" goes
- * on with a build of several subjects (only when the subject form's own notes are not on the page).
- */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { JobProgress } from "./JobProgress";

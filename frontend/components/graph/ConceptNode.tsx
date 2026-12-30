@@ -1,12 +1,4 @@
 "use client";
-/**
- * ConceptNode.tsx - one concept in the graph: a circle (size = level, colour = module) with a two-line label below.
- * Status never relies on colour alone: filled = has video, half-filled = articles only, dashed ring = only a StudyGraph note, thin hollow ring = not
- * prepared yet. A concept the learner marked done also gets a small purple badge with a check mark at the top-right of its circle (a shape,
- * not just a colour, and it is in the button's spoken label). The circle is a real <button> (keyboard-focusable, Enter/Space selects, full title on hover). Labels have a dark halo so
- * edges never make them unreadable.
- * Zoomed far out the labels are hidden (see .concept-label in globals.css); a pointed, focused or selected concept keeps its own, enlarged.
- */
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from "@xyflow/react";
 import { memo, useId } from "react";
 import type { ConceptStatus } from "@/lib/graphModel";
@@ -20,7 +12,6 @@ export type ConceptNodeData = {
 export type ConceptFlowNode = Node<ConceptNodeData, "concept">;
 
 const STATUS_WORD: Record<ConceptStatus, string> = { video: "has video", article: "articles only", note: "written note only", pending: "not prepared yet" };
-/** A curated roadmap is never "prepared": a concept without resources simply has none chosen. */
 const statusWord = (status: ConceptStatus, curated?: boolean) => (curated && status === "pending" ? "nothing chosen" : STATUS_WORD[status]);
 
 function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodeProps<ConceptFlowNode>) {
@@ -33,20 +24,20 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
   const lines = wrapTitle(d.title);
   const label = `${d.title}, ${d.level}${d.time ? `, ${d.time}` : ""}, ${statusWord(d.status, d.curated)}${d.done ? ", marked done" : ""}`;
 
+  // Update hover after a panel shifts the graph under a stationary pointer.
   return (
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className={`concept relative transition-opacity ${d.selected ? "concept-selected" : ""}`}
-      // on movement, not on entering: opening the panel slides the graph under a still mouse, which must not change what is lit
       onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.slug); }} onPointerLeave={() => d.onPoint(null)}>
       <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <button type="button" aria-label={label} aria-pressed={d.selected} title={label} tabIndex={d.readOnly ? -1 : 0} aria-hidden={d.readOnly || undefined} style={{ width: size, height: size, ...(d.readOnly ? { pointerEvents: "none" as const } : {}) }}
         onClick={() => d.onSelect(d.slug)}
         onFocus={(e) => {
-          if (!e.currentTarget.matches(":focus-visible")) return;       // a mouse click or a tap: selecting handles it
+          if (!e.currentTarget.matches(":focus-visible")) return;
           d.onPoint(d.slug);
-          // Move only if the concept is off screen: a fitted graph must stay where it is.
           const at = e.currentTarget.getBoundingClientRect(), view = e.currentTarget.closest(".react-flow")?.getBoundingClientRect();
           if (view && at.left >= view.left && at.right <= view.right && at.top >= view.top && at.bottom <= view.bottom) return;
+          // Pan only when keyboard focus moves the node off screen.
           void rf.setCenter(positionAbsoluteX + d.radius, positionAbsoluteY + d.radius, { zoom: rf.getZoom(), duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 });
         }}
         onBlur={() => d.onPoint(null)}

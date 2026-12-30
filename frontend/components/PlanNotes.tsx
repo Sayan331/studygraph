@@ -1,9 +1,4 @@
 "use client";
-/**
- * PlanNotes.tsx - what the subject form made, said at the top of the roadmap: how far the build is, what is left, and the personal part.
- * Why: the learner should see at once what is ready, why something stopped and what to press, what came from a prepared subject, and what was
- * changed for them and why (their own words).
- */
 import { useMutation } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";

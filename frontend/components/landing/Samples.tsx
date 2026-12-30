@@ -1,6 +1,3 @@
-/**
- * Samples.tsx - the sample roadmap card. Only the RAG roadmap exists (it is real); no testimonials, no quotes.
- */
 import Link from "next/link";
 import { SAMPLE_ROADMAP_ID } from "../Header";
 import { Reveal } from "./Reveal";

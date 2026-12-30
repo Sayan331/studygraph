@@ -1,7 +1,3 @@
-/**
- * Numbers.tsx - four real, measured figures. Rule: no invented statistics; every card says where its number comes from.
- * The segment-versus-video and study-order figures are computed from the bundled sample roadmap (lib/landing.ts); the rest are constants tied to a measured run.
- */
 import { Reveal } from "./Reveal";
 import { hoursMinutes, MEASURED, orderCheck, samplePath, segmentStats } from "@/lib/landing";
 

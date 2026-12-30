@@ -1,9 +1,4 @@
 "use client";
-/**
- * SettingsForm.tsx - provider, API key, models and thinking level.
- * Why: StudyGraph is bring-your-own-key. Everything typed here is saved in this browser only (localStorage) and sent to our server
- * solely as request headers when a job starts or a key is tested. Model lists come from GET /models (the allow-list in models.yaml).
- */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Eye, EyeOff, KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -20,7 +15,6 @@ const THINKING_HELP: Record<ThinkingLevel, string> = {
 
 const field = "mt-1 w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-base";
 
-/** Menu text for a model: its label plus the relative cost hint from models.yaml, e.g. "Claude Opus 5.5 (…) · most expensive". */
 export function optionText(m: { label: string; cost_hint: string } | undefined, fallback = ""): string {
   if (!m) return fallback;
   return m.cost_hint ? `${m.label} · ${m.cost_hint}` : m.label;

@@ -1,15 +1,10 @@
 "use client";
-/**
- * ConceptAbout.tsx - what the roadmap's file says about one concept: why it matters, how it relates, key terms, practice and interview questions.
- * Why: the concept panel of the graph and the step card of the path show the same texts. Strong answers, expected results and hints stay folded
- * until clicked.
- */
 import { Practice, summaryClass } from "./Practice";
 import type { PracticeItem } from "@/lib/curated";
 import type { Concept } from "@/lib/schemas";
 
 const heading = "mt-4 text-xs font-medium uppercase tracking-wider text-muted";
-type Tag = "h3" | "h4";                        // h3 in the concept panel (under its h2), h4 inside a step card (under its h3)
+type Tag = "h3" | "h4";                        // Keep heading levels consistent in the panel and step card.
 
 export function ConceptText({ concept, tag: H = "h4" }: { concept: Concept; tag?: Tag }) {
   return (

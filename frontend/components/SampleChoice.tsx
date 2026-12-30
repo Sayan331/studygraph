@@ -1,9 +1,4 @@
 "use client";
-/**
- * SampleChoice.tsx - the two cards of the "Sample roadmaps" page: the curated roadmap first and larger, then the RAG sample.
- * Why: every number and name comes from data. The curated roadmap's from the public API (so its card shows only while it is public, and is right
- * after every new import), the RAG sample's from the copy of it that the home page draws from. The whole card opens its roadmap.
- */
 import Link from "next/link";
 import { CURATED_ROADMAP_ID, SAMPLE_ROADMAP_ID } from "./Header";
 import { shortTitle } from "@/lib/curated";
@@ -11,7 +6,7 @@ import { sampleRoadmap } from "@/lib/landing";
 import { moduleColor } from "@/lib/theme";
 import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
 
-// The link is on the button, stretched over the card: one link per card, and a click anywhere on it works.
+// Stretch one link over the card and keep inner buttons above it.
 const card = "card relative transition-colors hover:border-line-strong";
 const stretched = "after:absolute after:inset-0 after:rounded-[inherit] after:content-['']";
 

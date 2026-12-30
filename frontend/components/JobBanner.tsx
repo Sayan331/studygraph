@@ -1,9 +1,4 @@
 "use client";
-/**
- * JobBanner.tsx - a small box on every page, for a signed-in learner, that points to work in progress or work that recently stopped.
- * Why: a job keeps running on the server after the tab is closed. Coming back to the front page, the learner must be able to find it.
- * It is not shown on the page that already shows that job. A stopped job can be dismissed (remembered in this browser only).
- */
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import Link from "next/link";
@@ -35,10 +30,10 @@ export function JobBanner() {
     refetchInterval: (query) => (query.state.data?.roadmaps.some((r) => r.latest_job && isRunning(r.latest_job)) ? 5000 : false),
   });
   const { refetch } = q;
-  useEffect(() => { if (signedIn) void refetch(); }, [pathname, signedIn, refetch]);      // moving between pages looks again
+  useEffect(() => { if (signedIn) void refetch(); }, [pathname, signedIn, refetch]);      // Refresh the roadmap list when the page changes.
 
   if (!signedIn || !q.data) return null;
-  const hidden = dismissed ?? readDismissed();                                            // data exists only in the browser, so reading here is safe
+  const hidden = dismissed ?? readDismissed();
   const items = announcedJobs(q.data.roadmaps, now, hidden).filter((r) => pathname !== `/r/${r.id}` && !(pathname === "/new" && onNewPage === r.latest_job.id));
   const first = items[0];
   if (!first) return null;

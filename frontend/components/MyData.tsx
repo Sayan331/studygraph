@@ -1,11 +1,4 @@
 "use client";
-/**
- * MyData.tsx - the "My data" page: what the server stores for each roadmap, and the two ways to delete it.
- * Why: a learner must be able to remove what they gave us. Deleting cannot be undone, so both buttons open a box that says what goes and what
- * stays before anything is sent; "Delete everything" also waits until the word DELETE is typed there, so one stray click or Enter cannot do it.
- * The server decides what may be deleted; this page only shows it.
- * While Projects is switched off the page does not speak of projects, unless some are stored: what is stored is always listed.
- */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +21,7 @@ function Confirm({ target, withProjects, onClose, onDeleted }: { target: Target;
   const run = useMutation({
     mutationFn: () => (target.everything ? deleteEverything() : deleteRoadmapContent(target.roadmap.id)),
     onSuccess: () => {
-      // Whatever this browser still remembers of the roadmaps must go too, or a page opened next would show deleted content.
+      // Clear cached roadmap data so deleted content cannot reappear.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "my-data" && q.queryKey[0] !== "models" });
       onDeleted(target.everything ? "Everything that could be deleted has been deleted." : target.roadmap.is_project ? "The project has been deleted." : "The roadmap's content has been deleted.");
     },

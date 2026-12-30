@@ -1,10 +1,4 @@
 "use client";
-/**
- * JobProgress.tsx - live progress of one background job: a stepper, elapsed time, and clear failure states.
- * Why: planning a roadmap takes minutes. The learner sees which step is running (polled from GET /jobs/{id}), can leave and come back,
- * and on failure gets plain words plus a button to try again (and a link to Settings when the key is the problem).
- * The button depends on the job's kind as the server reports it: a planning job is retried, any other job is started again by the caller.
- */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -15,8 +9,8 @@ import { llmHeaders, useSettings } from "@/lib/settings";
 
 type Props = {
   jobId: string; steps: Step[]; onDone?: () => void; onRetry?: (newJobId: string) => void;
-  again?: { label: string; start: () => Promise<{ job_id: string }> };       // starts the same work afresh, for jobs that are not planning
-  title?: string;                                                            // given: show one line with this name instead of the list of steps
+  again?: { label: string; start: () => Promise<{ job_id: string }> };
+  title?: string;
 };
 
 export function JobProgress({ jobId, steps, onDone, onRetry, again, title }: Props) {
@@ -47,7 +41,6 @@ export function JobProgress({ jobId, steps, onDone, onRetry, again, title }: Pro
   const j = job.data;
   const current = stepIndex(j, steps);
   const failed = j.status === "failed" || j.status === "needs_key";
-  // count from when the job began, so a page opened later shows the real waiting time
   const age = now - Date.parse(j.created_at);
   const seconds = Math.max(0, Math.round((age >= 0 && age < 3_600_000 ? age : now - started) / 1000));
   const clockText = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

@@ -1,10 +1,4 @@
 "use client";
-/**
- * UserMenu.tsx - the top-right account control: "Sign in" when signed out, otherwise the learner's avatar (GitHub picture or initials) with a menu
- * showing who they are and a Sign out button.
- * Sign-out REMOVES the saved LLM key from this browser by default: the next person on a shared computer must not be able to spend
- * it. The checkbox "Keep my API key on this device" opts out. Cached roadmap data is cleared too, so nothing private stays on screen or in memory.
- */
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,7 +7,6 @@ import { initials, signInPath } from "@/lib/auth";
 import { signOut, useAuth } from "@/lib/authStore";
 import { useSettings } from "@/lib/settings";
 
-/** "Sign in" inside the home page's phone menu: only for someone signed out. Signed in, the account picture beside the menu is shown, as on a laptop. */
 export function MenuSignIn({ className }: { className: string }) {
   const signedOut = useAuth((s) => s.status === "signedOut");
   return signedOut ? <Link className={className} href="/sign-in">Sign in</Link> : null;
@@ -38,7 +31,7 @@ export function UserMenu({ signInClass = "" }: { signInClass?: string }) {
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
   }, []);
 
-  if (status === "loading") return <span aria-hidden className="inline-block size-9" />;           // same size as the avatar: no jump when it appears
+  if (status === "loading") return <span aria-hidden className="inline-block size-9" />;           // Prevent layout shift when the avatar appears.
   if (status === "signedOut" || !user) return <Link href={pathname === "/" ? "/sign-in" : signInPath(pathname)} className={`btn-secondary btn-sm shrink-0 whitespace-nowrap !px-3 sm:!px-[17px] ${signInClass}`}>Sign in</Link>;
 
   async function leave() {

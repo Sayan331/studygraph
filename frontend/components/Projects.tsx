@@ -1,9 +1,4 @@
 "use client";
-/**
- * Projects.tsx - the "Projects" page: the projects already added, and adding one from a public repository or from a description.
- * Why: interview questions about your own work need no roadmap, so this is its own screen. Before anything is sent, the page says what will be
- * read, what is removed first, who receives the text and what it costs.
- */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

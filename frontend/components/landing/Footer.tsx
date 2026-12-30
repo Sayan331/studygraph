@@ -1,7 +1,4 @@
 "use client";
-/**
- * Footer.tsx - name, a line about the product, links, and a small backend status line (GET /health) so a visitor can tell whether the API is awake.
- */
 import Link from "next/link";
 import { useHealth } from "@/lib/health";
 

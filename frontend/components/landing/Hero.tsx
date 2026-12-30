@@ -1,13 +1,4 @@
 "use client";
-/**
- * Hero.tsx - dark hero: pill, a large thin headline in plain white, subcopy, a white primary and an outlined secondary button, then a framed,
- * readable picture of the graph zoomed on module 1 with one prerequisite chain lit. The one purple glow of the page sits behind this hero
- * (CSS radial gradients: a soft vertical beam plus a bright horizon arc behind the frame; no image files).
- * The picture is the real graph component in read-only mode, fed from the bundled sample (lib/sample): vector-sharp at any size and always
- * in step with how the app draws graphs. It mounts after hydration; the frame keeps its size meanwhile.
- * The buttons depend on whether the curated roadmap is public (lib/usePublicRoadmap.ts): then it is the main one and the RAG sample the second.
- * While that is being asked a shape that is not a button holds the place, so no button ever leads nowhere.
- */
 import Link from "next/link";
 import { ReactFlowProvider } from "@xyflow/react";
 import { AccessLink } from "../AccessLink";
@@ -52,8 +43,6 @@ export function Hero() {
         </Reveal>
 
         <div className="relative mx-auto mt-12 max-w-5xl sm:mt-14">
-        {/* The horizon arc is attached to the frame: only the top of a wide ellipse shows (the wrapper clips it), fading out to the sides, and its
-            peak sits just above the frame's top edge, so the frame peeks in under the arc on the first screen at any size. */}
         <div aria-hidden className="pointer-events-none absolute -top-6 left-1/2 h-[340px] w-screen -translate-x-1/2 overflow-hidden" style={{ maskImage: "linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent)" }}>
           <div className="absolute left-1/2 top-0 h-[1100px] w-[1800px] -translate-x-1/2 rounded-[50%]"
             style={{ background: "radial-gradient(50% 50% at 50% 50%, #121116 92%, rgba(107,76,235,.6) 95.5%, rgba(205,193,255,.95) 96.6%, rgba(107,76,235,.4) 98%, transparent 100%)" }} />

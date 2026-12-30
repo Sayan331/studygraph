@@ -1,14 +1,4 @@
 "use client";
-/**
- * CuratedScreen.tsx - a curated roadmap: stages, then the modules of one stage, then the concepts of one module, each as a graph or a path.
- * Why: hundreds of concepts do not fit one screen. The overview is loaded once; a stage's concepts are loaded when that stage is opened.
- * Where you are is kept in the address (?stage=..&module=..), so the browser's Back button goes up a level and a link can point anywhere.
- * The "Interview first" switch hides the other concepts on every level; the choice is remembered, and ticks are the same in both lists. A stage with
- * nothing marked keeps its card and says that its topics are in the full roadmap.
- * A public roadmap opens signed out: the banner says how to sign in (to tick) and how to ask for access (to build one's own).
- * A roadmap built from the subject form with several subjects is shown here too (`built`): each subject is a stage that may still be waiting,
- * the build's progress is said at the top, a stage's notes are written when it is first opened, and each module has its "Prepare" card.
- */
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -42,7 +32,7 @@ import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { useProgress } from "@/lib/useProgress";
 import { useSubjectPlan } from "@/lib/useSubjectPlan";
 
-const noPrepare = () => {};           // a curated roadmap is never prepared (a built one is, module by module)
+const noPrepare = () => {};
 
 export function CuratedScreen({ id }: { id: string }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -68,7 +58,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const interview = choice === "interview" && place.list !== "all" && marked.size > 0;
   const only = interview ? marked : null;
 
-  // Where you go is written into the address; Next.js re-renders from it. A new level is a new history entry, a tab or a concept is not.
+  // Store navigation in the URL so Back moves between levels.
   const go = useCallback((next: Partial<Place>, mode: "push" | "replace" = "push") => {
     const url = `${window.location.pathname}${placeQuery({ ...readPlace(new URLSearchParams(window.location.search)), ...next })}`;
     if (mode === "push") window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
@@ -80,7 +70,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const openAway = useCallback((link: AwayLink) => go({ stage: link.stageId, module: link.moduleId, concept: link.slug, ...(link.listed ? {} : { list: "all" as const }) }), [go]);
   const openNeed = useCallback((need: ModuleNeed) => go({ stage: need.stageId, module: need.moduleId, concept: null, ...(need.listed ? {} : { list: "all" as const }) }), [go]);
 
-  const roadmapTitle = overview.data?.title;          // the browser tab names the roadmap
+  const roadmapTitle = overview.data?.title;
   useEffect(() => {
     if (!roadmapTitle) return;
     const before = document.title;
@@ -88,7 +78,7 @@ export function CuratedScreen({ id }: { id: string }) {
     return () => { document.title = before; };
   }, [roadmapTitle]);
 
-  // After moving between levels the focus would be lost with the thing that was pressed: put it on the new heading.
+  // Move focus to the new heading after the previous control unmounts.
   const heading = useRef<HTMLHeadingElement>(null);
   const seen = useRef<string | null>(null);
   const spot = `${place.stage}/${place.module}`;
@@ -101,13 +91,12 @@ export function CuratedScreen({ id }: { id: string }) {
   const view = loaded.data;
   const roadmap = useMemo(() => (view && overview.data ? withProgress(view.roadmap, overview.data.progress) : null), [view, overview.data]);
   const moduleId = theModule ? place.module : null;
-  const onlyIds = interview ? marked : null;                  // the same set as `only`; stable, so the memos below are
+  const onlyIds = interview ? marked : null;                  // Reuse this set to keep memo dependencies stable.
   const small = useMemo(() => (roadmap && moduleId ? moduleRoadmap(roadmap, moduleId, onlyIds) : null), [roadmap, moduleId, onlyIds]);
   const steps = useMemo(() => (view && moduleId ? moduleSteps(view.steps, moduleId, onlyIds) : []), [view, moduleId, onlyIds]);
   const shownSlugs = useMemo(() => new Set(small?.concepts.map((c) => c.slug)), [small]);
-  // whether the open module has its videos is a matter of the whole module, whichever list is shown
   const moduleState = useMemo(() => (roadmap && view && moduleId ? moduleStates(roadmap, view.steps).find((m) => m.moduleId === moduleId) : undefined), [roadmap, view, moduleId]);
-  const chat = !!stage && fromChat(plan, stage.id);          // the learner's own chat writes this subject: nothing here is prepared by a job
+  const chat = !!stage && fromChat(plan, stage.id);
   const unprepared = built && !chat && moduleState && !moduleState.prepared ? moduleState : undefined;
 
   if (overview.isError) return <p role="alert" className="m-6 rounded-lg border border-line bg-panel p-4">{overview.error instanceof ApiError && overview.error.status === 404 ? "This roadmap does not exist (or is not yours)." : overview.error.message}</p>;
@@ -123,7 +112,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const links = level === "stages" ? stageLinks(o) : stage ? moduleLinks(o, stage) : [];
   const hue = level === "stages" ? (i: number) => i : (i: number) => stageIndex + i;
   const shownCount = conceptCount(o, only);
-  const signInHref = signedOut ? signInPath(`/c/${o.id}${query ? `?${query}` : ""}`) : undefined;          // back to this very place
+  const signInHref = signedOut ? signInPath(`/c/${o.id}${query ? `?${query}` : ""}`) : undefined;
   const progress = listProgress(o, only);
   const empty = level === "concepts" ? small !== null && small.concepts.length === 0 : cards.length === 0 && !!only;
   const folded = phone && shown === "graph";
@@ -136,7 +125,6 @@ export function CuratedScreen({ id }: { id: string }) {
   const crumb = "rounded-full px-2 py-1 text-muted underline decoration-line underline-offset-2 hover:text-white";
 
   const levelTitle = theModule?.title ?? stage?.title ?? o.title;
-  // the roadmap's title is shown once: as the heading on the front level, in the top bar below it
   const about = [o.is_sample ? "Public" : "", level === "stages" ? "" : o.title, `${shownCount} concepts`, `${o.stages.length} ${built ? "subjects" : "stages"}`].filter(Boolean).join(" · ");
   const title = <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 basis-40 px-2 py-1 text-sm font-medium outline-none">{levelTitle}</h1>;
 
@@ -153,7 +141,6 @@ export function CuratedScreen({ id }: { id: string }) {
             <button type="button" aria-pressed={!interview} className={listClass("full")} onClick={() => pick("full")}>Full roadmap · {conceptCount(o)}</button>
           </div>
         )}
-        {/* on a phone the counts at the front are already on the switch */}
         <p className={`ml-auto min-w-0 truncate text-xs text-muted sm:text-sm ${level === "stages" && marked.size > 0 && !o.is_sample ? "max-sm:hidden" : ""}`}>{about}</p>
       </div>
       <nav aria-label="Where you are" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1 text-sm">

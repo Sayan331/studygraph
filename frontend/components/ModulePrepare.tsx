@@ -1,11 +1,4 @@
 "use client";
-/**
- * ModulePrepare.tsx - "Prepare this module": a button; pressing it first shows the most Supadata credits the
- * preparation can spend and what is left of this roadmap's budget; only "Start" begins the job; then live progress.
- * Why: finding videos for a module can spend scarce transcript credits, so nothing starts without the learner seeing the cost.
- * A job already running or stopped for this module comes from the server with the roadmap, so it is found again after closing the tab.
- * On the public sample (`readOnly`) nothing can be prepared: it says so instead of showing the button (the server refuses it anyway).
- */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Wand2 } from "lucide-react";
 import Link from "next/link";
@@ -24,7 +17,7 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly =
   const latest = useQuery({ queryKey: ["roadmap", roadmapId], queryFn: () => getRoadmap(roadmapId), enabled: !readOnly }).data?.latest_job;
   const onServer = latest && latest.module_id === moduleId && latest.kind !== "regenerate_node" && latest.status !== "done" ? latest.id : null;
   const activeJob = jobId ?? onServer;
-  const follow = (id: string) => {                                   // a job was just started: the rest of the site should know about it
+  const follow = (id: string) => {                                   // Refresh job data across the app after starting work.
     setJobId(id);
     void qc.invalidateQueries({ queryKey: ["roadmap", roadmapId] });
     void qc.invalidateQueries({ queryKey: ["roadmaps"] });

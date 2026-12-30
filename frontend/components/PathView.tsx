@@ -1,10 +1,4 @@
 "use client";
-/**
- * PathView.tsx - the learning path as a list: steps in study order, grouped by module, each with its resource, "why next", watch time.
- * Why: this is the phone default (a graph does not fit a phone) and a calm way to study on desktop. Checkboxes are saved on the server per
- * learner: the box ticks at once and is put back with a message if saving fails. Signed out (e.g. on the public sample) each box leads to sign-in instead.
- * A step with no resource says so plainly instead of looking empty.
- */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Practice, summaryClass } from "./curated/Practice";
@@ -26,14 +20,14 @@ export function PathView({ roadmap, steps, selected, onShowInGraph, plan }: Prop
   const signedIn = useAuth((s) => s.status === "signedIn");
   const signedOut = useAuth((s) => s.status === "signedOut");
   const pathname = usePathname();
-  const done = doneIdSet(roadmap.progress);              // concept ids; the server's answer, or the optimistic guess while a save is in flight
+  const done = doneIdSet(roadmap.progress);
   const practice = new Map(roadmap.concepts.map((c) => [c.id, c.practice ?? []]));
 
   const states = moduleStates(roadmap, steps);
   const modules = [...roadmap.modules].sort((a, b) => a.position - b.position);
   const videos = steps.filter((s) => s.segments.length > 0).length;
   const articles = steps.filter((s) => s.segments.length === 0 && s.fallback.some((f) => f.kind === "article")).length;
-  const waitingSteps = steps.filter((s) => !s.built && s.segments.length === 0 && s.fallback.length === 0).length;       // not a note: nothing yet
+  const waitingSteps = steps.filter((s) => !s.built && s.segments.length === 0 && s.fallback.length === 0).length;
   const notes = steps.length - videos - articles - waitingSteps;
 
   return (

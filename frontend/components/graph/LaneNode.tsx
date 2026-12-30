@@ -1,8 +1,4 @@
 "use client";
-/**
- * LaneNode.tsx - the faint band behind one module's concepts, with the module title (A's lanes inside C's constellation).
- * Why: modules stay visible without drawing attention away from the concepts. It ignores the mouse so panning and clicking go through it.
- */
 import type { Node, NodeProps } from "@xyflow/react";
 import { moduleColor } from "@/lib/theme";
 
@@ -16,11 +12,8 @@ export function LaneNode({ data }: NodeProps<LaneFlowNode>) {
   );
 }
 
-/** The title is a separate, fully opaque node so the band can stay faint while the text stays readable. */
 export type LaneTitleData = { title: string; moduleId: string; moduleIndex: number; waiting: boolean; count: number; width: number; onPrepare: (moduleId: string) => void };
 
-/** An unprepared module also gets a "Prepare this module" button on its title (same estimate-then-start flow as the Path view).
- * Zoomed far out, a large title with the concept count fades in over it and the small one (with its button) is hidden; see globals.css. */
 export function LaneTitleNode({ data }: NodeProps<Node<LaneTitleData, "laneTitle">>) {
   return (
     <div className="pointer-events-none relative whitespace-nowrap">

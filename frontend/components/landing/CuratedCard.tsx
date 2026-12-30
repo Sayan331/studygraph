@@ -1,9 +1,4 @@
 "use client";
-/**
- * CuratedCard.tsx - the home page's card for the curated roadmap. It appears only while the roadmap is public.
- * Why: the title, the counts and the stage names come from the API (none of the roadmap's content is stored in this code), so the card is right
- * after every new import and disappears as soon as the roadmap is made private.
- */
 import Link from "next/link";
 import { CURATED_ROADMAP_ID } from "../Header";
 import { Reveal } from "./Reveal";
