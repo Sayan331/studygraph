@@ -60,14 +60,14 @@ def _graph() -> ConceptGraph:
 def test_save_graph_links_ids_and_keeps_the_given_order():
     s = FakeSession()
     asyncio.run(repo.save_graph(s, uuid4(), _graph(), ["c", "a", "b"]))
-    assert s.calls[0][0].startswith("select exists")              # first: is there anything that must not be deleted?
-    assert s.calls[1][0].startswith("delete from modules")        # re-saving replaces the old rows
+    assert s.calls[0][0].startswith("select exists")
+    assert s.calls[1][0].startswith("delete from modules")
     modules, concepts = s.inserted("modules")[0], s.inserted("concepts")[0]
     assert [m["pos"] for m in modules] == [1, 2]
     by_slug = {c["slug"]: c for c in concepts}
     assert by_slug["a"]["mid"] == modules[0]["id"] and by_slug["c"]["mid"] == modules[1]["id"]
     edges = s.inserted("concept_edges")[0]
-    assert len(edges) == 2                                         # the repeated a->b edge is dropped
+    assert len(edges) == 2
     assert {(e["s"], e["t"]) for e in edges} == {(by_slug["a"]["id"], by_slug["b"]["id"]), (by_slug["b"]["id"], by_slug["c"]["id"])}
     steps = s.inserted("path_steps")[0]
     assert [(p["pos"], p["cid"]) for p in steps] == [(1, by_slug["c"]["id"]), (2, by_slug["a"]["id"]), (3, by_slug["b"]["id"])]
@@ -92,10 +92,10 @@ def test_save_partial_leaves_unfinished_concepts_without_details():
     lambda s: repo.save_partial(s, uuid4(), ArchitectProgress(outline=_outline(), details={})),
 ])
 def test_a_roadmap_with_prepared_work_is_never_replaced(save):
-    s = FakeSession(row=(True,))                                  # the database says: videos, a built path or a tick exist
+    s = FakeSession(row=(True,))
     with pytest.raises(repo.RoadmapHasWork):
         asyncio.run(save(s))
-    assert len(s.calls) == 1 and s.calls[0][0].startswith("select exists")     # nothing was deleted or written
+    assert len(s.calls) == 1 and s.calls[0][0].startswith("select exists")
 
 
 def test_create_roadmap_and_job_saves_the_whole_intake():
@@ -113,7 +113,7 @@ def test_update_job_sets_only_given_fields():
     sql, params = s.calls[0]
     assert "stage = :stage" in sql and "status" not in sql and "error" not in sql and params["stage"] == "architect"
     s = FakeSession()
-    asyncio.run(repo.update_job(s, uuid4(), error=None))          # None is a real value: clear the error
+    asyncio.run(repo.update_job(s, uuid4(), error=None))
     assert "error = :error" in s.calls[0][0] and s.calls[0][1]["error"] is None
 
 
@@ -180,21 +180,21 @@ def test_partial_save_leaves_every_column_with_its_normal_meaning():
     writer = FakeSession()
     asyncio.run(repo.save_partial(writer, uuid4(), ArchitectProgress(outline=_outline(), details={"a": done})))
     stored = {c["slug"]: c for c in writer.inserted("concepts")[0]}
-    assert stored["b"]["description"] == "" and stored["b"]["rel"] == ""      # no outline summary parked here
+    assert stored["b"]["description"] == "" and stored["b"]["rel"] == ""
     assert stored["a"]["rel"] == "r"
 
 
 def test_resume_state_reads_the_saved_outline_and_finished_details():
     outline = _outline()
     session = QueueSession(
-        Rows([('{"topics": ["RAG"], "target_role": "ML engineer"}', outline.model_dump_json(), "{}")]),   # asyncpg gives jsonb as text
-        Rows([]),                                                                                    # no learner profile saved
+        Rows([('{"topics": ["RAG"], "target_role": "ML engineer"}', outline.model_dump_json(), "{}")]),
+        Rows([]),
         Rows([{"slug": "a", "description": "desc", "why_it_matters": "w", "relates_to_summary": "r",
-               "key_terms": ["t"], "interview_questions": "[]"}]),                                   # only finished concepts are selected
+               "key_terms": ["t"], "interview_questions": "[]"}]),
     )
     state = asyncio.run(repo.load_resume_state(session, uuid4(), "u"))
     assert state.intake.target_role == "ML engineer" and state.profile is None
-    assert state.progress.outline == outline                                  # real module slug and summaries survive
+    assert state.progress.outline == outline
     assert set(state.progress.details) == {"a"} and state.progress.details["a"].key_terms == ["t"]
 
 
@@ -202,4 +202,4 @@ def test_resume_state_without_intake_or_outline():
     session = QueueSession(Rows([("{}", "{}", "{}")]), Rows([]))
     state = asyncio.run(repo.load_resume_state(session, uuid4(), "u"))
     assert state.intake is None and state.profile is None and state.progress is None and state.plan == {}
-    assert asyncio.run(repo.load_resume_state(QueueSession(Rows([])), uuid4(), "u")) is None   # not this user's
+    assert asyncio.run(repo.load_resume_state(QueueSession(Rows([])), uuid4(), "u")) is None

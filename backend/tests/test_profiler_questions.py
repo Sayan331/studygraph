@@ -28,7 +28,7 @@ def test_optional_fields_are_listed_only_when_filled():
 def test_user_message_carries_every_field_and_the_do_not_ask_list():
     msg = questions_user_message(intake(target_role="ML engineer", deadline_days=30))
     assert '"weekly_hours": 10' in msg and "<already_answered>" in msg and "- hours per week: 10" in msg and "- deadline: 30 days" in msg
-    assert "answers" not in msg.split("</intake>")[0]          # follow-up answers are not part of pass 1
+    assert "answers" not in msg.split("</intake>")[0]
 
 
 def test_prompt_tells_the_model_not_to_ask_about_answered_fields():

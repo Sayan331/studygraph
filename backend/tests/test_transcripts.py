@@ -87,7 +87,7 @@ def test_server_errors_are_not_charged(status):
     rig = Rig([httpx.Response(status, json={"error": "boom"})])
     with pytest.raises(ProviderFailed, match="not charged"):
         fetch(rig)
-    assert rig.credits() == 0 and len(rig.requests) == 1          # and no retry
+    assert rig.credits() == 0 and len(rig.requests) == 1
 
 
 def test_rate_limit_is_refunded_and_reported_as_busy():
@@ -159,7 +159,6 @@ def test_real_recorded_response_parses_and_chunks():
     assert "\xa0" not in " ".join(c.text for c in chunks) and rig.credits() == 1
 
 
-# ---------------------------------------------------------------- which path each fetch took (sync 200 or async 202 + polling)
 
 def test_every_fetch_records_whether_it_was_sync_or_async_and_how_many_polls():
     rig = Rig([httpx.Response(200, json=CONTENT)])
@@ -169,7 +168,7 @@ def test_every_fetch_records_whether_it_was_sync_or_async_and_how_many_polls():
                    httpx.Response(200, json={"status": "completed", **CONTENT})]
     asyncio.run(provider.fetch("long1"))
     assert [(e["video"], e["path"], e["polls"]) for e in provider.fetch_log] == [("short1", "sync", 0), ("long1", "async", 2)]
-    assert provider.fetch_log[1]["seconds"] >= 3.0                                  # two polls of 1.5 s on the fake clock
+    assert provider.fetch_log[1]["seconds"] >= 3.0
 
 
 def test_a_failed_async_fetch_is_still_recorded_as_async():

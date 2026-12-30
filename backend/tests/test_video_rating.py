@@ -64,7 +64,7 @@ class SimilarityTable:
 
 @pytest.fixture(autouse=True)
 def judge(monkeypatch):
-    async def fake(concept, chunks, *, provider, api_key):              # only the splitter video really teaches the two methods
+    async def fake(concept, chunks, *, provider, api_key):
         return {c.chunk_id: ChunkVerdict(ref="", coverage=3 if "splitters" in c.text else 1, depth="working", clarity=3,
                                          summary="Teaches it.") for c in chunks}, "fake"
     monkeypatch.setattr(resolver, "judge_chunks", fake)
@@ -101,13 +101,13 @@ def test_the_splitter_video_is_bought_ahead_of_the_semantic_chunking_videos():
     calls = []
     deps, store, provider = rig(rater(GOOD_RATINGS, calls))
     counts = run(deps)
-    assert provider.calls == ["splitters"]                                        # one credit instead of three
+    assert provider.calls == ["splitters"]
     assert store.segments["id-fixed"][0].youtube_id == "splitters" and store.segments["id-recursive"][0].youtube_id == "splitters"
-    assert len(calls) == 1 and sorted(calls[0][1]) == ["methods", "semantic", "splitters"]      # one call, all candidates, both channel tiers
+    assert len(calls) == 1 and sorted(calls[0][1]) == ["methods", "semantic", "splitters"]
     assert (counts["videos_to_rate"], counts["videos_rated"], counts.get("rating_failed", 0)) == (3, 3, 0)
 
 
-AS_WITHOUT_A_RATING = ["methods", "semantic", "splitters"]    # usual channel first; the backup video only after the judge rejected both
+AS_WITHOUT_A_RATING = ["methods", "semantic", "splitters"]
 
 
 @pytest.mark.parametrize("rate", [None, "fails", "empty"])
@@ -126,11 +126,11 @@ def ratings_with_splitters(rating):
     return {"methods": {"fixed": 1, "recursive": 1}, "semantic": {"fixed": 1, "recursive": 1}, **splitters}
 
 
-@pytest.mark.parametrize("rating", [None, 0, 1])                                   # None = the model left the video out
+@pytest.mark.parametrize("rating", [None, 0, 1])
 def test_a_backup_channel_video_is_not_bought_without_a_rating_of_2_or_3(rating):
     deps, _, provider = rig(rater(ratings_with_splitters(rating), []))
     counts = run(deps)
-    assert provider.calls == ["methods", "semantic"] and counts["concepts_gap"] == 2      # not even by the look after judging
+    assert provider.calls == ["methods", "semantic"] and counts["concepts_gap"] == 2
 
 
 def test_a_backup_channel_video_rated_2_is_bought():
@@ -142,7 +142,7 @@ def test_a_backup_channel_video_rated_2_is_bought():
 def test_videos_rated_off_topic_are_not_bought():
     deps, store, provider = rig(rater({"methods": {}, "semantic": {}, "splitters": {}}, []))
     counts = run(deps)
-    assert provider.calls == [] and counts["concepts_gap"] == 2                    # the credits stay for other modules
+    assert provider.calls == [] and counts["concepts_gap"] == 2
 
 
 def test_no_rating_call_when_nothing_would_be_bought():
@@ -151,9 +151,9 @@ def test_no_rating_call_when_nothing_would_be_bought():
     run(deps)
     calls.clear()
     provider.calls.clear()
-    run(deps)                                                                      # everything is cached and mapped now
+    run(deps)
     assert calls == [] and provider.calls == []
-    deps.store.today = 10                                                          # this learner's transcripts for today are used up
+    deps.store.today = 10
     run(deps)
     assert calls == [] and provider.calls == []
 
@@ -162,7 +162,7 @@ def test_no_rating_call_in_a_run_that_must_not_use_the_model(monkeypatch):
     calls = []
     deps, _, _ = rig(rater(GOOD_RATINGS, calls))
     monkeypatch.setattr(resolver, "zero_budget", lambda: True)
-    with pytest.raises(BudgetExceeded):                                            # the judge refuses, as before
+    with pytest.raises(BudgetExceeded):
         run(deps)
     assert calls == []
 
@@ -170,8 +170,8 @@ def test_no_rating_call_in_a_run_that_must_not_use_the_model(monkeypatch):
 def test_apply_ratings_weighs_similarity_and_adds_pairs_the_model_is_sure_of():
     own = {"fixed": {"a": 0.8, "b": 0.8, "c": 0.8}, "recursive": {}}
     out = apply_ratings(own, {"a": {"fixed": 3}, "b": {}, "d": {"recursive": 2}, "e": {"recursive": 1}}, WEIGHTS, {"d": 0.7, "e": 0.7})
-    assert out["fixed"] == pytest.approx({"a": 0.8, "b": 0.0, "c": 0.08})          # sure / off topic / not answered ("cannot tell")
-    assert out["recursive"] == pytest.approx({"d": 0.49})                          # rated 2 counts although similarity missed it; rated 1 not
+    assert out["fixed"] == pytest.approx({"a": 0.8, "b": 0.0, "c": 0.08})
+    assert out["recursive"] == pytest.approx({"d": 0.49})
 
 
 def test_the_prompt_lists_titles_and_chapters_and_the_answer_is_checked(monkeypatch):
@@ -188,7 +188,7 @@ def test_the_prompt_lists_titles_and_chapters_and_the_answer_is_checked(monkeypa
 
     monkeypatch.setattr(video_rater, "generate_structured", fake)
     out = asyncio.run(video_rater.rate_videos([FIXED, RECURSIVE], [METHODS, SEMANTIC], provider="gemini", api_key="k"))
-    assert out == {"methods": {"fixed": 2}}                                        # v7 and k9 were never sent; v2 was not answered
+    assert out == {"methods": {"fixed": 2}}
 
 
 def test_the_weights_in_the_config_rise_and_the_real_runner_uses_the_rater(monkeypatch):
@@ -217,7 +217,7 @@ def run_with_model(monkeypatch, caplog, behaviour, budget):
 
 def test_a_slow_model_is_given_up_on(monkeypatch, caplog):
     async def slow():
-        await asyncio.sleep(30)                                                   # within the gateway's own 30 s per attempt
+        await asyncio.sleep(30)
 
     counts, bought, attempts, seconds = run_with_model(monkeypatch, caplog, slow, 0.2)
     assert seconds < 5 and len(attempts) == 1 and bought == AS_WITHOUT_A_RATING
@@ -233,7 +233,7 @@ def overloaded():
 
 def test_the_time_limit_includes_the_waits_between_retries_on_an_overloaded_model(monkeypatch, caplog):
     counts, bought, attempts, seconds = run_with_model(monkeypatch, caplog, overloaded(), 0.2)
-    assert gateway.BACKOFF_SECONDS["background"][0] > 0.2                         # the first wait alone is longer than the limit
+    assert gateway.BACKOFF_SECONDS["background"][0] > 0.2
     assert seconds < 3 and len(attempts) == 1 and counts["rating_timed_out"] == 1 and bought == AS_WITHOUT_A_RATING
 
 
@@ -263,7 +263,7 @@ def saved_by(deps) -> list:
 
 
 def test_a_used_rating_is_saved_with_each_candidates_rating():
-    ratings = {**GOOD_RATINGS, "methods": {}}                                      # a video that teaches nothing is saved too
+    ratings = {**GOOD_RATINGS, "methods": {}}
     deps, _, _ = rig(rater(ratings, []))
     saved = saved_by(deps)
     run(deps)
@@ -272,7 +272,7 @@ def test_a_used_rating_is_saved_with_each_candidates_rating():
     assert outcome == {"result": "used", "asked": 3, "rated": 3, "videos": ratings}
 
 
-@pytest.mark.parametrize("error", [LLMError("overloaded", "unavailable"), None])   # None = an empty answer
+@pytest.mark.parametrize("error", [LLMError("overloaded", "unavailable"), None])
 def test_a_failed_or_empty_rating_is_saved_as_failed(error):
     deps, _, _ = rig(rater({}, [], error))
     saved = saved_by(deps)
@@ -329,4 +329,4 @@ def test_the_real_runner_writes_the_result_on_its_job_row(monkeypatch):
     [(sql, params)] = written
     assert "update jobs set counts = counts ||" in sql
     assert params == {"k": "rating_module:m1", "v": '{"result": "used"}', "id": str(job)}
-    assert resolve_runner.build_deps(factory, "gemini", "k").record_rating is None      # no job row, nothing to write on
+    assert resolve_runner.build_deps(factory, "gemini", "k").record_rating is None

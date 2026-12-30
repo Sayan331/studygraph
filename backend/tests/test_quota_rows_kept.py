@@ -36,5 +36,5 @@ def test_the_tables_delete_removes_rows_from_do_not_include_the_two_that_are_cou
 
 
 def test_the_guard_actually_sees_the_code():
-    assert len(python_files()) > 30                                           # an empty scan would pass both tests above for the wrong reason
-    assert any("delete from modules" in p.read_text(encoding="utf-8") for p in python_files())      # a delete that IS allowed is visible to the scan
+    assert len(python_files()) > 30
+    assert any("delete from modules" in p.read_text(encoding="utf-8") for p in python_files())

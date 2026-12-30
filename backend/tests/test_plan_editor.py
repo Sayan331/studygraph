@@ -80,7 +80,6 @@ def ids(areas) -> list[str]:
     return [t.id for t in planner.topics_of(areas)]
 
 
-# ---------- what the editor reads ----------
 
 def test_the_editor_is_shown_the_standard_parts_and_the_whole_plan_with_ids():
     areas = plan(2, 1, needs={"t002": ["t001"]}, starter=True)
@@ -91,7 +90,6 @@ def test_the_editor_is_shown_the_standard_parts_and_the_whole_plan_with_ids():
         f"a2 | subject | Area 2\nt003 | core | needs: - | Part d: {LINE}\n</plan>")
 
 
-# ---------- an empty or broken answer ----------
 
 @pytest.mark.parametrize("broken", [{}, {"covered": [], "repeats": [], "off_subject": [], "missing": [], "wrong_needs": []},
                                     {"covered": [{"n": 1, "topics": []}]},
@@ -108,7 +106,6 @@ def test_an_answer_with_nothing_to_change_changes_nothing():
     assert [a.model_dump() for a in areas] == before and changes.refused == [] and changes.covered == {1: []}
 
 
-# ---------- unknown ids ----------
 
 def test_unknown_ids_are_skipped_everywhere():
     areas = plan(10, 10)
@@ -126,16 +123,15 @@ def test_an_unknown_place_or_need_of_a_new_topic_is_skipped_and_the_topic_still_
     areas = plan(3, 3)
     apply(areas, edit(missing=[new("A lamp", area="a1", after="t999", needs=["t999", "t005", "t001"])]))
     added = areas[0].topics[-1]
-    assert added.name == "A lamp" and added.needs == ["t001"]          # the end of the area; a later topic cannot be needed
+    assert added.name == "A lamp" and added.needs == ["t001"]
 
 
-# ---------- too many removals ----------
 
 def test_repeats_are_capped_and_the_most_alike_go_first():
     areas = plan(40)
     pairs = [(f"t{i:03d}", f"t{i + 20:03d}") for i in range(1, 19)]
     changes = apply(areas, edit(repeats=[same(k, d) for k, d in pairs]), *pairs)
-    assert len(changes.repeats) == 14 and len(ids(areas)) == 26             # 35% of 40
+    assert len(changes.repeats) == 14 and len(ids(areas)) == 26
     assert sum("over the limit of 14 repeats" in r for r in changes.refused) == 4
 
 
@@ -152,7 +148,7 @@ def test_a_repeat_that_is_not_alike_enough_or_joins_two_numbers_is_refused():
 def test_off_subject_topics_are_capped_in_the_editors_order():
     areas = plan(20, 20)
     changes = apply(areas, edit(off_subject=[off(f"t{i:03d}") for i in (9, 3, 7, 1, 5, 2)]))
-    assert len(changes.off_subject) == 4                                      # 10% of 40
+    assert len(changes.off_subject) == 4
     assert [i for i in ids(areas) if i in ("t009", "t003", "t007", "t001", "t005", "t002")] == ["t002", "t005"]
 
 
@@ -160,7 +156,7 @@ def test_repeats_and_off_subject_together_stop_at_their_own_limit():
     areas = plan(40)
     pairs = [(f"t{i:03d}", f"t{i + 20:03d}") for i in range(1, 15)]
     changes = apply(areas, edit(repeats=[same(k, d) for k, d in pairs], off_subject=[off(f"t{i:03d}") for i in range(15, 20)]), *pairs)
-    assert len(changes.repeats) + len(changes.off_subject) == 16 and len(ids(areas)) == 24          # 40% of 40
+    assert len(changes.repeats) + len(changes.off_subject) == 16 and len(ids(areas)) == 24
     assert any("over the limit of 16 removals" in r for r in changes.refused)
 
 
@@ -180,7 +176,6 @@ def test_a_starter_area_has_no_minimum_and_may_be_emptied():
     assert [a.id for a in areas] == ["a2"]
 
 
-# ---------- a dropped topic that others need ----------
 
 def test_needs_of_a_repeat_move_to_the_kept_topic():
     areas = plan(5, 5, needs={"t008": ["t004"]})
@@ -216,17 +211,16 @@ def test_a_topic_the_editor_lists_as_teaching_a_standard_part_is_not_off_subject
     areas = plan(10, 10)
     changes = apply(areas, edit(covered=[Covered(n=1, topics=["t004", "t006"])], off_subject=[off("t004"), off("t002")],
                                 repeats=[same("t002", "t006")]), ("t002", "t006"))
-    assert "t004" in ids(areas) and "t002" in ids(areas)               # t002 now teaches what t006 taught
+    assert "t004" in ids(areas) and "t002" in ids(areas)
     assert changes.covered == {1: ["t004", "t002"]} and changes.off_subject == []
 
 
-# ---------- a kept topic that is also dropped ----------
 
 @pytest.mark.parametrize("repeats,left", [
-    ([("t001", "t002"), ("t002", "t001")], ["t001", "t002", "t003"]),     # each keeps the other: both stay
-    ([("t001", "t002"), ("t002", "t003")], ["t001", "t002"]),             # t002 is kept somewhere, so it stays
-    ([("t001", "t002"), ("t001", "t003")], ["t001"]),                     # three of one lesson
-    ([("t001", "t002"), ("t003", "t002")], ["t001", "t003"]),             # dropped only once
+    ([("t001", "t002"), ("t002", "t001")], ["t001", "t002", "t003"]),
+    ([("t001", "t002"), ("t002", "t003")], ["t001", "t002"]),
+    ([("t001", "t002"), ("t001", "t003")], ["t001"]),
+    ([("t001", "t002"), ("t003", "t002")], ["t001", "t003"]),
 ])
 def test_an_id_that_is_kept_anywhere_is_never_dropped(repeats, left):
     areas = plan(10, 30)
@@ -242,17 +236,16 @@ def test_the_kept_topic_takes_the_longest_new_line_and_no_line_from_a_refused_en
     assert lines["t001"] == "A much longer new line for this topic." and lines["t004"] == LINE
 
 
-# ---------- circles ----------
 
 def test_no_answer_can_make_a_circle_in_the_prerequisites():
     areas = plan(5, 5, needs={"t002": ["t001"], "t007": ["t002"], "t009": ["t007"]})
     apply(areas, edit(repeats=[same("t009", "t001"), same("t007", "t002")],
                       missing=[new("A lamp", area="a1", needs=["t009", "t001"]), new("A bell", area="a2", after="t009", needs=["t009"])]),
-          ("t009", "t001"), ("t007", "t002"))                              # apply() itself checks that every link points back
+          ("t009", "t001"), ("t007", "t002"))
 
 
 def test_wrong_links_only_removes_links_that_exist_and_at_most_a_quarter():
-    needs = {f"t{i:03d}": ["t001"] for i in range(2, 10)}                  # 8 links
+    needs = {f"t{i:03d}": ["t001"] for i in range(2, 10)}
     areas = plan(10, needs=needs)
     changes = apply(areas, edit(wrong_needs=[WrongNeed(topic="t010", need="t001")]
                                 + [WrongNeed(topic=t, need="t001") for t in needs]))
@@ -260,7 +253,6 @@ def test_wrong_links_only_removes_links_that_exist_and_at_most_a_quarter():
     assert any("there is no such link" in r for r in changes.refused)
 
 
-# ---------- missing topics ----------
 
 def test_missing_topics_go_where_the_editor_says_in_the_editors_order():
     areas = plan(3, 3)
@@ -292,7 +284,6 @@ def test_a_missing_topic_cannot_overfill_a_starter_area_and_is_foundation_there(
     assert len(areas[0].topics) == 5 and areas[0].topics[0].level == "foundation" and len(changes.refused) == 1
 
 
-# ---------- standard parts ----------
 
 def test_every_standard_part_is_listed_with_its_topics_or_as_missing():
     areas = plan(5, 5)
@@ -302,6 +293,6 @@ def test_every_standard_part_is_listed_with_its_topics_or_as_missing():
     report = plan_editor.coverage({n: f"Heading {n}" for n in range(1, 6)}, areas, changes.covered,
                                   {1: "Area 1", 2: "Area 2", 3: "Area 1", 4: "Area 2", 5: "Area 1"}, {"Area 2": ["A lamp"]}, {"t002"})
     assert [p["n"] for p in report["parts"]] == [1, 2, 3, 4, 5]
-    assert [m["n"] for m in report["missing"]] == [2, 3, 4]          # empty, skipped by the editor, only an unknown id
+    assert [m["n"] for m in report["missing"]] == [2, 3, 4]
     assert report["missing"][0]["added_in_area"] == ["A lamp"]
-    assert report["only_left_out"] == [5]                            # taught only by a topic the hour limit cut
+    assert report["only_left_out"] == [5]

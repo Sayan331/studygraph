@@ -26,7 +26,7 @@ def test_a_real_gap_or_another_video_makes_a_new_segment():
 def test_weak_chunks_are_not_part_of_any_segment():
     assert merge_and_score([jc("a", 0, 70, coverage=1), jc("a", 70, 140, coverage=0)], "core") == []
     segs = merge_and_score([jc("a", 0, 70, coverage=3), jc("a", 70, 140, coverage=1), jc("a", 140, 210, coverage=3)], "core")
-    assert [(s.start_s, s.end_s) for s in segs] == [(0, 70), (140, 210)]       # the weak chunk splits the stretch
+    assert [(s.start_s, s.end_s) for s in segs] == [(0, 70), (140, 210)]
 
 
 def test_best_segment_comes_first_and_at_most_three_are_returned():

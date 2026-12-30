@@ -26,7 +26,6 @@ from tests.authkit import act_as_owner
 KEY = "sk-secret-123"
 
 
-# ---------------------------------------------------------------- API
 
 @pytest.fixture
 def api(monkeypatch):
@@ -51,7 +50,7 @@ def api(monkeypatch):
         return state.active
 
     async def create_resolve_job(session, rid, uid, module_id=None):
-        assert module_id is not None            # the job row says which module
+        assert module_id is not None
         job_id = uuid4()
         state.created.append(job_id)
         return job_id
@@ -81,7 +80,7 @@ def test_resolve_starts_a_job_and_never_returns_the_key(api):
 def test_resolve_rejects_bad_requests_before_creating_anything(api):
     client, state = api
     rid, body = uuid4(), {"module_id": str(uuid4())}
-    assert client.post(f"/roadmaps/{rid}/resolve", json=body).status_code == 422                       # no key header
+    assert client.post(f"/roadmaps/{rid}/resolve", json=body).status_code == 422
     assert client.post(f"/roadmaps/{rid}/resolve", json={}, headers={"X-LLM-Key": KEY}).status_code == 422
     assert client.post(f"/roadmaps/{rid}/resolve", json=body, headers={"X-LLM-Key": KEY, "X-LLM-Provider": "nope"}).status_code == 400
     state.module_ok = False
@@ -91,7 +90,6 @@ def test_resolve_rejects_bad_requests_before_creating_anything(api):
     assert state.created == [] and state.tasks == []
 
 
-# ---------------------------------------------------------------- runner
 
 @pytest.fixture
 def world(monkeypatch):
@@ -172,7 +170,6 @@ def test_the_deadline_stops_the_job_with_kind_deadline(world):
     assert last["status"] == "failed" and last["error"].startswith("deadline:")
 
 
-# ---------------------------------------------------------------- transcript text stays on the server
 
 def _field_names(schema: dict, seen: set | None = None) -> set[str]:
     names, seen = set(), seen or set()

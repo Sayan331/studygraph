@@ -165,7 +165,7 @@ def test_my_real_reason_becomes_the_answer_with_only_its_language_put_right(worl
     assert r.status_code == 200, r.text
     assert r.json()["answer"] == "It was easy to read." and r.json()["my_reason"] == "it were easy to read"
     assert len(world.model.requests) == 1
-    assert "<old_answer>" not in world.model.sent() and "<found>" not in world.model.sent()      # nothing it could add from
+    assert "<old_answer>" not in world.model.sent() and "<found>" not in world.model.sent()
 
 
 def test_contact_details_in_a_reason_reach_neither_the_model_nor_the_database(world):
@@ -174,10 +174,10 @@ def test_contact_details_in_a_reason_reach_neither_the_model_nor_the_database(wo
 
 
 @pytest.mark.parametrize("added", [
-    "I wanted it simple. That accepts the trade-off of writing more custom code from scratch.",       # a new claim
-    "I wanted it simple. It made search 3x faster.",                                                  # a number
-    "I did not want it simple.",                                                                      # turned round
-    "I wanted it.",                                                                                   # something left out
+    "I wanted it simple. That accepts the trade-off of writing more custom code from scratch.",
+    "I wanted it simple. It made search 3x faster.",
+    "I did not want it simple.",
+    "I wanted it.",
 ])
 def test_a_rewrite_that_says_more_or_less_keeps_the_learners_own_words(world, added):
     world.model.rewrite = added

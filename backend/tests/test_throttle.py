@@ -15,7 +15,6 @@ from app.ratelimit import SlidingWindowLimiter
 from app.settings import get_settings
 
 
-# ---------------------------------------------------------------- the limiter
 
 class Clock:
     def __init__(self):
@@ -31,7 +30,7 @@ def test_allows_up_to_the_limit_then_says_how_long_to_wait():
     assert [lim.hit("a") for _ in range(3)] == [0.0, 0.0, 0.0]
     clock.now += 10
     wait = lim.hit("a")
-    assert 49.9 < wait <= 50.0                       # the oldest request leaves the window 60 s after it was made, i.e. 50 s from now
+    assert 49.9 < wait <= 50.0
 
 
 def test_the_window_slides_a_request_at_a_time():
@@ -39,7 +38,7 @@ def test_the_window_slides_a_request_at_a_time():
     lim = SlidingWindowLimiter(2, 60, clock)
     assert lim.hit("a") == 0 and (clock.__setattr__("now", clock.now + 30) or True) and lim.hit("a") == 0
     assert lim.hit("a") > 0
-    clock.now += 31                                  # the first request is now 61 s old: one place is free again, not two
+    clock.now += 31
     assert lim.hit("a") == 0
     assert lim.hit("a") > 0
 
@@ -65,11 +64,10 @@ def test_idle_keys_are_forgotten_so_memory_stays_bounded():
     for i in range(100):
         lim.hit(f"k{i}")
     clock.now += 61
-    lim.hit("fresh")                                 # over max_keys: the sweep drops the 100 idle keys
+    lim.hit("fresh")
     assert len(lim._events) <= 2
 
 
-# ---------------------------------------------------------------- through the real app
 
 def tiny(public=2, read=3, job=2, clock=None):
     throttle.reset_registry(Registry(RateLimits(public_per_ip=public, read_per_user=read, job_per_user=job), clock=clock or Clock()))
@@ -99,10 +97,10 @@ def test_each_class_has_its_own_budget(monkeypatch):
     app.dependency_overrides[deps.optional_auth_user] = user
     try:
         c = TestClient(app)
-        assert c.get("/models").status_code == 200 and c.get("/models").status_code == 429       # public used up...
-        assert c.get("/me").status_code == 200 and c.get("/me").status_code == 200                # ...read is a separate budget
+        assert c.get("/models").status_code == 200 and c.get("/models").status_code == 429
+        assert c.get("/me").status_code == 200 and c.get("/me").status_code == 200
         assert c.get("/me").status_code == 429
-        assert c.post("/keys/test", headers={"X-LLM-Key": "k"}).status_code != 429                # job budget untouched by the reads
+        assert c.post("/keys/test", headers={"X-LLM-Key": "k"}).status_code != 429
     finally:
         app.dependency_overrides.pop(deps.optional_auth_user, None)
 
@@ -117,7 +115,7 @@ def test_two_users_do_not_share_a_budget():
         c = TestClient(app)
         assert c.get("/me").status_code == 200 and c.get("/me").status_code == 429
         who["id"] = "u2"
-        assert c.get("/me").status_code == 200                                                     # the second user is unaffected
+        assert c.get("/me").status_code == 200
     finally:
         app.dependency_overrides.pop(deps.optional_auth_user, None)
 
@@ -145,7 +143,6 @@ def test_maintenance_switch_pauses_job_routes_but_not_reads(monkeypatch):
         app.dependency_overrides.pop(deps.optional_auth_user, None)
 
 
-# ---------------------------------------------------------------- the inventory
 
 CLASS_OF = {
     ("GET", "/health"): "public", ("GET", "/health/db"): "public", ("GET", "/models"): "public",

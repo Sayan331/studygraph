@@ -27,7 +27,7 @@ class Web:
     def __init__(self, names: dict[str, list[str]] | None = None, pages: dict[str, tuple[int, str]] | None = None) -> None:
         self.names = names or {}
         self.pages = pages or {}
-        self.asked: list[tuple[str, str, str]] = []          # (address connected to, Host header, name the certificate is checked for)
+        self.asked: list[tuple[str, str, str]] = []
 
     async def resolve(self, host: str) -> list[str]:
         if host not in self.names:
@@ -52,7 +52,7 @@ class Web:
     "127.0.0.1", "0.0.0.0", "10.1.2.3", "172.16.0.9", "192.168.1.1", "169.254.169.254", "100.64.0.1", "224.0.0.1", "255.255.255.255",
     "::1", "::", "fe80::1", "fc00::1", "fd00:ec2::254", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "2002:7f00:1::", "64:ff9b::7f00:1",
     "ff02::1", "not an address",
-    "100.100.100.200",                                     # one cloud's metadata address
+    "100.100.100.200",
     "192.0.0.192", "192.0.0.8", "168.63.129.16", "192.88.99.1", "198.18.0.1", "240.0.0.1",
     "::7f00:1", "::a9fe:a9fe", "::ffff:0:7f00:1", "fec0::1", "64:ff9b:1::7f00:1", "5f00::1", "4000::1", "3fff::1", "100::1", "2001::1",
     "fe80::1%eth0", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::"])
@@ -92,7 +92,7 @@ def test_the_connection_goes_to_the_address_that_was_checked():
 def test_a_redirect_is_checked_like_the_first_address(target, error):
     web = Web({"docs.example.com": [PUBLIC], "inside.example.com": ["10.0.0.1"]}, {"https://docs.example.com/a": (302, target)})
     assert web.check("https://docs.example.com/a")["https://docs.example.com/a"].error == error
-    assert [a for a, _, _ in web.asked] == [PUBLIC]                       # only the first page was asked
+    assert [a for a, _, _ in web.asked] == [PUBLIC]
 
 
 def test_a_public_redirect_is_followed_and_a_circle_is_given_up():
@@ -142,7 +142,7 @@ def test_a_slow_page_is_asked_once_more():
     web.handle = slow
     got = web.check("https://slow.example.com/", "https://dead.example.com/", "https://gone.example.com/", "https://nowhere.example.com/")
     assert got["https://slow.example.com/"].status == 200 and got["https://dead.example.com/"].error == "timeout"
-    assert tries == {"slow.example.com": 2, "dead.example.com": 2, "gone.example.com": 1}     # an answer, even 404, is not asked again
+    assert tries == {"slow.example.com": 2, "dead.example.com": 2, "gone.example.com": 1}
 
 
 def test_the_second_try_stays_inside_the_total_time():
@@ -182,7 +182,6 @@ def test_the_page_is_never_downloaded():
     assert web.check("https://a.example.com/big")["https://a.example.com/big"].status == 200 and Page.closed == 1
 
 
-# ---------------------------------------------------------------- a real connection
 
 def certificate(folder, name: str) -> ssl.SSLContext:
     """A server for `name` with a certificate it signed itself; the file `cert.pem` is what a client must trust."""
@@ -216,7 +215,7 @@ def test_a_real_connection_goes_to_the_checked_address_and_checks_the_certificat
 
     async def answer(reader, writer):
         requests.append((await reader.readuntil(b"\r\n\r\n")).decode().lower())
-        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")        # would be kept open for a next request
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
         await writer.drain()
         await reader.read()
         writer.close()
@@ -233,7 +232,7 @@ def test_a_real_connection_goes_to_the_checked_address_and_checks_the_certificat
 
     port, (first, again, other) = asyncio.run(run())
     assert first.status == 200 and again.status == 200
-    assert other.error == "bad_certificate"                                    # the same address: still checked, on a new connection
+    assert other.error == "bad_certificate"
     assert names == ["made-up.example.com", "made-up.example.com", "other.example.com"]
     assert len(requests) == 2 and f"host: made-up.example.com" in requests[0] and "/page http/1.1" in requests[0]
     assert "studygraph-link-check" in requests[0] and "mozilla" not in requests[0]

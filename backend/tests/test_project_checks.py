@@ -34,10 +34,10 @@ def test_a_finding_gets_the_line_numbers_and_our_own_copy_of_the_words():
 
 
 @pytest.mark.parametrize("file,quote", [
-    ("app/index.py", "index = faiss.IndexHNSWFlat(384, 32)"),        # words that were never written
-    ("app/missing.py", "index = faiss.IndexFlatIP(384)"),            # a file that does not exist
-    ("README.md", "index = faiss.IndexFlatIP(384)"),                 # real words, wrong file
-    ("app/index.py", "return"),                                      # too short to show anything
+    ("app/index.py", "index = faiss.IndexHNSWFlat(384, 32)"),
+    ("app/missing.py", "index = faiss.IndexFlatIP(384)"),
+    ("README.md", "index = faiss.IndexFlatIP(384)"),
+    ("app/index.py", "return"),
 ])
 def test_a_quote_that_is_not_there_is_thrown_away(file, quote):
     found, dropped = findings.check(answer(technologies=[{"name": "FAISS", "file": file, "quote": quote}]), SOURCES, KNOWN, LIMITS)
@@ -103,7 +103,7 @@ def test_a_stated_reason_cannot_be_swapped_for_another(sentence):
 ])
 def test_the_stated_reason_may_be_said_in_other_words(sentence):
     assert claims.clean(sentence, KNOWN, reason=STATED) == (sentence, False)
-    assert claims.clean(sentence, KNOWN) == ("", True)          # without a stated reason it would be invented
+    assert claims.clean(sentence, KNOWN) == ("", True)
 
 
 @pytest.mark.parametrize("question", [

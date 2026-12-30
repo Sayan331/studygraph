@@ -22,7 +22,7 @@ from app.pipeline import runner
 from app.schemas.profile import Intake
 from tests.fakes_planner import AREAS, CASES, STARTER, UNCLAIMED, FakeDB, FakeModel, Stop
 
-ATTEMPTS = 2                                    # limits.yaml planner.step_attempts
+ATTEMPTS = 2
 STEPS = ["profile", "market", "areas", "topics", "course", "links", "editor", "priority", "details"]
 STRONG_STEPS = ("areas", "editor")
 SUBJECT = [name for name, _line, kind in AREAS if kind == "subject"]
@@ -57,14 +57,13 @@ def reference(monkeypatch) -> tuple[Counter, str, int]:
     db, model = make(monkeypatch)
     db.run()
     assert db.job["status"] == "done", db.job
-    return asked(model), shape(db), _saves(db) - 2         # less the first write (which planner) and the one in the final transaction
+    return asked(model), shape(db), _saves(db) - 2
 
 
 def _saves(db: FakeDB) -> int:
     return sum(name in ("save_learner_profile", "save_market_snapshot", "merge_plan") for name, _ in db.writes)
 
 
-# ---------- a plain run ----------
 
 def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     db, model = make(monkeypatch)
@@ -80,7 +79,7 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     graph = db.graph
     assert len(graph.modules) == len(AREAS) and len(db.order) == len(graph.concepts) == len(db.priorities)
     position = {slug: n for n, slug in enumerate(db.order)}
-    assert all(position[e.source] < position[e.target] for e in graph.edges)          # nothing before what it needs
+    assert all(position[e.source] < position[e.target] for e in graph.edges)
     must = [slug for slug, (priority, _rank) in db.priorities.items() if priority == "must"]
     assert 0 < len(must) <= 0.4 * len(graph.concepts)
     assert all(db.priorities[e.source][0] in ("must", "good") for e in graph.edges if db.priorities[e.target][0] == "must")
@@ -99,7 +98,7 @@ def test_a_starter_area_is_short_first_never_must_know_and_gets_no_second_list(m
     db.run()
     starter = db.plan["result"]["complete_map"][0]
     assert (starter["name"], starter["kind"], starter["covers"]) == (STARTER, "starter", [])
-    assert len(starter["topics"]) == 5 and {t["level"] for t in starter["topics"]} == {"foundation"}       # 7 written, 2 refused
+    assert len(starter["topics"]) == 5 and {t["level"] for t in starter["topics"]} == {"foundation"}
     assert not any(t["must_know"] for t in starter["topics"])
     second = {r["user"].split("<area>\n")[1].split("\n")[0] for r in model.calls("course")}
     assert second == set(SUBJECT) and CASES not in second
@@ -133,10 +132,10 @@ def test_every_standard_part_has_an_area_and_a_topic_or_is_reported_missing(monk
     assert [p["heading"] for p in report["parts"]] == numbered and all(p["area"] in SUBJECT for p in report["parts"])
     missing = {m["heading"] for m in report["missing"]}
     assert all(p["topics"] or p["heading"] in missing for p in report["parts"])
-    assert missing == {UNCLAIMED}                                     # claimed by no area, written by nobody: housed, then reported
+    assert missing == {UNCLAIMED}
     homeless = next(p for p in report["parts"] if p["heading"] == UNCLAIMED)
     listed = next(r["user"] for r in model.calls("topics") if f"<area>\n{homeless['area']}:" in r["user"])
-    assert f"- {UNCLAIMED}" in listed.split("<headings>\n")[1]       # its area was asked to teach it
+    assert f"- {UNCLAIMED}" in listed.split("<headings>\n")[1]
     assert UNCLAIMED in model.calls("editor")[0]["user"]
 
 
@@ -201,15 +200,15 @@ def _script(model: FakeModel, step: str, outcomes: list, backup_outcomes: list):
 
 @pytest.mark.parametrize("step", STRONG_STEPS)
 @pytest.mark.parametrize("outcomes,strong_requests,fell_back,backup_outcomes,uses_backup", [
-    (["unavailable"] * 2, 3, None, [], False),                              # busy twice, then an answer
-    (["unavailable"] * 4, 4, "unavailable", ["unavailable"], True),        # backup also busy
+    (["unavailable"] * 2, 3, None, [], False),
+    (["unavailable"] * 4, 4, "unavailable", ["unavailable"], True),
     (["unavailable", "rate_limit", "connection", "unavailable"], 4, "unavailable", ["unavailable"], True),
-    (["timeout"], 1, "timeout", [], False),                                # timeout goes straight to the light model
+    (["timeout"], 1, "timeout", [], False),
     (["quota_exhausted"], 1, "quota_exhausted", ["quota_exhausted"], True),
-    (["wrong"], 2, None, [], False),                                        # one repair of a broken answer
+    (["wrong"], 2, None, [], False),
     (["wrong", "wrong"], 2, "bad_output", [], False),
     (["cut"], 1, "truncated", [], False),
-    (["unavailable"] * 3 + ["wrong", "unavailable"], 5, "unavailable", ["unavailable"], True),  # repair has no new retry allowance
+    (["unavailable"] * 3 + ["wrong", "unavailable"], 5, "unavailable", ["unavailable"], True),
 ])
 def test_a_strong_step_tries_only_so_often_and_then_the_light_model_answers(monkeypatch, caplog, step, outcomes, strong_requests,
                                                                              fell_back, backup_outcomes, uses_backup):
@@ -287,7 +286,6 @@ def test_every_step_logs_the_model_that_answered_also_when_it_is_reused(monkeypa
     assert "planner step interview topics: answered by " in said
 
 
-# ---------- the second list ----------
 
 def test_the_second_list_of_an_area_is_asked_without_showing_it_the_plan(monkeypatch):
     db, model = make(monkeypatch)
@@ -299,7 +297,7 @@ def test_the_second_list_of_an_area_is_asked_without_showing_it_the_plan(monkeyp
         name = request["user"].split("<area>\n")[1].split("\n")[0]
         asked_about.append(name)
         assert not any(topic in request["user"] for topic in written)
-        assert lines[name] not in request["user"]                        # not even this area's own description
+        assert lines[name] not in request["user"]
         assert all(line in request["user"] for other, line in lines.items() if other != name)
     assert sorted(asked_about) == sorted(SUBJECT)
     topics = [t for area in db.plan["result"]["complete_map"] for t in area["topics"]]
@@ -339,25 +337,24 @@ def test_a_strong_writer_answered_by_the_light_model_is_labelled_basic(monkeypat
     assert replaced and writer_models.count(cheap) == 1 and db.plan["result"]["basic"] is True
 
 
-# ---------- stop after every saved step, then retry ----------
 
 def test_a_stop_after_any_step_then_a_retry_asks_nothing_twice(monkeypatch):
     questions, finished, saves = reference(monkeypatch)
     assert saves >= len(AREAS) + len(SUBJECT) + 7
-    for stop_after in range(saves + 1):                    # 0 = right after the first write, before any question
+    for stop_after in range(saves + 1):
         db, model = make(monkeypatch)
         db.stop = lambda d, n=stop_after: _saves(d) - 1 >= n
         if stop_after == 0:
-            with pytest.raises(Stop):                      # that write happens before the job's error handling, as the status write does
+            with pytest.raises(Stop):
                 db.run()
         else:
             db.run()
         if stop_after:
             assert db.job["status"] == "failed" and db.status == "failed", stop_after
-        assert "result" not in db.plan and db.graph is None, stop_after                  # never a finished plan
+        assert "result" not in db.plan and db.graph is None, stop_after
         db.run(resume=True)
         assert db.job["status"] == "done" and db.status == "ready", (stop_after, db.job)
-        assert asked(model) == questions, stop_after                                    # each question answered exactly once
+        assert asked(model) == questions, stop_after
         assert shape(db) == finished, stop_after
 
 
@@ -400,12 +397,11 @@ def test_a_busy_provider_gets_one_more_try_for_that_area_alone(monkeypatch):
     db, model = make(monkeypatch)
     model.script = lambda step, user: ("unavailable" if step == "topics" and "<area>\nBrakes:" in user
                                        and sum("<area>\nBrakes:" in r["user"] for r in model.calls("topics")) < 5 else None)
-    db.run()                                                    # 1 request + 4 waits fail, then the try alone succeeds
+    db.run()
     assert db.job["status"] == "done"
     assert sum("<area>\nBrakes:" in r["user"] for r in model.calls("topics")) == 6
 
 
-# ---------- wrong and cut-off answers ----------
 
 def _first_question(questions: Counter, step: str) -> tuple[str, str]:
     return next(q for q in questions if q[0] == step)
@@ -427,7 +423,7 @@ def test_one_bad_answer_at_any_step_is_asked_again(monkeypatch, step, how):
     model.script = once
     db.run()
     assert done and db.job["status"] == "done", db.job
-    if step not in STRONG_STEPS or how == "wrong":     # a cut-off strong answer goes to the light model, which the record then names
+    if step not in STRONG_STEPS or how == "wrong":
         assert shape(db) == finished
 
 
@@ -439,11 +435,11 @@ def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step,
     db, model = make(monkeypatch)
 
     def always(s, user):
-        return how if s == step and user.startswith(target[1]) else None      # a repair sends the same question again
+        return how if s == step and user.startswith(target[1]) else None
     model.script = always
     db.run()
     bad = [r for r in model.requests if not r["ok"]]
-    if step in STRONG_STEPS:                                       # plus the strong model's one try (with its repair)
+    if step in STRONG_STEPS:
         requests += 2 if how == "wrong" else 1
     assert len(bad) == requests, [r["step"] for r in bad]
     assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan
@@ -461,7 +457,6 @@ def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step,
         assert asked(model) == questions and shape(db) == finished
 
 
-# ---------- never half-finished ----------
 
 def test_if_the_final_save_fails_nothing_of_it_is_kept_and_a_retry_saves_without_asking_the_model(monkeypatch):
     db, model = make(monkeypatch)
@@ -485,7 +480,6 @@ def test_a_partly_written_plan_keeps_its_order_and_priorities_but_is_failed(monk
     assert 0 < len(db.partial.details) < len(outline.concepts)
 
 
-# ---------- which planner a retry uses ----------
 
 def test_a_retry_keeps_the_planner_that_started_even_after_the_switch_is_turned_off(monkeypatch):
     db, model = make(monkeypatch)

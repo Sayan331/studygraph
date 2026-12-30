@@ -45,10 +45,10 @@ def test_parse_chapters_reads_various_timestamp_styles():
 
 
 @pytest.mark.parametrize("desc", [
-    "00:00 Intro\n01:00 Only two",                                   # fewer than 3
-    "01:00 A\n02:00 B\n03:00 C",                                    # does not start at 0:00
-    "00:00 A\n05:00 B\n03:00 C",                                    # times go backwards
-    "see you at 12:30 tomorrow",                                    # a timestamp inside prose is not a chapter line
+    "00:00 Intro\n01:00 Only two",
+    "01:00 A\n02:00 B\n03:00 C",
+    "00:00 A\n05:00 B\n03:00 C",
+    "see you at 12:30 tomorrow",
     "",
 ])
 def test_parse_chapters_follows_youtubes_rules(desc):
@@ -163,9 +163,9 @@ def test_parse_chapters_accepts_a_symbol_before_the_time(prefix):
 
 
 @pytest.mark.parametrize("desc,starts", [
-    ("0:00 A\n1:00 B\n0:30 late\n2:00 C", [0, 60, 120]),                 # one line goes backwards
-    ("0:00 A\n1:00 B\n59:00 typo\n2:00 C\n3:00 D", [0, 60, 120, 180]),     # one time far too high: only that line is lost
-    ("9:00 see also\n0:00 A\n1:00 B\n2:00 C", [0, 60, 120]),               # a timed line before the list
+    ("0:00 A\n1:00 B\n0:30 late\n2:00 C", [0, 60, 120]),
+    ("0:00 A\n1:00 B\n59:00 typo\n2:00 C\n3:00 D", [0, 60, 120, 180]),
+    ("9:00 see also\n0:00 A\n1:00 B\n2:00 C", [0, 60, 120]),
     ("0:00 A\n1:00 B\n1:00 again\n2:00 C", [0, 60, 120]),
 ])
 def test_parse_chapters_skips_a_line_out_of_order(desc, starts):
@@ -176,7 +176,6 @@ def test_parse_chapters_is_quick_on_divider_lines():
     assert parse_chapters(("=" * 5000 + " x\n" + "➖" * 5000 + "\n") * 5) == []
 
 
-# ---------------------------------------------------------------- "Title 2:15": the time at the end of the line
 
 END_DESC = """Vector search, from the start. New videos every week at 6:00
 
@@ -197,14 +196,14 @@ def test_parse_chapters_reads_a_time_at_the_end_of_the_line():
 
 
 @pytest.mark.parametrize("desc", [
-    "Intro 0:00\nKeys 1:00",                                                              # fewer than 3
-    "Intro 1:00\nKeys 2:00\nJoins 3:00",                                                  # does not start at 0:00
-    "Intro 0:00\nKeys 5:00\nJoins 3:00",                                                   # the times do not increase
-    "We start at 0:00\nThen some words.\nThe demo is at 2:00\nMore words.\nQ and A is at 5:00",   # scattered sentences, not a list
-    "The stream starts at 0:00.\nCome back at 2:00.\nWe stop at 5:00.",                        # the time does not end the line
+    "Intro 0:00\nKeys 1:00",
+    "Intro 1:00\nKeys 2:00\nJoins 3:00",
+    "Intro 0:00\nKeys 5:00\nJoins 3:00",
+    "We start at 0:00\nThen some words.\nThe demo is at 2:00\nMore words.\nQ and A is at 5:00",
+    "The stream starts at 0:00.\nCome back at 2:00.\nWe stop at 5:00.",
     "Clip https://youtu.be/x?t= 0:00\nClip https://youtu.be/y 1:00\nClip https://youtu.be/z 2:00",
-    "0:00\n1:00\n2:00",                                                                     # times without titles
-    f"{'word ' * 30}0:00\n{'word ' * 30}1:00\n{'word ' * 30}2:00",                             # too long to be titles
+    "0:00\n1:00\n2:00",
+    f"{'word ' * 30}0:00\n{'word ' * 30}1:00\n{'word ' * 30}2:00",
 ])
 def test_parse_chapters_does_not_take_sentences_for_chapters(desc):
     assert parse_chapters(desc) == []
@@ -222,7 +221,7 @@ def test_parse_chapters_is_quick_on_long_lines_that_end_in_digits():
 def test_end_of_line_chapters_reach_video_search_and_hand_picked_checks():
     item = video_item("abcdefghijk", duration="PT2H")
     item["snippet"]["description"] = END_DESC
-    video = parse_video(item)                                                              # StudyGraph's own search
+    video = parse_video(item)
     assert "Chapters: Intro; Exact search; IVF and lists" in catalog_text(video)
     assert [(s.text, s.start_s, s.end_s) for s in chapters_as_segments(video)][1] == ("Exact search", 135, 285)
-    assert list(facts_from(item).chapters) == END_CHAPTERS                                 # the prompt pack and curated imports
+    assert list(facts_from(item).chapters) == END_CHAPTERS

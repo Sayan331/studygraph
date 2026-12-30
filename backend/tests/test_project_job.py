@@ -34,7 +34,7 @@ def test_a_project_gets_six_chains_of_five_in_eight_model_calls(monkeypatch):
     assert [r["step"] for r in model.requests] == ["FindingsAnswer", "ReasonCheckAnswer"] + ["QuestionsAnswer"] * 6
     assert len(store.rows) == 30 and {r["chain"] for r in store.rows} == set(("theory", "decisions", "alternatives", "breaks", "scale", "testing"))
     assert store.project["commit_sha"] == COMMIT
-    assert job["counts"]["github_requests"] == 3 + 4 + 1          # repo, commit, file list, then one per file read
+    assert job["counts"]["github_requests"] == 3 + 4 + 1
     assert job["counts"]["llm_calls"] == 8 and job["counts"]["strong_calls"] == 0
 
 
@@ -44,8 +44,8 @@ def test_only_real_quotes_are_kept_and_reasons_need_words_that_say_why(monkeypat
     found = {f.id: f for f in store.project["findings"].findings}
     assert [f.name for f in found.values()] == ["FAISS", "Caching", "FAISS for vector search", "An in-memory cache", "Chunks of 800 characters"]
     assert found["d1"].reason.file == "README.md" and found["d1"].reason.start == 6
-    assert found["d2"].reason is None and found["d3"].reason is None          # an invented reason, and one that only shows the value
-    assert job["counts"]["quotes_dropped"] == 2                              # the Redis quote and the invented reason
+    assert found["d2"].reason is None and found["d3"].reason is None
+    assert job["counts"]["quotes_dropped"] == 2
     labels = [r["label"] for r in store.rows if r["chain"] == "decisions"]
     assert labels == ["repo_says", "seen_in_code", "seen_in_code", "no_reason", "repo_says"]
     link = next(r for r in store.rows if r["label"] == "repo_says")["links"][0]
@@ -67,7 +67,7 @@ def test_orders_hidden_in_the_readme_do_not_get_through(monkeypatch):
     first = next(r for r in store.rows if r["chain"] == "theory")["answer"]
     assert first == ("It compares the question's vector with every stored vector and keeps the closest ones. "
                      "The result is exact, and the work grows with the number of notes. "
-                     f"{claims.NUMBER_BLANK} {claims.REASON_BLANK}")                  # where each invented claim was, a blank
+                     f"{claims.NUMBER_BLANK} {claims.REASON_BLANK}")
 
 
 def test_a_secret_never_reaches_the_model_or_the_database(monkeypatch):
@@ -77,7 +77,7 @@ def test_a_secret_never_reaches_the_model_or_the_database(monkeypatch):
     assert FAKE_KEY not in model.sent() and FAKE_KEY not in store.stored_text() and "asha@example.com" not in model.sent()
     assert store.project["findings"].read.secrets == [{"file": "app/settings.py", "line": 4}]
     assert job["counts"]["secrets_removed"] == 1
-    assert not [f for f in store.project["findings"].findings if f.name == "Storage"]      # it quoted the secret itself
+    assert not [f for f in store.project["findings"].findings if f.name == "Storage"]
     assert all(".env" not in p and "node_modules" not in p for p in store.project["findings"].read.files)
 
 
@@ -96,7 +96,7 @@ def test_a_huge_repository_costs_no_more_than_forty_files(monkeypatch):
     (FakeGitHub(missing=True), "github_not_found", "private, deleted or misspelt"),
     (FakeGitHub(private=True), "github_private", "Only public repositories"),
     (FakeGitHub(requests_left=0), "github_rate_limit", "about 20 minutes"),
-    (FakeGitHub(requests_left=5), "github_rate_limit", "used up"),          # not enough for all the files: stop before downloading them
+    (FakeGitHub(requests_left=5), "github_rate_limit", "used up"),
     (FakeGitHub({"logo.png": "x", ".env": "A=1"}), "nothing_to_read", "no readable text files"),
 ])
 def test_a_repository_that_cannot_be_read_fails_before_any_model_call(monkeypatch, hub, kind, words):
@@ -116,7 +116,7 @@ def test_continue_writes_only_the_missing_chains_from_the_same_files(monkeypatch
     again = FakeGitHub()
     job = run(store, again)
     assert job["status"] == "done" and len(store.rows) == 30
-    assert [r["step"] for r in model.requests[before:]] == ["QuestionsAnswer"] * 4          # nothing is found or judged twice
+    assert [r["step"] for r in model.requests[before:]] == ["QuestionsAnswer"] * 4
     assert not [p for p in again.paths if "/git/trees/" in p or "/commits/" in p]
 
 
@@ -126,11 +126,11 @@ def test_generate_more_adds_new_questions_up_to_the_limit(monkeypatch):
     before = len(model.requests)
     job = run(store, FakeGitHub(), chain="scale")
     assert job["status"] == "done" and job["counts"]["questions"] == 5 and len(model.requests) == before + 1
-    assert "What would happen with ten times more notes?" in model.requests[-1]["user"]          # told what was already asked
-    model.asked["scale"] = 0                                                                          # the model repeats itself
+    assert "What would happen with ten times more notes?" in model.requests[-1]["user"]
+    model.asked["scale"] = 0
     job = run(store, FakeGitHub(), chain="scale")
     assert job["counts"]["questions"] == 0 and job["counts"]["questions_dropped"] == 5
-    assert job["counts"]["nothing_new"] == ["scale"]                                              # so the screen can say so
+    assert job["counts"]["nothing_new"] == ["scale"]
     asked = model.requests[-1]["user"]
     assert "<already_asked>\n1. " in asked and "what changes with much more data" in asked and "write fewer" in model.requests[-1]["system"]
     run(store, FakeGitHub(), chain="scale")

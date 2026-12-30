@@ -23,7 +23,7 @@ FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures
 
 
 def test_the_browser_tests_show_what_the_server_answers(store, model, outside, monkeypatch):  # noqa: F811
-    numbers = itertools.count(1)                 # the same ids on every run
+    numbers = itertools.count(1)
     monkeypatch.setattr(fakes_stages, "uuid4", lambda: UUID(int=0xC0000000_0000_4000_8000_000000000000 + next(numbers)))
     model.words = {name: [*own, *(f"{name} basics {n}" for n in range(1, 24))]
                    for name, own in (("Python", ["Decorators", "Generators", "Context managers"]), ("Databases", ["Indexing", "Transactions", "Joins"]))}
@@ -51,7 +51,7 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, outside, m
     assert [t["id"] for t in result.json()["added"]] == [first, second] and result.json()["fix_message"]
     assert [p["id"] for p in result.json()["videos_left_out"]] == [second] and [p["id"] for p in result.json()["problems"]] == [third]
     plan = client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
-    plan["job"]["id"] = "c0000000-0000-4000-8000-0000000000aa"                                    # the store numbers jobs at random
+    plan["job"]["id"] = "c0000000-0000-4000-8000-0000000000aa"
     if plan["personal"]["job_id"]:
         plan["personal"]["job_id"] = plan["job"]["id"]
 

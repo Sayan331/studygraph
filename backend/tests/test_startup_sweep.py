@@ -46,7 +46,7 @@ def test_a_local_server_does_not_sweep(monkeypatch):
 
 def test_the_production_server_sweeps(monkeypatch):
     assert sweeps_on_start(monkeypatch, settings_for(app_env="production")) == 1
-    assert sweeps_on_start(monkeypatch, settings_for()) == 1          # APP_ENV missing means production
+    assert sweeps_on_start(monkeypatch, settings_for()) == 1
 
 
 def test_the_switch_turns_the_sweep_on_locally(monkeypatch):

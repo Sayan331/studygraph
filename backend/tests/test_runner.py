@@ -94,7 +94,7 @@ def world(monkeypatch):
         return Result(_graph(), [])
 
     w.arch = ok_arch
-    w.web_today, w.saved_snapshot = 0, None          # web credits the learner already used today; the market snapshot "in the database" (non-resume path)
+    w.web_today, w.saved_snapshot = 0, None
 
     async def fake_web_today(_session, user_id):
         return w.web_today
@@ -136,7 +136,7 @@ def test_happy_path_stages_and_final_counts(world):
     c = final["counts"]
     assert (c["llm_calls"], c["strong_calls"], c["cheap_calls"], c["fallback_calls"], c["cut_off_calls"]) == (4, 1, 3, 1, 1)
     assert c["failed_calls"] == 0
-    assert [n for n, *_ in world.log].count("save_outline") == 1             # step 1 is saved once, at its first checkpoint
+    assert [n for n, *_ in world.log].count("save_outline") == 1
     assert [n for n, *_ in world.log if n.startswith("save") or n == "set_roadmap_status"] == [
         "save_learner_profile", "save_market_snapshot", "save_outline", "save_graph", "set_roadmap_status"]
     assert world.log[-2][0] == "set_roadmap_status" and world.log[-2][1][1] == "ready"
@@ -163,7 +163,7 @@ def test_provider_error_marks_job_failed_with_kind(world):
     world.run()
     last = _job_updates(world)[-1]
     assert last["status"] == "failed" and last["error"].startswith("timeout: The model did not answer")
-    assert "Finished work was kept: 0 of 2" in last["error"]            # the outline was kept
+    assert "Finished work was kept: 0 of 2" in last["error"]
     assert ("save_partial" in [n for n, *_ in world.log]) and "save_graph" not in [n for n, *_ in world.log]
     assert world.log[-1][0] == "set_roadmap_status" and world.log[-1][1][1] == "failed"
 
@@ -215,7 +215,6 @@ def test_key_goes_to_the_agents_but_never_into_a_write(world):
     assert SECRET not in repr(world.log)
 
 
-# ---------------------------------------------------------------- resume
 
 @pytest.fixture
 def resumable(world, monkeypatch):
@@ -253,14 +252,14 @@ def resumable(world, monkeypatch):
 
 def test_resume_reuses_saved_work_and_only_hands_the_architect_what_is_missing(resumable):
     resumable.run(resume=True)
-    assert resumable.profile_calls == []                                   # profile not rebuilt
+    assert resumable.profile_calls == []
     assert resumable.seen_profile == "SAVED-PROFILE" and resumable.seen_market == "SAVED-MARKET"
-    assert resumable.seen_intake.target_role == "ML engineer"               # intake came from the database
-    assert resumable.resume_arg.details.keys() == {"a"}                     # saved progress handed over
+    assert resumable.seen_intake.target_role == "ML engineer"
+    assert resumable.resume_arg.details.keys() == {"a"}
     names = [n for n, *_ in resumable.log]
     assert "save_learner_profile" not in names and "save_market_snapshot" not in names and "save_graph" in names
     last = _job_updates(resumable)[-1]
-    assert last["status"] == "done" and last["counts"]["llm_calls"] == 1    # only the architect call ran
+    assert last["status"] == "done" and last["counts"]["llm_calls"] == 1
 
 
 def test_resume_rebuilds_a_missing_profile_and_market(resumable, monkeypatch):
@@ -268,7 +267,7 @@ def test_resume_rebuilds_a_missing_profile_and_market(resumable, monkeypatch):
     resumable.market_in_db = None
     resumable.run(resume=True)
     assert len(resumable.profile_calls) == 1 and resumable.seen_profile == "NEW-PROFILE"
-    assert resumable.seen_market == "MARKET"                                # the fake analyst ran
+    assert resumable.seen_market == "MARKET"
     names = [n for n, *_ in resumable.log]
     assert "save_learner_profile" in names and "save_market_snapshot" in names
 
@@ -284,16 +283,16 @@ def test_resume_without_saved_intake_fails_cleanly(resumable):
 def test_failed_job_still_reports_every_request_it_made(world):
     """Requests made before the failure (even failed ones) are in the job's counts."""
     async def fails_after_calls(checkpoint):
-        _call(resolve_model("gemini", "strong"), ok=False)      # a failed attempt
-        _call(resolve_model("gemini", "strong"))                # then one that worked
+        _call(resolve_model("gemini", "strong"), ok=False)
+        _call(resolve_model("gemini", "strong"))
         raise LLMError("The model did not answer within 240s.", "timeout")
     world.arch = fails_after_calls
     world.run()
     last = _job_updates(world)[-1]
     assert last["status"] == "failed" and last["error"].startswith("timeout: ")
     c = last["counts"]
-    assert (c["llm_calls"], c["failed_calls"], c["strong_calls"], c["cheap_calls"]) == (4, 1, 2, 2)   # 2 cheap + 2 strong
-    assert c["modules"] == 2 and c["concepts"] == 2                                                    # progress numbers kept too
+    assert (c["llm_calls"], c["failed_calls"], c["strong_calls"], c["cheap_calls"]) == (4, 1, 2, 2)
+    assert c["modules"] == 2 and c["concepts"] == 2
 
 
 def test_outline_is_not_saved_again_on_resume(resumable):
@@ -313,7 +312,6 @@ def test_no_answers_means_an_empty_dict(world):
     assert world.answers_seen == {}
 
 
-# ---------------------------------------------------------------- the generate job saves its own web-search credits
 
 def _spending_market(monkeypatch, world, per_search=1, searches=2, then_fail=False):
     """The market analyst makes `searches` real-looking searches through the ledger the runner gave the search provider."""
@@ -350,7 +348,7 @@ def test_a_finished_generate_job_saves_the_web_credits_it_spent(world, monkeypat
 
 
 def test_credits_are_counted_not_searches(world, monkeypatch):
-    _spending_market(monkeypatch, world, per_search=2, searches=2)                  # "advanced" depth: 2 credits a search
+    _spending_market(monkeypatch, world, per_search=2, searches=2)
     world.run()
     assert _job_updates(world)[-1]["counts"]["web_credits_used"] == 4
 
@@ -366,7 +364,7 @@ def test_a_failed_generate_job_still_saves_the_credits_it_spent(world, monkeypat
 def test_only_this_jobs_own_spend_is_counted_not_the_whole_shared_ledger(world, monkeypatch):
     _spending_market(monkeypatch, world, per_search=1, searches=1)
     import asyncio as _a
-    _a.run(world.shared_ledger.spend("web_searches", 7))                              # another learner's job spent 7 meanwhile
+    _a.run(world.shared_ledger.spend("web_searches", 7))
     world.run()
     assert _job_updates(world)[-1]["counts"]["web_credits_used"] == 1
 
@@ -381,7 +379,6 @@ def test_a_retry_that_reuses_the_saved_market_snapshot_spends_and_saves_zero(res
     assert _job_updates(resumable)[-1]["counts"]["web_credits_used"] == 0
 
 
-# ---------------------------------------------------------------- a learner at the web-search cap still gets a roadmap, spending 0
 
 def _tripwire_search(monkeypatch):
     def boom(factory, ledger=None):
@@ -390,7 +387,7 @@ def _tripwire_search(monkeypatch):
 
 
 def test_at_the_daily_web_cap_the_roadmap_is_still_built_from_model_knowledge_and_spends_zero(world, monkeypatch):
-    world.web_today = 10                                                  # per_user.web_searches_per_day
+    world.web_today = 10
     _tripwire_search(monkeypatch)
     seen = {}
 
@@ -402,7 +399,7 @@ def test_at_the_daily_web_cap_the_roadmap_is_still_built_from_model_knowledge_an
     world.run()
     last = _job_updates(world)[-1]
     assert last["status"] == "done" and last["counts"]["web_credits_used"] == 0
-    assert seen == {"search": None}                                        # no search provider at all
+    assert seen == {"search": None}
     assert "save_market_snapshot" in [n for n, *_ in world.log]
 
 
@@ -420,7 +417,7 @@ def test_at_the_daily_web_cap_a_saved_snapshot_is_reused_and_the_analyst_does_no
 
 
 def test_over_the_cap_counts_as_at_the_cap(world, monkeypatch):
-    world.web_today = 14                                                  # e.g. credits from jobs that ran together
+    world.web_today = 14
     _tripwire_search(monkeypatch)
     world.run()
     assert _job_updates(world)[-1]["status"] == "done" and _job_updates(world)[-1]["counts"]["web_credits_used"] == 0
@@ -429,7 +426,7 @@ def test_over_the_cap_counts_as_at_the_cap(world, monkeypatch):
 def test_with_one_credit_left_the_job_can_spend_only_one(world, monkeypatch):
     from app.ingestion.ledger import BudgetExceeded
     world.web_today = 9
-    _spending_market(monkeypatch, world, per_search=1, searches=0)        # installs the fake search + shared ledger; the analyst below does the searching
+    _spending_market(monkeypatch, world, per_search=1, searches=0)
     inner_spends = []
     real_spend = world.shared_ledger.spend
 
@@ -439,7 +436,7 @@ def test_with_one_credit_left_the_job_can_spend_only_one(world, monkeypatch):
     world.shared_ledger.spend = spy
 
     async def analyse(domain, role, *, provider, api_key, search=None, patience="interactive"):
-        for _ in range(2):                                                # the real analyst asks for two and survives a refusal
+        for _ in range(2):
             try:
                 await search.search("q", 3)
             except BudgetExceeded:
@@ -450,7 +447,7 @@ def test_with_one_credit_left_the_job_can_spend_only_one(world, monkeypatch):
     world.run()
     last = _job_updates(world)[-1]
     assert last["status"] == "done" and last["counts"]["web_credits_used"] == 1
-    assert inner_spends == [1]                                            # the second search never reached the shared ledger
+    assert inner_spends == [1]
 
 
 def test_a_retry_at_the_cap_with_a_saved_snapshot_spends_zero(resumable, monkeypatch):

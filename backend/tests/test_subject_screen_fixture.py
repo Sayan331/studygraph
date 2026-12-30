@@ -24,7 +24,7 @@ FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures
 
 
 def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatch):  # noqa: F811
-    numbers = itertools.count(1)                 # the same ids on every run
+    numbers = itertools.count(1)
     monkeypatch.setattr(fakes_stages, "uuid4", lambda: UUID(int=0xB0000000_0000_4000_8000_000000000000 + next(numbers)))
     model.answers["SubjectsAnswer"] = {"subjects": [
         found("Python", "REST APIs in Python", level="beginner", level_quote="my Python is basic"),
@@ -55,7 +55,7 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatc
     assert response.status_code == 202, response.text
     plan_queued = plan_of(store)
 
-    asking = []                                  # the model of the request being answered
+    asking = []
     answer = model.request
 
     async def request(**kwargs):
@@ -67,12 +67,12 @@ def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatc
     run_job(store)
     plan_paused = plan_of(store)
     assert [s["state"] for s in plan_paused["subjects"]] == ["ready", "ready", "paused", "not_chosen"] and plan_paused["pause"] == "strong"
-    assert plan_paused["personal"]["state"] == "done"            # nothing is running, so nothing is said to be "being added"
+    assert plan_paused["personal"]["state"] == "done"
 
     model.script = lambda step, user: None
     assert client().post(f"/subjects/plans/{store.roadmap}/continue", json={"light": True}, headers={"X-LLM-Key": "k"}).status_code == 202
     run_job(store)
-    store.intake = json.dumps(json.loads(store.intake) | {"deadline_days": 7, "weekly_hours": 2})     # a date a week away
+    store.intake = json.dumps(json.loads(store.intake) | {"deadline_days": 7, "weekly_hours": 2})
     plan = plan_of(store)
     assert [s["state"] for s in plan["subjects"]] == ["ready", "ready", "ready", "not_chosen"] and plan["subjects"][2]["shared"]
     failed = json.loads(json.dumps(plan))

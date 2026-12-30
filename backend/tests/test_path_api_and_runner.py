@@ -46,7 +46,7 @@ def api(monkeypatch):
         return state.active
 
     async def create_build_job(session, rid, uid, module_id=None):
-        assert module_id is not None            # the job row says which module
+        assert module_id is not None
         job_id = uuid4()
         state.created.append(job_id)
         return job_id
@@ -109,7 +109,6 @@ def test_path_responses_have_no_field_that_could_carry_transcript_text(model):
     assert not (_field_names(model.model_json_schema()) & FORBIDDEN)
 
 
-# ---------------------------------------------------------------- runner
 
 @pytest.fixture
 def world(monkeypatch):

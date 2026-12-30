@@ -47,7 +47,7 @@ def test_states_distinguish_transcript_none_and_unfetched():
     rows = [{"youtube_id": "a", "has_transcript": True, "transcript_source": "supadata", "fetched_at": NOW, "has_raw": True},
             {"youtube_id": "b", "has_transcript": False, "transcript_source": "none", "fetched_at": NOW, "has_raw": False},
             {"youtube_id": "c", "has_transcript": False, "transcript_source": None, "fetched_at": None, "has_raw": False},
-            {"youtube_id": "d", "has_transcript": False, "transcript_source": "supadata", "fetched_at": None, "has_raw": True}]   # paid, not finished
+            {"youtube_id": "d", "has_transcript": False, "transcript_source": "supadata", "fetched_at": None, "has_raw": True}]
     states = run(rr.video_states(FakeSession(rows), ["a", "b", "c", "d", "e"]))
     assert states == {"a": "transcript", "b": "none", "c": "unfetched", "d": "raw", "e": "unfetched"}
     assert run(rr.video_states(FakeSession(), [])) == {}
@@ -108,8 +108,8 @@ def test_save_raw_stores_segments_without_marking_the_video_complete_and_load_ra
     segs = [TranscriptSegment(text="hello", start_s=0, end_s=2)]
     run(rr.save_raw(session, "rid", segs, "supadata"))
     sql, params = session.calls[0]
-    assert "raw_segments" in sql and "fetched_at" not in sql.split("set")[1].split("where")[0]      # fetched_at is NOT touched: still incomplete
-    assert "where id = :r and fetched_at is null" in sql                                            # never overwrites a finished video
+    assert "raw_segments" in sql and "fetched_at" not in sql.split("set")[1].split("where")[0]
+    assert "where id = :r and fetched_at is null" in sql
     assert json.loads(params["raw"])[0]["text"] == "hello"
     got = run(rr.load_raw(FakeSession([]), "yt"))
     assert got is None

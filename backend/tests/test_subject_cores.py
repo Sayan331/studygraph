@@ -47,7 +47,6 @@ def problems(data: dict) -> str:
     return "\n".join(core_check.problems(read(data), must_share=0.4, private_terms=TERMS))
 
 
-# ---------------------------------------------------------------- a fake field_maps table
 
 class Store:
     """Just enough of the database for core_repo's publish and withdraw: the field_maps table."""
@@ -63,7 +62,7 @@ class Store:
             found = [m for m in self.rows.values() if params["s"] in (None, m["subject"])]
             return [(m,) for m in sorted(found, key=lambda m: (m["subject"], m["version"]))]
         if sql.startswith("insert into field_maps"):
-            assert params["k"] not in self.rows                     # a version is never rewritten
+            assert params["k"] not in self.rows
             self.rows[params["k"]] = json.loads(params["m"])
             return []
         if sql.startswith("update field_maps set map = jsonb_set(map, '{state}'"):
@@ -76,7 +75,6 @@ def publish(store: Store, data: dict, similarity=None) -> int:
     return asyncio.run(core_repo.publish(store, read(data), similarity=similarity or {}, private_terms=TERMS, today=TODAY))
 
 
-# ---------------------------------------------------------------- the file's checks
 
 def test_a_good_core_has_no_problem():
     assert problems(alpha()) == "" and problems(beta()) == ""
@@ -140,19 +138,18 @@ def test_a_new_version_warns_about_topic_ids_that_are_gone():
     assert any("['three']" in w for w in core_check.warnings(read(changed), read(alpha())))
 
 
-# ---------------------------------------------------------------- publishing and withdrawing
 
 def test_publishing_adds_versions_and_withdrawing_goes_back():
     store = Store()
     assert publish(store, alpha()) == 1 and publish(store, alpha()) == 2
-    assert store.rows["ztest-alpha/2"]["check_again"] == "2027-12-27"                 # stable: 12 months
+    assert store.rows["ztest-alpha/2"]["check_again"] == "2027-12-27"
     assert publish(store, {**beta(), "stability": "fast"}) == 1 and store.rows["ztest-beta/1"]["check_again"] == "2027-06-27"
     current = lambda: {s: c.version for s, c in asyncio.run(core_repo.current_cores(store)).items()}
     assert asyncio.run(core_repo.withdraw(store, "ztest-alpha", 2)) == [2] and current() == {"ztest-alpha": 1, "ztest-beta": 1}
     assert asyncio.run(core_repo.withdraw(store, "ztest-alpha")) == [1] and current() == {"ztest-beta": 1}
     with pytest.raises(core_repo.CoreRefused):
         asyncio.run(core_repo.withdraw(store, "ztest-alpha"))
-    assert publish(store, alpha()) == 3                                               # a number is never used twice
+    assert publish(store, alpha()) == 3
 
 
 def test_a_name_belongs_to_one_core_only():
@@ -171,8 +168,8 @@ def test_an_undecided_pair_stops_publishing_until_it_is_decided():
         publish(store, undecided, close)
     kept = {**undecided, "kept_apart": [{"subject": "ztest-alpha", "topic": "again", "their_topic": "one"}]}
     assert publish(store, kept, close) == 1
-    assert publish(store, beta(), close) == 2                                          # or decided as the same
-    assert publish(store, alpha(), {("one", "ztest-beta", "again"): 0.9}) == 2         # and the decision holds the other way round
+    assert publish(store, beta(), close) == 2
+    assert publish(store, alpha(), {("one", "ztest-beta", "again"): 0.9}) == 2
 
 
 def test_equal_titles_are_listed_and_similarity_is_measured():
@@ -184,7 +181,6 @@ def test_equal_titles_are_listed_and_similarity_is_measured():
     assert [(c.topic, c.their_topic) for c in found] == [("again", "one")]
 
 
-# ---------------------------------------------------------------- only the script, and only from a file or a blank form
 
 def _python_files(folder: str):
     return [p for p in (BACKEND / folder).rglob("*.py") if "__pycache__" not in p.parts]
@@ -193,7 +189,7 @@ def _python_files(folder: str):
 def test_only_the_script_can_publish_and_only_the_subject_form_copies():
     for path in _python_files("app"):
         source = path.read_text(encoding="utf-8")
-        if path.name != "core_repo.py":                       # publishing and withdrawing have no caller inside the app
+        if path.name != "core_repo.py":
             assert not re.search(r"core_repo\.(publish|withdraw)\b|insert into field_maps|update field_maps", source), path
         if path.name not in ("core_repo.py", "subjects.py"):
             assert "core_repo.copy_core" not in source, path
@@ -202,7 +198,7 @@ def test_only_the_script_can_publish_and_only_the_subject_form_copies():
     assert not [p for p in whole_app.openapi()["paths"] if "core" in p]
     callers = sorted(p.name for p in _python_files("scripts") if "core_repo.publish(" in p.read_text(encoding="utf-8"))
     assert callers == ["smoke_cores_db.py", "subject_core.py"]          # the proof script: it refuses any database but one on this PC
-    subjects_proof = (BACKEND / "scripts/smoke_subjects_db.py").read_text(encoding="utf-8")   # publishes through smoke_cores_db's helper
+    subjects_proof = (BACKEND / "scripts/smoke_subjects_db.py").read_text(encoding="utf-8")
     assert "if url.host not in LOCAL:" in subjects_proof and "rollback_only(engine)" in subjects_proof
     proof = (BACKEND / "scripts/smoke_cores_db.py").read_text(encoding="utf-8")
     assert 'LOCAL = ("127.0.0.1", "localhost")' in proof and "if url.host not in LOCAL:" in proof and "rollback_only(engine)" in proof
@@ -238,7 +234,6 @@ def test_a_core_has_no_place_for_a_roadmap_as_its_source():
     assert core is None and "origin.kind" in found[0]
 
 
-# ---------------------------------------------------------------- names
 
 CORES = [("rag", ["RAG", "Retrieval-augmented generation"]), ("os", ["Operating systems"]), ("dbms", ["DBMS"]), ("sql", ["SQL"])]
 
@@ -273,7 +268,6 @@ def test_the_switch_is_off_unless_set():
     assert type(get_settings()).model_fields["subject_cores"].default is False
 
 
-# ---------------------------------------------------------------- copying
 
 def test_a_copy_is_the_core_in_prerequisite_order():
     made = build_copy(read(alpha()), version=3, shared={}, titles_before={})
@@ -306,12 +300,11 @@ def test_the_earlier_stage_keeps_a_shared_topic():
     made = build_copy(second, version=1, shared=shared, titles_before={core_match.name_key("Flimmet"): "ztest-alpha.two"})
     assert [c["slug"] for c in made.concepts] == ["ztest-beta.next", "ztest-beta.last"]
     assert ("ztest-alpha.one", "ztest-beta.next", "prerequisite") in made.edges
-    assert ("ztest-alpha.two", "ztest-beta.next", "prerequisite") in made.edges                  # "helps to know first" became a link
+    assert ("ztest-alpha.two", "ztest-beta.next", "prerequisite") in made.edges
     assert "Helps to know first" not in made.concepts[0]["relates_to"]
-    # The other way round (the decision written in the earlier core), and through a stage that had itself skipped the topic.
     assert shared_topics(first, [Earlier(second, {})], {"ztest-beta.again"}) == {"one": "ztest-beta.again"}
     assert shared_topics(second, [Earlier(first, {"one": "older.one"})], {"older.one"}) == {"again": "older.one"}
-    assert shared_topics(second, [], present) == {}                                              # with one core nothing is removed
+    assert shared_topics(second, [], present) == {}
 
 
 def test_a_module_with_nothing_left_is_not_made():
@@ -328,7 +321,6 @@ def test_copying_and_matching_can_not_call_a_model(name):
     assert not [m for m in imported if m.startswith(("app.llm", "app.agents", "app.pipeline", "app.ingestion.youtube", "app.search"))]
 
 
-# ---------------------------------------------------------------- jobs leave prepared modules alone
 
 @pytest.mark.parametrize("path,body", [("resolve", True), ("path", True), ("prepare", True), ("fill_gaps", True)])
 def test_no_job_starts_for_a_prepared_module(monkeypatch, path, body):
@@ -374,7 +366,6 @@ def test_a_prepared_topic_is_not_searched_again(monkeypatch):
     assert r.status_code == 409
 
 
-# ---------------------------------------------------------------- making
 
 CURATED = {
     "stages": [{"id": "s", "title": "Stage title", "outcome": "You know it.", "project": None}],
@@ -406,7 +397,7 @@ def test_a_core_cut_from_a_file_lists_every_change():
     assert listed[("kept", "why_it_matters")] == ("It is in 8 of 9 postings.", "Programs need it.")
     assert listed[("kept", "priority")] == ("must", "good")
     assert ("kept", "needs first (another subject)") in listed and ("kept", "related topics (another subject)") in listed
-    assert CURATED["concepts"][1]["why_it_matters"] == "It is in 8 of 9 postings."                  # the file itself is not touched
+    assert CURATED["concepts"][1]["why_it_matters"] == "It is in 8 of 9 postings."
     text = core_make.changes_markdown("Zeta Made", changes)
     assert "- before: It is in 8 of 9 postings." in text and "- after: Programs need it." in text
 
@@ -444,4 +435,4 @@ def test_a_core_planned_from_a_blank_form(monkeypatch, planner):
     asyncio.run(core_planner.plan_subject("Bicycle repair", planner=planner, provider="gemini", api_key="test-key", embedder=FakeEmbedder(),
                                           saved=saved, save=lambda _: None, must_share=0.4))
     again = [r["step"] for r in model.requests[asked:]]
-    assert "profile" not in again and "market" not in again                                     # saved steps are not asked twice
+    assert "profile" not in again and "market" not in again

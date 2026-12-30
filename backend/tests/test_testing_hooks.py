@@ -32,7 +32,7 @@ def test_fails_only_the_chosen_module_and_only_the_given_number_of_times(monkeyp
         with pytest.raises(LLMError) as info:
             testing_hooks.maybe_fail_module(2)
         assert info.value.kind == "unavailable"
-    testing_hooks.maybe_fail_module(2)          # the third call works
+    testing_hooks.maybe_fail_module(2)
 
 
 def test_bad_value_is_ignored(monkeypatch):
@@ -72,5 +72,5 @@ def test_failing_module_then_resume_builds_only_that_module(monkeypatch):
         run()
     assert info.value.missing_modules == ["B"] and set(info.value.progress.details) == {"c-a", "c-c"}
     asked.clear()
-    graph = run(resume=info.value.progress).value                # hook is used up: module b now works
+    graph = run(resume=info.value.progress).value
     assert asked == ["b"] and len(graph.concepts) == 3

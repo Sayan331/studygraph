@@ -58,7 +58,7 @@ def test_builds_the_path_with_shared_stretch_follow_up_gap_and_why_next():
     assert emb.chosen[0].ref == tokens.chosen[0].ref and emb.chosen[0].summary == "embeddings in v1"
     assert dec.gap and dec.chosen == [] and not tokens.gap
     assert (tokens.why_next, emb.why_next, dec.why_next) == ("Start here.", "Builds on tokens.", "Uses both.")
-    assert educator.seen == [["tokens", "embeddings", "decoding"]]                    # the order is the stored order
+    assert educator.seen == [["tokens", "embeddings", "decoding"]]
     assert counts["steps"] == 3 and counts["gaps"] == 1 and counts["shared_stretches"] == 1 and counts["follow_ups"] == 1
     assert counts["why_next_written"] == 3 and counts["educator_vetoes"] == 0 and counts["educator_veto_rate_percent"] == 0
 
@@ -83,7 +83,7 @@ def test_a_veto_on_a_shared_stretch_updates_the_other_concepts_sharing_note():
     store = MemoryPathStore(module())
     run(store, Scripted(vetoes={"embeddings": ("v1:60-240", "does not teach embeddings")}))
     tokens = store.saved["id-tokens"].chosen[0]
-    assert tokens.shared_with == []                              # embeddings no longer shows that stretch
+    assert tokens.shared_with == []
 
 
 def test_rejected_vetoes_are_counted_and_change_nothing():
@@ -125,7 +125,7 @@ def test_a_zero_budget_run_refuses_the_educator_loudly_and_saves_nothing(monkeyp
     with pytest.raises(BudgetExceeded):
         run(store, educator)
     assert educator.seen == [] and store.save_calls == 0
-    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")      # credits-only block does not stop the educator
+    monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "supadata")
     run(store, educator)
     assert educator.seen
 
@@ -141,7 +141,6 @@ def test_nearby_pieces_are_merged_in_the_saved_path_and_a_veto_promotes_from_mer
     assert [(s.ref, s.role, bool(s.veto_reason)) for s in after] == [("v2:0-300", "primary", False), ("v1:0-300", "primary", True)]
 
 
-# ---------------------------------------------------------------- fallback items (article / note) survive a rebuild
 
 from app.db.path_repo import split_stored
 from app.schemas.fallback import FallbackItem
@@ -173,7 +172,6 @@ def test_stored_items_are_split_by_kind_and_old_rows_without_a_kind_are_videos()
     assert [v["youtube_id"] for v in videos] == ["v1"] and [f.kind for f in fallback] == ["article", "note"]
 
 
-# ---------------------------------------------------------------- title similarity: the dedicated video wins a tie
 
 import math
 import re

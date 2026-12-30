@@ -47,7 +47,7 @@ def test_three_roadmaps_a_day_and_the_reset_time():
     assert quota.decide("roadmap", usage(roadmaps_today=2), LIMITS, NOON) is None
     r = quota.decide("roadmap", usage(roadmaps_today=3), LIMITS, NOON)
     assert r and "3 roadmaps today" in r.message and "in about 12 hours" in r.message and r.retry_after_seconds == 12 * 3600
-    assert quota.decide("build_path", usage(roadmaps_today=3), LIMITS, NOON) is None            # roadmaps and jobs are separate budgets
+    assert quota.decide("build_path", usage(roadmaps_today=3), LIMITS, NOON) is None
 
 
 def test_eight_jobs_a_day_for_work_kinds_only():
@@ -64,15 +64,13 @@ def test_six_generate_jobs_a_day_retries_included_and_only_for_roadmap_and_retry
         r = quota.decide(kind, usage(generates_today=6), LIMITS, NOON)
         assert r and "6 roadmap-building attempts today" in r.message and "retries count" in r.message and "in about 12 hours" in r.message, kind
         assert r.retry_after_seconds == 12 * 3600
-    for kind in quota.COUNTS_AS_JOB:                                                             # work on an existing roadmap is a different budget
+    for kind in quota.COUNTS_AS_JOB:
         assert quota.decide(kind, usage(generates_today=99), LIMITS, NOON) is None, kind
 
 
 def test_the_generate_cap_is_independent_of_the_roadmap_cap_and_a_running_job_comes_first():
-    # 3 roadmaps made but only 2 generate jobs (one roadmap failed empty and was not counted): the roadmap cap is what refuses a 4th roadmap, not the generate cap
     r = quota.decide("roadmap", usage(roadmaps_today=3, generates_today=4), LIMITS, NOON)
     assert r and "3 roadmaps today" in r.message
-    # a learner who abandoned failed roadmaps (roadmaps_today stays 0) is still stopped by the generate cap
     r = quota.decide("roadmap", usage(roadmaps_today=0, generates_today=6), LIMITS, NOON)
     assert r and "roadmap-building attempts" in r.message
     r = quota.decide("retry", usage(running_jobs=1, generates_today=6), LIMITS, NOON)
@@ -83,7 +81,7 @@ def test_a_generate_job_with_web_credits_counts_toward_the_daily_web_searches():
     """quota_repo sums web_credits_used over SPENDING_KINDS; `generate` must be in it, or creation's Tavily credits never reach the per-learner number."""
     from app.db import quota_repo
     assert "generate" in quota_repo.SPENDING_KINDS
-    r = quota.decide("fill_gaps", usage(web_searches_today=10), LIMITS, NOON)                    # e.g. 4 from two creations + 6 from gap filling
+    r = quota.decide("fill_gaps", usage(web_searches_today=10), LIMITS, NOON)
     assert r and "10 web searches" in r.message
 
 
@@ -93,7 +91,7 @@ def test_monthly_credits_block_only_the_kinds_that_spend_them_and_say_when_they_
         r = quota.decide(kind, full, LIMITS, NOON)
         assert r and "30 transcript credits" in r.message and "17 Jan 2027" in r.message, kind
     for kind in ("roadmap", "build_path", "retry"):
-        assert quota.decide(kind, full, LIMITS, NOON) is None, kind                               # reading, ticking and building paths from the library stay possible
+        assert quota.decide(kind, full, LIMITS, NOON) is None, kind
     assert quota.decide("resolve_module", usage(credits_this_cycle=29), LIMITS, NOON) is None
 
 
@@ -109,7 +107,7 @@ def test_daily_web_and_youtube_search_caps():
     assert r and "10 web searches" in r.message
     r = quota.decide("run_roadmap", usage(youtube_searches_today=5), LIMITS, NOON)
     assert r and "5 YouTube searches" in r.message
-    assert quota.decide("resolve_module", usage(web_searches_today=10, youtube_searches_today=5), LIMITS, NOON) is None      # resolve uses neither
+    assert quota.decide("resolve_module", usage(web_searches_today=10, youtube_searches_today=5), LIMITS, NOON) is None
     assert quota.decide("fill_gaps", usage(web_searches_today=9, youtube_searches_today=4), LIMITS, NOON) is None
 
 
@@ -124,7 +122,7 @@ def test_project_questions_have_their_own_daily_limit():
     assert r and "30 notes or project question jobs" in r.message
     assert quota.decide("project_questions", usage(question_jobs_today=29, jobs_today=8, roadmaps_today=3), LIMITS, NOON) is None
     assert quota.decide("build_path", usage(question_jobs_today=30), LIMITS, NOON) is None
-    assert quota.decide("project_questions", usage(running_jobs=1), LIMITS, NOON)          # one job at a time, projects included
+    assert quota.decide("project_questions", usage(running_jobs=1), LIMITS, NOON)
 
 
 def test_unknown_kind_is_a_programming_error():
@@ -137,7 +135,6 @@ def test_a_refusal_becomes_429_with_retry_after():
     assert err.status_code == 429 and err.detail == "nope" and err.headers == {"Retry-After": "90"}
 
 
-# ---------------------------------------------------------------- admit() reads usage, locks, and refuses
 
 def test_admit_locks_reads_and_raises(monkeypatch, real_admit):
     import asyncio
@@ -157,11 +154,10 @@ def test_admit_locks_reads_and_raises(monkeypatch, real_admit):
     with pytest.raises(HTTPException) as err:
         asyncio.run(quota.admit(None, "u1", "roadmap"))
     assert err.value.status_code == 429
-    assert calls == [("lock", "u1"), ("usage", "u1", True, 20)]            # lock first, then read: the order is the whole point of the lock
-    asyncio.run(quota.admit(None, "u1", "build_path"))                      # same numbers, a kind that has room: no error
+    assert calls == [("lock", "u1"), ("usage", "u1", True, 20)]
+    asyncio.run(quota.admit(None, "u1", "build_path"))
 
 
-# ---------------------------------------------------------------- every route that creates work asks admit() first
 
 WORK_ROUTES = [
     ("POST", "/roadmaps", {"topics": ["RAG"]}, "roadmap"),
@@ -199,15 +195,15 @@ def test_each_work_route_admits_with_its_kind_and_a_refusal_starts_nothing(world
     refuse["on"] = True
     r = c.request(method, path, json=body, headers=KEY_HEADER)
     assert r.status_code == 429 and r.json()["detail"] == "Daily limit reached." and r.headers["Retry-After"] == "120"
-    assert len(world.tasks) == 1                                                # the refused request started nothing
+    assert len(world.tasks) == 1
 
 
 def test_work_routes_table_covers_every_route_that_makes_a_job():
     """A new POST route that creates a job must be added to WORK_ROUTES (or be deliberately LLM-only, listed here)."""
     llm_only_or_not_work = {("POST", "/keys/test"), ("POST", "/roadmaps/profile"), ("POST", "/projects/{project_id}/questions/{question_id}/reason"),
-                            ("POST", "/subjects/find"), ("POST", "/subjects/match"),          # at most a model call: no job, nothing stored
-                            ("POST", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"),     # takes a pasted answer: no job, no model call
-                            ("POST", "/subjects/plans/{roadmap_id}/stop")}                   # stops jobs, starts none
+                            ("POST", "/subjects/find"), ("POST", "/subjects/match"),
+                            ("POST", "/subjects/plans/{roadmap_id}/pack/{stage}/{part}"),
+                            ("POST", "/subjects/plans/{roadmap_id}/stop")}
     from tests.test_route_access import ROUTES
     posts = {(m, p) for (m, p) in ROUTES if m == "POST"}
     templated = {(m, p.replace(str(PRIVATE.id), "{roadmap_id}").replace(str(PRIVATE.concept), "{concept_id}").replace(str(PRIVATE.job), "{job_id}")

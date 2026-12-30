@@ -40,8 +40,8 @@ from tests.authkit import ISSUER, Clock, Server, claims, make_key, sign
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
 OWNER, STRANGER, NEWBIE = str(uuid4()), str(uuid4()), str(uuid4())
-EMAIL = {OWNER: "Owner@Example.com", STRANGER: "stranger@example.com", NEWBIE: "newbie@example.com"}      # mixed case on purpose: the list is case-insensitive
-INVITE_LIST = frozenset({"owner@example.com", "stranger@example.com"})                              # NEWBIE signs in fine but is not on it
+EMAIL = {OWNER: "Owner@Example.com", STRANGER: "stranger@example.com", NEWBIE: "newbie@example.com"}
+INVITE_LIST = frozenset({"owner@example.com", "stranger@example.com"})
 KEY_HEADER = {"X-LLM-Key": "sk-test-123"}
 
 
@@ -49,25 +49,12 @@ class Roadmap:
     def __init__(self, sample: bool):
         self.id, self.module, self.concept, self.job = uuid4(), uuid4(), uuid4(), uuid4()
         self.sample = sample
-        self.project, self.question = uuid4(), uuid4()          # one project of the OWNER (there is no public project)
+        self.project, self.question = uuid4(), uuid4()
 
 
 PRIVATE, SAMPLE = Roadmap(False), Roadmap(True)
 
 
-# ---------------------------------------------------------------- the table: every route and who may call it
-# kind -> expected status for (private roadmap, sample roadmap) per caller; "ok" means any 2xx.
-#   public    : everyone, everywhere
-#   signed_in : needs a signed-in user, no roadmap involved (an uninvited user may call it)
-#   invited   : needs a signed-in user ON THE INVITE LIST, no roadmap involved (an uninvited user gets 403)
-#   read      : private: anon 401, stranger 404, owner ok | sample: everyone ok
-#   progress  : private: anon 401, stranger 404, owner ok | sample: anon 401, any signed-in user ok
-#   write     : private: anon 401, stranger 404, owner ok | sample: anon 401, everyone else 403
-#   job       : anon 401, stranger 404, owner ok (jobs belong to their owner)
-#   job_retry : like job, but a job of the sample is refused with 403 even for its owner
-#   own       : a project has no public version: anon 401, anyone else 404, owner ok. No invitation needed to read your own.
-#   own_work  : starts work on your own project: anon 401, not invited 403, a stranger 404, owner ok
-#   erase     : anon 401 | private: stranger 404, owner ok | the public roadmap: 403 for everyone signed in, its owner too. No invitation needed.
 EXPECT = {
     "public":    {"anon": ("ok", "ok"), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
     "signed_in": {"anon": (401, 401), "uninvited": ("ok", "ok"), "stranger": ("ok", "ok"), "owner": ("ok", "ok")},
@@ -82,7 +69,6 @@ EXPECT = {
     "erase":     {"anon": (401, 401), "uninvited": (404, 403), "stranger": (404, 403), "owner": ("ok", 403)},
 }
 
-# (method, path exactly as the app declares it) -> (kind, body factory, extra headers)
 ROUTES = {
     ("GET", "/health"): ("public", None, {}),
     ("GET", "/health/db"): ("public", None, {}),
@@ -151,15 +137,14 @@ def test_every_route_is_in_the_access_table():
     assert real_routes() == set(ROUTES), f"missing from the table: {sorted(real_routes() - set(ROUTES))}; in the table but not in the app: {sorted(set(ROUTES) - real_routes())}"
 
 
-# ---------------------------------------------------------------- the fake world
 
 class World:
     def __init__(self):
         self.identity: str | None = None
         self.tasks: list[dict] = []
         self.saved_progress: list[tuple[str, str, bool]] = []
-        self.erased: list[str] = []                        # roadmap ids whose content a delete reached
-        self.forgotten: list[str] = []                     # users whose ticks and settings a delete reached
+        self.erased: list[str] = []
+        self.forgotten: list[str] = []
         self.by_id = {r.id: r for r in (PRIVATE, SAMPLE)}
 
     def of(self, rid) -> Roadmap | None:
@@ -344,17 +329,17 @@ def world(monkeypatch):
             pass
 
     app.dependency_overrides[projects.github_client] = FakeGitHub
-    app.dependency_overrides[subjects.embedder] = lambda: None          # no core is looked up while SUBJECT_CORES is off
+    app.dependency_overrides[subjects.embedder] = lambda: None
 
     async def load_built(s, rid, uid):
         if uid != OWNER or w.of(rid) is not PRIVATE:
             return None
-        chat = getattr(w, "chat", False)                # only the prompt pack's routes are asked about a roadmap the learner's chat writes
+        chat = getattr(w, "chat", False)
         return {"analysis": {"scope": "some", "subjects": []} | ({"writer": "chat"} if chat else {}), "intake": {}, "plan": {}, "status": "ready", "job": None,
                 "stages": [{"slug": "rag", "title": "RAG", "state": "ready", "level": None, "basic": False,
                             "plan": {"outline": {}, "core": {"subject": "rag", "version": 1}, "personal": {"state": "failed"}}}]}
 
-    async def nothing_used_today(s, uid):              # the prompt pack's daily limits
+    async def nothing_used_today(s, uid):
         return 0, 0
 
     async def no_lock(s, uid):
@@ -490,7 +475,7 @@ def test_progress_on_the_sample_is_stored_under_the_callers_own_id(world):
     world.identity = STRANGER
     r = TestClient(app).put(f"/roadmaps/{SAMPLE.id}/progress/{SAMPLE.concept}", json={"done": True})
     assert r.status_code == 200
-    assert world.saved_progress == [(STRANGER, str(SAMPLE.concept), True)]          # not the sample owner's id
+    assert world.saved_progress == [(STRANGER, str(SAMPLE.concept), True)]
 
 
 def test_background_jobs_receive_the_verified_user_id_not_a_body_field(world):
@@ -514,7 +499,7 @@ def test_a_refused_write_starts_nothing(world):
         c.post(f"/roadmaps/{SAMPLE.id}/prepare", json={"module_id": str(SAMPLE.module)}, headers=KEY_HEADER)
         c.post(f"/nodes/{SAMPLE.concept}/regenerate", headers=KEY_HEADER)
         if identity != OWNER:
-            c.post(f"/roadmaps/{PRIVATE.id}/run", headers=KEY_HEADER)                  # someone else's private roadmap
+            c.post(f"/roadmaps/{PRIVATE.id}/run", headers=KEY_HEADER)
     assert world.tasks == []
 
 
@@ -525,14 +510,14 @@ def test_a_stranger_cannot_delete_anything(world):
         for roadmap in (PRIVATE, SAMPLE):
             assert c.delete(f"/roadmaps/{roadmap.id}/content").status_code in (401, 403, 404)
     world.identity = STRANGER
-    assert c.delete("/me/data").json() == {"roadmaps": 0}                                   # their own nothing, not the owner's roadmap
+    assert c.delete("/me/data").json() == {"roadmaps": 0}
     assert world.erased == [] and world.forgotten == [STRANGER]
 
 
 def test_delete_everything_reaches_only_the_callers_deletable_roadmaps(world):
     world.identity = OWNER
     assert TestClient(app).delete("/me/data").json() == {"roadmaps": 1}
-    assert world.erased == [str(PRIVATE.id)] and world.forgotten == [OWNER]                 # the public one is left alone
+    assert world.erased == [str(PRIVATE.id)] and world.forgotten == [OWNER]
 
 
 def test_the_sample_is_never_in_my_roadmaps(world):
@@ -540,28 +525,26 @@ def test_the_sample_is_never_in_my_roadmaps(world):
     assert all(item["id"] != str(SAMPLE.id) for item in TestClient(app).get("/roadmaps").json()["roadmaps"])
 
 
-# ---------------------------------------------------------------- real tokens through the real dependency
 
 def test_real_tokens_through_the_real_app(world, monkeypatch):
     private, jwk = make_key()
     keys_cache = JwksCache(fetch=Server(jwk), clock=Clock())
     monkeypatch.setattr(deps, "default_keys", lambda: keys_cache)
     monkeypatch.setattr(deps, "expected_issuer", lambda: ISSUER)
-    app.dependency_overrides.pop(deps.optional_auth_user)                # use the real dependency now
+    app.dependency_overrides.pop(deps.optional_auth_user)
     c = TestClient(app)
     assert c.get("/roadmaps").status_code == 401
-    assert c.get(f"/roadmaps/{SAMPLE.id}").status_code == 200                                              # the sample needs no login
-    assert c.get(f"/roadmaps/{PRIVATE.id}").status_code == 401                                             # a private roadmap without a login: 401, not 404
+    assert c.get(f"/roadmaps/{SAMPLE.id}").status_code == 200
+    assert c.get(f"/roadmaps/{PRIVATE.id}").status_code == 401
     good = {"Authorization": f"Bearer {sign(private, claims(sub=OWNER))}"}
     assert c.get(f"/roadmaps/{PRIVATE.id}", headers=good).status_code == 200
     other = {"Authorization": f"Bearer {sign(private, claims(sub=STRANGER))}"}
     assert c.get(f"/roadmaps/{PRIVATE.id}", headers=other).status_code == 404
     forged = {"Authorization": f"Bearer {sign(make_key()[0], claims(sub=OWNER))}"}
     assert c.get(f"/roadmaps/{PRIVATE.id}", headers=forged).status_code == 401
-    assert c.get(f"/roadmaps/{SAMPLE.id}", headers=forged).status_code == 401                              # a forged token is not "anonymous", even on a public page
+    assert c.get(f"/roadmaps/{SAMPLE.id}", headers=forged).status_code == 401
 
 
-# ---------------------------------------------------------------- the invite list with REAL tokens (the claims Supabase puts in a GitHub login)
 
 def _invite_client(world, monkeypatch, invited=("owner@example.com",)):
     private, jwk = make_key()
@@ -581,22 +564,16 @@ def test_invite_list_real_tokens(world, monkeypatch):
     c, private = _invite_client(world, monkeypatch)
     verified = {"email_verified": True}
     body = {"topics": ["RAG"]}
-    # invited: the email matches (any case) and the provider says it is verified
     ok = _bearer(private, email="OWNER@example.com", user_metadata=verified)
     assert c.post("/roadmaps", json=body, headers={**ok, **KEY_HEADER}).status_code == 202
-    # a real login whose email is NOT on the list
     other = _bearer(private, sub=STRANGER, email="someone@else.com", user_metadata=verified)
     r = c.post("/roadmaps", json=body, headers={**other, **KEY_HEADER})
     assert r.status_code == 403 and "invite-only" in r.json()["detail"]
-    # the right email but NOT verified: not invited (a user must not be able to claim somebody else's address)
     for meta in ({"email_verified": False}, {"email_verified": "true"}, {}, None):
         h = _bearer(private, email="owner@example.com", user_metadata=meta)
         assert c.post("/roadmaps", json=body, headers={**h, **KEY_HEADER}).status_code == 403, meta
-    # no email in the token at all
     assert c.post("/roadmaps", json=body, headers={**_bearer(private, email=None, user_metadata=verified), **KEY_HEADER}).status_code == 403
-    # no login: 401, not 403
     assert c.post("/roadmaps", json=body, headers=KEY_HEADER).status_code == 401
-    # the refused calls started nothing
     assert len(world.tasks) == 1
 
 
@@ -622,7 +599,7 @@ def test_me_says_whether_you_are_invited(world, monkeypatch):
     c, private = _invite_client(world, monkeypatch)
     yes = c.get("/me", headers=_bearer(private, email="Owner@Example.com", user_metadata={"email_verified": True}))
     assert yes.json() == {"email": "Owner@Example.com", "email_verified": True, "invited": True}
-    no = c.get("/me", headers=_bearer(private, email="owner@example.com"))                       # same address, but the provider did not verify it
+    no = c.get("/me", headers=_bearer(private, email="owner@example.com"))
     assert no.json()["invited"] is False and no.json()["email_verified"] is False
     assert c.get("/me").status_code == 401
 
@@ -635,7 +612,6 @@ def test_the_sample_and_my_own_list_stay_open_to_the_uninvited(world, monkeypatc
     assert c.put(f"/roadmaps/{SAMPLE.id}/progress/{SAMPLE.concept}", json={"done": True}, headers=h).status_code == 200
 
 
-# ---- the switch for Projects: off by default; My data and deleting do not depend on it -------------------------------------------------------
 
 def test_projects_is_off_unless_the_server_says_otherwise(monkeypatch):
     monkeypatch.delenv("PROJECTS_ENABLED", raising=False)

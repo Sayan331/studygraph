@@ -60,7 +60,6 @@ def judge(monkeypatch):
 
     async def fake_judge(concept, chunks, *, provider, api_key):
         calls.append((concept.slug, [c.chunk_id for c in chunks]))
-        # like a real judge: only the chunking concept is taught by chunks that talk about chunking
         teaches = concept.slug == "rag.chunking"
         return {c.chunk_id: ChunkVerdict(ref="", coverage=3 if teaches and "chunk" in c.text else 0, depth="working", clarity=3,
                                          summary="Explains how documents are split." if teaches and "chunk" in c.text else "")
@@ -81,13 +80,13 @@ def test_resolves_a_module_saves_segments_and_flags_the_gap(judge):
         stages.append(name)
 
     counts = run(deps, on_stage=on_stage)
-    assert stages == ["scouting", "mapping", "ingesting", "mapping", "mapping"]       # library first, then buy, then look again
-    assert provider.calls == ["good"]                                           # only the relevant video cost a credit
+    assert stages == ["scouting", "mapping", "ingesting", "mapping", "mapping"]
+    assert provider.calls == ["good"]
     segs = store.segments["id-rag.chunking"]
     assert segs and segs[0].youtube_id == "good" and 0 <= segs[0].start_s < segs[0].end_s <= 140
-    assert store.segments["id-rag.sourdough"] == []                             # nothing taught it: a gap
+    assert store.segments["id-rag.sourdough"] == []
     assert (counts["concepts_mapped"], counts["concepts_gap"], counts["transcripts_fetched"], counts["videos_considered"]) == (1, 1, 1, 1)
-    assert counts["units_used"] == 0 and counts["credits_used"] == 0            # fakes bypass the ledger: delta must still be computed
+    assert counts["units_used"] == 0 and counts["credits_used"] == 0
     assert store.candidates["id-rag.chunking"][0].youtube_id == "good"
 
 
@@ -135,7 +134,7 @@ def test_unmatched_preferred_channel_is_counted_not_fatal(judge):
 def test_warm_run_reads_the_catalogue_from_the_database_and_calls_youtube_zero_times(judge):
     deps, store, _ = rig()
     run(deps)
-    assert deps.youtube.calls                                   # the first run listed the channel
+    assert deps.youtube.calls
     deps.youtube.calls.clear()
     counts = run(deps)
     assert deps.youtube.calls == [] and counts["channels_from_cache"] == 1 and counts["concepts_mapped"] == 1
@@ -155,7 +154,7 @@ def test_concepts_nothing_matched_in_the_rag_channels_look_in_the_ai_ml_channels
     assert counts["fallback_concepts"] == 1 and counts["fallback_concepts_matched"] == 1
     assert ("uploads", "UUbbb") in deps.youtube.calls
     assert [c.youtube_id for c in store.candidates["id-rag.sourdough"]] == ["broadvid"]
-    assert [c.youtube_id for c in store.candidates["id-rag.chunking"]] == ["good"]       # tier 1 result untouched
+    assert [c.youtube_id for c in store.candidates["id-rag.chunking"]] == ["good"]
 
 
 def test_no_second_tier_lookup_when_every_concept_matched_in_the_first_tier(judge):
@@ -172,17 +171,17 @@ def test_zero_budget_run_refuses_judge_calls(judge, monkeypatch):
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
     with pytest.raises(BudgetExceeded, match="llm_judge_calls"):
         run(deps)
-    assert judge == []                                             # the judge was never called
+    assert judge == []
 
 
 def test_zero_budget_warm_run_passes_when_everything_is_cached(judge, monkeypatch):
     deps, store, provider = rig()
-    run(deps)                                                      # cold run, normal budget
+    run(deps)
     deps.youtube.calls.clear()
     provider.calls.clear()
     judge.clear()
     monkeypatch.setenv("STUDYGRAPH_ZERO_BUDGET", "1")
-    counts = run(deps)                                             # warm run: must need nothing
+    counts = run(deps)
     assert deps.youtube.calls == [] and provider.calls == [] and judge == [] and counts["concepts_mapped"] == 1
 
 
@@ -193,13 +192,13 @@ def test_an_unflagged_video_is_asked_for_a_transcript_and_a_real_no_becomes_chap
                      channel_id="UCaaa", duration_s=900, has_captions=False, chapters=[Chapter(title=t, start_s=i * 200) for i, t in enumerate(["intro", "chunking", "outro"])])
     deps.youtube.videos.append(chap)
     counts = run(deps)
-    assert provider.calls == ["good", "chap"]                                   # the flag did not stop the question
+    assert provider.calls == ["good", "chap"]
     assert counts["no_transcript"] == 1 and counts["chapters_fallback"] == 1 and store.saved["chap"]["source"] == "chapters"
 
 
 def test_an_unflagged_video_with_a_real_transcript_teaches_the_concept(judge):
     deps, store, provider = rig()
-    deps.youtube.videos[0] = deps.youtube.videos[0].model_copy(update={"has_captions": False})     # YouTube says no captions; Supadata has them
+    deps.youtube.videos[0] = deps.youtube.videos[0].model_copy(update={"has_captions": False})
     counts = run(deps)
     assert counts["transcripts_fetched"] == 1 and store.segments["id-rag.chunking"][0].youtube_id == "good"
 
@@ -214,14 +213,14 @@ def test_a_gap_after_judging_looks_in_the_ai_ml_channels_once(monkeypatch):
     deps, store, provider = rig(concepts=(SOURDOUGH,))
     deps.seeds = [SEED, SECOND]
     deps.youtube.videos[:] = [
-        video("decoy", "Sourdough baking", "fermenting flour and water for bread, sourdough baking"),               # looks right, teaches nothing
+        video("decoy", "Sourdough baking", "fermenting flour and water for bread, sourdough baking"),
         VideoMeta(youtube_id="broadvid", title="Sourdough baking explained", description="fermenting flour and water for bread, sourdough baking",
                   channel_id="UCbbb", duration_s=900, has_captions=True)]
     provider.transcripts.clear()
     provider.transcripts.update({"decoy": transcript("we only mention baking and bread in passing here."),
                                  "broadvid": transcript("sourdough baking needs fermenting of flour and water overnight.")})
     counts = run(deps)
-    assert "fallback_concepts" not in counts                                    # it HAD a candidate, so the pre-judging tier did not run
+    assert "fallback_concepts" not in counts
     assert counts["post_judging_concepts"] == 1 and counts["post_judging_concepts_mapped"] == 1 and ("uploads", "UUbbb") in deps.youtube.calls
     assert provider.calls == ["decoy", "broadvid"] and store.segments["id-rag.sourdough"][0].youtube_id == "broadvid"
     assert counts["concepts_mapped"] == 1 and counts["concepts_gap"] == 0
@@ -230,7 +229,7 @@ def test_a_gap_after_judging_looks_in_the_ai_ml_channels_once(monkeypatch):
 def test_no_post_judging_lookup_when_the_concept_already_tried_the_second_tier(judge):
     deps, store, provider = rig()
     deps.seeds = [SEED, SECOND]
-    run(deps)                                                    # sourdough has no candidate -> pre-judging tier-2 pass
+    run(deps)
     assert "post_judging_concepts" not in run(deps)
 
 
@@ -242,7 +241,6 @@ def test_a_video_paid_for_earlier_but_never_finished_is_completed_without_a_new_
     assert provider.calls == [] and counts["transcripts_fetched"] == 0 and store.segments["id-rag.chunking"][0].youtube_id == "good"
 
 
-# ---------------------------------------------------------------- mapping searches ALL cached transcripts
 
 def _prefill(store, vid, sentence):
     """A transcript paid for in an EARLIER run: saved in the store, but not a candidate of this run."""
@@ -255,8 +253,8 @@ def test_a_cached_video_not_selected_in_this_run_still_competes_for_the_concept(
     deps.youtube.videos[:] = [video("good", "Text chunking for retrieval", "splitting documents into chunks for retrieval, text chunking")]
     _prefill(store, "old", "text chunking splits documents into chunks for retrieval and chunking is key.")
     run(deps)
-    assert "old" not in provider.calls                                           # it was not bought again or selected by the funnel
-    assert "old" in {s.youtube_id for s in store.segments["id-rag.chunking"]}    # ...but its chunks took part in mapping and won
+    assert "old" not in provider.calls
+    assert "old" in {s.youtube_id for s in store.segments["id-rag.chunking"]}
 
 
 def test_the_judge_cap_limits_new_chunks_per_concept_and_cached_verdicts_are_free(judge, monkeypatch):
@@ -267,10 +265,10 @@ def test_the_judge_cap_limits_new_chunks_per_concept_and_cached_verdicts_are_fre
     _prefill(store, "old", "text chunking splits documents into chunks. more text about chunking documents for retrieval.")
     first = run(deps)
     judged_first = [cid for _, ids in judge for cid in ids]
-    assert len(judged_first) == 1 and first["chunks_over_judge_cap"] >= 1        # only the single best new chunk reached the judge
+    assert len(judged_first) == 1 and first["chunks_over_judge_cap"] >= 1
     run(deps)
     judged_all = [cid for _, ids in judge for cid in ids]
-    assert len(judged_all) == len(set(judged_all))                               # a verdict is cached per (concept, chunk): never judged twice
+    assert len(judged_all) == len(set(judged_all))
 
 
 def test_diversify_keeps_the_best_chunks_but_at_most_n_per_video():
@@ -278,8 +276,8 @@ def test_diversify_keeps_the_best_chunks_but_at_most_n_per_video():
     chunks = [RetrievedChunk(i, "long", "c", i, i + 1, "t", 0.9 - i * 0.01, False) for i in range(10)] + \
              [RetrievedChunk(100, "short", "c", 0, 1, "t", 0.5, False)]
     kept = diversify(chunks, per_video=3, limit=5)
-    assert [c.youtube_id for c in kept] == ["long", "long", "long", "short"]      # the weaker video still gets in; 'long' is capped at 3
-    assert diversify(chunks, per_video=3, limit=2) == kept[:2]                    # the overall limit holds, best first
+    assert [c.youtube_id for c in kept] == ["long", "long", "long", "short"]
+    assert diversify(chunks, per_video=3, limit=2) == kept[:2]
 
 
 def test_a_long_video_cannot_crowd_a_shorter_cached_video_out_of_mapping(judge, monkeypatch):
@@ -289,10 +287,10 @@ def test_a_long_video_cannot_crowd_a_shorter_cached_video_out_of_mapping(judge, 
     monkeypatch.setattr(resolver, "get_limits", lambda: tight)
     deps.youtube.videos[:] = [video("good", "Text chunking for retrieval", "splitting documents into chunks for retrieval, text chunking")]
     provider.transcripts["good"] = [TranscriptSegment(text="text chunking splits documents into chunks for retrieval.", start_s=i * 10.0, end_s=i * 10.0 + 10)
-                                    for i in range(240)]          # a 40-minute, very relevant video: dozens of chunks
+                                    for i in range(240)]
     _prefill(store, "short", "a quick note on chunking, then pasta water and salt and boiling and more cooking talk.")
     run(deps)
-    assert "short" in {s.youtube_id for s in store.segments["id-rag.chunking"]}      # without the per-video cap the long video fills all 3 slots
+    assert "short" in {s.youtube_id for s in store.segments["id-rag.chunking"]}
 
 
 def test_job_counts_say_how_many_fetches_were_sync_and_async(judge):
@@ -300,11 +298,10 @@ def test_job_counts_say_how_many_fetches_were_sync_and_async(judge):
     provider.fetch_log = [{"video": "a", "path": "sync"}, {"video": "b", "path": "async"}, {"video": "c", "path": "async"}]
     counts = run(deps)
     assert counts["fetches_sync"] == 1 and counts["fetches_async"] == 2
-    deps2, _, _ = rig()                                           # a provider without a log (fixtures, fakes): zero, not a crash
+    deps2, _, _ = rig()
     assert run(deps2)["fetches_sync"] == 0
 
 
-# ---------------------------------------------------------------- per-roadmap credit cap
 
 def test_the_roadmap_credit_cap_limits_how_many_transcripts_a_resolve_may_buy(judge):
     deps, store, provider = rig()

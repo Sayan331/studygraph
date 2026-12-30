@@ -83,7 +83,7 @@ def test_sandbox_rolls_back_even_after_an_error_and_blocks_the_app_factory(monke
 
     async def run():
         async with sandbox.rollback_only(engine) as factory:
-            assert SessionLocal.kw.get("bind") is None            # nothing can go around the sandbox
+            assert SessionLocal.kw.get("bind") is None
             made.append(factory)
             raise ValueError("the script broke")
 
@@ -92,7 +92,7 @@ def test_sandbox_rolls_back_even_after_an_error_and_blocks_the_app_factory(monke
     factory = made[0]
     assert engine.connection.transaction.rolled_back and SessionLocal.kw.get("bind") is bind
     with pytest.raises(sandbox.SandboxRefused):
-        factory()                                                 # a session made now would commit for real
+        factory()
 
 
 def test_sandbox_refuses_when_a_commit_would_be_real(monkeypatch):
@@ -122,6 +122,6 @@ def test_resolver_smoke_store_writes_only_its_own_roadmap(call):
 
 def test_resolver_smoke_script_names_no_real_roadmap_and_runs_only_in_the_sandbox():
     source = inspect.getsource(smoke)
-    assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", source)     # no hard-coded roadmap
-    assert not re.search(r"\b(delete from|update \w+ set)\b", source, re.IGNORECASE)                    # nothing to tidy: rollback only
+    assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", source)
+    assert not re.search(r"\b(delete from|update \w+ set)\b", source, re.IGNORECASE)
     assert "SessionLocal" not in source and "rollback_only(engine)" in source

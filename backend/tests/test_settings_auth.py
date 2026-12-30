@@ -26,12 +26,12 @@ def make(**extra) -> Settings:
 def test_defaults_are_the_safe_ones():
     s = make()
     assert s.app_env == "production" and s.allow_dev_bypass is False
-    assert s.supabase_secret_key == ""                 # optional now: nothing reads it
+    assert s.supabase_secret_key == ""
 
 
 def test_bypass_is_refused_outside_local():
     with pytest.raises(ValidationError, match="ALLOW_DEV_BYPASS"):
-        make(allow_dev_bypass=True, dev_user_id="00000000-0000-0000-0000-000000000001")                      # APP_ENV defaults to production
+        make(allow_dev_bypass=True, dev_user_id="00000000-0000-0000-0000-000000000001")
     with pytest.raises(ValidationError, match="APP_ENV=local"):
         make(app_env="production", allow_dev_bypass=True, dev_user_id="00000000-0000-0000-0000-000000000001")
 
@@ -47,7 +47,7 @@ def test_bypass_works_locally_with_a_dev_user():
 
 
 def test_dev_user_alone_never_enables_anything():
-    s = make(dev_user_id="00000000-0000-0000-0000-000000000001")                # scripts read DEV_USER_ID; that must not turn the bypass on
+    s = make(dev_user_id="00000000-0000-0000-0000-000000000001")
     assert s.allow_dev_bypass is False
 
 

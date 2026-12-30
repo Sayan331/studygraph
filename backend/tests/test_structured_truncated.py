@@ -41,8 +41,8 @@ def test_truncated_reply_raises_without_repair_call(monkeypatch):
     with pytest.raises(LLMError) as info:
         run()
     assert info.value.kind == "truncated"
-    assert len(calls) == 1                      # no repair call was spent
-    assert "60 of 100" in str(info.value)       # says how much was hidden thinking
+    assert len(calls) == 1
+    assert "60 of 100" in str(info.value)
 
 
 def test_broken_json_that_finished_normally_still_gets_one_repair(monkeypatch):

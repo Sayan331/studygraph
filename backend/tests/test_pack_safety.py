@@ -35,7 +35,7 @@ def test_no_route_or_job_can_publish_anything():
 
 def test_an_uploaded_roadmap_is_refused_the_public_flag():
     class NoRow:
-        rowcount = 0                    # what the database answers: the statement only matches imported roadmaps
+        rowcount = 0
 
     class Session:
         async def execute(self, *_a, **_k):

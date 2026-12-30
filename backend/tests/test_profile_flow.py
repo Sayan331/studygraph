@@ -45,7 +45,7 @@ def api(monkeypatch):
 
     app.dependency_overrides[get_session] = fake_session
     async def fake_auth_user():
-        return AuthUser(id="user-1", dev=True)                      # counts as invited: who may do what is tested in test_route_access.py
+        return AuthUser(id="user-1", dev=True)
 
     app.dependency_overrides[deps.current_user_id] = fake_user
     app.dependency_overrides[deps.optional_auth_user] = fake_auth_user
@@ -111,6 +111,6 @@ def test_answers_in_the_create_body_reach_the_job(api):
 def test_answers_are_optional_and_limited():
     assert Intake(topics=["RAG"]).answers == []
     with pytest.raises(ValueError):
-        Intake(topics=["RAG"], answers=[ProfilerAnswer(question="q", answer="a")] * 5)             # at most 4, like the questions
+        Intake(topics=["RAG"], answers=[ProfilerAnswer(question="q", answer="a")] * 5)
     with pytest.raises(ValueError):
         ProfilerAnswer(question="q", answer="x" * 1001)

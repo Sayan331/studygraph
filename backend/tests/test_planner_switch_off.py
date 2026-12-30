@@ -13,8 +13,6 @@ import pytest
 from app.llm import gateway
 from tests.fakes_planner import FakeDB, FakeModel
 
-# 27 Dec 2026: the fingerprints include the model names, and both Gemini names changed to exact versions (models.yaml), the strong one twice.
-# With the earlier names put back, this code still gives the earlier fingerprints: only the names moved them.
 FRESH = "c669bfece6266ba2"
 STOPPED_THEN_RETRIED = "2811dc96840849e9"
 
@@ -62,4 +60,4 @@ def test_a_bad_answer_gets_no_extra_tries_with_the_switch_off(world):
     db, model = world
     model.script = lambda step, _user: "wrong" if step == "profile" else None
     db.run()
-    assert db.job["status"] == "failed" and len(model.calls("profile")) == 2      # the answer and its one repair, as before
+    assert db.job["status"] == "failed" and len(model.calls("profile")) == 2

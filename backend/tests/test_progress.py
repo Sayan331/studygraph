@@ -29,15 +29,14 @@ from app.schemas.roadmaps import RoadmapView
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
 
 
-# ---------------------------------------------------------------- pure maths
 
 def test_percent_rounds_down_and_never_reaches_100_early():
-    assert percent_of(0, 0) == 0                      # an empty or failed roadmap
+    assert percent_of(0, 0) == 0
     assert percent_of(1, 3) == 33
     assert percent_of(2, 3) == 66
-    assert percent_of(199, 200) == 99                 # 99.5% must not show as 100
+    assert percent_of(199, 200) == 99
     assert percent_of(3, 3) == 100
-    assert percent_of(5, 3) == 100 and percent_of(-1, 3) == 0   # nonsense input stays inside 0..100
+    assert percent_of(5, 3) == 100 and percent_of(-1, 3) == 0
 
 
 def test_summarize_counts_each_concept_once():
@@ -48,7 +47,6 @@ def test_summarize_counts_each_concept_once():
     assert summarize(0, []).percent == 0
 
 
-# ---------------------------------------------------------------- repo SQL, recorded
 
 class Rows:
     def __init__(self, rows):
@@ -83,25 +81,25 @@ class RecordingSession:
 
 
 def test_set_done_checks_ownership_first_and_stops_when_not_found():
-    s = RecordingSession([])                                              # the ownership query finds nothing
+    s = RecordingSession([])
     saved = asyncio.run(progress_repo.set_done(s, uuid4(), uuid4(), "user-1", True))
     assert saved is None
-    assert len(s.calls) == 1                                              # nothing was written
+    assert len(s.calls) == 1
     sql, params = s.calls[0]
     assert "r.user_id = cast(:u as uuid)" in sql and params["u"] == "user-1"
-    assert "c.roadmap_id = cast(:r as uuid)" in sql                      # the concept must belong to THIS roadmap
+    assert "c.roadmap_id = cast(:r as uuid)" in sql
 
 
 @pytest.mark.parametrize("done,status", [(True, "done"), (False, "not_started")])
 def test_set_done_upserts_the_whole_concept_row(done, status):
     rid, cid = uuid4(), uuid4()
-    s = RecordingSession([(1,)], [NOW], [(5,)], [(cid,)] if done else [])   # ownership ok, upsert -> updated_at, concept count, done ids
+    s = RecordingSession([(1,)], [NOW], [(5,)], [(cid,)] if done else [])
     saved = asyncio.run(progress_repo.set_done(s, rid, cid, "user-1", done))
     upsert_sql, params = s.calls[1]
     assert upsert_sql.startswith("insert into progress")
     assert "on conflict (user_id, concept_id, segment_ref) do update" in upsert_sql
     assert params["st"] == status and params["u"] == "user-1" and params["c"] == str(cid) and params["r"] == str(rid)
-    assert "segment_ref" in upsert_sql and "''" in upsert_sql             # '' = the whole concept
+    assert "segment_ref" in upsert_sql and "''" in upsert_sql
     assert isinstance(saved, ProgressSaved) and saved.done is done and saved.updated_at == NOW
     assert saved.progress.total == 5 and saved.progress.done == (1 if done else 0)
     assert saved.progress.percent == (20 if done else 0)
@@ -125,12 +123,11 @@ def test_list_roadmaps_computes_percent_in_python():
     items = asyncio.run(progress_repo.list_roadmaps(s, "user-1"))
     assert [i.id for i in items][0] == rid
     assert (items[0].done, items[0].concepts, items[0].percent, items[0].prepared_modules) == (4, 31, 12, 2)
-    assert items[1].percent == 0                                           # no concepts: 0, not a division error
+    assert items[1].percent == 0
     sql, params = s.calls[0]
     assert "where (r.user_id = cast(:u as uuid)" in sql and "order by r.created_at desc" in sql and params == {"u": "user-1"}
 
 
-# ---------------------------------------------------------------- HTTP layer
 
 @pytest.fixture
 def api(monkeypatch):
@@ -205,7 +202,7 @@ def test_put_progress_rejects_a_bad_id(api):
 
 def test_get_roadmaps_lists_for_the_current_user_only(api):
     client, state = api
-    assert client.get("/roadmaps").json() == {"roadmaps": []}              # empty state: an empty list, not an error
+    assert client.get("/roadmaps").json() == {"roadmaps": []}
     assert state.list_user == "user-1"
     state.listed = [RoadmapListItem(id=uuid4(), title="RAG", topics=["RAG"], status="ready", created_at=NOW, modules=7, prepared_modules=2,
                                     concepts=31, done=4, percent=12)]
@@ -214,12 +211,11 @@ def test_get_roadmaps_lists_for_the_current_user_only(api):
     assert {"id", "title", "topics", "status", "created_at", "modules", "prepared_modules", "concepts", "done", "percent"} <= set(body["roadmaps"][0])
 
 
-# ---------------------------------------------------------------- views carry progress
 
 def test_views_default_to_no_progress_and_accept_it():
     cid = uuid4()
     view = RoadmapView(id=uuid4(), title="t", topics=["t"], status="ready", learner_profile=None, modules=[], concepts=[], edges=[], study_order=[])
-    assert view.progress == ProgressSummary()                              # old data and old tests still load
+    assert view.progress == ProgressSummary()
     assert PathView(roadmap_id=uuid4(), steps=[]).progress.total == 0
     with_progress = view.model_copy(update={"progress": summarize(3, [cid])})
     assert with_progress.model_dump(mode="json")["progress"]["percent"] == 33

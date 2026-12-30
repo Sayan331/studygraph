@@ -61,7 +61,6 @@ def plan_of(store) -> dict:
     return client().get(f"/subjects/plans/{store.roadmap}", headers=KEY).json()["plan"]
 
 
-# ---------------------------------------------------------------- the switch
 
 ROUTES = [("POST", "/subjects/find"), ("POST", "/subjects/match"), ("POST", "/subjects/build"), ("GET", f"/subjects/plans/{uuid4()}"),
           ("POST", f"/subjects/plans/{uuid4()}/continue"),
@@ -90,7 +89,6 @@ def test_before_migration_014_it_is_not_ready(store, monkeypatch):
     assert find({"wanted": ["SQL"]}).status_code == 503
 
 
-# ---------------------------------------------------------------- finding
 
 def test_each_subject_comes_with_the_learners_own_words(store, model):
     body = find({"job_description": JOB, "goal": "job_switch"}).json()
@@ -125,7 +123,7 @@ def test_an_empty_form_asks_nothing_of_the_model(store, model, form):
 
 def test_typed_subjects_alone_need_no_model_and_no_key(store, model):
     body = find({"wanted": ["Zeta Alpha", "Alpha", "OS", "Operating Systems"]}, headers={}).json()
-    assert [s["name"] for s in body["subjects"]] == ["Zeta Alpha", "OS"]      # two names for one core, and for one subject
+    assert [s["name"] for s in body["subjects"]] == ["Zeta Alpha", "OS"]
     assert body["model_calls"] == 0 and model.requests == [] and body["personal"] is False
     assert body["subjects"][0]["core"]["kind"] == "matched" and body["subjects"][0]["core"]["options"][0]["version"] == 2
     assert body["calls"]["prepared"] == {"light": 0, "strong": 0}
@@ -191,7 +189,6 @@ def test_projects_cannot_be_named_while_projects_is_off(store, model):
     assert response.status_code == 400 and "Projects" in response.json()["detail"]
 
 
-# ---------------------------------------------------------------- adding one
 
 def test_adding_a_subject(store, model):
     def add(name, existing=()):
@@ -206,7 +203,6 @@ def test_adding_a_subject(store, model):
     assert model.requests == []
 
 
-# ---------------------------------------------------------------- building
 
 PYTHON = {"name": "Python", "reason_from": "job_description", "quote": "REST APIs in Python", "level": "beginner", "ticked": True}
 ALPHA = {"name": "Alpha", "reason_from": "asked", "ticked": True}
@@ -220,14 +216,14 @@ def test_every_ticked_subject_becomes_a_stage(store, model):
     assert store.states() == {"python": "waiting", "databases": "waiting"} and store.title == "Python, Databases"
     assert "hiring" not in store.intake and '"topics":["Python","Databases"]' in store.intake
     assert store.analysis["subjects"][0]["quote"] == "REST APIs in Python" and store.analysis["subjects"][0]["stage"] == "python"
-    assert "stage" not in store.analysis["subjects"][2] and store.analysis["texts"]          # kept until the personal parts are done
+    assert "stage" not in store.analysis["subjects"][2] and store.analysis["texts"]
     plan = plan_of(store)
     assert [(s["name"], s["state"]) for s in plan["subjects"]] == [("Python", "waiting"), ("Databases", "waiting"), ("Java", "not_chosen")]
 
 
 def test_a_complete_roadmap_takes_every_subject_listed(store, model):
     build([PYTHON | {"ticked": False}, {"name": "Databases"}, {"name": "databases"}], scope="complete", headers=KEY)
-    assert list(store.states()) == ["python", "databases"]                      # one subject twice is one stage
+    assert list(store.states()) == ["python", "databases"]
 
 
 def test_a_made_up_reason_sent_back_is_not_stored(store, model):
@@ -269,7 +265,6 @@ def test_two_names_for_one_prepared_subject_are_one_stage(store, model):
     assert list(store.states()) == ["ztest-alpha"]
 
 
-# ---------------------------------------------------------------- the personal part of a prepared subject
 
 def prepared_with_job(store):
     response = build([ALPHA], form={"job_description": JOB})
@@ -292,9 +287,9 @@ def test_the_personal_part_keeps_only_what_can_be_proved_and_at_most_ten(store, 
         {"title": f"Added topic {i}", "description": "d", "why_it_matters": "w", "relates_to": "r", "questions": []} for i in range(15)]}
     run_job(store)
     assert personal_state(store) == {"state": "done", "raised": 1, "added": 10} and store.job()["status"] == "done"
-    assert "texts" not in store.analysis                                                # the form's texts are dropped once used
+    assert "texts" not in store.analysis
     assert len(model.requests) == 2 and store.job()["counts"]["dropped"] == 9
-    assert all(c["description"] for c in store.of_stage("ztest-alpha"))                # a prepared stage gets its added notes at once
+    assert all(c["description"] for c in store.of_stage("ztest-alpha"))
 
 
 def test_nothing_to_add_is_one_call(store, model):

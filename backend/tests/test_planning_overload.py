@@ -76,7 +76,7 @@ def test_a_long_overload_fails_the_job_after_the_last_wait_and_records_why(provi
     provider.world.run()
     final = _job_updates(provider.world)[-1]
     assert final["status"] == "failed" and "unavailable" in final["error"]
-    assert provider.asked == ["profile"] + ["market"] * 5           # one try and four retries, then stop
+    assert provider.asked == ["profile"] + ["market"] * 5
     assert provider.waits == BACKGROUND_WAITS
     assert final["counts"]["failed_by_reason"] == {"unavailable": 5}
 
@@ -86,7 +86,7 @@ def test_a_bad_key_fails_at_once_and_the_key_is_not_stored(provider):
     provider.world.run()
     final = _job_updates(provider.world)[-1]
     assert final["status"] == "needs_key"
-    assert provider.asked == ["profile"] and provider.waits == []   # no retry, no wait
+    assert provider.asked == ["profile"] and provider.waits == []
     assert final["counts"]["failed_by_reason"] == {"auth": 1}
     assert SECRET not in repr(provider.world.log)
 
@@ -95,7 +95,7 @@ def test_the_job_deadline_still_ends_a_job_that_is_waiting_to_retry(provider, mo
     provider.failures["market"] = [_overload() for _ in range(20)]
 
     async def long_wait(_seconds):
-        await asyncio.get_running_loop().create_future()            # never finishes by itself
+        await asyncio.get_running_loop().create_future()
 
     monkeypatch.setattr(gateway.asyncio, "sleep", long_wait)
     provider.world.run(deadline_seconds=0.2)
@@ -141,7 +141,7 @@ def fake_url():
 
 @pytest.mark.parametrize("model, status", [
     ("gemini/gemini-flash-lite-latest", 500), ("gemini/gemini-flash-lite-latest", 503), ("gemini/gemini-flash-lite-latest", 429),
-    ("gemini/gemini-flash-lite-latest", 502), ("anthropic/claude-haiku-5-5", 529),      # LiteLLM itself reports these two as 500
+    ("gemini/gemini-flash-lite-latest", 502), ("anthropic/claude-haiku-5-5", 529),
 ])
 def test_the_recorded_status_is_the_one_the_provider_sent(monkeypatch, fake_url, model, status):
     real = gateway.litellm.acompletion
@@ -162,4 +162,4 @@ def test_the_recorded_status_is_the_one_the_provider_sent(monkeypatch, fake_url,
 
 def test_no_reply_means_no_status():
     assert gateway.http_status(TimeoutError()) is None
-    assert gateway.http_status(gateway.litellm.Timeout("slow", "x", "gemini")) is None      # LiteLLM would say 408
+    assert gateway.http_status(gateway.litellm.Timeout("slow", "x", "gemini")) is None

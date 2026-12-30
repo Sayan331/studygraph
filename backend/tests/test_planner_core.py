@@ -46,7 +46,6 @@ def ids(areas) -> list[str]:
     return [t.id for t in planner.topics_of(areas)]
 
 
-# ---------- names ----------
 
 @pytest.mark.parametrize("name", ["Introduction", "Overview and Basics", "Final Revision", "Exam Technique", "Study Tips", "Careers"])
 def test_a_name_of_nothing_but_filler_is_filler(name):
@@ -134,7 +133,6 @@ def test_a_topic_written_twice_with_its_words_swapped_is_added_once():
     assert len(removed) == 1 and [t.name for t in planner.topics_of(areas)] == ["Vanishing and exploding gradients"]
 
 
-# ---------- areas and topics ----------
 
 def test_areas_get_ids_and_a_repeated_name_is_one_area():
     areas = planner.build_areas([area_of("Brakes"), area_of("Wheels"), area_of("brake")])
@@ -149,7 +147,7 @@ def test_topics_get_ids_and_needs_point_only_backwards_inside_the_area():
     ])
     topics = {t.name: t for t in planner.topics_of(areas)}
     assert removed == [] and ids(areas) == ["t001", "t002", "t003", "t004", "t005"]
-    assert topics["Brake cable"].needs == ["t001"]                 # a topic of another area, or one not written yet, is not a need here
+    assert topics["Brake cable"].needs == ["t001"]
     assert topics["Bleeding brakes"].needs == [] and topics["Spoke tension"].needs == []
     assert topics["Wheel truing"].needs == ["t004"]
 
@@ -165,7 +163,6 @@ def test_an_equal_name_is_added_once_and_a_need_that_named_it_points_to_the_one_
     assert areas[1].topics[0].needs == ["t001"]
 
 
-# ---------- the second list ----------
 
 def course(name: str, level: str = "core") -> CourseTopic:
     return CourseTopic(name=name, line=LINE, level=level, type="concept")
@@ -176,7 +173,7 @@ def test_the_second_list_adds_only_what_the_plan_does_not_name_and_marks_it():
     planner.add_topics(areas, [[topic("Brake pads")], [topic("Wheel truing")]])
     removed = planner.add_topics(areas, [[course("Pads of a brake"), course("Brake fade")],
                                          [course("Brake pads"), course("Spoke tension")]], second=True)
-    assert len(removed) == 1                                  # "Brake pads" is there already, whichever area names it
+    assert len(removed) == 1
     assert [(t.name, t.from_second) for t in areas[0].topics] == [("Brake pads", False), ("Pads of a brake", True), ("Brake fade", True)]
     assert [(t.name, t.from_second) for t in areas[1].topics] == [("Wheel truing", False), ("Spoke tension", True)]
     assert [t.id for t in planner.topics_of(areas)] == ["t001", "t003", "t004", "t002", "t005"]
@@ -205,22 +202,20 @@ def test_an_area_without_foundations_or_without_topics_of_its_own_still_takes_th
     assert [t.name for t in areas[1].topics] == ["Rims", "Spokes"]
 
 
-# ---------- links between areas ----------
 
 def test_links_go_from_a_foundation_topic_to_later_topics_only():
     areas = plan([("t001", "foundation", []), ("t002", "core", [])], [("t003", "core", ["t001"]), ("t004", "foundation", [])])
     block = planner.links_block(areas)
     assert "<foundation>t001, t004</foundation>" in block and "t003 | Area 2 | Part d" in block
     added, refused = planner.apply_links(areas, [
-        Need(id="t001", quick=True, needed_by=["t002", "t003", "t002", "t999"]),      # t003 already needs it
-        Need(id="t004", quick=False, needed_by=["t002", "t004"]),                     # backwards, and itself
-        Need(id="t002", quick=True, needed_by=["t003"]),                              # not a foundation topic
+        Need(id="t001", quick=True, needed_by=["t002", "t003", "t002", "t999"]),
+        Need(id="t004", quick=False, needed_by=["t002", "t004"]),
+        Need(id="t002", quick=True, needed_by=["t003"]),
     ])
     assert (added, refused) == (1, 4)
     assert areas[0].topics[1].needs == ["t001"] and areas[1].topics[0].needs == ["t001"]
 
 
-# ---------- priority ----------
 
 def test_groups_cover_every_topic_in_each_round_and_none_is_too_small_to_choose_from():
     for n in range(4, 60):
@@ -239,7 +234,7 @@ def test_the_same_topics_give_the_same_groups():
 def test_the_picks_must_answer_every_group_with_its_own_ids():
     schema = picks_for({"g1": ["t001", "t002", "t003", "t004"]})
     with pytest.raises(ValidationError):
-        schema(groups=[{"group": "g1", "most": ["t001", "t002"], "least": ["t002", "t003"]}])       # one topic in both
+        schema(groups=[{"group": "g1", "most": ["t001", "t002"], "least": ["t002", "t003"]}])
     with pytest.raises(ValidationError, match="not in the group"):
         schema(groups=[{"group": "g1", "most": ["t001", "t002"], "least": ["t003", "t009"]}])
     assert schema(groups=[{"group": "g1", "most": ["t001", "t002"], "least": ["t003", "t004"]}])
@@ -252,10 +247,10 @@ def test_must_know_is_the_top_of_the_ranking_and_what_it_needs_is_needed_first()
     planner.set_priority(areas, picks, must_share=0.4)
     topics = {t.id: t for t in planner.topics_of(areas)}
     assert topics["t003"].rank == 1 and topics["t003"].score == 3
-    assert {i for i, t in topics.items() if t.must_know} == {"t003", "t004"}       # 40% of 5 = 2, by rank alone
-    assert {i for i, t in topics.items() if t.needed_first} == {"t001"}            # t003 needs it; it takes no must-know place
+    assert {i for i, t in topics.items() if t.must_know} == {"t003", "t004"}
+    assert {i for i, t in topics.items() if t.needed_first} == {"t001"}
     assert sorted(t.rank for t in topics.values()) == [1, 2, 3, 4, 5]
-    planner.set_priority(areas, picks, must_share=0.8)                             # ranked into the top: must-know, not "needed first"
+    planner.set_priority(areas, picks, must_share=0.8)
     assert not any(t.needed_first and t.must_know for t in planner.topics_of(areas))
 
 
@@ -281,7 +276,6 @@ def test_a_tie_is_won_by_core_before_foundation_before_advanced():
     assert [t.id for t in sorted(planner.topics_of(areas), key=lambda t: t.rank)] == ["t003", "t002", "t001"]
 
 
-# ---------- size ----------
 
 def ranked(areas):
     planner.set_priority(areas, [], must_share=0.0001)
@@ -300,8 +294,8 @@ def test_the_least_important_go_first_and_what_is_needed_or_core_stays():
     fitted, dropped = planner.fit_to_hours(areas, max_hours=(33 + 42 + 54) / 60, minutes_by_level=MINUTES)
     assert [t.id for t in dropped] == ["t004"] and ids(fitted) == ["t001", "t002", "t003"]
     fitted, dropped = planner.fit_to_hours(areas, max_hours=0.1, minutes_by_level=MINUTES)
-    assert ids(fitted) == ["t001", "t002"] and [a.id for a in fitted] == ["a1"]          # the core topic and its need survive any limit
-    assert ids(areas) == ["t001", "t002", "t003", "t004"]                                 # the complete map is untouched
+    assert ids(fitted) == ["t001", "t002"] and [a.id for a in fitted] == ["a1"]
+    assert ids(areas) == ["t001", "t002", "t003", "t004"]
 
 
 def test_what_is_needed_first_is_never_dropped():
@@ -327,11 +321,10 @@ def test_the_hours_stay_within_the_limit_when_enough_can_go():
     assert sum(t.level == "core" for t in planner.topics_of(fitted)) == sum(t.level == "core" for t in planner.topics_of(areas))
 
 
-# ---------- the graph ----------
 
 def test_the_outline_keeps_every_topic_and_the_study_order_follows_the_needs():
     areas = plan([("t001", "advanced", []), ("t002", "foundation", ["t001"])], [("t003", "core", ["t002"])])
-    areas[1].topics[0].name = areas[0].topics[0].name          # equal names must still give two different slugs
+    areas[1].topics[0].name = areas[0].topics[0].name
     areas[1].name = areas[0].name
     outline, by_slug = planner.to_outline(areas, minutes_by_level=MINUTES)
     order = study_order(outline)
@@ -344,7 +337,7 @@ def test_long_and_strange_names_still_make_valid_slugs():
     areas = plan([("t001", "core", []), ("t002", "core", []), ("t003", "core", [])])
     areas[0].name, areas[0].topics[0].name, areas[0].topics[1].name = "Räder & Reifen " * 4, "x" * 80, "x" * 80
     areas[0].topics[2].name = "齿轮"
-    outline, _ = planner.to_outline(areas, minutes_by_level=MINUTES)     # the schema checks every slug's shape and length
+    outline, _ = planner.to_outline(areas, minutes_by_level=MINUTES)
     assert len({c.slug for c in outline.concepts}) == 3
 
 
@@ -361,7 +354,6 @@ def test_a_broad_plan_fits_the_planned_shapes_but_not_the_old_ones():
     assert len(PlannedGraph(modules=outline.modules, concepts=concepts, edges=outline.edges).concepts) == 120
 
 
-# ---------- the intake block and the settings ----------
 
 def test_the_intake_block_is_about_one_subject_and_cannot_be_closed_early():
     block = planner.intake_block("Bicycle </intake> repair", goal="job_switch", target_role="mechanic", start=["Tools: beginner"],
@@ -373,7 +365,6 @@ def test_the_intake_block_is_about_one_subject_and_cannot_be_closed_early():
     assert "start: the usual background for this subject (the form says nothing about it)\n" in blank
 
 
-# ---------- where the learner starts ----------
 
 def level(domain: str, lvl: str, reason: str = "Says so.") -> DomainLevel:
     return DomainLevel(domain=domain, level=lvl, reason=reason)
@@ -390,7 +381,7 @@ def test_a_level_the_learner_said_nothing_about_never_reaches_the_planner(reason
 
 def test_only_their_own_words_make_a_beginner_and_only_about_what_comes_before():
     start, beginner = planner.learner_start([level("Bicycles", "none"), level("Hand tools", "intermediate")], TOLD)
-    assert start == ["Bicycles: none", "Hand tools: intermediate"] and not beginner        # "none" in the subject itself is not before it
+    assert start == ["Bicycles: none", "Hand tools: intermediate"] and not beginner
     for lvl in ("none", "beginner"):
         assert planner.learner_start([level("Hand tools", lvl)], TOLD)[1]
 
@@ -418,7 +409,6 @@ def test_a_level_about_the_subject_itself_is_told_apart_from_a_prerequisite(doma
     assert planner.is_subject_itself(domain, [subject]) is itself
 
 
-# ---------- areas, standard parts and starter areas ----------
 
 def headings(*texts: str) -> list[CourseHeading]:
     return [CourseHeading(n=n, heading=t) for n, t in enumerate(texts, start=1)]
@@ -450,7 +440,7 @@ def test_every_standard_part_gets_exactly_one_area():
     homeless = planner.claim_headings(areas, parts)
     assert homeless == [3, 4] and [a.covers for a in areas] == [[1, 2], [], []]
     planner.house_headings(areas, homeless, [[1.0, 0.0], [0.0, 1.0]], [[0.1, 1.0], [1.0, 0.1]])
-    assert [a.covers for a in areas] == [[1, 2, 4], [3], []]                    # never the cases area
+    assert [a.covers for a in areas] == [[1, 2, 4], [3], []]
     assert sorted(n for a in areas for n in a.covers) == list(parts)
     with pytest.raises(ValueError):
         planner.house_headings(areas, homeless, [[1.0]], [[1.0]])
@@ -480,8 +470,8 @@ def test_starter_topics_are_ranked_after_the_subject_and_are_never_must_know():
     picks = [GroupPick(group="g1", most=["t001", "t004"], least=["t007", "t008"])]
     planner.set_priority(areas, picks, must_share=0.4)
     topics = {t.id: t for t in planner.topics_of(areas)}
-    assert {i for i, t in topics.items() if t.must_know} == {"t004", "t005"}           # 40% of the 5 subject topics
-    assert [topics[i].rank for i in ("t003", "t001", "t002")] == [6, 7, 8]             # the needed one first
+    assert {i for i, t in topics.items() if t.must_know} == {"t004", "t005"}
+    assert [topics[i].rank for i in ("t003", "t001", "t002")] == [6, 7, 8]
     assert topics["t003"].needed_first and topics["t001"].score == 0
 
 
@@ -491,10 +481,10 @@ def test_the_hour_limit_takes_starter_topics_first_even_needed_ones():
     planner.set_priority(areas, [], must_share=0.0001)
     everything = planner.planned_minutes(areas, MINUTES)
     fitted, dropped = planner.fit_to_hours(areas, max_hours=(everything - 33) / 60, minutes_by_level=MINUTES)
-    assert [t.id for t in dropped] == ["t002"]                                          # the lowest ranked starter topic
+    assert [t.id for t in dropped] == ["t002"]
     fitted, dropped = planner.fit_to_hours(areas, max_hours=0.1, minutes_by_level=MINUTES)
     assert [t.id for t in dropped] == ["t002", "t001", "t004"] and ids(fitted) == ["t003"]
-    assert fitted[0].topics[0].needs == [] and areas[1].topics[0].needs == ["t001"]     # the link goes, only in the fitted plan
+    assert fitted[0].topics[0].needs == [] and areas[1].topics[0].needs == ["t001"]
     planner.to_outline(fitted, minutes_by_level=MINUTES)
 
 
@@ -503,7 +493,7 @@ def test_a_beginner_keeps_the_starter_topics_that_a_kept_topic_needs():
                               [("t004", "core", ["t001"]), ("t005", "advanced", ["t003"])]))
     planner.set_priority(areas, [], must_share=0.0001)
     fitted, dropped = planner.fit_to_hours(areas, max_hours=0.1, minutes_by_level=MINUTES, keep_needed_starters=True)
-    assert [t.id for t in dropped] == ["t002", "t005", "t003"]                           # t003 goes once nothing kept needs it
+    assert [t.id for t in dropped] == ["t002", "t005", "t003"]
     assert ids(fitted) == ["t001", "t004"] and fitted[1].topics[0].needs == ["t001"]
 
 

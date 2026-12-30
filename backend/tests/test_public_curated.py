@@ -27,7 +27,6 @@ ROADMAP, CONCEPT, OTHER_CONCEPT = uuid4(), uuid4(), uuid4()
 NOW = datetime(2026, 12, 27, tzinfo=timezone.utc)
 
 
-# ---------------------------------------------------------------- ticks through the real routes
 
 @pytest.fixture
 def site(monkeypatch):
@@ -66,7 +65,7 @@ def site(monkeypatch):
     app.dependency_overrides[deps.optional_user_id] = optional_user
     monkeypatch.setattr(curated_view_repo, "load_overview", load_overview)
 
-    async def none_built(session, roadmap_id, user_id):       # the other kind of stage roadmap: there is none here
+    async def none_built(session, roadmap_id, user_id):
         return None
 
     monkeypatch.setattr(stage_view_repo, "load_overview", none_built)
@@ -91,7 +90,7 @@ def tick(client, concept, done=True):
 def test_a_signed_out_stranger_reads_a_public_roadmap_but_cannot_tick_it(site):
     as_, state = site
     tick(as_(OWNER), CONCEPT)
-    assert done_by(as_(None)) == []                                     # not the owner's ticks
+    assert done_by(as_(None)) == []
     refused = tick(as_(None), CONCEPT)
     assert refused.status_code == 401 and state.ticks == {OWNER: {CONCEPT}}
 
@@ -101,7 +100,7 @@ def test_a_second_learner_never_sees_or_changes_anothers_ticks(site):
     tick(as_(OWNER), CONCEPT)
     tick(as_(VISITOR), OTHER_CONCEPT)
     assert done_by(as_(SECOND)) == []
-    tick(as_(SECOND), CONCEPT, False)                                   # unticking what only the owner ticked
+    tick(as_(SECOND), CONCEPT, False)
     assert done_by(as_(OWNER)) == [str(CONCEPT)]
     assert done_by(as_(VISITOR)) == [str(OTHER_CONCEPT)]
 
@@ -117,7 +116,6 @@ def test_unpublishing_shuts_others_out_and_keeps_their_ticks(site):
     assert done_by(as_(VISITOR)) == [str(CONCEPT)]
 
 
-# ---------------------------------------------------------------- what may leave the server
 
 def field_names(model: type[BaseModel], seen: set | None = None) -> set[str]:
     """Every field name a response model can put into its JSON, nested ones included."""
@@ -138,11 +136,10 @@ def field_names(model: type[BaseModel], seen: set | None = None) -> set[str]:
 @pytest.mark.parametrize("model", [CuratedOverview, StageView, RoadmapView, PathView, RoadmapList, ProgressSaved])
 def test_no_public_answer_has_a_field_for_an_account(model):
     names = field_names(model)
-    assert "title" in names or "progress" in names                       # the walk did find fields
+    assert "title" in names or "progress" in names
     assert not [n for n in names if any(word in n.lower() for word in ("user", "email", "owner", "account"))], sorted(names)
 
 
-# ---------------------------------------------------------------- the owner and the visitor in "My roadmaps"
 
 def test_my_roadmaps_counts_the_callers_own_ticks_and_jobs_and_adds_ticked_public_ones():
     calls = []
@@ -156,12 +153,11 @@ def test_my_roadmaps_counts_the_callers_own_ticks_and_jobs_and_adds_ticked_publi
     sql, params = calls[0]
     assert params == {"u": VISITOR}
     assert "g.user_id = cast(:u as uuid)" in sql and "jobs.user_id = cast(:u as uuid)" in sql
-    assert "r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated')" in sql      # the owner keeps their published one
+    assert "r.user_id = cast(:u as uuid) and (not r.is_sample or r.origin = 'curated')" in sql
     assert "or (r.is_sample and exists (select 1 from progress t" in sql and "t.user_id = cast(:u as uuid)" in sql
     assert "g.user_id = r.user_id" not in sql and "jobs.user_id = r.user_id" not in sql
 
 
-# ---------------------------------------------------------------- a public curated roadmap stays read-only
 
 def test_nothing_runs_on_a_public_curated_roadmap_and_the_answer_says_nothing_about_authorship(monkeypatch):
     async def public_curated(*_):
@@ -174,7 +170,6 @@ def test_nothing_runs_on_a_public_curated_roadmap_and_the_answer_says_nothing_ab
     assert not [word for word in ("hand", "author", "sample", "written") if word in refused.value.detail.lower()]
 
 
-# ---------------------------------------------------------------- the command
 
 class NoDatabase:
     async def __aenter__(self):

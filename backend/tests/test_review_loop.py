@@ -58,7 +58,7 @@ class World:
         for s in self.path.steps:
             if str(s.concept_id) in concept_ids:
                 out[s.concept_slug] = self.outcomes.get(s.concept_slug, "note")
-                if out[s.concept_slug] in ("library", "youtube_search"):      # a real video arrived
+                if out[s.concept_slug] in ("library", "youtube_search"):
                     s.segments, s.gap = [seg()], False
         return out
 
@@ -128,7 +128,6 @@ def test_a_missing_roadmap_is_an_error():
         go(w)
 
 
-# ---------------------------------------------------------------- video-only retry for article-only gaps
 
 def world_with_articles():
     w = World([])
@@ -145,7 +144,7 @@ def test_only_severity_3_gaps_with_an_article_and_no_video_are_retried_for_a_vid
     assert [i.concept_slug for i in video_retryable(issues, path, limit=2)] == ["a1", "a3"]
     assert [i.concept_slug for i in video_retryable(issues, path, limit=1)] == ["a1"]
     assert video_retryable(issues, path, limit=0) == []
-    assert [i.concept_slug for i in routable(issues, path)] == ["bare"]          # the plain gap still goes to the normal filler
+    assert [i.concept_slug for i in routable(issues, path)] == ["bare"]
 
 
 def test_a_retry_runs_the_video_only_fill_and_a_video_clears_the_known_gap():

@@ -39,8 +39,8 @@ def test_copy_detection_flags_long_shared_runs_only():
 
 def test_reconcile_maps_refs_ignores_unknown_and_fills_missing_with_coverage_zero():
     out = reconcile(CHUNKS, VerdictBatch(verdicts=[verdict("c1", 3), verdict("c9", 3), verdict("C1", 1)]))
-    assert out[11].coverage == 3                                      # the first verdict for c1 wins
-    assert out[12].coverage == 0 and out[12].summary == ""            # the model skipped c2
+    assert out[11].coverage == 3
+    assert out[12].coverage == 0 and out[12].summary == ""
     assert set(out) == {11, 12}
 
 

@@ -81,7 +81,6 @@ def test_ordinary_numbers_are_not_read_as_phone_numbers():
     assert redact.redact_contacts(text, own_words=True) == text
 
 
-# ---------------------------------------------------------------- choosing files
 
 def files(*paths: str, size: int = 100) -> list[TreeFile]:
     return [TreeFile(path=p, sha=f"s{i}", size=size) for i, p in enumerate(paths)]
@@ -115,7 +114,7 @@ def test_the_application_code_comes_before_tests_scripts_migrations_and_generate
     picked = [f.path for f in repo_files.pick(tree, "", max_files=4, max_bytes=100_000)]
     assert picked[0] == "README.md" and set(picked[1:]) == {"backend/app/agents/a.py", "backend/app/db/b.py", "frontend/lib/c.ts"}
     everything = [f.path for f in repo_files.pick(tree, "", max_files=40, max_bytes=100_000)]
-    assert len(everything) == len(tree) and everything[-2:] == ["web/api_pb2.py", "web/types.d.ts"]          # generated files last of all
+    assert len(everything) == len(tree) and everything[-2:] == ["web/api_pb2.py", "web/types.d.ts"]
 
 
 def test_the_code_is_spread_over_its_folders_not_taken_from_the_biggest_one():
@@ -140,7 +139,6 @@ def test_a_file_over_the_size_limit_is_skipped():
     assert repo_files.pick(files("README.md", size=200_000), "", max_files=40, max_bytes=100_000) == []
 
 
-# ---------------------------------------------------------------- GitHub, with made-up answers
 
 @pytest.mark.parametrize("text,expected", [
     ("asha/notes-rag", ("asha", "notes-rag")),

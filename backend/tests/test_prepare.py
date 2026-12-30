@@ -17,7 +17,7 @@ from app.limits import get_limits
 from app.pipeline.prepare import estimate_prepare
 from tests.authkit import act_as_owner
 
-LIM = get_limits()          # credits_per_roadmap 12, transcripts_per_roadmap 6, gap_fill.transcripts_per_run 2, cycle cap 90
+LIM = get_limits()
 
 
 def est(**kw):
@@ -53,7 +53,6 @@ def test_an_empty_module_is_not_prepared():
     assert not est(steps=0).already_prepared
 
 
-# ---------------------------------------------------------------- endpoints
 
 KEY = "sk-secret-123"
 HEADERS = {"X-LLM-Key": KEY, "X-LLM-Provider": "gemini"}
@@ -125,7 +124,7 @@ def test_prepare_starts_a_single_module_run_job_with_the_key_never_echoed(api):
     mid = uuid4()
     r = client.post(f"/roadmaps/{uuid4()}/prepare", json={"module_id": str(mid)}, headers=HEADERS)
     assert r.status_code == 202 and KEY not in r.text
-    assert st.jobs == ["run_roadmap"] and st.targets == [st.tasks[0]["module_id"]]       # the job row says which module
+    assert st.jobs == ["run_roadmap"] and st.targets == [st.tasks[0]["module_id"]]
     assert st.tasks[0]["module_id"] == mid and st.tasks[0]["api_key"] == KEY and st.tasks[0]["provider"] == "gemini"
 
 
