@@ -26,6 +26,13 @@ def cfg(provider):
 def test_all_three_providers_are_configured_with_a_cheap_and_a_strong_default():
     for p in PROVIDERS:
         assert cfg(p)["cheap"].startswith(p + "/") and cfg(p)["strong"].startswith(p + "/") and cfg(p)["cheap"] != cfg(p)["strong"]
+    assert cfg("gemini")["strong"] == "gemini/gemini-helium"
+    assert cfg("gemini")["cheap"] == "gemini/gemini-3.5-flash-lite"
+
+
+def test_gemini_helium_is_listed_and_gemini_3_6_flash_stays_selectable():
+    allowed = {entry["model"] for entry in cfg("gemini")["allowed"]}
+    assert "gemini/gemini-helium" in allowed and "gemini/gemini-3.6-flash" in allowed
 
 
 def test_every_allowed_model_has_a_known_cost_hint_and_the_defaults_are_allowed():
@@ -102,6 +109,44 @@ def test_openai_requests_reach_litellm_with_the_openai_model_the_key_and_reasoni
     asyncio.run(gateway.complete(provider="openai", api_key="sk-test", tier="strong", thinking="low", json_mode=True, messages=[{"role": "user", "content": "hi"}]))
     assert seen["model"] == cfg("openai")["strong"] and seen["api_key"] == "sk-test"
     assert seen["reasoning_effort"] == "low" and seen["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.parametrize("thinking,expected", [(None, "medium"), ("low", "low"), ("high", "high")])
+@pytest.mark.parametrize("max_tokens,expected_max", [(4096, 12096), (60000, 65536)])
+def test_gemini_helium_sets_thinking_expands_the_limit_and_omits_unsupported_params(monkeypatch, thinking, expected, max_tokens,
+                                                                                    expected_max):
+    seen = {}
+
+    async def fake(**kw):
+        seen.update(kw)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"), finish_reason="stop")],
+                               usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, completion_tokens_details=None))
+    monkeypatch.setattr(gateway.litellm, "acompletion", fake)
+    asyncio.run(gateway.complete(provider="gemini", api_key="k", tier="strong", thinking=thinking, max_tokens=max_tokens,
+                                 temperature=0.2, messages=[{"role": "user", "content": "hi"}]))
+    assert seen["model"] == cfg("gemini")["strong"] == "gemini/gemini-helium"
+    assert seen["reasoning_effort"] == expected and seen["max_tokens"] == expected_max
+    assert not {"temperature", "top_p", "top_k", "cached_content", "cache_control"} & seen.keys()
+
+
+def test_a_saved_gemini_3_6_flash_choice_still_uses_the_old_model(monkeypatch):
+    seen = {}
+    old = "gemini/gemini-3.6-flash"
+    choice = models_api.validate_overrides("gemini", None, old, None)
+
+    async def fake(**kw):
+        seen.update(kw)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"), finish_reason="stop")],
+                               usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, completion_tokens_details=None))
+    monkeypatch.setattr(gateway.litellm, "acompletion", fake)
+    token = gateway.llm_overrides.set(choice)
+    try:
+        asyncio.run(gateway.complete(provider="gemini", api_key="k", tier="strong", max_tokens=1234, temperature=0.2,
+                                     messages=[{"role": "user", "content": "hi"}]))
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert seen["model"] == old and seen["max_tokens"] == 1234 and seen["temperature"] == 0.2
+    assert "reasoning_effort" not in seen
 
 
 def test_openai_tier_settings_are_valid():

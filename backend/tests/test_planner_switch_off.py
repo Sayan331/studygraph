@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+from app.llm import gateway
 from tests.fakes_planner import FakeDB, FakeModel
 
 # 27 Dec 2026: the fingerprints include the model names, and both Gemini names changed to exact versions (models.yaml), the strong one twice.
@@ -32,7 +33,11 @@ def _fingerprint(model: FakeModel, db: FakeDB) -> str:
 def world(monkeypatch):
     db, model = FakeDB(), FakeModel()
     db.install(monkeypatch, model, new_planner=False)
-    return db, model
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(strong_model="gemini/gemini-3.6-flash"))
+    try:
+        yield db, model
+    finally:
+        gateway.llm_overrides.reset(token)
 
 
 def test_a_fresh_job_sends_and_saves_what_it_always_did(world):

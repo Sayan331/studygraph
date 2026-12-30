@@ -62,6 +62,8 @@ BACKOFF_SECONDS: dict[str, list[float]] = {                     # waits before e
 }
 
 HARD_LIMIT_MARGIN = 5.0  # seconds added to `timeout` for the wall-clock cap in _call_once
+GEMINI_HELIUM = "gemini/gemini-helium"
+GEMINI_HELIUM_OUTPUT_LIMIT = 65_536
 
 log = logging.getLogger("studygraph.llm")
 
@@ -297,7 +299,7 @@ async def _request(
         "timeout": timeout,
         "num_retries": 0,        # we do our own, smarter retries below
     }
-    if temperature is not None:
+    if temperature is not None and model != GEMINI_HELIUM:
         kwargs["temperature"] = temperature
     if thinking is not None:
         kwargs["reasoning_effort"] = thinking
@@ -396,6 +398,12 @@ async def complete(
     chosen = llm_overrides.get()
     if chosen is not None and chosen.thinking is not None and thinking is not None:
         thinking = chosen.thinking             # the learner's level replaces the agent's, but never turns thinking on by itself
+    original_thinking = thinking
+    model = resolve_model(provider, tier, model_override)
+    original_max_tokens = max_tokens
+    if model == GEMINI_HELIUM:
+        thinking = thinking or "medium"
+        max_tokens = min(max_tokens + 8000, GEMINI_HELIUM_OUTPUT_LIMIT)
     call = {
         "api_key": api_key,
         "messages": messages,
@@ -405,7 +413,6 @@ async def complete(
         "max_tokens": max_tokens,
         "patience": patience,
     }
-    model = resolve_model(provider, tier, model_override)
     try:
         return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], waits=retry_waits, **call)
     except LLMError as err:
@@ -414,6 +421,7 @@ async def complete(
 
     cheap_model = resolve_model(provider, "cheap")
     # Keep the caller's timeout: a big job (like a whole module's details) needs it on any model.
-    result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], fallback=True, **call)
+    result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], fallback=True,
+                                      **(call | {"max_tokens": original_max_tokens, "thinking": original_thinking}))
     result.fallback_used = True
     return result
