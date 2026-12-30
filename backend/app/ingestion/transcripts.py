@@ -1,30 +1,4 @@
-"""
-transcripts.py - gets the timed transcript of one YouTube video from a provider (Supadata), safely.
-
-Why this file exists:
-- A transcript costs a scarce, shared Supadata credit. Everything here is built to never waste
-  or overspend one:
-  * `mode=native` ONLY: we use existing captions (1 credit). AI-generated transcripts cost 2 credits per
-    minute and are never requested.
-  * A credit is reserved in the ledger BEFORE the request. If the cap is reached `BudgetExceeded` is raised
-    and nothing is sent. If Supadata answers with a server error (5xx), a rate limit (429) or the network
-    fails, it says it did not charge, so the credit is refunded.
-  * No retry loops: one request per video. A failure is reported to the caller, who decides.
-- `TranscriptProvider` is the interface; `SupadataProvider` is the real one and `FixtureProvider` serves saved
-  transcripts in tests and offline development.
-- Transcript text stays on the server.
-
-Supadata behaviour (from its documentation, read 19 Dec 2026):
-- 200: `content` is a list of {text, offset (ms), duration (ms), lang}. We convert to seconds.
-- 202: the documentation says this is for long videos (> 20 min), BUT measured 20 Dec 2026: in `mode=native` Supadata answered a 100-minute
-  and a 49-minute video with 200 (sync, 4-6 s), so the 202 branch is handled and tested but has never been seen live. `fetch_log` records
-  which branch each fetch took. If it comes: the body holds a `jobId` and we poll `GET /v1/transcript/{jobId}` (polling
-  is free) until `completed` or `failed`, within `poll_timeout_seconds`.
-- 206: the video has no captions -> `NoTranscript` (credit kept: the docs are unclear whether it is charged,
-  and we assume the stricter case).
-- Requests are spaced at least 1 second apart (free plan: 1 request per second).
-The API key goes in a header and is never part of any error message.
-"""
+"""Fetch timed transcripts from Supadata."""
 import asyncio
 import logging
 import time
@@ -43,19 +17,19 @@ BASE = "https://api.supadata.ai/v1/transcript"
 
 
 class TranscriptError(Exception):
-    """Base class: the transcript could not be fetched. Messages never contain the API key."""
+    """A transcript could not be fetched."""
 
 
 class NoTranscript(TranscriptError):
-    """The video has no captions (or the provider has none for it). Worth remembering: asking again is wasted."""
+    """No transcript is available."""
 
 
 class ProviderBusy(TranscriptError):
-    """Rate limited (429). Not charged; try again later."""
+    """The provider rate-limited the request."""
 
 
 class ProviderFailed(TranscriptError):
-    """Server error, network error, bad response or a timed-out job."""
+    """The provider failed to return a transcript."""
 
 
 class TranscriptProvider(Protocol):
@@ -63,7 +37,7 @@ class TranscriptProvider(Protocol):
 
 
 def segments_from_content(content: list[dict]) -> list[TranscriptSegment]:
-    """Supadata's {text, offset, duration} in milliseconds -> TranscriptSegment in seconds."""
+    """Convert Supadata segments to seconds."""
     out = []
     for item in content:
         start = float(item["offset"]) / 1000
@@ -82,8 +56,8 @@ class SupadataProvider:
         self._limits = limits or get_limits().supadata
         self._sleep, self._clock = sleep, clock
         self._last_request = -1e9
-        self.fetch_log: list[dict] = []   # one entry per fetch: video, path (sync | async), polls, seconds, outcome (proves which branch ran)
-        self.last_meta: dict = {}          # `source`, `lang`, `availableLangs` of the latest transcript response (for diagnostics)
+        self.fetch_log: list[dict] = []
+        self.last_meta: dict = {}
         self._pace = asyncio.Lock()
 
     async def _send(self, url: str, params: dict | None = None) -> httpx.Response:
@@ -107,7 +81,7 @@ class SupadataProvider:
             entry["outcome"] = "no_transcript"
             raise
         except BudgetExceeded:
-            self.fetch_log.pop()                                       # refused before any request: not a fetch
+            self.fetch_log.pop()
             raise
         except (ProviderFailed, ProviderBusy):
             entry["outcome"] = "failed"
@@ -118,18 +92,18 @@ class SupadataProvider:
                 log.info("supadata fetch %s: %s path, %d polls, %.1fs, %s", youtube_id, entry["path"], entry["polls"], entry["seconds"], entry["outcome"])
 
     async def _fetch(self, youtube_id: str, entry: dict) -> list[TranscriptSegment]:
-        await self._ledger.spend("supadata_credits", 1)               # reserve; raises BudgetExceeded at the cap
+        await self._ledger.spend("supadata_credits", 1)
         try:
             response = await self._send(BASE, {"url": f"https://www.youtube.com/watch?v={youtube_id}",
                                                "lang": "en", "mode": "native"})
         except ProviderFailed:
-            await self._ledger.refund("supadata_credits", 1)           # the request never completed
+            await self._ledger.refund("supadata_credits", 1)
             raise
         status = response.status_code
         if status == 200:
             return self._parse(response)
         if status == 202:
-            entry["path"] = "async"                                     # a long video: Supadata answered "accepted" and we poll for it
+            entry["path"] = "async"
             return await self._poll(response, entry)
         if status == 206:
             raise NoTranscript(f"Video {youtube_id} has no captions.")
@@ -139,7 +113,7 @@ class SupadataProvider:
         if status >= 500:
             await self._ledger.refund("supadata_credits", 1)
             raise ProviderFailed(f"Supadata answered HTTP {status} (not charged).")
-        raise ProviderFailed(f"Supadata answered HTTP {status}.")      # 4xx: bad key, bad request; credit stays reserved
+        raise ProviderFailed(f"Supadata answered HTTP {status}.")      # 4xx responses keep the reserved credit.
 
     def _parse(self, response: httpx.Response) -> list[TranscriptSegment]:
         try:
@@ -180,7 +154,7 @@ class SupadataProvider:
 
 
 class FixtureProvider:
-    """Serves saved transcripts (offline development and tests). Counts calls so tests can prove caching."""
+    """Provides saved transcripts for tests."""
 
     def __init__(self, transcripts: dict[str, list[TranscriptSegment]]) -> None:
         self.transcripts = transcripts
