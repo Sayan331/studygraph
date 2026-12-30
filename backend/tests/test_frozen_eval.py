@@ -61,7 +61,7 @@ class World:
     def __init__(self, folder) -> None:
         self.folder, self.model, self.search = folder, FakeModel(), FakeSearch()
         self.fail = lambda _model, _step, _number: None
-        self.sent: list[tuple[str, str]] = []          # requests that reached the provider and were answered: (model, step)
+        self.sent: list[tuple[str, str]] = []
         self.tried: list[tuple[str, str]] = []
         self.said: list[str] = []
         self.guard = lambda: []
@@ -112,7 +112,6 @@ def busy() -> LLMError:
     return LLMError("busy", "unavailable", status=503)
 
 
-# ---------- the rules ----------
 
 def test_the_compared_models_are_named_exactly_not_by_a_moving_name():
     """The freeze records model names only: a "latest" name could be moved to another model in the middle of the comparison."""
@@ -168,14 +167,13 @@ def test_a_strong_step_answered_by_the_light_model_is_seen_in_the_log():
     assert core.strong_step_answered_by_another(good + [{"step": "ConceptOutline", "model": LIGHT, "ok": True}], STRONG)
 
 
-# ---------- one run ----------
 
 @pytest.mark.parametrize("planner", core.PLANNERS)
 def test_a_run_finishes_without_the_database_and_without_the_blocked_pages(tmp_path, planner):
     world = World(tmp_path)
     real_repo, real_request = runner.repo, gateway._request
     assert world.sit(f"os-{planner}-1") == (core.FINISHED, "")
-    assert runner.repo is real_repo and gateway._request is real_request            # everything is put back
+    assert runner.repo is real_repo and gateway._request is real_request
     assert "STUDYGRAPH_ZERO_BUDGET" not in os.environ
     prompts = " ".join(r["user"] for r in world.model.requests)
     assert "Truing wheels." in prompts and "SECRET-ANSWER-SHEET" not in prompts
@@ -224,7 +222,7 @@ def test_a_run_stopped_at_any_request_goes_on_without_asking_anything_twice(tmp_
         assert world.sit(run_id) == (core.FINISHED, ""), number
         record = world.state["runs"][run_id]["tries"]
         assert len(record) == 1 and record[0]["sittings"] == 2
-        assert sorted(world.sent) == sorted(whole.sent), number              # the same answers were paid for, each once
+        assert sorted(world.sent) == sorted(whole.sent), number
         assert world.plan(run_id)["order"] == whole.plan(run_id)["order"]
         assert world.state["tavily_used"] == 2 and len(world.search.queries) == 2
 
@@ -236,7 +234,7 @@ def test_a_wrong_answer_is_replayed_with_its_repair(tmp_path):
     def script(step, _user):
         if step == "links":
             asked["links"] += 1
-            return "wrong" if asked["links"] <= 2 else None          # the answer and its repair are wrong; the second try is right
+            return "wrong" if asked["links"] <= 2 else None
 
     whole.model.script = script
     whole.fail = lambda _model, step, _n: daily() if step == "Editor" else None
@@ -247,7 +245,6 @@ def test_a_wrong_answer_is_replayed_with_its_repair(tmp_path):
     assert asked["links"] == 3 and "Needs" not in [step for _, step in whole.sent[before:]]
 
 
-# ---------- strong steps ----------
 
 @pytest.mark.parametrize("run_id,step,error", [("os-old-1", "ConceptOutline", busy()), ("os-new-1", "AreaList", busy()),
                                                ("os-new-1", "Editor", LLMError("slow", "timeout"))])
@@ -284,7 +281,7 @@ def test_the_daily_limit_is_read_from_the_providers_words(tmp_path, monkeypatch)
 
     monkeypatch.setattr(litellm, "acompletion", provider)
     world = World(tmp_path)
-    world.send = gateway._request                    # the real request code, over a fake provider
+    world.send = gateway._request
     assert world.sit("os-old-1") == (core.PAUSED, "daily_limit")
     assert calls == [LIGHT] and litellm.acompletion is provider
 
@@ -295,13 +292,12 @@ def test_three_fallen_tries_stop_everything_until_a_person_decides(tmp_path):
     for number in (1, 2, 3):
         assert world.next() == core.FELL_BACK
         assert [t["n"] for t in world.state["runs"]["os-old-1"]["tries"]] == list(range(1, number + 1))
-    assert sum(step == "LearnerProfile" for _, step in world.sent) == 3              # a new try starts from nothing
+    assert sum(step == "LearnerProfile" for _, step in world.sent) == 3
     before = len(world.tried)
     assert world.next() == "stuck" and len(world.tried) == before
     assert "os-old-1" in world.said[-1] and list(world.state["runs"]) == ["os-old-1"]
 
 
-# ---------- unfinished runs and limits ----------
 
 def test_a_run_the_app_would_fail_counts_as_unfinished_and_is_not_repeated(tmp_path):
     world = World(tmp_path)
@@ -347,7 +343,6 @@ def test_a_failed_search_pauses_instead_of_planning_without_sources(tmp_path):
     assert [step for _, step in world.sent].count("LearnerProfile") == 1
 
 
-# ---------- freezing ----------
 
 def gold_folder(folder):
     """Made-up reference lists and a made-up page of sources."""
@@ -434,7 +429,7 @@ def test_the_record_is_made_only_in_a_proper_copy(tmp_path, monkeypatch):
     assert record["commit"] == tool.git(main, "rev-parse", "HEAD")
     assert record["settings"]["prompts"]["new"] == ["planner_areas.md"] and record["settings"]["blocked_sites"] == 1
     assert record["settings"]["models"]["strong"] == STRONG and MODEL_FILE in record["files"]
-    assert record["packages"]["litellm"] and record["packages"]["python"] and len(record["packages"]) > 20      # all of them
+    assert record["packages"]["litellm"] and record["packages"]["python"] and len(record["packages"]) > 20
     assert "answers.example" not in (out / "frozen.json").read_text(encoding="utf-8")
     tool.check_frozen(out, root=copy, gold_dir=gold)
     with pytest.raises(SystemExit, match="already exists"):
@@ -462,7 +457,7 @@ def test_work_in_the_main_folder_is_not_seen_and_every_change_in_the_copy_is(tmp
         assert check() == []
 
     first = tool.git(copy, "rev-parse", "HEAD")
-    (copy / PROMPT).write_bytes(b"Plan.\n")                  # even other line endings: nothing in the copy is to be written
+    (copy / PROMPT).write_bytes(b"Plan.\n")                  # Copy checks preserve line endings too.
     seen("not committed in the copy")
     (copy / PROMPT).write_text("Plan more.", encoding="utf-8")
     seen(f"file changed: {PROMPT}")
@@ -470,7 +465,7 @@ def test_work_in_the_main_folder_is_not_seen_and_every_change_in_the_copy_is(tmp
     seen("file added: backend/config/prompts/planner_extra.md")
     (copy / "backend" / "app" / "made_up.py").unlink()
     seen("file removed: backend/app/made_up.py")
-    (copy / "notes.txt").write_text("changed", encoding="utf-8")         # not a planner file, but the copy is no longer the commit
+    (copy / "notes.txt").write_text("changed", encoding="utf-8")
     seen("not committed in the copy", "notes.txt")
     commit(copy, "in the copy")
     seen("commit ", "recorded " + first[:7])
@@ -496,13 +491,13 @@ def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_i
     main, copy, out, check = frozen(tmp_path, monkeypatch)
     for name in ("DATABASE_URL", "SUPABASE_URL"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.chdir(tmp_path)                 # no settings file here, as in the copy: a planner that asked for one would fail
+    monkeypatch.chdir(tmp_path)
     get_settings.cache_clear()
     world = World(out)
     world.guard = check
 
     def meddle(_model, _step, number):
-        if number == 2:                          # while the first run is under way
+        if number == 2:
             (main / "backend" / "app" / "made_up.py").write_text("VALUE = 2\n", encoding="utf-8")
             commit(main)
         if number == 4:
@@ -510,7 +505,7 @@ def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_i
 
     world.fail = meddle
     assert world.next() == core.PAUSED
-    assert len(world.tried) == 4                 # the commit stopped nothing; after the change nothing was sent
+    assert len(world.tried) == 4
     assert world.state["runs"]["os-old-1"]["tries"][-1]["reason"] == "changed"
     assert any(PROMPT in line for line in world.said) and world.log("os-old-1")[-1]["refused"] == "changed"
     assert world.next() == "changed" and len(world.tried) == 4
@@ -518,7 +513,7 @@ def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_i
     (copy / PROMPT).write_bytes(b"Plan.\r\n")
 
     def go_on(_model, step, _number):
-        if step == "LearnerProfile":             # the second run begins: enough is shown
+        if step == "LearnerProfile":
             return daily()
         commit(main)
 
@@ -541,7 +536,7 @@ def test_a_change_during_the_last_request_or_before_a_search_is_not_accepted(tmp
     world.fail = lambda _model, _step, n: found.append("file changed: made up") if n == last else None
     assert world.sit("os-old-1") == (core.PAUSED, "changed") and world.plan("os-old-1") is None
     found.clear()
-    assert world.sit("os-old-1") == (core.FINISHED, "") and len(world.tried) == last       # nothing was asked twice
+    assert world.sit("os-old-1") == (core.FINISHED, "") and len(world.tried) == last
 
     world = World(tmp_path / "search")
     found = []
@@ -599,7 +594,6 @@ def test_the_output_folder_must_be_outside_the_repository(tmp_path, capsys):
     assert capsys.readouterr().out.count("not started") == 12
 
 
-# ---------- judging and scoring ----------
 
 KEY = {"concepts": {"A1": "a", "A2": "b", "A3": "c", "A4": "d"}, "gold": {"G1": "zz-one", "G2": "zz-two"}}
 
@@ -642,7 +636,7 @@ def results(**changed) -> dict:
 
 
 def test_the_pass_rule():
-    assert core.pass_rule(results())["passed"]                                       # core equal and full higher is enough
+    assert core.pass_rule(results())["passed"]
     failed = lambda r: [x["rule"] for x in core.pass_rule(r)["rules"] if not x["passed"]]
     assert failed(results(os_new_1={"core_matched": 9})) == ["Operating Systems: mean core recall of the new planner at least equal"]
     assert failed(results(sql_new_1={"full_matched": 17})) == ["SQL and database indexing: mean full recall of the new planner higher"]
@@ -716,7 +710,6 @@ def test_a_whole_rehearsal_from_the_first_run_to_the_report(tmp_path):
     old_run = next(r for r in core.run_ids() if "-old-" in r and r != disputed)
     one, old = saved["runs"][new_run], saved["runs"][old_run]
     assert old["concepts"] == 30 and one["concepts"] == len(world.plan(new_run)["concepts"])
-    # the made-up judges find the reference words only in the new planner's titles, so it passes every rule
     assert rule["passed"] and (one["core_matched"], one["full_matched"]) == (3, 6) and (old["core_matched"], old["full_matched"]) == (0, 0)
     assert one["off_subject"] == 1 and one["repeats"] == 1 and one["violations"] == 0
     assert one["off_subject_share"] == round(1 / one["concepts"], 3)
