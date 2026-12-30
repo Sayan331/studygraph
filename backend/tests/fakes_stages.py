@@ -42,7 +42,7 @@ class FakeModel(FakeSubjectModel):
         self.planner = fakes_planner.FakeModel()
         self.words: dict[str, list[str]] = {}
         self.answers["SharedAnswer"] = lambda user: {"pairs": [{"n": n, "same": True} for n in range(1, user.count('"n":') + 1)]}
-        self.after = lambda _number: None          # called with the number of each request, before it answers
+        self.after = lambda _number: None          # Called before each request is answered.
 
     async def request(self, **kwargs) -> gateway.LLMResult:
         system, user = kwargs["messages"][0]["content"], kwargs["messages"][1]["content"]
@@ -60,7 +60,7 @@ class FakeModel(FakeSubjectModel):
         if step == "ConceptOutline":
             subject = json.loads(user.split("<topics>")[1].split("</topics>")[0])[0]
             key = re.sub(r"[^a-z0-9]+", "-", subject.lower()).strip("-")
-            words = self.words.get(subject) or [f"{key.replace('-', '')}x{n}" for n in range(26)]     # one word each: no two look alike
+            words = self.words.get(subject) or [f"{key.replace('-', '')}x{n}" for n in range(26)]
             concepts = [{"slug": f"{key}-c{n}", "title": title, "module": f"m{n // 9 + 1}", "level": "core", "summary": f"About {title}.",
                          "est_minutes": 30, "market_weight": round(1 - n / 100, 2)} for n, title in enumerate(words)]
             modules = [{"slug": m, "title": f"{subject} part {m[1:]}"} for m in dict.fromkeys(c["module"] for c in concepts)]
@@ -103,15 +103,13 @@ class Store:
         self.modules: list[dict] = []
         self.concepts: list[dict] = []
         self.edges: set[tuple] = set()
-        self.steps: list = []                # concept ids, in study order
+        self.steps: list = []
         self.jobs: list[dict] = []
         self.profile = None
         self.market = None
         self.planned_today = 0
         self.deleted = False
-        self.runs: list[tuple[str, dict]] = []      # background jobs the routes asked for
-
-    # ---------- what tests look at ----------
+        self.runs: list[tuple[str, dict]] = []
 
     def stage(self, slug: str) -> dict:
         return next(s for s in self.stages if s["slug"] == slug)
@@ -161,7 +159,6 @@ def install(monkeypatch, store: Store, settings) -> None:
             return fn
         return add
 
-    # ---------- cores ----------
     @fake(core_repo, "find_cores")
     async def find_cores(_s, names, _e):
         cores = [("ztest-alpha", ["Zeta Alpha", "Alpha"])]
@@ -187,7 +184,6 @@ def install(monkeypatch, store: Store, settings) -> None:
             s.steps.append(row["id"])
         return core_repo.Copied(str(roadmap_id), subject, 2, 1, 2, {})
 
-    # ---------- the roadmap and its stages ----------
     @fake(stages_repo, "create_roadmap")
     async def create_roadmap(_s, _user, *, title, topics, intake_json, planner):
         s.roadmap, s.title, s.intake, s.plan, s.status, s.deleted = uuid4(), title, intake_json, {"planner": planner}, "planning", False
@@ -282,7 +278,7 @@ def install(monkeypatch, store: Store, settings) -> None:
             m["position"] = n
         stage_of = {m["slug"]: m["stage"] for m in s.modules}
         where = {c["id"]: place[stage_of[c["module"]]] for c in s.concepts}
-        s.steps = sorted(s.steps, key=lambda i: where[i])          # stable: inside a stage nothing moves
+        s.steps = sorted(s.steps, key=lambda i: where[i])          # Keep order within each stage.
 
     @fake(stages_repo, "stop_jobs")
     async def stop_jobs(_s, _rid):
@@ -310,7 +306,6 @@ def install(monkeypatch, store: Store, settings) -> None:
     async def create_notes_job(_s, _rid, _user, stage):
         return new_job("write_notes", stage_slug=stage)
 
-    # ---------- what the subject form keeps ----------
     @fake(subjects_repo, "save_analysis")
     async def save_analysis(_s, _rid, analysis):
         s.analysis = json.loads(json.dumps(analysis))
@@ -369,7 +364,6 @@ def install(monkeypatch, store: Store, settings) -> None:
         module = next((uuid4() for m in s.modules if m["slug"].endswith(".for-you")), None)
         return notes, [str(c["id"]) for c in s.concepts if c["prepared"]], module
 
-    # ---------- shared repo functions ----------
     @fake(repo, "update_job")
     async def update_job(_s, job_id, *, only_active=False, counts=None, **changes):
         job = s.job(job_id)
