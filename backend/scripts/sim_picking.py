@@ -48,7 +48,7 @@ async def load(roadmap_id: str) -> dict:
     async with SessionLocal() as s:
         await s.execute(text("set transaction read only"))
         origin = (await s.execute(text("select to_jsonb(r)->>'origin' from roadmaps r where id = cast(:r as uuid)"), {"r": roadmap_id})).scalar()
-        if origin == "curated":                             # hand-written: no agent's choices to replay
+        if origin == "curated":
             raise SystemExit("This roadmap was written by hand: there is no video choosing to replay.")
         user_id = str((await s.execute(text("select user_id from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).scalar())
         topics, intake = (await s.execute(text("select topics, intake from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).one()
@@ -170,11 +170,11 @@ class World:
             return pick
 
         kwargs = dict(store=self.store, youtube=NoYouTube(), transcripts=Provider(), embedder=NoEmbedding(), ledger=ledger, provider="gemini", api_key="-")
-        if "spent" in code.Deps.__dataclass_fields__:           # the newest interface: what was spent, per module
+        if "spent" in code.Deps.__dataclass_fields__:
             async def spent(mid):
                 return Spent(world.spent, world.module_spent.get(mid, 0))
             deps = code.Deps(spent=spent, **kwargs)
-        else:                                                   # the older resolver only knew how many credits the roadmap had left
+        else:
             async def left():
                 return max(0, world.cap - world.spent)
             deps = code.Deps(credits_left=left, **kwargs)
@@ -206,7 +206,7 @@ def older_resolver(revision: str) -> types.ModuleType:
     source = subprocess.run(["git", "show", f"{revision}:backend/app/pipeline/resolver.py"], capture_output=True, check=True).stdout.decode("utf-8")
     module = types.ModuleType("older_resolver")
     import sys
-    sys.modules[module.__name__] = module                        # dataclasses looks its module up by name
+    sys.modules[module.__name__] = module
     exec(compile(source, f"resolver.py@{revision}", "exec"), module.__dict__)
     return module
 

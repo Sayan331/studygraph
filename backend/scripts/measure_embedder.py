@@ -1,18 +1,4 @@
-"""
-measure_embedder.py - how much memory and time does the embedding model need?
 
-Why this file exists:
-- The backend may run on a small host (the smallest plan considered had 512 MB of RAM and 0.1 CPU). The ONNX
-  embedding model must fit next to FastAPI + litellm. This script measures it instead of guessing.
-- Each scenario runs in a fresh child process so the numbers are not polluted by earlier work:
-    A  import the app (FastAPI, litellm, SQLAlchemy engine) only         -> the server's baseline
-    B  A + load the model + embed one text                               -> memory after loading
-    C  B + embed 200 realistic ~250-word chunks                          -> peak memory while working
-  C is run with 1 thread (what a 0.1-CPU host effectively has) and with the default threads.
-- Memory = Windows "working set" (the closest thing to a Linux host's RSS), read with ctypes (no extra dependency).
-
-Run from backend/ with the venv active:  python -m scripts.measure_embedder
-"""
 import ctypes
 import json
 import subprocess
@@ -43,8 +29,7 @@ def memory_mb() -> dict[str, float]:
 
 
 def sample_chunks(n: int, words_per_chunk: int = 250) -> list[str]:
-    """Real English speech (the transcript fixture used by the tests, ~1,300 words) cut into overlapping chunk-sized
-    pieces and repeated with a counter to reach n; ~250 words is about 90 s of speech."""
+
     words = " ".join(seg["text"] for seg in json.loads(TRANSCRIPT.read_text(encoding="utf-8"))["content"]).split()
     chunks = [" ".join(words[i:i + words_per_chunk]) for i in range(0, len(words) - words_per_chunk, words_per_chunk // 2)]
     return [chunks[i % len(chunks)] + f" ({i})" for i in range(n)]

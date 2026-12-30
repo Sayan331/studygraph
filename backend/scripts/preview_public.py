@@ -1,15 +1,4 @@
-"""
-preview_public.py - saves what a signed-out visitor WOULD be sent for a curated roadmap, without making it public.
 
-Why this file exists: before publishing, the owner wants to see the public pages with the real content, and to know that nothing about their
-account is in what the server sends. Publishing to find out would be too late.
-- Inside one transaction that is always rolled back, it makes a TEMPORARY copy of the one roadmap row and flags only that copy as public.
-  Postgres looks in temporary tables first, so the app reads the copy; the live row is never written and nobody else can see the copy.
-- It asks the real app (no login token) for the overview and every stage, and saves the answers under the private roadmap folder
-  (screens-public/data/), never in this repo. The browser test tests/shots/14-public.spec.ts can draw them.
-- It fails if any answer holds the owner's account id or email, or a field that names an account.
-No model call, no quota. Run from backend/:  python -m scripts.preview_public ROADMAP_ID
-"""
 import asyncio
 import json
 import sys
@@ -60,14 +49,14 @@ async def main(argv: list[str]) -> int:
                 print(f"There is no curated roadmap with the id {roadmap_id}.")
                 return 2
             email = (await session.execute(text("select email from auth.users where id = cast(:u as uuid)"), {"u": str(owner)})).scalar()
-            await session.commit()                                                    # releases a savepoint only
+            await session.commit()
 
         async def sandbox_session():
             async with factory() as session:
                 yield session
 
         async def nobody():
-            return None                                                               # signed out, whatever .env says about the dev bypass
+            return None
 
         app.dependency_overrides[get_session] = sandbox_session
         app.dependency_overrides[deps.optional_auth_user] = nobody

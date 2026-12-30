@@ -28,10 +28,10 @@ from urllib.parse import urlsplit
 
 import httpx
 
-ROUND_TRIP_MEDIAN_LIMIT_MS = 15.0         # sanity limit for one query inside one region (expected 1-5 ms; a far-away database measured 55 ms from a home PC)
-SERVER_PAGE_LIMITS_MS = {"median_ms": 700.0, "p95_ms": 1500.0}     # 7 round trips (6 queries + the connection health check) at 15 ms, + about 250 ms of the API's own work, doubled for a slow burstable CPU
-PUBLIC_PAGE_LIMITS_MS = {"median_ms": 1200.0, "p95_ms": 2500.0}    # the same plus the internet and TLS, measured from the laptop
-PAGE_PATHS = ("", "/path")                                         # the two reads the roadmap page makes
+ROUND_TRIP_MEDIAN_LIMIT_MS = 15.0
+SERVER_PAGE_LIMITS_MS = {"median_ms": 700.0, "p95_ms": 1500.0}
+PUBLIC_PAGE_LIMITS_MS = {"median_ms": 1200.0, "p95_ms": 2500.0}
+PAGE_PATHS = ("", "/path")
 ROUND_TRIPS = 200
 HTTP_REQUESTS = 20
 ON_THE_SERVER = ("127.0.0.1", "localhost", "api")
@@ -42,7 +42,7 @@ def summarize(values_ms: list[float]) -> dict[str, float]:
     if not values_ms:
         raise ValueError("no timings")
     ordered = sorted(values_ms)
-    rank = max(1, -(-95 * len(ordered) // 100))           # ceil(0.95 * n) without floating point
+    rank = max(1, -(-95 * len(ordered) // 100))
     return {"count": len(ordered), "median_ms": round(statistics.median(ordered), 2), "p95_ms": round(ordered[rank - 1], 2), "max_ms": round(ordered[-1], 2)}
 
 

@@ -1,15 +1,4 @@
-"""
-smoke_subjects_db.py - the subject form's SQL on a real Postgres, on a LOCAL copy only, and rolled back.
 
-Why this file exists: the route tests use an in-memory stand-in for the database. This shows that the real statements fit the real tables: a
-prepared subject is copied, the personal part moves topics up and adds its own module, the screens' queries read it, "My data" lists the form and
-deleting removes it. Then a roadmap of two planned subjects is written stage by stage, read by the stage screens, counted by the quotas,
-stopped and deleted. Last, a roadmap whose notes come from the learner's chat is written through the prompt pack's SQL: who may reach it, a save that fails half way, the
-public flag refused, and what each job reads from it. It refuses to run unless DATABASE_URL points at this PC. No model, no YouTube, no web search.
-
-Run from backend/:  set DATABASE_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/copy  then  python -m scripts.smoke_subjects_db
-(exit 1 if a check fails, 2 if it did not run)
-"""
 import asyncio
 import sys
 from datetime import datetime, timezone
@@ -230,7 +219,7 @@ def answered(note: str, video: bool = True) -> pack.Content:
 
 
 async def packed(factory) -> None:
-    """A roadmap whose notes come from the learner's chat: listed in study order, written, read by the screens, closed to jobs, and deleted."""
+
     user = str((await rows(factory, "select user_id from roadmaps order by created_at limit 1"))[0][0])
     other = "00000000-0000-4000-8000-000000000000"
     async with factory() as session, session.begin():

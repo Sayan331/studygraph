@@ -1,17 +1,4 @@
-"""
-compare_details_tiers.py - same outline, module details written by the strong tier and by the
-cheap tier, then a side-by-side table. Answers: "can details move to the cheap tier?"
 
-Why this file exists:
-- Cheap details would cut strong-tier requests by most of a roadmap's calls (daily cap),
-  but only if quality holds. A fair test needs ONE outline and two ways of writing details.
-- Fallback is switched off, so a tier problem is an error, never a silent model swap.
-
-Run from backend/ with the venv active:  python -m scripts.compare_details_tiers
-Needs the strong model's quota, about 8-10 strong requests in all. The outline is saved to
-scripts/output/ab_outline.json and reused on a re-run (add --fresh to make a new one).
-Saves scripts/output/ab_details-strong.json and ab_details-cheap.json.
-"""
 import asyncio
 import json
 import re
@@ -109,5 +96,5 @@ async def main() -> None:
     print(json.dumps({"outline_concepts": len(outline.concepts)}))
 
 
-if __name__ == "__main__":   # so importing INTAKE or metrics does not start a live run
+if __name__ == "__main__":
     asyncio.run(main())

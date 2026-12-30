@@ -1,14 +1,4 @@
-"""
-record_transcript_fixture.py - fetch ONE real Supadata transcript and save the raw response as a test fixture.
 
-THIS SPENDS 1 SUPADATA CREDIT (recorded in the api_usage ledger, and refused if the cap is reached). Run it once, on a SHORT (< 20 minutes) video that has captions and whose transcript may be stored in the repository
-(for example a Creative Commons or your own video). One request, `mode=native`, no retries.
-Why this file exists: the Supadata provider is tested with synthetic responses written from the documentation; one real
-response proves the real format matches what the parser expects (tests/test_transcripts.py can then replay it).
-
-Run from backend/:  python -m scripts.record_transcript_fixture VIDEO_ID
-Writes tests/fixtures/supadata_native_VIDEO_ID.json. The API key (backend/.env) is never printed.
-"""
 import asyncio
 import json
 import sys
@@ -27,7 +17,7 @@ async def main(video_id: str) -> None:
     if not key:
         sys.exit("SUPADATA_API_KEY is not set in backend/.env")
     ledger = DbLedger(SessionLocal)
-    await ledger.spend("supadata_credits", 1)                   # reserve first; refused at the cap
+    await ledger.spend("supadata_credits", 1)
     try:
         async with httpx.AsyncClient(timeout=60) as http:
             response = await http.get(BASE, params={"url": f"https://www.youtube.com/watch?v={video_id}", "lang": "en", "mode": "native"},

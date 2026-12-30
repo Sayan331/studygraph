@@ -1,16 +1,4 @@
-"""
-e2e_roadmap.py - run the whole pipeline through the real HTTP API, once, and report.
 
-Why this file exists:
-- Unit tests fake the LLM and the database; this proves the real chain works end to end:
-  POST /roadmaps -> background job (profiler, market analyst, architect, save) -> GET /jobs -> GET /roadmaps.
-- It makes exactly ONE job: no retries, no loops. It gives up waiting after --max-minutes.
-The key comes from backend/.env.dev (never printed) and is sent only as the X-LLM-Key header.
-
-Start the server first, in another terminal, from backend/ with the venv active:
-    uvicorn app.main:app
-Then:  python -m scripts.e2e_roadmap [--base http://127.0.0.1:8000] [--max-minutes 20]
-"""
 import json
 import sys
 import time
@@ -75,5 +63,5 @@ def main() -> None:
         print("  first 5 in study order:", roadmap["study_order"][:5])
 
 
-if __name__ == "__main__":   # importable by e2e_retry.py without starting a job
+if __name__ == "__main__":
     main()

@@ -1,17 +1,4 @@
-"""
-smoke_quota_db.py - live check of the per-user quota SQL (app/db/quota_repo.py) against the real database, rolled back at the end (no quota spent).
 
-Why this file exists: tests/test_quota.py proves the RULES with plain numbers; this proves the SQL that produces the numbers reads the real tables right:
-  - the per-user daily transcript cap must count transcripts fetched by EVERY kind of job (resolve, fill gaps, run), not only `resolve_module`;
-  - roadmaps and jobs made today are counted, yesterday's are not, and a learner only ever sees their OWN numbers;
-  - a job that has shown no sign of life for `stuck_after_minutes` does not count as "running" (a crash must not lock a learner out);
-  - credits are summed from the start of the billing cycle, the other numbers from the start of the UTC day.
-  - a FAILED roadmap with no modules is not one of the day's roadmaps (one that kept modules still is); generate jobs started today are counted
-    (retries included, yesterday's not); a generate job's `web_credits_used` is part of the day's web searches.
-  - an imported (curated) roadmap is not one of the day's roadmaps.
-A throw-away learner (a row in auth.users) and their rows are created inside one transaction and rolled back; we re-check the row counts afterwards.
-Run from backend/:  python -m scripts.smoke_quota_db     (exit code 1 if any check fails)
-"""
 import asyncio
 import json
 import sys
@@ -79,15 +66,15 @@ async def main() -> None:
         await add_job(session, roadmap_id, alice, "run_roadmap", counts={"transcripts_fetched": 5, "credits_used": 5, "web_credits_used": 4, "youtube_searches": 1})
         await add_job(session, roadmap_id, alice, "fill_gaps", counts={"transcripts_fetched": 1, "credits_used": 1, "web_credits_used": 3, "youtube_searches": 2})
         await add_job(session, roadmap_id, alice, "build_path", counts={})
-        await add_job(session, roadmap_id, alice, "resolve_module", counts={"transcripts_fetched": 9, "credits_used": 9}, days_ago=2)     # an old one: this cycle, not today
-        await add_job(session, roadmap_id, alice, "run_roadmap", status="running", minutes_idle=1)                                          # alive
-        await add_job(session, roadmap_id, alice, "fill_gaps", status="running", minutes_idle=60)                                           # silent for an hour: stuck
-        await add_job(session, roadmap_id, bob, "resolve_module", counts={"transcripts_fetched": 4})                                        # someone else's
-        await add_failed_roadmap(session, alice, with_module=False)                                                                         # not counted as a roadmap
-        await add_failed_roadmap(session, alice, with_module=True)                                                                          # partial work kept: counted
-        await add_job(session, roadmap_id, alice, "generate", status="done", counts={"web_credits_used": 3})                                 # a retry that finished
-        await add_job(session, roadmap_id, alice, "generate", status="failed", counts={"web_credits_used": 5}, days_ago=2)                   # yesterday's: not today
-        await add_job(session, roadmap_id, bob, "generate", status="done", counts={"web_credits_used": 6})                                   # someone else's
+        await add_job(session, roadmap_id, alice, "resolve_module", counts={"transcripts_fetched": 9, "credits_used": 9}, days_ago=2)
+        await add_job(session, roadmap_id, alice, "run_roadmap", status="running", minutes_idle=1)
+        await add_job(session, roadmap_id, alice, "fill_gaps", status="running", minutes_idle=60)
+        await add_job(session, roadmap_id, bob, "resolve_module", counts={"transcripts_fetched": 4})
+        await add_failed_roadmap(session, alice, with_module=False)
+        await add_failed_roadmap(session, alice, with_module=True)
+        await add_job(session, roadmap_id, alice, "generate", status="done", counts={"web_credits_used": 3})
+        await add_job(session, roadmap_id, alice, "generate", status="failed", counts={"web_credits_used": 5}, days_ago=2)
+        await add_job(session, roadmap_id, bob, "generate", status="done", counts={"web_credits_used": 6})
 
         await session.execute(text("""insert into roadmaps (user_id, title, topics, status, origin)
                                       values (cast(:u as uuid), 'imported', cast(:t as text[]), 'ready', 'curated')"""), {"u": alice, "t": ["x"]})

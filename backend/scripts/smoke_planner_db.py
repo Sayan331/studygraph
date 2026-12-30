@@ -1,10 +1,4 @@
-"""
-smoke_planner_db.py - the SQL that planning uses to save its work, against the real database, inside a transaction that is rolled back.
 
-Why: the unit tests use a fake database, so only this shows that the SQL is valid and reads back: module details merged into `roadmaps.outline`,
-the area-by-area planner's steps merged into `roadmaps.plan`, its priorities and study order, a partial save, and a graph larger than 80 concepts.
-No outside calls, no quota. Exit 1 if a check fails.  Run: python -m scripts.smoke_planner_db
-"""
 import asyncio
 import sys
 
@@ -28,14 +22,14 @@ async def _area_planner_checks(session, user_id: str) -> bool:
     roadmap_id, _job = await repo.create_roadmap_and_job(session, user_id, Intake(topics=["smoke test"]))
     await repo.merge_plan(session, roadmap_id, {"planner": "areas"})
     await repo.merge_plan(session, roadmap_id, {"topics.a1": {"reply": "first", "note": "é"}})
-    await repo.merge_plan(session, roadmap_id, {"topics.a2": {"reply": "second"}})           # must not replace the keys before it
+    await repo.merge_plan(session, roadmap_id, {"topics.a2": {"reply": "second"}})
     plan = (await repo.load_resume_state(session, roadmap_id, user_id)).plan
     ok = _check("plan steps read back", plan == {"planner": "areas", "topics.a1": {"reply": "first", "note": "é"}, "topics.a2": {"reply": "second"}})
 
-    modules = [Module(slug=f"m{i}", title=f"Area {i}") for i in range(1, 23)]                # 22 areas and 110 topics: over the old limits
+    modules = [Module(slug=f"m{i}", title=f"Area {i}") for i in range(1, 23)]
     outline = [OutlineConcept(slug=f"c{i}", title=f"Topic {i}", module=f"m{i // 5 + 1}", level="core", summary="x", est_minutes=30)
                for i in range(110)]
-    order = [c.slug for c in reversed(outline)]                                              # not the order that would be worked out from the graph
+    order = [c.slug for c in reversed(outline)]
     priorities = {slug: ("must" if n <= 40 else "optional", n) for n, slug in enumerate(order, 1)}
     progress = ArchitectProgress(outline=PlannedOutline(modules=modules, concepts=outline), details={"c0": _detail("c0")})
     await repo.save_partial(session, roadmap_id, progress, order=order)
@@ -44,7 +38,7 @@ async def _area_planner_checks(session, user_id: str) -> bool:
 
     concepts = [Concept(**c.model_dump(exclude={"summary"}), **_detail(c.slug).model_dump(exclude={"slug"})) for c in outline]
     graph = PlannedGraph(modules=modules, concepts=concepts, edges=[Edge(source="c0", target="c1", kind="prerequisite")])
-    await repo.save_graph(session, roadmap_id, graph, order)                                 # replaces the partial rows, as a retry does
+    await repo.save_graph(session, roadmap_id, graph, order)
     await repo.set_concept_priority(session, roadmap_id, priorities)
     ok &= _check("whole plan: order and priorities", await _saved(session, roadmap_id) == [(s, *priorities[s]) for s in order])
     view = await repo.load_roadmap(session, roadmap_id, user_id)
@@ -76,7 +70,7 @@ async def main() -> int:
             roadmap_id, _job = await repo.create_roadmap_and_job(session, user_id, Intake(topics=["smoke test"]))
             await repo.save_outline(session, roadmap_id, outline)
             await repo.save_details(session, roadmap_id, {"a": _detail("a")})
-            await repo.save_details(session, roadmap_id, {"b": _detail("b")})   # merged in, "a" must survive
+            await repo.save_details(session, roadmap_id, {"b": _detail("b")})
             state = await repo.load_resume_state(session, roadmap_id, user_id)
             found = sorted(state.progress.details)
             ok = found == ["a", "b"] and state.progress.outline == outline

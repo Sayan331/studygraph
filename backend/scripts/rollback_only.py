@@ -1,14 +1,4 @@
-"""
-rollback_only.py - a database sandbox for smoke scripts: everything happens inside ONE transaction that is always rolled back.
 
-Why this file exists: a smoke script runs the real SQL against the real database. Tidying up afterwards with delete or update statements is not
-safe, because the tidying can destroy data that was there before the script ran. Here nothing is ever committed, so there is nothing to tidy.
-- `rollback_only()` opens one connection and one outer transaction and yields a session factory bound to it. Code under test may commit as
-  usual: each commit only releases a SAVEPOINT inside the outer transaction.
-- It refuses to run unless that really holds: after a commit through the factory, the database must still report the SAME transaction number.
-- The factory refuses to hand out a session once the outer transaction has ended (such a session would commit for real).
-- While the sandbox is open the app's own `SessionLocal` has no connection, so no code can reach the database around the sandbox through it.
-"""
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -40,7 +30,7 @@ async def rollback_only(engine: AsyncEngine) -> AsyncIterator[Callable[[], Async
             number = (await conn.execute(TRANSACTION_NUMBER)).scalar()
             async with factory() as session:
                 await session.execute(TRANSACTION_NUMBER)
-                await session.commit()                                  # must only release a savepoint
+                await session.commit()
             async with factory() as session:
                 after_commit = (await session.execute(TRANSACTION_NUMBER)).scalar()
             if after_commit != number or not outer.is_active:

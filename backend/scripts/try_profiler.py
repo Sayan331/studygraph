@@ -1,9 +1,4 @@
-"""
-try_profiler.py - run the learner profiler by hand on a sample learner.
 
-Run from backend/ with the venv active:  python -m scripts.try_profiler
-(-m makes Python treat backend/ as the starting folder, so `import app` works.)
-"""
 import asyncio
 
 from app.agents.profiler import ask_questions, build_profile

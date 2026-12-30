@@ -58,7 +58,6 @@ def read_core(path: Path) -> CoreFile:
     return core
 
 
-# ---------- YouTube and links ----------
 
 async def video_facts(ids: list[str], youtube: YouTubeClient) -> tuple[dict[str, dict], list[str]]:
     """({id: title, channel, length} of the videos a learner can watch, why the others cannot be used)."""
@@ -104,7 +103,6 @@ async def online_problems(core: CoreFile) -> tuple[list[str], list[str]]:
     return problems, warnings
 
 
-# ---------- make ----------
 
 async def make(recipe_path: Path) -> int:
     recipe = Recipe.model_validate_json(recipe_path.read_text(encoding="utf-8-sig"))
@@ -143,7 +141,6 @@ async def make(recipe_path: Path) -> int:
     return report(read_core(out), previous=None)
 
 
-# ---------- check ----------
 
 def report(core: CoreFile, previous: CoreFile | None, found: list[str] | None = None, warned: list[str] | None = None) -> int:
     limits = get_limits()
@@ -189,7 +186,6 @@ async def check(path: Path, online: bool) -> int:
     return report(core, previous, found, warned)
 
 
-# ---------- publish, withdraw, list ----------
 
 async def publish(path: Path) -> int:
     core = read_core(path)
@@ -257,7 +253,7 @@ def main() -> None:
     except core_repo.CoreRefused as exc:
         print(exc)
         sys.exit(1)
-    except (Refused, core_make.MakeRefused, YouTubeError, BudgetExceeded, ValueError) as exc:     # written to be safe to show
+    except (Refused, core_make.MakeRefused, YouTubeError, BudgetExceeded, ValueError) as exc:
         print(exc)
         sys.exit(2)
 

@@ -1,16 +1,4 @@
-"""
-smoke_credits_db.py - live check of the transcript-credit SQL against the real database, rolled back at the end (no quota spent).
 
-Why this file exists: tests/test_credit_recording.py proves the behaviour with in-memory job rows; this proves the real SQL follows the same rules:
-  - a purchase is written on the job row (and per module) in the same transaction as the global ledger, and a refund takes it off again;
-  - ending or failing a job cannot overwrite that figure, nor a video rating result saved while it ran;
-  - the roadmap and learner totals read job rows of every status, including a job still "running" (what a killed process leaves behind);
-  - the roadmap cap refuses the purchase and leaves the global ledger untouched;
-  - the resolver reads the roadmap's modules (sizes, prepared, concepts without a video) correctly.
-Everything runs inside ONE outer transaction that is rolled back; each step is a savepoint inside it. Row counts and the ledger total are
-checked afterwards. While it runs (a few seconds) a real transcript purchase would wait for the ledger lock.
-Run from backend/:  python -m scripts.smoke_credits_db     (exit code 1 if any check fails)
-"""
 import asyncio
 import json
 import sys
@@ -100,7 +88,7 @@ async def main() -> None:
             check("purchases and the refund are on the job row, also per module", seen == {"credits_used": 2, f"credits_module:{m2}": 2}, seen)
             check("the global ledger rose by the same amount", await ledger_total() == ledger_before + 2)
 
-            async with engine.connect() as other:          # a second database session, as a second job would be
+            async with engine.connect() as other:
                 free = (await other.execute(text("select pg_try_advisory_xact_lock(hashtext('ledger:supadata_credits'))"))).scalar()
                 await other.rollback()
             check("while one purchase is uncommitted, another session cannot start one (same lock)", free is False, free)

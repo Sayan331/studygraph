@@ -37,13 +37,12 @@ from scripts import accept_embed
 BURST_LIMIT_S_PER_VIDEO_HOUR = 25.0
 SUSTAINED_LIMIT_S_PER_VIDEO_HOUR = 60.0
 ROUND_CHUNKS = 100
-KNEE_FACTOR = 1.5            # a round counts as "slower" when it takes this many times longer than the start
-KNEE_ROUNDS = 3              # and the knee is where that holds for this many rounds in a row
-START_ROUNDS = 3             # how many opening rounds define the burst speed
+KNEE_FACTOR = 1.5
+KNEE_ROUNDS = 3
+START_ROUNDS = 3
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
-# ---- pure helpers (unit-tested in tests/test_acceptance_tools.py) ----
 
 def seconds_per_video_hour(round_seconds: float, round_chunks: int, chunks_per_video_hour: float) -> float:
     """Work seconds per hour of video, from the time one round took."""
@@ -51,7 +50,7 @@ def seconds_per_video_hour(round_seconds: float, round_chunks: int, chunks_per_v
 
 
 def find_knee(speeds: list[float], factor: float = KNEE_FACTOR, consecutive: int = KNEE_ROUNDS, start_rounds: int = START_ROUNDS) -> int | None:
-    """Index of the first round of the first run of `consecutive` rounds that are all slower than `factor` x the opening speed, or None."""
+
     if len(speeds) < start_rounds + consecutive:
         return None
     baseline = statistics.median(speeds[:start_rounds])
@@ -62,7 +61,7 @@ def find_knee(speeds: list[float], factor: float = KNEE_FACTOR, consecutive: int
 
 
 def summarize_rounds(rounds: list[dict]) -> dict:
-    """Burst speed (opening rounds), sustained speed (last quarter), their ratio, and when the knee came. Each round has `elapsed_s` and `speed`."""
+
     if len(rounds) < START_ROUNDS + KNEE_ROUNDS:
         raise ValueError("too few rounds to judge; let it run longer")
     speeds = [r["speed"] for r in rounds]
@@ -86,7 +85,6 @@ def burst_verdict(summary: dict) -> dict:
     return {"burst_ok": burst_ok, "sustained_ok": sustained_ok, "passed": burst_ok and sustained_ok}
 
 
-# ---- the measurement ----
 
 async def run(minutes: float, videos: int, label: str) -> list[dict]:
     from app.ingestion.chunker import chunk_transcript

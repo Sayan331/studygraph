@@ -1,15 +1,4 @@
-"""
-llm_probe.py - measure how fast and reliable LLM models are with a given key.
 
-Why this file exists:
-- Bug showed free-tier models can queue or return 503, so we choose models with data.
-- Tests each model twice (one fast run could be luck) with no retries and a long timeout.
-The key comes from backend/.env.dev (GEMINI_API_KEY=), else a hidden prompt; never printed.
-
-Run from backend/ with the venv active:
-    python -m scripts.llm_probe gemini/gemini-3.5-flash gemini/gemini-2.5-flash
-With no model names it tests the two models in config/models.yaml for Gemini.
-"""
 import asyncio
 import sys
 import time
@@ -33,7 +22,7 @@ async def probe(model: str, run: int, key: str) -> None:
               f"| out_tokens={r.usage.completion_tokens}")
     except Exception as exc:
         took = time.perf_counter() - start
-        safe = str(exc).replace(key, "***")[:200]   # never print the key
+        safe = str(exc).replace(key, "***")[:200]
         print(f"{model} run {run}: FAILED after {took:.1f}s | {type(exc).__name__}: {safe}")
 
 

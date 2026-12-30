@@ -1,26 +1,4 @@
-"""
-frozen_eval.py - the command for the planner comparison: freeze, run, look, build judge packets, score.
 
-Why this file exists:
-- The old planner stays the app's default until the new one passes a rule that was fixed before any run. This command makes that test
-  repeatable: what is compared is recorded first, and nothing goes on if it changes.
-- The test takes days, and other work must go on meanwhile. So it runs from its own copy of the project (a Git "worktree"), fixed at one
-  commit, with its own Python packages. New commits, packages or database changes in the main folder do not reach that copy.
-- Everything a run produces goes into a folder OUTSIDE the repository (answers, logs, plans, packets, verdicts). Only the tools are code.
-
-Run from the COPY's backend/ with the copy's own Python (.venv\\Scripts\\python.exe), in this order. The steps that make the copy are in the
-planner design report. FOLDER is any folder outside both the copy and the main folder.
-    python -m scripts.frozen_eval sites                       the sites that will be blocked: check them by eye before freezing
-    python -m scripts.frozen_eval freeze  --folder FOLDER     records the commit, the files and the settings (once)
-    python -m scripts.frozen_eval run     --folder FOLDER     makes runs until something stops it; the same command continues
-    python -m scripts.frozen_eval status  --folder FOLDER     where every run stands
-    python -m scripts.frozen_eval packets --folder FOLDER     after all 12 runs: blind judging texts in FOLDER/judging/packets
-    python -m scripts.frozen_eval score   --folder FOLDER     after both judges' replies are in FOLDER/judging/answers/judge-a and judge-b
-
-`run` spends real quota: free-tier model requests and at most 100 web-search credits. It never touches the database or transcripts.
-The copy holds no settings file and no key: the two keys are read, for the length of the command, from the main folder's own files.
-The reference lists are read by code only: no command prints their contents. `sites` prints nothing but the names of the blocked sites.
-"""
 import argparse
 import asyncio
 import csv
@@ -37,10 +15,10 @@ from functools import lru_cache
 from importlib.metadata import distributions
 from pathlib import Path
 
-if __name__ == "__main__":          # set before the model libraries are imported, because they read these while importing:
-    os.environ.update(LITELLM_MODE="PRODUCTION",                  # read no .env file on their own
-                      LITELLM_LOCAL_MODEL_COST_MAP="True",        # use the model data of the installed version, fetch none
-                      HF_HUB_OFFLINE="1")                         # use the embedding model's files as they are, fetch none
+if __name__ == "__main__":
+    os.environ.update(LITELLM_MODE="PRODUCTION",
+                      LITELLM_LOCAL_MODEL_COST_MAP="True",
+                      HF_HUB_OFFLINE="1")
 
 from dotenv import dotenv_values
 
@@ -53,12 +31,10 @@ from scripts.frozen_eval_run import DEADLINES, PROVIDER, intake_for, read_json, 
 ROOT = Path(__file__).resolve().parents[2]
 GOLD_DIR = ROOT / "evals" / "gold"
 EMBEDDER_CACHE = "backend/.cache/fastembed"
-EMBEDDER_FILES = EMBEDDER_CACHE + "/**/snapshots/**/*"         # the local model's own files (not in Git)
-# Everything that decides what a planner does or how it is scored. Paths under the repository.
+EMBEDDER_FILES = EMBEDDER_CACHE + "/**/snapshots/**/*"
 FROZEN_FILES = ("backend/app/**/*.py", "backend/config/**/*.md", "backend/config/**/*.yaml", "backend/requirements.txt",
                 "backend/requirements.lock", "backend/scripts/frozen_eval*.py", "backend/scripts/eval_core.py",
                 *(f"evals/gold/{s}.json" for s in core.SUBJECTS), "evals/gold/README.md", EMBEDDER_FILES)
-# The planner asks for these settings before it starts, but a run must never reach a database or a login service.
 NO_DATABASE, NO_SUPABASE = "postgresql://unused:unused@127.0.0.1:1/unused", "http://unused.invalid"
 BIG_FILE = 1_000_000
 
@@ -71,7 +47,6 @@ def git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
 
 
-# ---------- the frozen copy ----------
 
 def main_folder_of(root: Path) -> Path:
     """The folder a copy was made from: it holds the Git data both share. For the main folder, the folder itself."""
@@ -115,7 +90,7 @@ def load_gold(subject: str, gold_dir: Path) -> list[Gold]:
     try:
         return parse_gold(json.loads(path.read_text(encoding="utf-8-sig")))
     except (ValueError, AttributeError) as error:
-        raise Refused(f"The reference list '{subject}' cannot be read ({type(error).__name__}).") from None   # its words stay in the file
+        raise Refused(f"The reference list '{subject}' cannot be read ({type(error).__name__}).") from None
 
 
 def load_sites(gold_dir: Path) -> set[str]:
@@ -126,7 +101,6 @@ def load_sites(gold_dir: Path) -> set[str]:
     return sites
 
 
-# ---------- freeze ----------
 
 @lru_cache(maxsize=32)
 def _big_digest(path: Path, _size: int, _changed_at: int) -> str:
@@ -134,11 +108,11 @@ def _big_digest(path: Path, _size: int, _changed_at: int) -> str:
 
 
 def digest(path: Path) -> str:
-    """The content of a file as one short value. A big file (the embedding model) is read again only when its size or time changes."""
+
     info = path.stat()
     if info.st_size > BIG_FILE:
         return _big_digest(path, info.st_size, info.st_mtime_ns)
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()          # line endings aside
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def installed_packages() -> dict[str, str]:
@@ -148,7 +122,7 @@ def installed_packages() -> dict[str, str]:
 
 
 def fingerprint(root: Path, commit: str, sites: set[str]) -> dict:
-    """What is compared: the commit, the content of every file that matters, the installed packages and the settings of the runs."""
+
     files = {path.relative_to(root).as_posix(): digest(path)
              for pattern in FROZEN_FILES for path in sorted(root.glob(pattern)) if path.is_file()}
     models = gateway.load_models()[PROVIDER]
@@ -176,7 +150,7 @@ def changes(frozen: dict, now: dict) -> list[str]:
         was, is_ = frozen["packages"].get(name, "not installed"), now["packages"].get(name, "not installed")
         if was != is_:
             out.append(f"package {name}: {is_}, recorded {was}")
-    current = json.loads(json.dumps(now["settings"]))                # as it would be read back from the record
+    current = json.loads(json.dumps(now["settings"]))
     out += [f"setting changed: {k}" for k in sorted(set(frozen["settings"]) | set(current)) if frozen["settings"].get(k) != current.get(k)]
     return out
 
@@ -223,7 +197,6 @@ def guard(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> list
         return [f"the copy cannot be checked ({type(error).__name__})"]
 
 
-# ---------- packets ----------
 
 def settled(folder: Path) -> dict[str, dict]:
     """The last try of every run, only when all 12 are settled. A counted run is checked against its own request log first."""
@@ -250,7 +223,7 @@ def packets(folder: Path, *, gold_dir: Path = GOLD_DIR, seed: int | None = None)
         raise Refused(f"The packets exist already in {judging}. They are never rebuilt over.")
     last = settled(folder)
     finished = [run_id for run_id, record in last.items() if record["status"] == core.FINISHED]
-    chance = random.SystemRandom() if seed is None else random.Random(seed)     # a seed is given only by tests
+    chance = random.SystemRandom() if seed is None else random.Random(seed)
     chance.shuffle(finished)
     key = {}
     (judging / "packets").mkdir(parents=True, exist_ok=True)
@@ -269,7 +242,6 @@ def packets(folder: Path, *, gold_dir: Path = GOLD_DIR, seed: int | None = None)
     return len(key)
 
 
-# ---------- score ----------
 
 def read_answers(folder: Path, key: dict) -> dict[str, dict]:
     judged, problems = {}, []
@@ -290,7 +262,7 @@ def read_answers(folder: Path, key: dict) -> dict[str, dict]:
 
 
 def decisions(folder: Path, key: dict, judged: dict, *, gold_dir: Path) -> dict[str, dict]:
-    """The person's choice for every disagreement. The first call writes the file to fill in; a filled file is never overwritten."""
+
     judging = folder / "judging"
     path = judging / "decisions.csv"
     wanted = {(name, g) for name in key for g in core.disagreements(judged[name]["judge-a"], judged[name]["judge-b"])}
@@ -377,7 +349,6 @@ def score(folder: Path, *, gold_dir: Path = GOLD_DIR) -> dict:
     return rule
 
 
-# ---------- command line ----------
 
 def status_lines(folder: Path) -> list[str]:
     state = read_json(folder / "state.json", {"runs": {}, "tavily_used": 0})
@@ -399,7 +370,7 @@ def set_up_log(folder: Path, secrets_to_hide: list[str]) -> None:
 
     handler = logging.FileHandler(folder / "run.log", encoding="utf-8")
     handler.setFormatter(Redact("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-    logging.basicConfig(level=logging.WARNING, handlers=[handler])          # a web client's INFO lines can show keys in addresses
+    logging.basicConfig(level=logging.WARNING, handlers=[handler])
     logging.getLogger("studygraph").setLevel(logging.INFO)
 
 
@@ -410,7 +381,7 @@ async def run_command(folder: Path) -> None:
     key, search_key = read_keys(main_folder_of(ROOT))
     settings = Settings(_env_file=None, database_url=NO_DATABASE, supabase_url=NO_SUPABASE, tavily_api_key=search_key, serper_api_key="")
     embedder = FastEmbedder(cache_dir=ROOT / EMBEDDER_CACHE)
-    await embedder.embed(["gear", "chain"])                 # fails here, before any request, if the local model is missing
+    await embedder.embed(["gear", "chain"])
     set_up_log(folder, [key, search_key])
     await run_next(folder, sites=load_sites(GOLD_DIR), send=gateway._request, settings=settings, embedder=embedder, api_key=key,
                    searcher=lambda ledger: make_web_search(ledger, search_key, settings.serper_api_key), guard=lambda: guard(folder))

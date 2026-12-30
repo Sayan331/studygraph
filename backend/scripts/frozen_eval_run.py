@@ -1,22 +1,4 @@
-"""
-frozen_eval_run.py - makes one run of the planner comparison: the app's real planning job, with stand-ins at its edges.
 
-Why this file exists:
-- The comparison must measure what a learner gets, so each run goes through `pipeline/runner.py` as the app does, old or new planner.
-- The job's database is a stand-in kept in memory: no roadmap, job or profile row is ever written, so a test plan can never show up in the
-  app. Any database function without a stand-in fails loudly.
-- Every model answer and search result is saved as it arrives. A run stopped at any point is made again from the top and is answered from
-  the saved ones, so nothing is asked or paid twice, whatever stopped it.
-- The pages of the reference lists' sources are removed from search results before either planner sees them.
-- Before anything is sent, and before a finished plan is accepted, the frozen copy is checked again: a run of an hour must not go on if a
-  file under it changes.
-
-Things a beginner may find surprising:
-- A strong step must be answered by the strong model. When the app would give up on it and ask the light model instead, that request is
-  refused and the try is thrown away: a run that fell back does not count.
-- A daily limit is not a fall-back: the run stops before the light model is asked and goes on another day.
-- The time limit of the planner's job is counted over all the sittings of a run, so stopping and continuing buys no extra time.
-"""
 import asyncio
 import hashlib
 import json
@@ -40,7 +22,7 @@ from app.schemas.profile import Intake
 from app.settings import NEW_PLANNER_DEADLINE_SECONDS, PLANNING_DEADLINE_SECONDS
 from scripts import frozen_eval_core as core
 
-PROVIDER = "gemini"                  # only the free tier's two models are compared
+PROVIDER = "gemini"
 DEADLINES = {"old": PLANNING_DEADLINE_SECONDS, "new": NEW_PLANNER_DEADLINE_SECONDS}
 _step: ContextVar[str] = ContextVar("frozen_eval_step", default="?")
 
@@ -67,8 +49,7 @@ def read_log(folder: Path) -> list[dict]:
 
 
 class Sitting:
-    """One sitting of one try of one run. `send` makes a model request, `searcher(ledger)` gives the web search, `sites` are blocked,
-    `guard()` lists what has changed in the frozen copy (empty = nothing)."""
+
 
     def __init__(self, *, folder: Path, state: dict, save_state, run_id: str, record: dict, sites: set[str], send, searcher, settings,
                  embedder, api_key: str, guard=lambda: []) -> None:
@@ -78,17 +59,16 @@ class Sitting:
         self.strong = gateway.resolve_model(PROVIDER, "strong")
         self.light = gateway.resolve_model(PROVIDER, "cheap")
         self.cache = read_json(folder / "answers.json", {"llm": {}, "search": {}})
-        self.answered: dict[str, int] = {}         # how many answers each identical request has had in this sitting
-        self.stop = ""                             # why nothing more may be sent
-        self.guard, self.changed = guard, []       # what was found changed in the frozen copy
-        self.daily: set[str] = set()               # models whose free limit for today is reached
+        self.answered: dict[str, int] = {}
+        self.stop = ""
+        self.guard, self.changed = guard, []
+        self.daily: set[str] = set()
         self.strong_failure = ""
         self.job: dict = {}
         self.graph = self.order = None
         self.started = time.monotonic()
         self.before = record.get("seconds", 0.0)
 
-    # ---------- the record of this try ----------
 
     def elapsed(self) -> float:
         return round(self.before + time.monotonic() - self.started, 1)
@@ -97,12 +77,12 @@ class Sitting:
         self.folder.mkdir(parents=True, exist_ok=True)
         with (self.folder / "requests.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S")} | entry) + "\n")
-        self.record["seconds"] = self.elapsed()           # kept up to date, so a killed process loses no time
+        self.record["seconds"] = self.elapsed()
         self.save_state()
 
     def refuse(self, reason: str) -> LLMError:
         self.stop = self.stop or reason
-        return LLMError(f"The comparison runner stopped the run ({self.stop}).", "stopped")     # a kind nothing retries or falls back from
+        return LLMError(f"The comparison runner stopped the run ({self.stop}).", "stopped")
 
     def check_copy(self) -> None:
         """Stop everything if the frozen copy is no longer as recorded."""
@@ -111,7 +91,6 @@ class Sitting:
             if self.changed:
                 self.stop = "changed"
 
-    # ---------- the model ----------
 
     async def ask(self, schema, **kwargs):
         """Remember which step a request belongs to: the answer's class name, plus the area."""
@@ -139,7 +118,7 @@ class Sitting:
         entry = {"step": step, "model": model}
         self.check_copy()
         if not self.stop:
-            if kind in core.STRONG_STEPS and model != self.strong:        # the app is about to fall back
+            if kind in core.STRONG_STEPS and model != self.strong:
                 self.stop = "no_connection" if self.strong_failure == "connection" else core.FELL_BACK
             elif model not in (self.strong, self.light) or (model == self.strong and kind not in core.STRONG_STEPS):
                 self.stop = "wrong_model"
@@ -149,7 +128,7 @@ class Sitting:
 
         same = hashlib.sha256(json.dumps([model, request["messages"], request["thinking"], request["max_tokens"]],
                                          ensure_ascii=False).encode()).hexdigest()
-        number = self.answered.get(same, 0)                   # only answers count: a busy reply takes no place
+        number = self.answered.get(same, 0)
         saved = self.cache["llm"].get(same, [])
         if number < len(saved):
             self.answered[same] = number + 1
@@ -162,7 +141,7 @@ class Sitting:
             daily = model in self.daily or (err.retry_after or 0) >= 3600
             self.log(entry | {"ok": False, "kind": "daily_limit" if daily else err.kind, "status": err.status})
             if daily:
-                raise self.refuse("daily_limit") from None            # stop now: no wait, no retry, no light model
+                raise self.refuse("daily_limit") from None
             if err.kind == "auth":
                 raise self.refuse("bad_key") from None
             if model == self.strong:
@@ -176,12 +155,10 @@ class Sitting:
         self.log(entry | {"ok": True, "seconds": result.seconds, "tokens_out": result.tokens_out, "finish": result.finish_reason})
         return result
 
-    # ---------- web search ----------
 
     def search_for(self, ledger) -> "_Search":
         return _Search(self, self.searcher(ledger))
 
-    # ---------- the database stand-in ----------
 
     @asynccontextmanager
     async def session(self):
@@ -204,10 +181,9 @@ class Sitting:
         return SimpleNamespace(
             update_job=update_job, save_graph=save_graph, set_roadmap_status=ignore, merge_plan=ignore, save_outline=ignore,
             save_details=ignore, save_learner_profile=ignore, save_market_snapshot=ignore, set_concept_priority=ignore, save_partial=ignore,
-            load_latest_market_snapshot=ignore,               # no snapshot is shared between runs: 3 runs must be 3 runs
+            load_latest_market_snapshot=ignore,
             format_error=real_repo.format_error, RoadmapHasWork=real_repo.RoadmapHasWork)
 
-    # ---------- the run ----------
 
     def install(self):
         """Put the stand-ins in place; returns a function that puts the real things back."""
@@ -225,7 +201,7 @@ class Sitting:
                  (litellm, "acompletion", self.completion)]
         old = [(target, name, getattr(target, name)) for target, name, _ in swaps]
         variables = {name: os.environ.get(name) for name in ("STUDYGRAPH_ZERO_BUDGET", "STUDYGRAPH_TEST_FAIL_MODULE")}
-        os.environ["STUDYGRAPH_ZERO_BUDGET"] = "supadata"                 # no transcript credit can be spent
+        os.environ["STUDYGRAPH_ZERO_BUDGET"] = "supadata"
         os.environ.pop("STUDYGRAPH_TEST_FAIL_MODULE", None)
         self.real_ask, self.real_completion = structured._ask, litellm.acompletion
         for target, name, value in swaps:
@@ -243,7 +219,7 @@ class Sitting:
     async def run(self) -> tuple[str, str]:
         """Make this sitting. Returns (status, reason) and writes them into the try's record."""
         self.record["sittings"] = self.record.get("sittings", 0) + 1
-        self.record.update(status=core.PAUSED, reason="interrupted")        # what stays if the process is killed
+        self.record.update(status=core.PAUSED, reason="interrupted")
         self.save_state()
         remaining = DEADLINES[self.planner] - self.before
         if remaining <= 0:
@@ -258,7 +234,7 @@ class Sitting:
             undo()
             self.record["seconds"] = self.elapsed()
             self.save_state()
-        self.check_copy()                                       # a change during the last request: the plan is not accepted yet
+        self.check_copy()
         error = self.job.get("error")
         status, reason = core.outcome(self.stop, self.job.get("status"), real_repo.split_error(error)[0] if error else None)
         if status == core.FINISHED:
@@ -296,12 +272,12 @@ class _Search:
         if s.state.get("tavily_used", 0) + credits > core.TAVILY_CAP:
             s.stop = "tavily_limit"
             raise ProviderFailed("the comparison's web-search limit is reached")
-        s.state["tavily_used"] = s.state.get("tavily_used", 0) + credits        # counted before sending: never over the limit
+        s.state["tavily_used"] = s.state.get("tavily_used", 0) + credits
         s.save_state()
         try:
             results = await self.inner.search(query, max_results)
         except ProviderFailed:
-            s.stop = "search_failed"                  # the app would go on without sources, and this run would not be comparable
+            s.stop = "search_failed"
             raise
         kept = [r for r in results if not core.is_blocked(r.url, s.sites)]
         s.cache["search"][query] = [r.model_dump() for r in kept]
@@ -312,8 +288,7 @@ class _Search:
 
 async def run_next(folder: Path, *, sites: set[str], send, searcher, settings, embedder, api_key: str, guard=lambda: [],
                    say=print) -> str:
-    """Make runs in the fixed order until all 12 are settled or something stops it. Returns "complete", "stuck", "changed" or the
-    status that stopped it."""
+
     state_file = folder / "state.json"
     state = read_json(state_file, {"tavily_used": 0, "runs": {}})
 
@@ -330,7 +305,7 @@ async def run_next(folder: Path, *, sites: set[str], send, searcher, settings, e
             say(f"STOP: {run_id[6:]} fell back {core.MAX_TRIES} times. No further run is made until this is decided.")
             return "stuck"
         changed = guard()
-        if changed:                                     # no new try is started in a copy that is not as recorded
+        if changed:
             say(core.WHY_PAUSED["changed"])
             for line in changed:
                 say(f"  {line}")

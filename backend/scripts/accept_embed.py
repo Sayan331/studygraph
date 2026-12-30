@@ -31,7 +31,6 @@ SECONDS_PER_VIDEO_HOUR_LIMIT = 25.0
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
-# ---- pure helpers (unit-tested in tests/test_acceptance_tools.py) ----
 
 def parse_cpu_times(proc_stat: str) -> dict[str, int]:
     """The first line of /proc/stat ('cpu  user nice system idle iowait irq softirq steal ...') as a dict of tick counts."""
@@ -64,7 +63,7 @@ def peak_memory_mb() -> float:
     except OSError:
         pass
     import resource                         # Unix only, so imported here: the module must still import on a Windows PC (the tests run there)
-    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)   # KB on Linux
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
 
 
 def evaluate(runs: list[dict]) -> dict:
@@ -80,7 +79,6 @@ def evaluate(runs: list[dict]) -> dict:
     }
 
 
-# ---- the measurement ----
 
 def read_cpu_times() -> dict[str, int]:
     return parse_cpu_times(Path("/proc/stat").read_text())

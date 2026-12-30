@@ -1,23 +1,4 @@
-"""
-run_migration.py - apply one SQL migration file to the Supabase database, after showing it.
 
-Why this file exists:
-- Migrations used to be pasted into the Supabase SQL editor by hand. This does
-  the same thing from the terminal, but first prints the exact SQL and asks you to confirm.
-- It connects with DATABASE_URL from backend/.env (the same setting the server uses). The URL
-  is never printed, and is masked if a database error happens to contain it.
-
-Run from backend/ with the venv active:
-    python -m scripts.run_migration 003            (or the full file name)
-    python -m scripts.run_migration 003 --yes      (skip the question: only when you already
-                                                    approved this exact file)
-
-Things to know:
-- Nothing records which migrations already ran. 001 and 002 have run; do NOT run them again.
-  A migration that is not safe to repeat (like adding a column) fails harmlessly if repeated,
-  because each file wraps its work in begin/commit and Postgres rolls the whole thing back.
-- Only files inside backend/migrations/ can be applied (a number or a name, never a path).
-"""
 import asyncio
 import sys
 from pathlib import Path
@@ -52,7 +33,7 @@ async def apply(path: Path) -> None:
     sql = path.read_text(encoding="utf-8")
     conn = await connect()
     try:
-        await conn.execute(sql)   # no arguments = simple protocol, which allows several statements
+        await conn.execute(sql)
     finally:
         await conn.close()
 

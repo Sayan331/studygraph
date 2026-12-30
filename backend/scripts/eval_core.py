@@ -1,31 +1,13 @@
-"""
-eval_core.py - the arithmetic of the evaluation: matching concepts to a gold list, and the numbers computed from a finished roadmap.
 
-Why this file exists: these are pure functions (no database, no network), so they can be tested exactly. `run_eval.py` does the reading and writing.
-
-How a generated concept is matched to a gold concept:
-  1. Exact: a gold name or alias equals the generated title, after lower-casing and removing punctuation. A part in brackets counts as
-     its own name, so "Retrieval-Augmented Generation (RAG)" matches both "retrieval augmented generation" and "rag".
-  2. Otherwise by meaning: the local embedding model compares "name. aliases. description" with "title. description. key terms".
-  Pairs are taken best first, and each gold and each generated concept is used at most once. A suggestion is only a suggestion:
-  a person confirms or corrects every row in the review file, and the reported recall comes from those verdicts.
-
-How recall is scored:
-  - Every gold concept has a tier: "core" (found in both of its sources) or "extended" (found in one).
-  - The headline is core recall; full recall (both tiers) is reported beside it, with the number of concepts in the roadmap.
-  - In the review, one generated concept may be given to several gold concepts, if it really teaches each one.
-  - The totals and tiers come from the gold list, never from the review file, which must have each gold concept exactly once.
-"""
 import math
 import random
 import re
 from dataclasses import dataclass, field
 
-# Similarity of the local embedding model (bge-small: related texts around 0.8, unrelated around 0.45). Not calibrated for this use: every row is reviewed.
 TIERS = ("core", "extended")
-SIMILAR = 0.80          # "similar": suggested, and counted in the provisional number
-WEAK = 0.65             # "weak": shown as a suggestion, not counted until confirmed
-GOOD_COVERAGE = 2.0     # the judge's scale: 2 = explains the concept reasonably
+SIMILAR = 0.80
+WEAK = 0.65
+GOOD_COVERAGE = 2.0
 ALTERNATIVES = 3
 
 
@@ -49,10 +31,10 @@ class Concept:
 @dataclass
 class Match:
     gold: Gold
-    slug: str = ""                  # '' = no suggestion
-    method: str = "none"            # exact | similar | weak | none
+    slug: str = ""
+    method: str = "none"
     similarity: float = 0.0
-    alternatives: list[tuple[str, float]] = field(default_factory=list)      # (slug, similarity), best first
+    alternatives: list[tuple[str, float]] = field(default_factory=list)
 
 
 def parse_gold(data: dict) -> list[Gold]:
@@ -124,11 +106,7 @@ def match(gold: list[Gold], concepts: list[Concept], gold_vectors: list[list[flo
 
 
 def recall(rows: list[dict], concepts: list[Concept], gold: list[Gold]) -> dict:
-    """Recall from the review rows ({gold_id, suggested_slug, method, verdict}) against the gold list.
 
-    verdict: 'y' = the suggestion is right; 'n' = no generated concept covers it; a slug or title = that one covers it; '' = not reviewed
-    (counted only for 'exact' and 'similar' suggestions, and the result is then marked as provisional).
-    """
     by_name = {c.slug.lower(): c.slug for c in concepts} | {normalise(c.title): c.slug for c in concepts}
     matched: dict[str, str] = {}
     missed, unreviewed, problems = [], 0, []
@@ -173,12 +151,12 @@ def recall(rows: list[dict], concepts: list[Concept], gold: list[Gold]) -> dict:
 
 
 def order_violations(positions: dict[str, int], prerequisites: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Prerequisite edges (learn first, learn after) that the study order gets wrong. A concept missing from the order counts as wrong."""
+
     return [(a, b) for a, b in prerequisites if a not in positions or b not in positions or positions[a] >= positions[b]]
 
 
 def coverage(steps: list[dict]) -> dict:
-    """steps: {slug, built, segments (shown to the learner), has_article}. A concept is covered by a shown segment the judge scored 2 or more."""
+
     total = len(steps)
     video = [s for s in steps if any(g["coverage"] >= GOOD_COVERAGE for g in s["segments"])]
     rest = [s for s in steps if s not in video]
@@ -197,10 +175,7 @@ def _union_seconds(ranges: list[tuple[float, float]]) -> float:
 
 
 def watch_time(segments: list[dict], durations: dict[str, int | None], relevant: set[str] = frozenset()) -> dict:
-    """Minutes to watch the shown segments (a stretch shared by several concepts counts once) against watching videos in full.
 
-    Two baselines: only the videos the path uses (`saved_share`, the cautious one), and every video that had a good segment for some concept
-    (`saved_share_vs_all_relevant`). Videos of unknown length are left out and counted."""
     ranges: dict[str, list[tuple[float, float]]] = {}
     for s in segments:
         ranges.setdefault(s["youtube_id"], []).append((s["start_s"], s["end_s"]))
@@ -219,7 +194,7 @@ COUNTS = ("llm_calls", "strong_calls", "failed_calls", "tokens_out", "thinking_t
 
 
 def cost(jobs: list[dict]) -> dict:
-    """jobs: {kind, status, seconds, counts}. Totals cover every job, failed ones too (they spent); time covers finished jobs only."""
+
     totals = {k: sum(int(j["counts"].get(k) or 0) for j in jobs) for k in COUNTS}
     done = [j for j in jobs if j["status"] == "done"]
     return {"jobs": len(jobs), "jobs_not_done": len(jobs) - len(done), "seconds_of_done_jobs": sum(int(j["seconds"]) for j in done),

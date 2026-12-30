@@ -1,33 +1,4 @@
-"""
-import_roadmap.py - checks a hand-written roadmap, shows what importing it would change, imports it, and goes back a version.
 
-Why this file exists: before a hand-written roadmap goes near the database, every video id, timestamp, link and reference in it is checked, and it
-is searched for private details, because the roadmap will be public. Importing again updates the stored roadmap by concept id, so ticks are kept.
-
-Run from backend/:
-    python -m scripts.import_roadmap stage-*.json                   check and preview; writes nothing
-    python -m scripts.import_roadmap stage-*.json --import --owner EMAIL   (--owner only the first time)
-    python -m scripts.import_roadmap --back                         show the version imported before this one
-    python -m scripts.import_roadmap --publish                      anybody may read it (asks first)
-    python -m scripts.import_roadmap --unpublish                    only its owner may read it again (asks first); ticks are kept
-    python -m scripts.import_roadmap --confirm "https://..."        a link you opened yourself
-    python -m scripts.import_roadmap --confirm VIDEO_ID START END   a video stretch you watched; or VIDEO_ID whole, or VIDEO_ID views
-    python -m scripts.import_roadmap --confirm-report NAME.report.txt   everything that report asks you to check
-Confirmed items are kept in hand-checked.txt in the same folder and are not listed again. A "must fix" problem cannot be confirmed away.
-Files are names inside the private roadmap folder next to the repo (../studygraph-private/roadmap/). A file anywhere else is refused, so a roadmap
-can never end up in the public repo by accident. The same folder must hold private-terms.txt (one word or phrase per line that must not appear in
-the file: names, email, project names). It is kept there and not in this code, which is public.
-
-A public roadmap stays public when imported again (or taken back a version): the preview says that everyone sees the change at once.
-
-The files given together are the whole roadmap: a concept stored but in none of them would be hidden, after you agree. Writing needs migration 013
-and happens in one transaction. Nothing is written to the tables other roadmaps search (videos, transcripts, judge scores).
-
-It writes beside the files: NAME.report.txt (everything), NAME.must-fix.txt (to paste back to whoever writes the file), NAME.preview.txt and
-NAME.low-views.txt. NAME is "combined" for several files.
-Cost: 1 YouTube unit per 50 different videos.
-Exit code: 0 nothing must be fixed, 1 something must be fixed, 2 it did not run.
-"""
 import asyncio
 import re
 import sys
@@ -79,7 +50,6 @@ def private_terms(folder: Path) -> list[str]:
     return terms
 
 
-# ---------- confirmed by hand ----------
 
 def read_confirmed(folder: Path) -> tuple[set[str], list[str]]:
     """The confirmed keys, and any line that is not one (so a typing mistake does not pass unnoticed)."""
@@ -125,7 +95,7 @@ def confirm_key(args: list[str]) -> str:
 
 
 def keys_in_report(text: str) -> tuple[list[str], int]:
-    """(keys of everything the report asks to check, how many of its lines cannot be confirmed). Only the two "look at this" parts are read."""
+
     keys, others, part = [], 0, ""
     for line in text.splitlines():
         if not line.startswith("- "):
@@ -151,9 +121,9 @@ class Result:
     hours: list[checks.Hours]
     videos: int = 0
     links: int = 0
-    data: dict | None = None                                # the roadmap as read (several files merged into one)
-    facts: dict[str, checks.VideoFacts] | None = None       # None = YouTube could not be asked
-    origins: dict[str, str] = field(default_factory=dict)   # which file each concept and module came from, when there are several
+    data: dict | None = None
+    facts: dict[str, checks.VideoFacts] | None = None
+    origins: dict[str, str] = field(default_factory=dict)
     low_views: list[checks.LowViews] = field(default_factory=list)
 
 
@@ -195,7 +165,7 @@ async def run_check(source: str | list[tuple[str, str]], terms: list[str], *, yo
             try:
                 items = await youtube.video_items(ids, "snippet,contentDetails,status,statistics")
                 facts = {item["id"]: facts_from(item) for item in items}
-            except (YouTubeError, BudgetExceeded) as exc:          # both messages are written to be safe to show
+            except (YouTubeError, BudgetExceeded) as exc:
                 facts, why_not = None, str(exc)
     checks.check_videos(roadmap, facts, report, why_not)
 
@@ -206,7 +176,6 @@ async def run_check(source: str | list[tuple[str, str]], terms: list[str], *, yo
                   low_views=checks.low_views(roadmap, facts or {}, confirmed))
 
 
-# ---------- writing the results ----------
 
 def _line(finding: checks.Finding, origins: dict[str, str] | None = None) -> str:
     name = f" | {finding.title}" if finding.title else ""
@@ -292,14 +261,13 @@ def write_outputs(path: Path, result: Result) -> tuple[Path, Path]:
     if result.low_views:
         low.write_text(render_low_views(result), encoding="utf-8")
     else:
-        low.unlink(missing_ok=True)                       # an old list would be wrong now
+        low.unlink(missing_ok=True)
     return report_path, must_path
 
 
-# ---------- the preview ----------
 
 def render_preview(desired: Desired, changes: Changes, state: curated_repo.State, note: str, *, full: bool) -> str:
-    """What an import would do. `full` lists every item; otherwise the long lists are cut, but what would be HIDDEN is always listed."""
+
     title_of = {c["slug"]: c["title"] for c in desired.concepts}
     old_titles = {c["id"]: c["title"] for c in state.file["roadmap"]["concepts"]} if state.file else {}
     out = [f"PREVIEW: {desired.title}", note]
@@ -334,7 +302,6 @@ def render_preview(desired: Desired, changes: Changes, state: curated_repo.State
     return "\n".join(out) + "\n"
 
 
-# ---------- reading and writing the database ----------
 
 def version_file(result: Result, names: list[str]) -> dict:
     """What is saved with the roadmap: the file, and what YouTube said about its videos (so going back needs no network)."""
@@ -403,7 +370,7 @@ async def import_step(sessions, desired: Desired, file: dict, *, write: bool, ro
         return 0
     async with sessions() as session, session.begin():
         written, version = await curated_repo.apply_import(session, state.roadmap_id, owner_id, file, seen_version=state.version)
-    undo = ("To undo this import: python -m scripts.import_roadmap --back" if version > 1          # --back needs a version before this one
+    undo = ("To undo this import: python -m scripts.import_roadmap --back" if version > 1
             else "There is no earlier version to go back to.")
     print(f"Imported: roadmap {written}, version {version}. {undo}")
     return 0
@@ -480,12 +447,12 @@ async def publish_step(sessions, roadmap_id: str | None, public: bool) -> int:
 
 async def _check(folder: Path, source: str | list[tuple[str, str]], terms: list[str]) -> Result:
     confirmed, ignored = read_confirmed(folder)
-    from app.db.session import SessionLocal                  # imported here so the tests need no database
+    from app.db.session import SessionLocal
     from app.ingestion.ledger import DbLedger
     from app.settings import get_settings
 
     key = get_settings().youtube_api_key
-    ledger: Ledger = DbLedger(SessionLocal)                  # the one thing written: the day's YouTube unit count
+    ledger: Ledger = DbLedger(SessionLocal)
     youtube = YouTubeClient(key, ledger) if key else None
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True, max_redirects=5) as links:
@@ -505,7 +472,7 @@ async def _closing(work):
 
 
 def _sessions():
-    from app.db.session import SessionLocal                  # imported here so the tests need no database
+    from app.db.session import SessionLocal
     return SessionLocal
 
 
@@ -569,7 +536,7 @@ def _confirm(option: str, args: list[str], folder: Path | None = None) -> int:
 
 def main(argv: list[str]) -> int:
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")          # a title in any language must not crash the console
+        stream.reconfigure(encoding="utf-8", errors="replace")
     if argv[:1] in (["--confirm"], ["--confirm-report"]) and len(argv) > 1:
         try:
             return _confirm(argv[0], argv[1:])
@@ -577,7 +544,7 @@ def main(argv: list[str]) -> int:
             print(f"REFUSED: {exc}")
             return 2
     options, names = parse(argv)
-    switches = 0 if options is None else sum(options[k] for k in ("back", "publish", "unpublish"))   # each stands alone, without files
+    switches = 0 if options is None else sum(options[k] for k in ("back", "publish", "unpublish"))
     if options is None or switches > 1 or (not names and not switches) or (names and switches):
         print(USAGE)
         return 2
@@ -590,7 +557,7 @@ def main(argv: list[str]) -> int:
         terms = private_terms(ROADMAP_DIR)
         texts = [(p.name, p.read_text(encoding="utf-8-sig")) for p in paths]
         result = asyncio.run(_closing(_check(paths[0].parent, texts[0][1] if len(texts) == 1 else texts, terms)))
-        output = paths[0] if len(paths) == 1 else paths[0].with_name("combined.json")       # only its name is used, for the report files
+        output = paths[0] if len(paths) == 1 else paths[0].with_name("combined.json")
         report_path, must_path = write_outputs(output, result)
         print(render_report(result, " + ".join(p.name for p in paths), list_fine=False))
         print(f"Full report:       {report_path}")
@@ -608,7 +575,7 @@ def main(argv: list[str]) -> int:
     except UnicodeDecodeError:
         print("REFUSED: a file is not UTF-8 text. Save it as UTF-8.")
         return 2
-    except Exception as exc:                                             # the type only: a database error can quote the connection string
+    except Exception as exc:
         print(f"It could not finish ({type(exc).__name__}). Nothing was written.")
         return 2
 

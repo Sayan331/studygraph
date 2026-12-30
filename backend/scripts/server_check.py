@@ -1,10 +1,4 @@
-"""
-server_check.py - refuse to run a live proof against a server that is running old code.
 
-Usage inside a script: `from scripts.server_check import require_fresh_server; require_fresh_server(BASE)`.
-It reads GET /health (commit + fingerprint of uncommitted edits, taken when the server started) and compares it with the code on
-disk now. Different, or no fingerprint at all (a server from before this check existed), means: stop, restart the server.
-"""
 import json
 import sys
 import urllib.error

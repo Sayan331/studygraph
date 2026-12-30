@@ -31,9 +31,9 @@ from pathlib import Path
 
 from sqlalchemy import event, text
 
-JOB_DEADLINE_SECONDS = 15 * 60       # the job deadline the server enforces
-DISTANCE_SHARE_LIMIT = 0.10          # at most this share of the elapsed time may be extra time caused by the distance to the database
-LOCAL_ROUND_TRIP_S = 0.003           # what one query costs when the database is in the same city
+JOB_DEADLINE_SECONDS = 15 * 60
+DISTANCE_SHARE_LIMIT = 0.10
+LOCAL_ROUND_TRIP_S = 0.003
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
@@ -103,7 +103,7 @@ async def run(roadmap_id: str, wanted_module: str | None, provider: str, api_key
         owner = await owner_of(session, roadmap_id)
         module_id, title = await pick_module(session, roadmap_id, wanted_module)
         before = await repo.module_progress(session, roadmap_id, module_id)
-    meter.statements, meter.seconds = 0, 0.0                      # count only the job itself
+    meter.statements, meter.seconds = 0, 0.0
 
     async with SessionLocal() as session, session.begin():
         job_id = await repo.create_fill_job(session, UUID(roadmap_id), str(owner), kind="run_roadmap")

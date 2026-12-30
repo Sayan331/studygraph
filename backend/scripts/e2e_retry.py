@@ -1,15 +1,4 @@
-"""
-e2e_retry.py - prove "failed job -> partial work kept -> retry resumes" live, through the real HTTP API.
 
-Why this file exists:
-- Unit tests fake everything; this shows the real chain once: a job that fails on purpose, what is left in
-  the database, and a retry that builds only what was missing.
-Start the server with a deliberate failure (see app/testing_hooks.py), from backend/ with the venv active:
-    set STUDYGRAPH_TEST_FAIL_MODULE=3:2        (cmd; module 3 fails its first two details calls)
-    uvicorn app.main:app
-then run:  python -m scripts.e2e_retry
-It makes exactly one job and one retry; no loops. The key comes from backend/.env.dev and is never printed.
-"""
 import json
 import time
 

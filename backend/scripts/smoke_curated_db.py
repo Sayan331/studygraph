@@ -1,14 +1,4 @@
-"""
-smoke_curated_db.py - the curated importer's real SQL on the real database server, on COPIES of the tables, and rolled back.
 
-Why this file exists: the unit tests cannot show that ticks survive an update, that a removed concept is hidden and comes back, or that the lock
-and the changed queries are valid SQL. This does, before migration 013 has been applied and without applying it:
-- Inside one transaction that is always rolled back, it makes TEMPORARY copies of the roadmap tables. Postgres looks in temporary tables first,
-  so the app's own SQL uses the copies. The live tables are only read from and never locked against the site.
-- It runs migration 013's real SQL on the copies, and at the end its real undo.
-- The copies get the same "delete cascades" as the real tables, so a tick would be lost if the importer ever deleted a concept.
-Made-up content only. No quota is used. Run from backend/:  python -m scripts.smoke_curated_db   (exit 1 if a check fails)
-"""
 import asyncio
 import re
 import sys
@@ -30,7 +20,7 @@ COPIED = ("roadmaps", "modules", "concepts", "concept_edges", "path_steps", "pro
 CASCADES = (("modules", "roadmap_id", "roadmaps"), ("concepts", "roadmap_id", "roadmaps"), ("concepts", "module_id", "modules"),
             ("concept_edges", "source_id", "concepts"), ("concept_edges", "target_id", "concepts"), ("path_steps", "concept_id", "concepts"),
             ("progress", "concept_id", "concepts"), ("progress", "roadmap_id", "roadmaps"))
-SHARED = ("resources", "transcript_chunks", "segment_judgements", "market_snapshots")       # what other roadmaps search
+SHARED = ("resources", "transcript_chunks", "segment_judgements", "market_snapshots")
 FAILURES: list[str] = []
 
 
@@ -41,7 +31,7 @@ def check(name: str, ok: bool, detail: object = "") -> None:
 
 
 def statements(sql: str) -> list[str]:
-    """The migration's statements for the temporary copies: no comments, no begin/commit, `public.` pointed at the temporary schema."""
+
     code = "\n".join(re.sub(r"--.*", "", line) for line in sql.splitlines()).replace("public.", "pg_temp.")
     return [s.strip() for s in code.split(";") if s.strip() and s.strip() not in ("begin", "commit")]
 
@@ -71,7 +61,7 @@ async def make_copies(session, sql: str) -> set[str]:
     for table, column, parent in CASCADES:
         await session.execute(text(f"alter table pg_temp.{table} add foreign key ({column}) references pg_temp.{parent}(id) on delete cascade"))
     before = await columns(session, "pg_temp%")
-    if "roadmaps.origin" in before:                                   # 013 has been applied since: the copies already have it
+    if "roadmaps.origin" in before:
         await session.execute(text("create temporary table roadmap_versions (like public.roadmap_versions including all) on commit drop"))
     else:
         for statement in statements(sql):
@@ -205,7 +195,7 @@ async def the_lock(factory, user: str, rid: str) -> None:
         try:
             await access.require_writable(session, UUID(rid), user)
             check("agents and edits are refused (403)", False, "allowed")
-        except Exception as exc:                                                    # HTTPException
+        except Exception as exc:
             check("agents and edits are refused (403)", getattr(exc, "status_code", None) == 403, exc)
         check("planning it again is refused", await repo.has_saved_work(session, UUID(rid)))
         check("the current screens do not serve it",
@@ -230,7 +220,7 @@ async def the_lock(factory, user: str, rid: str) -> None:
         check("the overview computes the hours: four 9-minute stretches, nothing marked Interview first",
               (overview.time.video_minutes, overview.time.practice_minutes, overview.interview_time.video_minutes,
                overview.stages[0].outcome, [m.interview_ids for m in overview.stages[0].modules]) == (36, 0, 0, "Explain it.", [[], []]), overview)
-    async with factory() as session, session.begin():                              # a generated roadmap must behave as before
+    async with factory() as session, session.begin():
         other = str(uuid4())
         await session.execute(text("""insert into roadmaps (id, user_id, title, topics, status) values
                                       (cast(:r as uuid), cast(:u as uuid), 'Generated', cast(:t as text[]), 'ready')"""), {"r": other, "u": user, "t": ["x"]})
@@ -290,7 +280,7 @@ async def across_stages(factory, user: str) -> None:
         public = await curated_view_repo.load_stage(session, UUID(rid), "two", None)
         check("flagged as a sample, anybody may read it, with nothing ticked", public is not None and public.roadmap.progress.done == 0, public)
     async with factory() as session, session.begin():
-        await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})       # later checks count the others
+        await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})
 
 
 async def a_stage_added_later(factory, user: str) -> None:
@@ -318,11 +308,11 @@ async def a_stage_added_later(factory, user: str) -> None:
     check("both ticks are still there, on the same rows: 2 of 6 done",
           (set(summary.done_concept_ids), summary.done, summary.total) == (set(ids.values()), 2, 6), summary)
     async with factory() as session, session.begin():
-        await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})       # later checks count the others
+        await session.execute(text("delete from roadmaps where id = cast(:r as uuid)"), {"r": rid})
 
 
 async def publishing(factory, owner: str) -> None:
-    """Publish and unpublish through the command, with the owner, a visitor who ticks, a second signed-in learner and a signed-out stranger."""
+
     print("\n-- public and private again, with other people")
     visitor, second = str(uuid4()), str(uuid4())
     rid, _ = await import_file(factory, None, owner, fakes.file_of(fakes.roadmap(title="Public roadmap")))
@@ -367,7 +357,7 @@ async def publishing(factory, owner: str) -> None:
         check("each learner sees only their own ticks",
               done == {"owner": ({ids["c1"]},) * 2, "visitor": ({ids["c2"], ids["c3"]},) * 2, "second": (set(), set())}, done)
 
-        async with factory() as session, session.begin():                          # the owner's job must not show in anybody else's list
+        async with factory() as session, session.begin():
             await session.execute(text("""insert into jobs (id, user_id, roadmap_id, kind, status, stage)
                                           values (gen_random_uuid(), cast(:u as uuid), cast(:r as uuid), 'generate', 'failed', 'x')"""),
                                   {"u": owner, "r": rid})
@@ -404,7 +394,7 @@ async def publishing(factory, owner: str) -> None:
         await tick(visitor, "c3", False)
         check("a visitor who unticked everything no longer lists it", (await mine(visitor)).get(road) is None)
 
-        async with factory() as session, session.begin():                          # the generated sample follows the same rule
+        async with factory() as session, session.begin():
             sample, module = str(uuid4()), str(uuid4())
             await session.execute(text("""insert into roadmaps (id, user_id, title, topics, status, is_sample) values
                                           (cast(:r as uuid), cast(:u as uuid), 'Generated sample', cast(:t as text[]), 'ready', true)"""),
@@ -421,7 +411,7 @@ async def publishing(factory, owner: str) -> None:
               hidden and listed is not None and (listed.done, listed.curated) == (1, False) and (await mine(owner)).get(UUID(sample)) is None, listed)
     finally:
         script._agreed = real
-        async with factory() as session, session.begin():                          # later checks count the others
+        async with factory() as session, session.begin():
             await session.execute(text("delete from roadmaps where title in ('Public roadmap', 'Generated sample')"))
 
 
@@ -436,7 +426,7 @@ async def the_command(factory, user: str, folder: Path) -> None:
 
     def agreed(question):
         answers.append(question)
-        return len(answers) > 1 and "HIDES" not in question          # "no" to the first question, "no" to hiding
+        return len(answers) > 1 and "HIDES" not in question
 
     script._agreed, curated_repo.user_id_for_email = agreed, one_account
     try:
@@ -500,7 +490,7 @@ async def many_versions_and_a_big_one(factory, user: str, rid: str) -> None:
 async def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sql = MIGRATION.read_text(encoding="utf-8")
-    user = str(uuid4())                                               # the copies have no link to the accounts table
+    user = str(uuid4())
     folder = Path(__file__).resolve().parent / "output"
     folder.mkdir(exist_ok=True)
     async with engine.connect() as conn:

@@ -1,16 +1,4 @@
-"""
-env_check.py - lists every variable NAME that .env.example expects and whether your env file has it: "set", "empty" or "missing". It NEVER prints a value.
 
-Why this file exists: to answer "is my configuration complete?" without opening `.env` (an open file can show every key in a screenshot or a screen share).
-Values are read only to tell empty from set, and are never printed, logged or kept: the output is built from names and three words.
-  set      the name is in the file and has a value
-  empty    the name is in the file but nothing follows the "="  (fine for optional ones such as ALLOWED_EMAILS or SERPER_API_KEY; not for DATABASE_URL)
-  missing  the name is not in the file at all
-Names found in your file that .env.example does not know are listed after the table (a typo shows up there).
-Run from backend/:   python -m scripts.env_check              (checks .env)
-                     python -m scripts.env_check .env.dev     (checks another file in backend/)
-It reads files only: it does not load them into the process, and it does not look at the shell's environment variables.
-"""
 import re
 import sys
 from pathlib import Path
@@ -20,18 +8,18 @@ NAME_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
 
 
 def _has_value(raw: str) -> bool:
-    """True if what follows the '=' is a real value. Quotes alone ("" or '') and a trailing '  # comment' do not count as a value."""
+
     raw = raw.strip()
     if raw[:1] in ("'", '"'):
         quote = raw[0]
         end = raw.find(quote, 1)
-        return end > 1                                   # "" -> empty, "x" -> set
-    raw = re.split(r"(?:^|\s+)#", raw, maxsplit=1)[0].strip()      # a '#' at the start, or after a space, begins a comment
+        return end > 1
+    raw = re.split(r"(?:^|\s+)#", raw, maxsplit=1)[0].strip()
     return raw != ""
 
 
 def read_names(path: Path) -> dict[str, bool]:
-    """name -> has a value. Comment lines, blank lines and lines that are not NAME=... are skipped. The value itself is not returned."""
+
     found: dict[str, bool] = {}
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if line.lstrip().startswith("#"):

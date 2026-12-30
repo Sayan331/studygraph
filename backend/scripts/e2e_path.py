@@ -1,12 +1,4 @@
-"""
-e2e_path.py - build the ordered path of ONE already-resolved module through the real HTTP API, once, and print it.
 
-SPENDS: one educator LLM call (cheap tier for Gemini, `educator_tier` in models.yaml). No Supadata credits, no YouTube units.
-Needs migration 008 applied and the server running on the CURRENT code (the script refuses a stale server).
-One job, no retries. Prints the job counts (incl. educator_vetoes and educator_veto_rate_percent) and then GET /roadmaps/{id}/path:
-per step the segments (video, start-end, score, one-sentence summary), follow-ups, gap flag, why_next and any vetoed segment with reason.
-Run from backend/:  python -m scripts.e2e_path [--module N] [--max-minutes 10]
-"""
 import json
 import sys
 import time

@@ -1,14 +1,4 @@
-"""
-try_architect.py - run profiler -> market analyst -> architect on one topic, by hand.
 
-Run from backend/ with the venv active:  python -m scripts.try_architect
-Prints progress while the architect works (outline, then details per module), then the
-concept graph in study order, and saves the full JSON to scripts/output/.
-Pick "anthropic" as the provider to compare Claude with Gemini on the same input.
-Also asks which tier writes the module details (strong / cheap) so the two can be compared.
-If the run fails part-way, the finished work is saved to scripts/output/architect_partial_*.json
-and the next run with the same answers resumes from it instead of starting again.
-"""
 import asyncio
 import json
 from pathlib import Path

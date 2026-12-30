@@ -1,16 +1,4 @@
-"""
-smoke_resolver_db.py - runs the whole resolve_module pipeline against the REAL database with fake outside services, and rolls it all back.
 
-Why this file exists: the resolver is unit-tested with in-memory fakes; this proves the production SQL (loading a module, saving the catalogue,
-candidates, chunks, judgements, segments) works on Supabase before any credit is spent.
-What is real: database, local embedder. What is fake: YouTube (a few made-up videos on a made-up channel), transcripts (fixtures), the judge (a
-keyword rule, no LLM call), and the ledger (in memory, so no quota rows are touched).
-Safety: it works only on rows it creates itself (a throw-away user, roadmap, module and videos), everything runs inside one transaction that is
-never committed (scripts/rollback_only.py), and its store refuses to write for any other roadmap. It never picks up or edits an existing roadmap.
-Afterwards it checks through a fresh connection that its rows are gone and the public sample's path is byte for byte what it was.
-
-Run from backend/ with the venv active (the server need not run):  python -m scripts.smoke_resolver_db     (exit code 1 if any check fails)
-"""
 import asyncio
 import sys
 from uuid import uuid4
@@ -47,7 +35,7 @@ def check(label: str, ok: bool, seen=None) -> None:
 
 
 class OwnRowsStore(DbResolveStore):
-    """The production store, limited to this run's rows: it writes only for its own roadmap and retrieves only its own videos' chunks."""
+
 
     def __init__(self, session_factory, roadmap_id: str, video_prefix: str) -> None:
         super().__init__(session_factory)
@@ -151,7 +139,7 @@ async def main() -> None:
             check("a second run buys and judges nothing", (again["transcripts_fetched"], again["judge_calls"]) == (0, 0),
                   (again["transcripts_fetched"], again["judge_calls"]))
 
-        async with engine.connect() as conn:                              # a fresh connection sees only what was really committed
+        async with engine.connect() as conn:
             left = (await conn.execute(text("""select (select count(*) from auth.users where id = cast(:u as uuid))
                         + (select count(*) from roadmaps where id = cast(:r as uuid))
                         + (select count(*) from resources where youtube_id like :y)

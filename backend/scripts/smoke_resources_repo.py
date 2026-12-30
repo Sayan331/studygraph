@@ -1,12 +1,4 @@
-"""
-smoke_resources_repo.py - proves the video-cache SQL works on the real database, then rolls everything back.
 
-Why this file exists: unit tests use a fake session, which cannot catch a wrong SQL cast or a pgvector detail.
-This script inserts a fake video with a fake transcript (real local embedder), reads it back, searches it, and
-ROLLS BACK, so no row is kept. No network quota is spent (YouTube and Supadata are not called).
-
-Run from backend/ with the venv active:  python -m scripts.smoke_resources_repo
-"""
 import asyncio
 
 from app.db import resources_repo as rr
@@ -50,7 +42,7 @@ async def main() -> None:
             for h in hits:
                 print(f"  {h['similarity']:.3f}  {h['start_s']:.0f}-{h['end_s']:.0f}s  {h['text'][:60]!r}")
         finally:
-            await session.rollback()                                # nothing is kept
+            await session.rollback()
     async with SessionLocal() as session:
         left = await session.execute(rr.text("select count(*) from resources where youtube_id = 'SMOKE_TEST_01'"))
         print("rows left after rollback:", left.scalar())

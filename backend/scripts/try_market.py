@@ -1,8 +1,4 @@
-"""
-try_market.py - run the market analyst by hand.
 
-Run from backend/ with the venv active:  python -m scripts.try_market
-"""
 import asyncio
 
 from app.agents.market_analyst import analyse

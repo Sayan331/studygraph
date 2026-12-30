@@ -1,10 +1,4 @@
-"""
-analyze_cap.py - read-only: was a chunk cut by the per-video cap? (no LLM calls, no credits, no YouTube units, writes nothing)
 
-For one concept of module 1 of the sample roadmap it replays retrieval and prints, for the chunks of one video inside a time window:
-their rank in the nearest-chunk pool, their cached judge verdict, and whether they survive (a) the old plain top-12 and (b) the
-current pool-200 + at-most-4-per-video rule. Usage: python -m scripts.analyze_cap "Tokens and Subword Tokenization" zduSFxRajkE 1350 1440
-"""
 import asyncio
 import sys
 
