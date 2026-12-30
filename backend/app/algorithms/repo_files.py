@@ -1,15 +1,4 @@
-"""
-repo_files.py - which files of a repository are read, and in what order (pure functions).
-
-Why this file exists:
-- A repository can hold tens of thousands of files and we may only look at a few: GitHub allows the whole server 60 requests an hour without a
-  token, and a model can only be given so much text. Code chooses; the model never asks for a file.
-- Files that hold keys, generated files, installed libraries and anything that is not text are never downloaded.
-- The order: what the learner pointed at, the README, a few settings and build files, up to two design documents, then the application's own
-  code, then other documents and settings. Tests, scripts, database migrations and generated files come last.
-- The code is taken a folder at a time, in turns, so one large folder cannot use up every place. A bigger folder gets more turns.
-- "ignore frontend/" in the learner's note removes that folder here, not only in the model's instructions.
-"""
+"""Choose repository files to read."""
 import math
 import re
 from dataclasses import dataclass
@@ -48,7 +37,6 @@ class TreeFile:
 
 
 def readable(path: str, size: int, max_bytes: int) -> bool:
-    """True if this file may be downloaded at all."""
     parts = path.split("/")
     name = parts[-1].lower()
     if any(part.lower() in SKIP_FOLDERS for part in parts[:-1]) or _SECRET_FILE.match(name) or name in LOCK_FILES:
@@ -63,7 +51,6 @@ def has_tests(paths: list[str]) -> bool:
 
 
 def focus_of(note: str) -> tuple[list[str], list[str]]:
-    """(paths the learner points at, paths they ask us to ignore), from their free-text note."""
     ignored: list[str] = []
     rest = note
     for match in _IGNORE.finditer(note):
@@ -108,8 +95,7 @@ _DOC_LAST = re.compile(r"(?i)licen[sc]e|code_of_conduct|contributing|changelog|s
 
 
 def _spread(files: list[TreeFile], most: int) -> list[TreeFile]:
-    """The first `most` of the application's code, in the order it is read: entry points near the top, then folders take turns, a bigger
-    folder more often (but not in proportion, or one folder of long files would take every place), its longest file first."""
+    """Select code files in a balanced reading order."""
     entries = sorted((f for f in files if f.path.count("/") <= 2 and f.path.lower().rsplit("/", 1)[-1].split(".")[0] in ENTRY_NAMES),
                      key=lambda f: (f.path.count("/"), -f.size, f.path))[:ENTRIES_FIRST]
     first = {f.path for f in entries}
@@ -130,7 +116,6 @@ def _spread(files: list[TreeFile], most: int) -> list[TreeFile]:
 
 
 def pick(files: list[TreeFile], note: str, *, max_files: int, max_bytes: int) -> list[TreeFile]:
-    """The files to read, in the order they matter."""
     wanted, ignored = focus_of(note)
     kinds: dict[str, list[TreeFile]] = {kind: [] for kind in ORDER}
     for f in files:

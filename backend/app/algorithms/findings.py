@@ -1,12 +1,4 @@
-"""
-findings.py - checks what a model says it found in a project (pure functions).
-
-Why this file exists:
-- A model can name a file that does not exist or "quote" words that were never written. Every finding must point at words that really are in
-  the text we sent, or it is thrown away.
-- Code works out the line numbers itself and keeps its own copy of those lines, so what a learner sees is the project's text, not the model's.
-- A decision's name is model text: it keeps only what was done. The "why" must come as a quote, never inside the name.
-"""
+"""Check model findings against project text."""
 import re
 
 from app.algorithms import claims
@@ -19,7 +11,7 @@ _WHY_IN_NAME = re.compile(r"(?i)\s*[,;:(\-]?\s*\b(?:because|since|so that|in ord
 
 
 def _flat(text: str) -> tuple[str, list[int]]:
-    """The text in one case with runs of space made one space, and the line number of every character of it."""
+    """Flatten text while keeping source line numbers."""
     chars: list[str] = []
     lines: list[int] = []
     line = 1
@@ -38,7 +30,6 @@ def _flat(text: str) -> tuple[str, list[int]]:
 
 
 def locate(quote: str, text: str) -> tuple[int, int] | None:
-    """The first and last line on which the quoted words stand, or None if the text does not contain them."""
     wanted = _flat(quote.strip())[0].strip()
     if len(wanted.replace(" ", "")) < MIN_QUOTE:
         return None
@@ -48,7 +39,7 @@ def locate(quote: str, text: str) -> tuple[int, int] | None:
 
 
 def passage(file: str, quote: str, sources: dict[str, str], limit: int) -> Passage | None:
-    """Our own copy of the lines the quote stands on."""
+    """Extract the lines around a matched quote."""
     text = sources.get(file.strip())
     found = locate(quote, text) if text else None
     if not found:
@@ -70,7 +61,7 @@ def _name(text: str, known: claims.Known, limit: int, *, decision: bool) -> str:
 
 
 def check(answer: FindingsAnswer, sources: dict[str, str], known: claims.Known, limits: ProjectLimits) -> tuple[list[Finding], int]:
-    """(the findings that point at real words, how many were thrown away because they did not)."""
+    """Keep findings whose quoted text appears in the project."""
     out: list[Finding] = []
     dropped = 0
     groups = (("technology", "t", answer.technologies, limits.max_technologies),

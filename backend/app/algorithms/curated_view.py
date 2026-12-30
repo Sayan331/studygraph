@@ -1,17 +1,9 @@
-"""
-curated_view.py - turns stored rows of a curated roadmap into what its screens show (pure functions).
-
-Why this file exists: the grouping into stages and the reading of what a step holds are decisions worth testing without a database.
-- A stage or module with no shown concept is left out: that happens when a later import hid all of its concepts.
-- Times are only what is certain: the running time of the chosen videos and the file's practice minutes, counted the same way as in the checker's
-  report (curated_check.hours). How long an article takes is not known, and the screens say so.
-"""
+"""Build screen data from curated roadmap rows."""
 from app.schemas.curated_view import CuratedExtra, CuratedSegment, CuratedStep, OverviewModule, OverviewStage, StudyTime
 from app.schemas.path import VideoInfo
 
 
 def study_time(concepts: list[dict], project_minutes: int = 0) -> StudyTime:
-    """`concepts` rows: `items` (the stored videos, articles and note) and `practice`. A stretch of video used twice counts once."""
     spans: dict[str, list[tuple[int, int]]] = {}
     articles, practice = 0, project_minutes
     for concept in concepts:
@@ -30,7 +22,6 @@ def study_time(concepts: list[dict], project_minutes: int = 0) -> StudyTime:
 
 
 def overview_stages(plan: dict, modules: list[dict], concepts: list[dict]) -> list[OverviewStage]:
-    """`modules` rows: id, title, position, stage_slug. `concepts` rows (shown ones only): id, module_id, interview_first, practice, items."""
     held: dict = {}
     for concept in concepts:
         held.setdefault(concept["module_id"], []).append(concept)
@@ -56,7 +47,6 @@ def overview_stages(plan: dict, modules: list[dict], concepts: list[dict]) -> li
 
 
 def curated_step(row: dict, items: list[dict], done: bool) -> CuratedStep:
-    """One path step from its stored row (position, concept_id, slug, title, module_id, level, est_minutes, why_next) and `chosen_segments`."""
     videos = [i for i in items if i["kind"] == "curated_video"]
     extras = [i for i in items if i["kind"] in ("article", "note")]
     segments = [CuratedSegment(youtube_id=v["youtube_id"], start_s=v["start_s"], end_s=v["end_s"], role=v["role"],

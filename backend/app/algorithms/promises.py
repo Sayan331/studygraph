@@ -1,18 +1,8 @@
-"""
-promises.py - no note or answer may promise that a security or safety defence always works (pure functions).
-
-Why this file exists:
-- Models like to end a note with "this ensures the attacker cannot ...". No defence guarantees that, and a learner who repeats it in an
-  interview is caught by the next question.
-- The prompts ask for honest wording; this code does not rely on that. A sentence about security that promises a certain result is replaced
-  by one honest line. It is replaced, not only removed, so a short note never becomes empty.
-- It knows the common wordings only. A promise phrased some other way gets through, so the screen never calls a note verified.
-"""
+"""Remove unsupported security promises from notes."""
 import re
 
 HONEST = "This lowers the risk, but no defence stops every attack."
 
-# The sentence is about security or safety (or the topic it belongs to is).
 _ABOUT = re.compile(r"(?i)\b(?:secur\w+|safe(?:ty|ly|guard\w*)?|defen[cs]\w*|attack\w*|inject\w*|malicious\w*|hijack\w*|jailbr\w+|exploit\w*"
                     r"|saniti[sz]\w+|guardrail\w*|untrusted|leak\w*|adversar\w+|vulnerab\w+|breach\w*|encrypt\w+|authenticat\w+|threat\w*"
                     r"|phishing|malware|tamper\w*|spoof\w*|xss|csrf|hack\w*|cross[- ]site|bypass\w*|trick(?:ed|s|ing)?\b|password\w*"
@@ -37,8 +27,7 @@ _SENTENCE = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)\s+")
 
 
 def honest(text: str, topic: str = "") -> str:
-    """`text` with every promise about a defence replaced by one honest line. `topic`: the note's title or first words, so that a sentence
-    which does not name the attack itself still counts. A question is left alone: asking "does this stop every attack?" promises nothing."""
+    """Replace unsupported security promises with a plain warning."""
     about_topic = bool(_ABOUT.search(topic.replace("-", " ").replace("_", " ").replace(".", " ")))
     out: list[str] = []
     changed = False
@@ -55,7 +44,7 @@ def honest(text: str, topic: str = "") -> str:
 
 
 def honest_questions(questions: list, topic: str = "") -> None:
-    """The same for the points and follow-ups of interview questions, in place."""
+    """Apply the same promise check to interview questions."""
     for question in questions:
         for field in ("follow_ups", "strong_answer_includes"):
             values = getattr(question, field, None)

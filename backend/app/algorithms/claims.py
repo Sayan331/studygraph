@@ -1,18 +1,4 @@
-"""
-claims.py - removes sentences that claim something the learner's project does not show (pure functions).
-
-Why this file exists:
-- A learner may repeat these answers in an interview. A made-up "we measured 40% faster" would be caught by the first follow-up question and
-  is worse than no answer.
-- The model is told not to invent; this code does not rely on that. A sentence is removed when it has a number or a "we measured" style claim
-  that the project's files and the learner's own words do not contain. A "we chose this because" sentence stays only where a reason was really
-  stated for that choice, and only if it shares words with that reason.
-- It errs towards removing: a lost sentence costs little, an invented one costs an interview.
-- It cannot catch every invented statement written without a number or one of these phrases. The screen never says the answers are verified.
-- In an ANSWER a removed sentence is not just lost: a blank such as "[Your reason: why did you choose this?]" takes its place, so the learner sees
-  what is missing and fills it with what is true. The same happens to "I did not ..." when nothing the learner wrote says so.
-- A rewrite of the learner's own reason may only be a language edit (`only_edited`); otherwise their words are kept as typed.
-"""
+"""Check project claims against the available evidence."""
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -47,7 +33,6 @@ _URL = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+", re.IGNORECASE)
 # The end of a sentence. The private-use characters stand for a blank that was set aside: a blank ends its sentence too.
 _SENTENCE = re.compile(r"(?<=[.!?\ue000-\uf8ff])(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)\s+|\n+")
 
-# ---------------------------------------------------------------- blanks the learner fills in
 
 REASON_BLANK = "[Your reason: why did you choose this?]"
 COMPARE_BLANK = "[Your reason: did you compare this with anything else?]"
@@ -58,7 +43,6 @@ DID_BLANK = "[Your answer: what did you do here?]"
 _BLANK = re.compile(r"\[\s*your\s+(reason|number|answer)\b\s*:?\s*([^\[\]]*)\]", re.IGNORECASE)
 _DEFAULT_BLANK = {"reason": REASON_BLANK, "number": NUMBER_BLANK, "answer": DID_BLANK}
 
-# "I did not ...", "we never ...", "... was not tested", "without measuring": statements that something was NOT done.
 _NOT_DONE = re.compile(
     r"\b(?:i|we)(?:'ve|'d| have| had| also)?\s+(?:\w+ly\s+)?(?:did not|didn't|have not|haven't|had not|hadn't|never|could not|couldn't"
     r"|was not able to|wasn't able to|were not able to)\b"
@@ -73,11 +57,11 @@ _NEGATION = re.compile(r"\b(?:not|never|no|nor|without|cannot)\b|n't\b", re.IGNO
 
 @dataclass
 class Known:
-    """What the project's text and the learner's words contain."""
-    numbers: set[str]            # "40" and, for a unit, "40%"
-    phrases: set[str]            # claim phrases written there, lowercase
+    """Project evidence and learner wording."""
+    numbers: set[str]
+    phrases: set[str]
     has_tests: bool = False
-    absences: list[set[str]] = field(default_factory=list)      # the words of every sentence written there that says "not", "never", "no"
+    absences: list[set[str]] = field(default_factory=list)
 
 
 def _number(value: str) -> str:
@@ -117,7 +101,6 @@ def _stems(text: str) -> set[str]:
 
 
 def _same_reason(sentence: str, claim: re.Match, reason: str) -> bool:
-    """True if what the sentence gives as the reason shares words with the reason that was really stated."""
     because = _BECAUSE.search(sentence)
     said = _stems(sentence[because.end() if because else claim.end():])
     return not said or len(said & _stems(reason)) * 3 >= len(said)
@@ -137,17 +120,15 @@ def allowed(sentence: str, known: Known, *, reason: str = "", asking: bool = Fal
 
 
 def clean(text: str, known: Known, *, reason: str = "", asking: bool = False) -> tuple[str, bool]:
-    """(the text without the sentences that claim too much or carry a web address, whether a sentence was removed)."""
-    text = _MARKDOWN_LINK.sub(r"\1", text)                  # [words](address) keeps its words
+    """Remove claims unsupported by the project."""
+    text = _MARKDOWN_LINK.sub(r"\1", text)
     sentences = [s.strip() for s in _SENTENCE.split(text) if s.strip()]
     kept = [s for s in sentences if not _URL.search(s) and allowed(s, known, reason=reason, asking=asking)]
     return " ".join(" ".join(kept).split()), len(kept) != len(sentences)
 
 
-# ---------------------------------------------------------------- answers: what is missing becomes a blank
 
 def _absence_blank(sentence: str, known: Known) -> str:
-    """"" unless the sentence says something was not done and nothing written in the project says the same; then the blank that replaces it."""
     match = _NOT_DONE.search(sentence)
     if not match:
         return ""
@@ -166,7 +147,6 @@ def _absence_blank(sentence: str, known: Known) -> str:
 
 
 def _claim_blank(sentence: str, known: Known, reason: str) -> str:
-    """"" if the sentence claims nothing the project does not show; else the blank that says what is missing."""
     if blank := _absence_blank(sentence, known):
         return blank
     if allowed(sentence, known, reason=reason):
@@ -182,8 +162,7 @@ def _claim_blank(sentence: str, known: Known, reason: str) -> str:
 
 
 def answer(text: str, known: Known, *, reason: str = "") -> tuple[str, bool]:
-    """(an answer in which every sentence that claims too much is replaced by a blank, whether anything was replaced or removed). A blank the
-    model wrote itself is kept if it is one short question, else it becomes our own. A sentence with a web address is simply removed."""
+    """Replace unsupported answer claims with blanks."""
     blanks: list[str] = []
 
     def aside(match: re.Match) -> str:
@@ -211,13 +190,10 @@ def answer(text: str, known: Known, *, reason: str = "") -> tuple[str, bool]:
     return " ".join(" ".join(kept).split()), changed
 
 
-# ---------------------------------------------------------------- "My real reason was": only a language edit
 
-# Words a grammar fix may add or take away. Everything else must be in both texts.
 _FREE = {"a", "an", "the", "and", "but", "so", "because", "since", "as", "that", "which", "this", "these", "those", "it", "its", "is", "are",
          "was", "were", "be", "been", "being", "am", "i", "we", "my", "our", "me", "us", "you", "to", "of", "in", "on", "at", "for", "with",
          "by", "then", "also", "when", "while", "there", "have", "has", "had", "do", "does", "did", "reason", "chose", "choose",
-         # filler a spoken sentence loses
          "like", "basically", "actually", "just", "really", "um", "uh"}
 _NEGATIVE = {"not", "no", "never", "nor", "without", "cannot", "nobody", "nothing", "none", "neither"}
 
@@ -228,7 +204,6 @@ def _words(text: str) -> list[str]:
 
 
 def _same_word(a: str, b: str) -> bool:
-    """One word in another form ("look", "looked") or with a spelling slip put right ("sevrer", "server")."""
     if a == b:
         return True
     short, long = sorted((a, b), key=len)
@@ -242,8 +217,6 @@ def _same_word(a: str, b: str) -> bool:
 
 
 def only_edited(own: str, new: str) -> bool:
-    """True if `new` says no more and no less than `own`: the same words apart from grammar, the same numbers, the same number of "not"s.
-    What it cannot see: the same words moved so that they mean something else, or a joining word that links two statements in a new way."""
     before, after = _words(own), _words(new)
     if not after or len(after) > len(before) * 1.5 + 8:
         return False

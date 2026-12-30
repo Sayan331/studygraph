@@ -1,18 +1,4 @@
-"""
-pack.py - the rules of the prompt pack: splitting a subject into parts, writing each part's prompt, and checking what the learner pastes back.
-
-Why this file exists:
-- A learner may let their own ChatGPT or Claude chat write the notes. The prompt is built here by code (no model call), and the answer is untrusted
-  text: everything that decides what is stored is here, without network or database, so each rule can be tested. (The only files read are the two
-  prompt templates in config/prompts.)
-
-Things a beginner may find surprising:
-- A video that does not pass (not on YouTube, another title, made-up times) is left out and the topic still goes in; the "fix this" message asks
-  for it again. An unsafe link, HTML or a wrong shape keeps the whole topic out.
-- A video's title and channel are taken from YouTube, never from the answer. The answer's title is only used to notice a wrong id: chats often
-  give a real id that belongs to another video.
-- A video's times must be chapter marks its creator set. A video without chapters is watched whole, whatever the answer says.
-"""
+"""Build prompt packs and validate pasted answers."""
 import json
 import re
 from collections.abc import Iterable, Sequence
@@ -31,7 +17,7 @@ from app.schemas.pack import FORMAT, PackProblem, PackTopic, PackTopicRef, PackV
 
 EXAMPLE_ID = "copy-an-id-from-the-list"
 MAX_JSON_TRIES = 100
-MOST_BEFORE = 40                        # titles listed under "already covered"
+MOST_BEFORE = 40
 GOAL_WORDS = {"placement": "placement interviews", "job_switch": "interviews to change my job", "curiosity": "to understand it well"}
 QUOTED_FROM = ("job_description", "project", "role")
 
@@ -42,20 +28,19 @@ _TAGS = ("a|abbr|audio|b|base|blockquote|body|br|button|center|code|details|div|
 _MARKUP = re.compile(rf"(?i)</?(?:{_TAGS})\s*/?>|<(?:{_TAGS})[\s/]+[\w:-]+\s*=[^<>]*>|<!--|<!doctype")
 
 
-# ---------------------------------------------------------------- the parts and the prompt
 
 @dataclass
 class Topic:
-    """One topic of a planned subject, as the pack needs it."""
-    id: str                             # the concept's slug: "rag.embeddings"
+    """A topic accepted by the prompt pack."""
+    id: str
     concept_id: str
     title: str
     level: str
     priority: str = "good"
     written: bool = False
-    needs: list[tuple[str, str]] = field(default_factory=list)      # (slug, title) of what is learned before it
-    videos: list[dict] = field(default_factory=list)                # the videos it has now, as stored
-    notes: list[dict] = field(default_factory=list)                 # why it is on the list, from the learner's own words (concepts.seen_in)
+    needs: list[tuple[str, str]] = field(default_factory=list)
+    videos: list[dict] = field(default_factory=list)
+    notes: list[dict] = field(default_factory=list)
 
 
 def parts(topics: Sequence, size: int) -> list[list]:
@@ -63,12 +48,10 @@ def parts(topics: Sequence, size: int) -> list[list]:
 
 
 def _quote(text: str) -> str:
-    """The learner's words for the prompt: secrets and contact details gone, on one line."""
     return " ".join(clean_own_words(_CONTROL.sub(" ", strip_hidden(text, markdown=False))).split())[:300]
 
 
 def _words(row: dict, role: str) -> str:
-    """What the job description, the projects and the role say about this subject."""
     lines = []
     if row.get("reason_from") in QUOTED_FROM and row.get("quote"):
         lines.append(f'- "{_quote(row["quote"])}"')
@@ -108,13 +91,11 @@ def _example() -> str:
 
 
 def _fill(template: str, values: dict[str, str]) -> str:
-    """All {{names}} at once, so braces inside a value are never read as another name."""
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], template)
 
 
 def build_prompt(*, subject: str, number: int, total: int, level: str | None, goal: str, role: str, row: dict,
                  topics: Sequence[Topic], covered: Sequence[str]) -> str:
-    """The text the learner copies. `row`: what the form kept about this subject; `covered`: titles learned before this part."""
     before = list(dict.fromkeys(covered))
     listed = ", ".join(before[:MOST_BEFORE]) + (f", and {len(before) - MOST_BEFORE} more" if len(before) > MOST_BEFORE else "")
     return _fill(load_prompt("pack_part"), {
@@ -126,7 +107,6 @@ def build_prompt(*, subject: str, number: int, total: int, level: str | None, go
         "example": _example()})
 
 
-# ---------------------------------------------------------------- reading the answer
 
 def _keep_pairs(pairs: list[tuple[str, object]]) -> dict:
     out: dict = {}
@@ -142,8 +122,7 @@ def _no_constant(name: str):
 
 
 def find_topics(text: str) -> tuple[list, str]:
-    """(the entries of every "topics" list found in the text, "") or ([], why nothing was found). Chats put words and ``` fences around the JSON,
-    so every "{" is tried as the start of an object."""
+    """Parse topic entries from a pasted answer."""
     decoder = json.JSONDecoder(object_pairs_hook=_keep_pairs, parse_constant=_no_constant)
     found: list = []
     broken, any_object, listed = "", False, False
@@ -181,7 +160,6 @@ def find_topics(text: str) -> tuple[list, str]:
 
 
 def _clean(value, depth: int = 0):
-    """Without invisible and control characters and broken half-characters (the database refuses some of them)."""
     if depth > 8:
         return None
     if isinstance(value, str):
@@ -206,7 +184,6 @@ def _strings(value) -> Iterable[str]:
 
 
 def _describe(error: dict) -> str:
-    """One Pydantic error in plain words."""
     name = ".".join(str(p + 1 if isinstance(p, int) else p) for p in error["loc"]) or "the topic"
     kind, ctx = error["type"], error.get("ctx") or {}
     if kind == "missing":
@@ -232,14 +209,14 @@ def _describe(error: dict) -> str:
 
 @dataclass
 class Read:
-    topics: dict[str, PackTopic] = field(default_factory=dict)          # id -> a topic whose shape is right (links and videos not yet checked)
+    topics: dict[str, PackTopic] = field(default_factory=dict)
     problems: dict[str, list[str]] = field(default_factory=dict)
     unknown: list[str] = field(default_factory=list)
     general: list[str] = field(default_factory=list)
 
 
 def read_answer(text: str, known: set[str], most: int) -> Read:
-    """The topics of a pasted answer. `known`: the ids that may be written; `most`: the most topics one answer may hold."""
+    """Validate a pasted answer against known topic IDs."""
     read = Read()
     entries, why = find_topics(text)
     if why:
@@ -276,14 +253,12 @@ def read_answer(text: str, known: set[str], most: int) -> Read:
     return read
 
 
-# ---------------------------------------------------------------- videos and pages
 
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _VIDEO_PATHS = ("embed", "shorts", "live")
 
 
 def _unsafe(url: str) -> str | None:
-    """Why this address may not be taken at all: "scheme" (not https), "address" (not a public web address), "broken" (not an address)."""
     try:
         parsed = urlparse(url)
         port = parsed.port
@@ -297,8 +272,6 @@ def _unsafe(url: str) -> str | None:
 
 
 def link_problem(topic: PackTopic) -> str | None:
-    """Why a video link of this topic is unsafe (the topic is then refused), or None. Text that is no address at all ("none found") is not
-    unsafe: that video is just left out."""
     for video in topic.videos:
         link = video.link
         if not link:
@@ -313,7 +286,6 @@ def link_problem(topic: PackTopic) -> str | None:
 
 
 def _linked_id(link: str) -> str | None:
-    """The 11-character id in a YouTube address, or None if the address is not one video's."""
     if _unsafe(link) or not curated._matches(curated._host(link), curated.YOUTUBE_HOSTS):
         return None
     parsed = urlparse(link)
@@ -328,7 +300,6 @@ def _linked_id(link: str) -> str | None:
 
 
 def video_id(video: PackVideo) -> tuple[str | None, str]:
-    """(the video's id, "") or (None, why there is none). The link and the id may both be given; then they must be the same video."""
     linked = _linked_id(video.link) if video.link else None
     if video.link and linked is None:
         return None, f"\"{video.link[:100]}\" is not the link of a YouTube video"
@@ -347,7 +318,6 @@ def _overlaps(a: dict, b: dict) -> bool:
 
 
 def check_videos(topic: PackTopic, facts: dict[str, curated.VideoFacts]) -> tuple[list[dict], list[str], list[str]]:
-    """(the video entries to store, why a video was left out, things worth a look). `facts`: what YouTube says, by id."""
     segments, left_out, hints = [], [], []
     for video in topic.videos:
         vid, why = video_id(video)
@@ -405,7 +375,6 @@ def check_videos(topic: PackTopic, facts: dict[str, curated.VideoFacts]) -> tupl
 
 
 def same_video_lines(topics: Iterable[Topic], saved: set[str]) -> list[str]:
-    """One line for each video that several topics use whole, if this upload saved one of those topics."""
     users: dict[str, list[Topic]] = {}
     for topic in topics:
         for vid in dict.fromkeys(v["youtube_id"] for v in topic.videos if v.get("whole")):
@@ -421,14 +390,12 @@ def same_video_lines(topics: Iterable[Topic], saved: set[str]) -> list[str]:
 
 
 def keep_stored(new: list[dict], stored: Sequence[dict], most: int = 2) -> list[dict]:
-    """For an upload whose video was left out: the good new ones, then those the topic already had, so a bad answer takes nothing away."""
     have = {v["youtube_id"] for v in new}
     kept = [*new, *(v for v in stored if v["youtube_id"] not in have)][:most]
     return [v | {"role": "follow_up" if i else "primary"} for i, v in enumerate(kept)]
 
 
 def page_problem(url: str) -> str | None:
-    """Why this address may not even be opened, or None."""
     if unsafe := _unsafe(url):
         return {"broken": "the page's address is not a web address", "scheme": "the page must be an https address",
                 "address": "the page's address is not a public web address"}[unsafe]
@@ -438,7 +405,6 @@ def page_problem(url: str) -> str | None:
 
 
 def link_verdict(result: curated.LinkResult) -> tuple[str | None, str | None]:
-    """(problem, hint) from how the page answered when it was opened."""
     if result.status is not None and 200 <= result.status < 400:
         return None, None
     if result.status in (404, 410):
@@ -455,13 +421,13 @@ def link_verdict(result: curated.LinkResult) -> tuple[str | None, str | None]:
 
 @dataclass
 class Content:
-    """What is stored for one good topic."""
+    """Stored content for one topic."""
     description: str
     why: str
     questions: list[dict]
     practice: list[dict]
-    shown: list[dict]                   # path_steps.chosen_segments: the videos, then the page
-    gap: bool                           # no video
+    shown: list[dict]
+    gap: bool
 
 
 def content(topic: PackTopic, videos: list[dict]) -> Content:
@@ -478,11 +444,9 @@ def content(topic: PackTopic, videos: list[dict]) -> Content:
         shown=[*videos, article], gap=not videos)
 
 
-# ---------------------------------------------------------------- the "fix this" message
 
 def fix_message(problems: Sequence[PackProblem], general: Sequence[str], unknown: Sequence[str], missing: Sequence[PackTopicRef],
                 left_out: Sequence[PackProblem] = ()) -> str:
-    """What to paste back into the chat; "" when nothing is wrong."""
     lines: list[str] = []
     lines += [f"- The answer as a whole: {why}. Send it again as one complete JSON object." for why in general]
     for problem in problems:

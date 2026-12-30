@@ -1,11 +1,4 @@
-"""
-project_links.py - the "where this comes from" line under a finding or an answer (pure functions).
-
-Why this file exists:
-- A link is built here from the repository's address, the commit that was read and the checked line numbers. A model or a file can never put a
-  link on the screen.
-- A project described in words has no address: its source is the learner's own answer.
-"""
+"""Build source links for project findings."""
 from app.ingestion import github
 from app.schemas.projects import Link, Passage
 

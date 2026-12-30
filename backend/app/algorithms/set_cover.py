@@ -1,24 +1,4 @@
-"""
-set_cover.py - choose which segments a module's learner actually watches: pure functions, no network.
-
-Why this file exists:
-- The resolver gives every concept its own best 3 segments. Concepts of one module often share a stretch of the same video ("1:16-4:00 explains
-  tokens AND how text becomes IDs"), and a learner should watch that once, not twice. Primaries are chosen score-first (see below); sharing is what the old greedy set cover was for:
- each concept's PRIMARY is its highest-scoring candidate; coverage per minute (how many concepts a
-  stretch teaches per minute) is the LAST tie-break, after coverage and title similarity, among candidates within `path.score_tie_margin` (0.02).
-- Only verdicts we already hold are used (by design): concept B counts as covered by a stretch when B has its own
-  candidate segment in the same video overlapping it by at least `path.min_overlap_seconds`. No extra LLM calls.
-- Each concept then gets one PRIMARY stretch (the best-scored chosen stretch that covers it, scored with that concept's own judgement) and
-  up to `path.follow_ups_per_concept` FOLLOW-UPS: a short extra segment from a different video (at most `path.follow_up_max_minutes`).
-- Before covering, nearby segments of ONE video for ONE concept are merged into one continuous watch range (`path.merge_gap_minutes`,
-  default 3): the learner would otherwise skip back and forth over a few minutes. The merged range keeps the best component's score,
-  coverage, clarity, depth and summary. A merge never crosses into a different concept's BEST segment (the gap between the two pieces must
-  not overlap it), so a stretch that another concept relies on is never swallowed.
-- A follow-up may come from the same video as the primary as long as it does not overlap the primary's range.
-- A concept with no candidate gets an empty list: a gap slot (the gap filler handles it later).
-- `apply_veto` handles the educator removing one segment: the next best takes over, or the concept becomes a gap. The veto reason is kept.
-Everything is deterministic: the same input in any order gives the same output (counts and choices are code's job).
-"""
+"""Choose the video segments a learner watches."""
 from dataclasses import dataclass
 
 from app.limits import PathLimits, get_limits
@@ -31,11 +11,10 @@ MIN_MINUTES = 0.5               # a 10-second stretch must not look infinitely e
 @dataclass
 class ConceptCandidates:
     slug: str
-    segments: list[Segment]     # the concept's own candidates from the resolver, best first
+    segments: list[Segment]
 
 
 def stretch_ref(segment: Segment) -> str:
-    """Stable name of a stretch of one video: '<youtube_id>:<start>-<end>' in whole seconds."""
     return f"{segment.youtube_id}:{int(segment.start_s)}-{int(segment.end_s)}"
 
 
@@ -48,14 +27,12 @@ def _minutes(segment: Segment) -> float:
 
 
 def _shown(own: Segment, stretch: Segment, role: str) -> PathSegment:
-    """What the learner sees for a concept: the stretch's time range, described and scored by the concept's own judgement."""
-    data = own.model_dump(include=set(Segment.model_fields))        # a PathSegment passed in keeps only the plain segment fields
+    data = own.model_dump(include=set(Segment.model_fields))
     data.update(start_s=stretch.start_s, end_s=stretch.end_s)
     return PathSegment(**data, ref=stretch_ref(stretch), role=role)  # type: ignore[arg-type]
 
 
 def _follow_ups(candidates: list[Segment], primary: Segment, taken: set[str], limits: PathLimits) -> list[Segment]:
-    """Own candidates short enough, not overlapping the primary stretch or each other, best first. The same video is fine."""
     ordered = sorted(candidates, key=lambda s: (-s.score, s.end_s - s.start_s, s.youtube_id, s.start_s))
     picks: list[Segment] = []
     for cand in ordered:
@@ -74,10 +51,9 @@ def _best_of(group: list[Segment]) -> Segment:
 
 
 def merged_candidates(concepts: list[ConceptCandidates], limits: PathLimits | None = None) -> dict[str, list[Segment]]:
-    """Each concept's candidates with nearby same-video pieces merged (see the module docstring). Best score first."""
     limits = limits or get_limits().path
     gap_limit = limits.merge_gap_minutes * 60
-    bests = {c.slug: _best_of(c.segments) for c in concepts if c.segments}          # a concept's best segment is protected from merges
+    bests = {c.slug: _best_of(c.segments) for c in concepts if c.segments}
     result: dict[str, list[Segment]] = {}
     for concept in concepts:
         others = [b for slug, b in bests.items() if slug != concept.slug]
@@ -109,19 +85,13 @@ def _combine(group: list[Segment]) -> Segment:
 
 
 def _band(items: list[Segment], value, margin: float) -> list[Segment]:
-    """Keep the items whose value is within `margin` of the best one (a tie band)."""
     top = max(value(i) for i in items)
     return [i for i in items if top - value(i) <= margin + 1e-9]
 
 
 def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None = None,
                     title_sim: dict[str, dict[str, float]] | None = None) -> dict[str, list[PathSegment]]:
-    """{slug: [primary, follow-ups...]} for one module; [] means a gap.
-
-    Primary = the concept's highest-scoring (merged) candidate. Candidates within `path.score_tie_margin` (0.02) of that score are TIED and
-    are separated in this order: judge coverage, then how close the video's TITLE is to the concept
-    (`title_sim[slug][youtube_id]`, so a dedicated video beats a short clip from a general one), then concepts taught per minute.
-    Then concepts whose primaries overlap in one video are shown the same stretch (watch it once)."""
+    """Select primary and follow-up segments for each concept."""
     limits = limits or get_limits().path
     by_slug = merged_candidates(concepts, limits)                      # nearby pieces of one video are one continuous range
     by_slug = {slug: sorted(segs, key=lambda s: (-s.score, s.youtube_id, s.start_s)) for slug, segs in by_slug.items()}
@@ -141,7 +111,7 @@ def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None
         primaries[slug] = max(near, key=lambda c: (teaches(slug, c) / _minutes(c), c.score, -c.start_s, c.youtube_id))
 
     result: dict[str, list[PathSegment]] = {slug: [] for slug in by_slug}
-    fixed: list[Segment] = []                                          # stretches already shown to some concept, best-scoring first
+    fixed: list[Segment] = []
     for slug in sorted(primaries, key=lambda sl: (-primaries[sl].score, sl)):
         own = primaries[slug]
         stretch = next((f for f in fixed if _overlaps(own, f, limits.min_overlap_seconds)), own)
@@ -154,10 +124,6 @@ def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None
 
 
 def shown_after_search(slug: str, stored: list[dict], chosen: list[dict], limits: PathLimits | None = None) -> list[dict] | None:
-    """What a concept should show after a search for it alone ("Find a video"), or None to leave what it shows now.
-
-    `stored` is what the search saved (`path_steps.segments`: video candidates, or articles and a note); `chosen` is what the screen shows now.
-    A segment the educator vetoed stays vetoed, so a search cannot bring it back. No LLM call: the choice is the same code as the path builder's."""
     limits = limits or get_limits().path
     vetoed = [PathSegment.model_validate(i) for i in chosen if i.get("kind", "video") == "video" and i.get("veto_reason")]
     found = [Segment.model_validate({k: v for k, v in i.items() if k in Segment.model_fields}) for i in stored if i.get("kind", "video") == "video"]
@@ -170,7 +136,6 @@ def shown_after_search(slug: str, stored: list[dict], chosen: list[dict], limits
 
 
 def refresh_sharing(chosen: dict[str, list[PathSegment]]) -> dict[str, list[PathSegment]]:
-    """Fill `shared_with`: for each shown stretch, the OTHER concepts that show the same stretch."""
     users: dict[str, set[str]] = {}
     for slug, segments in chosen.items():
         for s in segments:
@@ -180,9 +145,7 @@ def refresh_sharing(chosen: dict[str, list[PathSegment]]) -> dict[str, list[Path
 
 def apply_veto(slug: str, chosen: list[PathSegment], candidates: list[Segment], ref: str, reason: str,
                limits: PathLimits | None = None) -> tuple[list[PathSegment], PathSegment | None]:
-    """Remove the segment named `ref` from a concept's chosen list. Returns (new list, the vetoed segment with its reason), or
-    (unchanged list, None) when `ref` is not one of the concept's segments. If the primary goes, the best remaining segment (a chosen
-    one or an own candidate that does not overlap the vetoed stretch) becomes primary; with none left the concept is a gap."""
+    """Remove a selected segment and return the reason."""
     limits = limits or get_limits().path
     target = next((s for s in chosen if s.ref == ref), None)
     if target is None:

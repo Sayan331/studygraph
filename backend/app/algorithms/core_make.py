@@ -1,15 +1,4 @@
-"""
-core_make.py - builds a core file from the author's curated file, or from a plan made from a blank form (pure functions).
-
-Why this file exists:
-- A core can start in two places only. Neither reads a roadmap from the database, so nothing a learner typed, uploaded or received can end up in
-  a core: the inputs are a file in the private folder, or a plan made just now from the subject's name alone.
-- Cutting a subject out of a larger roadmap means changing words. Every change is recorded, before and after, so the owner can read them all.
-
-Things a beginner may find surprising:
-- A topic that needed a topic of ANOTHER subject cannot keep that link (the other topic is not in the core). Its title moves to `helps_first`.
-- Text the planner wrote may be longer than a core allows; it is cut at a word, never in the middle of one.
-"""
+"""Build a prepared core from curated data or a plan."""
 from dataclasses import dataclass
 
 from app.schemas.cores import FORMAT, Recipe
@@ -19,7 +8,7 @@ REWRITABLE = ("title", "description", "why_it_matters", "relates_to", "why_next"
 
 @dataclass(frozen=True)
 class Change:
-    where: str                 # a topic id, or "the core"
+    where: str
     field: str
     before: str
     after: str
@@ -27,7 +16,7 @@ class Change:
 
 
 class MakeRefused(Exception):
-    """The core cannot be built from this recipe; the message says why."""
+    """Raised when a core cannot be built from its recipe."""
 
 
 def _origin(recipe: Recipe, kind: str, today: str, planner: str = "", models: list[str] | None = None) -> dict:
@@ -41,14 +30,13 @@ def _header(recipe: Recipe) -> dict:
 
 
 def video_ids(data: dict, recipe: Recipe) -> list[str]:
-    """The videos the chosen modules use (their title, channel and length must be asked from YouTube)."""
+    """Collect video IDs and the metadata needed from YouTube."""
     wanted = set(recipe.modules)
     return list(dict.fromkeys(r["youtube_id"] for c in data["concepts"] if c["module"] in wanted
                               for r in c.get("resources", []) if r["type"] == "video"))
 
 
 def from_curated(data: dict, recipe: Recipe, videos: dict[str, dict], today: str) -> tuple[dict, list[Change]]:
-    """`data`: a curated roadmap file. `videos`: {id: {"title", "channel", "duration_s"}}. Returns (the core file, every change made)."""
     modules = {m["id"]: m for m in data["modules"]}
     if not recipe.modules or (unknown := [m for m in recipe.modules if m not in modules]):
         raise MakeRefused(f"The recipe must name modules of the file. Unknown or none: {unknown if recipe.modules else 'none named'}.")
@@ -113,8 +101,6 @@ def clip(text: str, limit: int) -> str:
 
 
 def from_plan(recipe: Recipe, graph, order: list[str], priorities: dict[str, str], *, today: str, models: list[str]) -> dict:
-    """A core from a plan made from a blank form. `graph`: the planner's concept graph; `priorities`: {slug: "must"|"good"|"optional"}.
-    It has no videos or articles yet: those are chosen by a person before publishing, or searched when the learner prepares a module."""
     position = {slug: i for i, slug in enumerate(order)}
     before: dict[str, list[str]] = {}
     related: dict[str, list[dict]] = {}
@@ -141,7 +127,6 @@ def from_plan(recipe: Recipe, graph, order: list[str], priorities: dict[str, str
 
 
 def changes_markdown(title: str, changes: list[Change]) -> str:
-    """Every changed text, before and after, for the owner to read."""
     out = [f"# {title}: every change made when this core was cut from the curated file", "",
            f"{len(changes)} changes. Everything not listed here is word for word as in the file.", ""]
     for where in dict.fromkeys(c.where for c in changes):

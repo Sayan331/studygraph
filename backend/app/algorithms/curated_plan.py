@@ -1,16 +1,4 @@
-"""
-curated_plan.py - turns a checked roadmap file into the rows to store, and says what an import would change (pure functions).
-
-Why this file exists:
-- The importer must show what would be added, changed or hidden BEFORE it writes. Comparing the rows built from the last imported file with the rows
-  built from the new one answers that without reading the text back from the database: nothing but the importer can edit a curated roadmap, so the
-  last imported file is what is stored.
-- A concept is recognised by its id. Its database row (and so everyone's ticks) stays when its title, module or anything else changes.
-- Code computes the study order: prerequisites first, then module by module, and inside a module the order of the file. The author writes each
-  "why next" line for that order, so `rank`, level and weight are stored but never move a concept.
-
-No network and no database here. The data must already have passed the checks in curated_check.py.
-"""
+"""Prepare database rows for curated roadmap imports."""
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
@@ -23,26 +11,26 @@ NOTE_TITLE = "Written for this roadmap"
 
 @dataclass(frozen=True)
 class Desired:
-    """What the database should hold for one curated roadmap."""
+    """Expected database rows for a curated roadmap."""
     title: str
     topics: list[str]
-    plan: dict                                        # label, stages, author_hours, sources, sources_note
-    modules: list[dict]                               # slug, title, stage, position
-    concepts: list[dict]                              # one per concept, keyed by "slug"
-    edges: list[tuple[str, str, str]]                 # (source slug, target slug, kind)
-    order: list[str]                                  # concept slugs in study order
+    plan: dict
+    modules: list[dict]
+    concepts: list[dict]
+    edges: list[tuple[str, str, str]]
+    order: list[str]
 
 
 @dataclass
 class Changes:
     added: list[str] = field(default_factory=list)
-    changed: dict[str, list[str]] = field(default_factory=dict)      # slug -> names of the fields that differ
+    changed: dict[str, list[str]] = field(default_factory=dict)
     hidden: list[str] = field(default_factory=list)
     restored: list[str] = field(default_factory=list)
     modules_added: list[str] = field(default_factory=list)
     modules_changed: list[str] = field(default_factory=list)
     modules_hidden: list[str] = field(default_factory=list)
-    roadmap: list[str] = field(default_factory=list)                 # title, topics, stages, label, ...
+    roadmap: list[str] = field(default_factory=list)
     order_changed: bool = False
 
     @property
@@ -51,8 +39,6 @@ class Changes:
 
 
 def _resources(item: ConceptItem, videos: dict[str, dict]) -> list[dict]:
-    """What the learner is shown, in order: the videos (primary first), the articles, the note. The video's title, channel and length are what
-    YouTube said, and they are saved here, with the concept, so that nothing is written to the table of videos that other roadmaps search."""
     parsed = [VideoResource.model_validate(r) for r in item.resources if r["type"] == "video"]
     out = []
     for video in sorted(parsed, key=lambda v: v.role != "primary"):
@@ -72,7 +58,6 @@ def _resources(item: ConceptItem, videos: dict[str, dict]) -> list[dict]:
 
 
 def build_desired(data: dict, videos: dict[str, dict]) -> Desired:
-    """`videos` maps a YouTube id to {"title", "channel", "duration_s"}."""
     items = [ConceptItem.model_validate(c) for c in data["concepts"]]
     known = {c.id for c in items}
     modules = [{"slug": m["id"].strip(), "title": m["title"].strip(), "stage": m["stage"].strip(), "position": i}
@@ -108,7 +93,6 @@ def build_desired(data: dict, videos: dict[str, dict]) -> Desired:
 
 
 def _links(desired: Desired) -> dict[str, dict[str, set]]:
-    """Per concept: what it needs, and what it is related to."""
     out: dict[str, dict[str, set]] = {c["slug"]: {"prerequisites": set(), "related": set()} for c in desired.concepts}
     for source, target, kind in desired.edges:
         if kind == "prerequisite":
@@ -119,8 +103,7 @@ def _links(desired: Desired) -> dict[str, dict[str, set]]:
 
 
 def compare(old: Desired | None, new: Desired, visible: Collection[str], removed: Collection[str], modules: Collection[str]) -> Changes:
-    """What writing `new` would do. `old` = the last imported file's rows (None before the first import). `visible` and `removed` are the slugs
-    of the concepts stored now, shown and hidden; `modules` are the slugs of the modules that have a shown concept."""
+    """Compare imported rows with the current roadmap."""
     changes = Changes()
     new_concepts = {c["slug"]: c for c in new.concepts}
     changes.added = [s for s in new_concepts if s not in visible and s not in removed]
@@ -134,7 +117,7 @@ def compare(old: Desired | None, new: Desired, visible: Collection[str], removed
     old_concepts = {c["slug"]: c for c in old.concepts}
     old_links, new_links = _links(old), _links(new)
     for slug, concept in new_concepts.items():
-        before = old_concepts.get(slug)                # None: new, or hidden since an earlier file; either way it is listed above
+        before = old_concepts.get(slug)
         if before is None:
             continue
         names = [key for key in concept if key != "slug" and concept[key] != before[key]]

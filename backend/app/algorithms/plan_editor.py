@@ -1,17 +1,4 @@
-"""
-plan_editor.py - applies the final editor's list of changes to a plan, inside limits set by code (pure functions: no model, no network).
-
-Why this file exists: the final editor is one model answer that can remove, add and unlink topics. A mediocre or confused answer must not be
-able to wreck a plan, so nothing it says is applied as it stands. Every change is checked here: unknown ids are skipped, removals are
-capped (for the whole plan and for each area), two topics count as a repeat only if their meaning vectors are close, and prerequisites
-still point only backwards, so no circle can appear. What is refused is returned with its reason, for the log and the check report.
-
-Also here: the two blocks of text the editor reads, and the list of which standard parts of the subject ended up taught.
-
-Order of the changes: wrong prerequisites, repeats, off-subject topics, missing topics. All ids are the ones the editor was shown.
-
-A beginner may be surprised that "at most 35%" is counted on the plan as the editor saw it, not on what is left after earlier removals.
-"""
+"""Apply plan editor changes within code limits."""
 from dataclasses import asdict, dataclass, field
 from math import ceil, floor
 
@@ -26,7 +13,6 @@ def headings_block(headings: dict[int, str]) -> str:
 
 
 def plan_block(areas: list[PlanArea]) -> str:
-    """Every area with its id, kind and name, and below it its topics in study order, as the editor's prompt describes."""
     rows: list[str] = []
     for area in areas:
         rows.append(f"{area.id} | {area.kind} | {area.name}")
@@ -36,15 +22,15 @@ def plan_block(areas: list[PlanArea]) -> str:
 
 @dataclass
 class Changes:
-    """What was done with the editor's answer. Plain sentences, because a person reads them."""
+    """Summary of plan editor changes."""
 
     repeats: list[str] = field(default_factory=list)
     off_subject: list[str] = field(default_factory=list)
     added: list[str] = field(default_factory=list)
-    unlinked: list[str] = field(default_factory=list)          # wrong prerequisites removed
-    lost_links: list[str] = field(default_factory=list)        # prerequisites that went with a removed topic
+    unlinked: list[str] = field(default_factory=list)
+    lost_links: list[str] = field(default_factory=list)
     refused: list[str] = field(default_factory=list)
-    covered: dict[int, list[str]] = field(default_factory=dict)     # heading number -> ids of the topics that teach it afterwards
+    covered: dict[int, list[str]] = field(default_factory=dict)
 
     def record(self) -> dict:
         return {key: value for key, value in asdict(self).items() if key != "covered"}
@@ -56,7 +42,7 @@ def _most(share: float, total: int) -> int:
 
 def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[float]], limits: PlannerLimits, *,
                  starter_limit: int) -> Changes:
-    """Change `areas` in place. `vectors` = meaning vector of every topic id; `starter_limit` = most topics a starter area may hold."""
+    """Apply an editor answer within the planner limits."""
     done = Changes()
     topics = planner.topics_of(areas)
     by_id = {t.id: t for t in topics}
@@ -65,7 +51,6 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
     total = len(topics)
     next_number = 1 + max((int(t.id[1:]) for t in topics), default=0)
 
-    # ---------- wrong prerequisites ----------
     allowed = _most(limits.editor_unlink_share, sum(len(t.needs) for t in topics))
     for entry in answer.wrong_needs:
         topic = by_id.get(entry.topic)
@@ -77,12 +62,11 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
             topic.needs.remove(entry.need)
             done.unlinked.append(f"'{topic.name}' no longer needs '{by_id[entry.need].name}'")
 
-    # ---------- what may still be removed ----------
     size = {a.id: len(a.topics) for a in areas}
     floor_of = {a.id: 0 if a.kind == "starter" else max(ceil(limits.editor_area_keep_share * len(a.topics) - 1e-9),
                                                         min(limits.editor_area_keep_topics, len(a.topics))) for a in areas}
     most_removed = _most(limits.editor_removed_share, total)
-    gone: dict[str, str | None] = {}                     # removed id -> the id that now teaches it, or None
+    gone: dict[str, str | None] = {}
 
     def refusal(topic_id: str) -> str | None:
         area = area_of[topic_id]
@@ -96,7 +80,6 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
         gone[topic_id] = kept
         size[area_of[topic_id].id] -= 1
 
-    # ---------- repeats, the most alike first ----------
     known = []
     for entry in answer.repeats:
         if entry.keep in by_id and entry.drop in by_id and entry.keep != entry.drop:
@@ -133,14 +116,12 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
             new_line[keep.id] = line
 
     def now(topic_id: str) -> str | None:
-        """The id that teaches what this one taught, after the removals so far."""
         while topic_id in gone:
             topic_id = gone[topic_id]
             if topic_id is None:
                 return None
         return topic_id
 
-    # ---------- off-subject topics ----------
     teaching = {now(i) for c in answer.covered for i in c.topics if i in by_id} - {None}
     most_off = _most(limits.editor_off_subject_share, total)
     starter = planner.starter_ids(areas)
@@ -166,7 +147,6 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
         remove(topic.id, None)
         done.off_subject.append(f"'{topic.name}' ({entry.why.strip()})")
 
-    # ---------- apply the removals ----------
     for topic_id, line in new_line.items():
         if topic_id not in gone:
             by_id[topic_id].line = line
@@ -194,10 +174,9 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
 
 def _add_missing(areas: list[PlanArea], answer: Editor, done: Changes, now, number: int, limits: PlannerLimits,
                  starter_limit: int) -> None:
-    """Add the standard topics the editor found nobody had written."""
     names = {planner.name_key(t.name) for t in planner.topics_of(areas)}
     area_by_id = {a.id: a for a in areas}
-    behind: dict[tuple[str, str], int] = {}              # (area, anchor) -> how many were put there, to keep the editor's order
+    behind: dict[tuple[str, str], int] = {}
     for entry in answer.missing:
         name = planner.strip_filler_prefix(entry.name)
         area = area_by_id.get(entry.area)
@@ -237,10 +216,7 @@ def _add_missing(areas: list[PlanArea], answer: Editor, done: Changes, now, numb
 
 def coverage(headings: dict[int, str], areas: list[PlanArea], covered: dict[int, list[str]], homes: dict[int, str],
              added_by_area: dict[str, list[str]], left_out: set[str]) -> dict:
-    """Every standard part of the subject with its area and the topics that teach it, and the parts that nobody teaches.
-
-    `homes` = heading number -> area name. A part the editor named no topic for is reported as missing, even if the editor added topics to
-    its area: nothing says that one of them teaches it, so the names are listed for a person to judge."""
+    """Report which standard parts are covered by the plan."""
     parts, missing, only_left_out = [], [], []
     names = {t.id: t.name for t in planner.topics_of(areas)}
     for number, heading in headings.items():

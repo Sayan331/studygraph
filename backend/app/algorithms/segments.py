@@ -1,17 +1,4 @@
-"""
-segments.py - merges judged chunks into video segments and scores them (pure functions, no network).
-
-Why this file exists:
-- The judge scores ~1-minute chunks; a learner wants "minute 12:10 to 15:40", not three separate chunks. Chunks of
-  the same video that the judge rated as teaching the concept (coverage >= `min_coverage_for_segment`) and that touch
-  or overlap in time are merged into one segment.
-- The score is a formula in code, implemented in `algorithms/scoring.py` (moved there unchanged):
-    score = w_cov * coverage/3 + w_depth * depth_match + w_clar * clarity/3 + w_pref * preferred_channel - length_penalty
-  Weights come from config/limits.yaml. depth_match is 1 when the video's depth fits the learner level of the concept
-  (foundation->intro, core->working, advanced->interview), 0.5 one step away, 0 two steps. The length penalty is 0.01
-  per minute beyond `length_penalty_after_minutes`, at most 0.2: a 40-minute segment is rarely the best answer.
-- A concept with no segment at all gets `gap=True` (the UI shows a gap instead of a bad match).
-"""
+"""Merge and score video segments."""
 from dataclasses import dataclass
 
 from app.algorithms.scoring import DEPTH_ORDER, score_segment
@@ -34,7 +21,7 @@ class JudgedChunk:
 
 def merge_and_score(chunks: list[JudgedChunk], level: Depth, limits: MapperLimits | None = None,
                     weights: ScoringLimits | None = None, max_segments: int = 3) -> list[Segment]:
-    """Best `max_segments` segments for one concept, best first. Empty list = gap."""
+    """Return the best segments, or an empty list for a gap."""
     min_cov = (limits or get_limits().mapper).min_coverage_for_segment
     good = sorted((c for c in chunks if c.verdict.coverage >= min_cov), key=lambda c: (c.youtube_id, c.start_s, c.end_s))
     groups: list[list[JudgedChunk]] = []

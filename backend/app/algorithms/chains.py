@@ -1,11 +1,4 @@
-"""
-chains.py - the six question chains, the three labels, and what happens to a question before it is kept (pure functions).
-
-Why this file exists:
-- Code decides how many questions there are and what label each one has; the model only writes them.
-- The label is the promise to the learner: "Your repo says why" only when a passage that states the reason was found and checked.
-- A question that repeats one already there is dropped, and a question or answer that claims more than the project shows loses those words.
-"""
+"""Build and filter interview question chains."""
 from dataclasses import dataclass
 
 from app.algorithms import claims, promises
@@ -16,7 +9,6 @@ CHAINS = (("theory", "The theory behind what you used"), ("decisions", "Each imp
 CHAIN_IDS = tuple(chain for chain, _ in CHAINS)
 TITLES = dict(CHAINS)
 WHY_CHAINS = {"decisions", "alternatives"}
-# What each kind asks, so that two kinds do not turn out as the same questions.
 ANGLES = {"theory": "how something that was used works, in general",
           "decisions": "one choice that was made: what was chosen, and why",
           "alternatives": "one other thing that could have been used instead, named in the question, and how the two compare",
@@ -27,7 +19,7 @@ NO_ANSWER = "I could not write this answer without adding facts your project doe
 
 
 def label_for(chain: str, finding: Finding | None) -> Label | None:
-    """Theory, failure, scale and testing questions that are not about one finding carry no label: there is no "why" to find."""
+    """Return a question label when it refers to a finding."""
     if chain in WHY_CHAINS and finding and finding.reason:
         return "repo_says"
     if finding:
@@ -55,7 +47,7 @@ class Draft:
 
 async def drafts(chain: str, written: list[QuestionAnswer], findings: list[Finding], known: claims.Known, existing: list[str], *, most: int,
            embed=None, similar: float = 1.0) -> tuple[list[Draft], int]:
-    """(the questions to keep, at most `most`; how many were dropped as repeats or for claiming too much)."""
+    """Filter repeated or overreaching question drafts."""
     by_id = {f.id: f for f in findings}
     seen = {_plain(q) for q in existing}
     vectors = list(await embed(existing)) if embed and existing else []

@@ -1,16 +1,4 @@
-"""
-core_copy.py - turns a published core into the rows of one stage of a learner's roadmap (pure functions, no model and no network).
-
-Why this file exists:
-- Adding a prepared subject to a roadmap costs nothing: every module, concept, link, video and article is already decided. This works out what to
-  store; db/core_repo.py stores it.
-- When an earlier subject of the same roadmap already teaches a topic (the two cores say so), it is not created a second time: the earlier one
-  stays where it is, and what needed the topic now needs that one.
-
-Things a beginner may find surprising:
-- A copy takes the core's words with it. Publishing a newer version later changes nothing in a roadmap that already has a copy.
-- `steps[...]["segments"]` holds only a marker ("this came from a core"). It tells every job that there is nothing to search for here.
-"""
+"""Build a roadmap stage from a prepared core."""
 from dataclasses import dataclass
 
 from app.algorithms.core_match import name_key
@@ -25,24 +13,22 @@ NOTE_TITLE = "In short"
 
 @dataclass
 class Earlier:
-    """A core stage the roadmap already has: the core at the version it was copied from."""
     core: CoreFile
-    shared: dict[str, str]                             # topics IT skipped -> the concept slug that stands for them
+    shared: dict[str, str]
 
 
 @dataclass(frozen=True)
 class Copy:
-    modules: list[dict]                                # slug, title, prepared (in order)
-    concepts: list[dict]                               # one per concept created
-    edges: list[tuple[str, str, str]]                  # (source slug, target slug, kind); a slug may be one the roadmap already has
-    steps: list[dict]                                  # in study order: slug, segments, chosen, gap, built, why_next
-    shared: dict[str, str]                             # topic id -> slug of the earlier concept that stands for it
+    modules: list[dict]
+    concepts: list[dict]
+    edges: list[tuple[str, str, str]]
+    steps: list[dict]
+    shared: dict[str, str]
 
 
 def shared_topics(core: CoreFile, earlier: list[Earlier], present: set[str]) -> dict[str, str]:
-    """Which topics of `core` an earlier stage already teaches: {topic id: the slug of its concept}. `present`: the roadmap's concept slugs."""
     out: dict[str, str] = {}
-    for stage in earlier:                               # in stage order: the earliest one wins
+    for stage in earlier:
         other = stage.core.subject
         pairs = [(p.topic, p.their_topic) for p in core.same_as if p.subject == other]
         pairs += [(p.their_topic, p.topic) for p in stage.core.same_as if p.subject == core.subject]
@@ -54,7 +40,6 @@ def shared_topics(core: CoreFile, earlier: list[Earlier], present: set[str]) -> 
 
 
 def _chosen(core: CoreFile, concept: CoreConcept) -> list[dict]:
-    """What the learner is shown: videos (primary first), articles, the note. The same shape as a curated roadmap stores."""
     item = ConceptItem.model_validate(concept.model_dump(exclude={"helps_first"}))
     videos = {youtube_id: video.model_dump() for youtube_id, video in core.videos.items()}
     out = []
@@ -68,7 +53,6 @@ def _chosen(core: CoreFile, concept: CoreConcept) -> list[dict]:
 
 
 def build_copy(core: CoreFile, *, version: int, shared: dict[str, str], titles_before: dict[str, str]) -> Copy:
-    """`titles_before`: {name_key(title): slug} of the concepts the roadmap already has, used to turn "helps to know first" into a real link."""
     subject = core.subject
     kept = [c for c in core.concepts if c.id not in shared]
     ref = {c.id: f"{subject}.{c.id}" for c in core.concepts} | shared

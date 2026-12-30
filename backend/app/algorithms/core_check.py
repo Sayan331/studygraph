@@ -1,12 +1,4 @@
-"""
-core_check.py - is a core file sound enough to be copied into people's roadmaps (pure functions).
-
-Why this file exists:
-- One mistake in a core reaches every learner who gets it. Everything code can check is checked here, and a core with a single problem cannot be
-  published. What code cannot check (missing topics, wrong facts) stays the owner's job.
-
-A problem stops publishing. A warning is listed for a person to look at.
-"""
+"""Validate curated roadmap core files."""
 import json
 import re
 
@@ -17,7 +9,7 @@ from app.algorithms.core_match import name_key
 from app.algorithms.toposort import find_cycle
 from app.schemas.cores import CoreFile
 
-CONCEPT_ID_MAX, MODULE_ID_MAX = 80, 60                  # with the subject in front, as a copy stores them
+CONCEPT_ID_MAX, MODULE_ID_MAX = 80, 60
 # Wording that only made sense in the roadmap a core was cut from: a role, job postings, or that roadmap's stages.
 ROLE_WORDING = re.compile(r"\bjob[ -]?postings?\b|\b\d+ (of \d+ )?postings\b|\broadmap\b|\broadmap\.sh\b|\bthis stage\b|\bstage \d+\b|"
                           r"\bjob description\b", re.IGNORECASE)
@@ -26,7 +18,7 @@ _SHOWN_FIELDS = ("title", "description", "why_it_matters", "relates_to", "why_ne
 
 
 def read(text: str) -> tuple[CoreFile | None, list[str]]:
-    """(the core, []) or (None, why it cannot be read)."""
+    """Read and validate a core file."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -135,7 +127,7 @@ def _video_problems(core: CoreFile, concept) -> list[str]:
 
 
 def shown_texts(core: CoreFile):
-    """(where, text) for everything a learner reads that was written for the core (video titles are YouTube's own words)."""
+    """Collect the text a learner sees in a core."""
     for name in ("title", "covers", "not_covered", "outcome"):
         yield f"the core's {name}", getattr(core, name)
     if core.project:

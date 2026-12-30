@@ -1,16 +1,4 @@
-"""
-curated_check.py - every check a curated roadmap file must pass, as pure functions.
-
-Why this file exists:
-- The file is written by a person with a chat model, so it can hold invented video ids, wrong timestamps or private details. Code checks what code
-  can check and lists what a person has to look at.
-- Nothing here touches the network or the database. The caller (scripts/import_roadmap.py) fetches the video facts and link answers and passes them in,
-  so every check can be tested with made-up data.
-
-Results come in two lists, "must" (the file cannot be imported) and "check" (a person decides), plus notes that need no action.
-All problems are collected: one mistake never hides another. Links on sites that refuse scripts are kept in their own short list, "blocked".
-A link or video stretch the person has confirmed by hand is not listed again; that never silences a "must" problem.
-"""
+"""Validate curated roadmap files."""
 import json
 import re
 from dataclasses import dataclass, field
@@ -24,20 +12,20 @@ from app.schemas.curated import (MAX_CONCEPTS, MAX_MODULES, ArticleResource, Con
                                  StageItem, VideoResource)
 
 FILE = "(file)"
-LONG_SECONDS = 3600                # one video or stretch longer than this is listed for a person to look at
-CHAPTER_TOLERANCE = 2              # seconds: a time this close to a chapter mark counts as on it
-LOW_VIEWS = 5000                   # a video with fewer views is listed for a person to look at
+LONG_SECONDS = 3600
+CHAPTER_TOLERANCE = 2
+LOW_VIEWS = 5000
 YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "m.youtube.com", "youtube-nocookie.com")
-SCRIPT_BLOCKERS = ("leetcode.com", "medium.com", "geeksforgeeks.org")      # open in a browser, but usually refuse a script
+SCRIPT_BLOCKERS = ("leetcode.com", "medium.com", "geeksforgeeks.org")
 
 
 @dataclass(frozen=True)
 class Finding:
-    where: str                     # concept id, "module x", "stage y" or "(file)"
+    where: str
     title: str
     problem: str
     fix: str
-    key: str = ""                  # what to confirm by hand ("link URL", "video ID START END"); empty when it cannot be confirmed
+    key: str = ""
 
 
 @dataclass
@@ -45,9 +33,9 @@ class Report:
     must: list[Finding] = field(default_factory=list)
     check: list[Finding] = field(default_factory=list)
     notes: list[Finding] = field(default_factory=list)
-    blocked: list[Finding] = field(default_factory=list)          # links on SCRIPT_BLOCKERS that did not open
-    confirmed: frozenset[str] = frozenset()                       # keys the person has already confirmed
-    skipped: set[str] = field(default_factory=set)                # those of them that would otherwise be listed
+    blocked: list[Finding] = field(default_factory=list)
+    confirmed: frozenset[str] = frozenset()
+    skipped: set[str] = field(default_factory=set)
 
     def _known(self, key: str) -> bool:
         if key and key in self.confirmed:
@@ -88,7 +76,7 @@ class Module:
 
 @dataclass
 class Concept:
-    """A concept as far as it could be read. Filled from the raw file, so the other checks still run when one of its fields is wrong."""
+    """A concept parsed from a curated roadmap."""
     id: str
     title: str
     module: str | None
@@ -115,30 +103,28 @@ class Roadmap:
 
 @dataclass(frozen=True)
 class VideoFacts:
-    """What YouTube says about one video."""
+    """YouTube video metadata."""
     title: str
     channel: str
     duration_s: int
-    chapters: tuple[tuple[int, str], ...] = ()      # (start second, chapter title), read from the description
+    chapters: tuple[tuple[int, str], ...] = ()
     privacy: str = "public"
     upload_status: str = "processed"
-    live: str = "none"                              # "live" or "upcoming" for a stream that is not a finished video
+    live: str = "none"
     blocked_in_india: bool = False
     age_restricted: bool = False
-    views: int | None = None                        # None = YouTube gave no number
+    views: int | None = None
 
 
 @dataclass(frozen=True)
 class LinkResult:
-    status: int | None = None                       # HTTP status of the last answer
+    status: int | None = None
     final_url: str | None = None
-    error: str | None = None                        # "no_site", "timeout" or another short word
+    error: str | None = None
 
 
-# ---------- reading the file ----------
 
 def _describe(error: dict) -> tuple[str, str]:
-    """One Pydantic error as (problem, suggested fix) in plain words."""
     name = ".".join(str(p) for p in error["loc"]) or "this item"
     kind, ctx = error["type"], error.get("ctx") or {}
     if kind == "missing":
@@ -161,7 +147,6 @@ def _describe(error: dict) -> tuple[str, str]:
 
 
 def _validate(model: type[BaseModel], raw, report: Report, where: str, title: str, prefix: str = ""):
-    """The validated item, or None after reporting every problem it has."""
     if not isinstance(raw, dict):
         report.fail(where, title, f"{prefix}this entry is not a JSON object", "write it as {...}")
         return None
@@ -185,7 +170,6 @@ def _list(raw, key: str) -> list:
 
 
 def load_json(text: str, report: Report) -> dict | None:
-    """The file as a dict, or None after reporting why it is not one. A repeated key is reported: JSON would silently keep only the last one."""
     def keep_pairs(pairs):
         seen: dict = {}
         for key, value in pairs:
@@ -207,7 +191,6 @@ def load_json(text: str, report: Report) -> dict | None:
 
 
 def read_roadmap(data: dict, report: Report) -> Roadmap:
-    """Validates item by item and returns everything that could be read."""
     header = _validate(RoadmapHeader, data, report, FILE, _str(data, "title", ""))
 
     sources: list[Source] = []
@@ -272,7 +255,6 @@ def read_roadmap(data: dict, report: Report) -> Roadmap:
                    sources=sources)
 
 
-# ---------- structure and order ----------
 
 def _duplicates(ids: list[str]) -> list[str]:
     return sorted({i for i in ids if ids.count(i) > 1})
@@ -376,7 +358,7 @@ def _check_repeats(roadmap: Roadmap, report: Report) -> None:
 
 
 def _span(video: VideoResource) -> tuple[int, float]:
-    """The part of the video that is watched; a video with no times is watched whole."""
+    """Return the watched range of a video."""
     if video.start_s is None or video.end_s is None:
         return 0, float("inf")
     return video.start_s, video.end_s
@@ -407,7 +389,6 @@ def _check_resources(concept: Concept, report: Report) -> None:
         report.ask(cid, title, "no video, article or note: the screen will say none was chosen", "add one, or accept it")
 
 
-# ---------- videos ----------
 
 def video_ids(roadmap: Roadmap) -> list[str]:
     return list(dict.fromkeys(v.youtube_id for c in roadmap.concepts for v in c.videos))
@@ -436,7 +417,6 @@ def _marks(facts: VideoFacts) -> str:
 
 
 def check_videos(roadmap: Roadmap, facts: dict[str, VideoFacts] | None, report: Report, why_not: str = "") -> None:
-    """`facts` is None when YouTube could not be asked: then nothing is confirmed and every video is listed for later."""
     for concept in roadmap.concepts:
         for video in concept.videos:
             if facts is None:
@@ -511,11 +491,10 @@ class LowViews:
     title: str
     channel: str
     views: int
-    topics: tuple[str, ...]        # titles of the concepts that use it
+    topics: tuple[str, ...]
 
 
 def low_views(roadmap: Roadmap, facts: dict[str, VideoFacts], confirmed: frozenset[str] = frozenset()) -> list[LowViews]:
-    """Each video under LOW_VIEWS once, with every concept that uses it, fewest views first. Confirmed ones are left out."""
     used: dict[str, list[str]] = {}
     for concept in roadmap.concepts:
         for video in concept.videos:
@@ -526,13 +505,8 @@ def low_views(roadmap: Roadmap, facts: dict[str, VideoFacts], confirmed: frozens
     return sorted(found, key=lambda v: (v.views, v.youtube_id))
 
 
-# ---------- several files as one roadmap ----------
 
 def merge_files(parts: list[tuple[str, dict]], report: Report) -> tuple[dict, dict[str, str]]:
-    """Several stage files as ONE roadmap: (merged data, which file each concept and module came from).
-
-    The files together are the whole roadmap. Lists are joined in the order given; a stage or source written in more than one file is taken once.
-    The title must be the same in every file. `author_hours` is added up here (only when every file gives it)."""
     merged: dict = {}
     origins: dict[str, str] = {}
     stages: dict[str, dict] = {}
@@ -541,7 +515,7 @@ def merge_files(parts: list[tuple[str, dict]], report: Report) -> tuple[dict, di
     hours: list = []
     first = parts[0][0]
     for name, data in parts:
-        header = {**data, "stages": [{}], "modules": [{}], "concepts": [{}]}     # each file's own header, so a bad one is named
+        header = {**data, "stages": [{}], "modules": [{}], "concepts": [{}]}
         _validate(RoadmapHeader, header, report, FILE, _str(data, "title", ""), f"{name}: ")
         for key in ("stages", "modules", "concepts"):
             if not _list(data, key):
@@ -578,7 +552,6 @@ def merge_files(parts: list[tuple[str, dict]], report: Report) -> tuple[dict, di
     return merged, origins
 
 
-# ---------- links ----------
 
 def _host(url: str) -> str:
     try:
@@ -592,14 +565,12 @@ def _matches(host: str, domains) -> bool:
 
 
 def openable(url: str) -> bool:
-    """https to a named public site. Addresses of this computer or of a bare IP number are never opened."""
     host = _host(url)
     return (url.startswith("https://") and "." in host and not host.endswith((".local", ".localhost", ".internal"))
             and not re.fullmatch(r"[\d.]+", host) and ":" not in host)
 
 
 def _links(roadmap: Roadmap):
-    """(where, title, url, is_article) for every address the file asks a learner to open. A source is checked like an article."""
     for source in roadmap.sources:
         yield FILE, source.title, source.url, True
     for stage in roadmap.stages:
@@ -652,7 +623,6 @@ def check_links(roadmap: Roadmap, results: dict[str, LinkResult], course_sites: 
             report.ask(where, title, f"link {url} leads to a home page ({result.final_url})", "open it and use the page's real address", key)
 
 
-# ---------- private details ----------
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*[A-Za-z]")
 _URL = re.compile(r"https?://\S+")
@@ -672,7 +642,6 @@ def _strings(value, path: str = ""):
 
 
 def check_private(data: dict, terms: list[str], report: Report) -> None:
-    """The file becomes public, so every text in it is searched: the caller's private terms (whole words, any case), emails and phone numbers."""
     patterns = [(t, re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, t.split())) + r"(?!\w)", re.IGNORECASE)) for t in terms if t.split()]
     groups: list[tuple[str, str, object]] = []
     for key, value in data.items():
@@ -695,7 +664,6 @@ def check_private(data: dict, terms: list[str], report: Report) -> None:
                 report.fail(where, title, f"'{path}' contains what looks like a phone number", "remove it")
 
 
-# ---------- hours ----------
 
 @dataclass(frozen=True)
 class Hours:
@@ -712,7 +680,6 @@ class Hours:
 
 
 def _watched_seconds(videos: list[VideoResource], facts: dict[str, VideoFacts]) -> tuple[float, int]:
-    """Seconds of video, counting a stretch used by several concepts once; plus how many videos had no known length."""
     spans: dict[str, list[tuple[int, int]]] = {}
     unknown: set[str] = set()
     for video in videos:
@@ -736,7 +703,6 @@ def _watched_seconds(videos: list[VideoResource], facts: dict[str, VideoFacts]) 
 
 
 def hours(roadmap: Roadmap, facts: dict[str, VideoFacts] | None) -> list[Hours]:
-    """One line per stage that has modules, then the total of the file. Video is its running time; article reading is not counted."""
     facts = facts or {}
     stage_of = {m.id: m.stage for m in roadmap.modules}
     groups = [(s, [c for c in roadmap.concepts if stage_of.get(c.module) == s.id]) for s in roadmap.stages]
