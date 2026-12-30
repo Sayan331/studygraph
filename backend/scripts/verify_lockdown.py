@@ -111,7 +111,7 @@ async def verify() -> int:
         for t in tables:
             try:
                 await q(f'select count(*) from public."{t}"')
-            except Exception as e:                                   # noqa: BLE001 - report which table failed
+            except Exception as e:                                   # noqa: BLE001
                 failed.append((t, str(e)[:80]))
                 await session.rollback()
         results.append(check(f"role '{role}' reads all {len(tables)} tables", not failed, str(failed) if failed else ""))
@@ -119,8 +119,7 @@ async def verify() -> int:
         concept = (await q("select c.id::text from concepts c where c.roadmap_id = cast(:r as uuid) order by c.slug limit 1", {"r": SAMPLE})).scalar()
         import uuid
         saved = await progress_repo.set_done(session, uuid.UUID(SAMPLE), uuid.UUID(concept), user, True)
-        # The trigger rewrites updated_at to now() on every UPDATE. So: write an old timestamp explicitly; if the trigger still fires the stored value
-        # is today's, if it were broken it would stay 1970. (now() is constant inside one transaction, so comparing two "now" values would prove nothing.)
+        # Set an old timestamp to verify the trigger rewrites updated_at.
         await q("update progress set updated_at = timestamp with time zone 'epoch' where user_id = cast(:u as uuid) and concept_id = cast(:c as uuid)", {"u": user, "c": concept})
         after_ts = (await q("select updated_at from progress where user_id = cast(:u as uuid) and concept_id = cast(:c as uuid)", {"u": user, "c": concept})).scalar()
         results.append(check("role can insert/update (progress upsert)", saved is not None and saved.done is True))
