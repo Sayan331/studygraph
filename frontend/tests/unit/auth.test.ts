@@ -1,8 +1,3 @@
-/**
- * auth.test.ts - the pure sign-in logic (lib/auth.ts): where we may send the learner after sign-in, the remembered "next" page, and how a
- * Supabase user becomes a name and avatar for the header. These guard against OPEN REDIRECTS: a link like /sign-in?next=//evil.com must never
- * carry a learner to another site.
- */
 import { describe, expect, it } from "vitest";
 import { avatarUrl, displayName, DEFAULT_NEXT, initials, rememberNext, safeNext, signInPath, takeNext } from "@/lib/auth";
 
@@ -67,7 +62,7 @@ describe("rememberNext / takeNext", () => {
     const s = fakeStorage();
     rememberNext(s, "//evil.com", 0);
     expect(takeNext(s, 1)).toBe(DEFAULT_NEXT);
-    s.setItem("studygraph.next", JSON.stringify({ path: "//evil.com", at: 0 }));       // even if something else wrote it
+    s.setItem("studygraph.next", JSON.stringify({ path: "//evil.com", at: 0 }));
     expect(takeNext(s, 1)).toBe(DEFAULT_NEXT);
   });
 

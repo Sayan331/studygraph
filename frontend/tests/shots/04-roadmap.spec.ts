@@ -1,9 +1,3 @@
-/**
- * 04-roadmap.spec.ts - the real graph and Path view on the stored sample roadmap (real API data, read-only, no LLM calls).
- * Screenshots: desktop opening view, desktop with a selected concept, phone default (Path), phone graph centred on the selected node.
- * Checks: desktop opens on the Graph tab and phone on Path; minimap/zoom/fit exist; chain highlight dims others to 40%; nodes are keyboard
- * focusable buttons; full title on hover; statuses are exposed in text, not only colour.
- */
 import { test, expect } from "@playwright/test";
 import { resetProgress } from "./helpers";
 import { signedIn } from "./auth";
@@ -11,7 +5,7 @@ import { signedIn } from "./auth";
 const ID = "95b3e170-6f94-41ab-bd98-c7fd4907548c";
 const SHOTS = "../test-output/screens";
 
-test.beforeEach(async ({ page }) => { await signedIn(page); });          // these screens need a signed-in learner (see auth.ts)
+test.beforeEach(async ({ page }) => { await signedIn(page); });
 
 test("desktop graph", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -25,15 +19,15 @@ test("desktop graph", async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/04-graph-open-desktop.png` });
 
   const transformer = page.getByRole("button", { name: /^Transformer Architecture Fundamentals/ });
-  await expect(transformer).toHaveAttribute("title", /Transformer Architecture Fundamentals, core, \d+ min, has video/);   // full title on hover + status in words
+  await expect(transformer).toHaveAttribute("title", /Transformer Architecture Fundamentals, core, \d+ min, has video/);
   await transformer.focus();
-  await page.keyboard.press("Enter");                                                                                    // keyboard selects
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("complementary", { name: /Details: Transformer Architecture Fundamentals/ })).toBeVisible();
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${SHOTS}/04-graph-selected-desktop.png` });
 
   const dimmed = await page.locator(".react-flow__node-concept").evaluateAll((els) => els.filter((e) => getComputedStyle(e.firstElementChild!).opacity === "0.4").length);
-  expect(dimmed).toBe(26 - 15);                                                                                           // all outside the 15-concept chain
+  expect(dimmed).toBe(26 - 15);
 
   await page.getByRole("button", { name: "Fit whole graph on screen" }).click();
   await page.waitForTimeout(600);
@@ -58,7 +52,7 @@ test("phone: Path is the default, graph centres on the selected node", async ({ 
   const box = await page.getByRole("button", { name: /^Transformer Architecture Fundamentals/ }).boundingBox();
   expect(box).not.toBeNull();
   const cx = box!.x + box!.width / 2;
-  expect(Math.abs(cx - 195)).toBeLessThan(40);                                                                            // horizontally centred on the node
+  expect(Math.abs(cx - 195)).toBeLessThan(40);
 
   await page.getByRole("button", { name: "Show more" }).click();
   await page.waitForTimeout(300);
@@ -66,7 +60,7 @@ test("phone: Path is the default, graph centres on the selected node", async ({ 
 });
 
 test("path checkboxes: custom box, purple when checked, 44px tap target on a phone, visible keyboard focus", async ({ page, request }) => {
-  await resetProgress(request);                                                     // ticks are saved on the real server now: start clean, end clean
+  await resetProgress(request);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/r/${ID}`);
   const box = page.getByRole("checkbox", { name: "Mark Python Syntax and Data Structures as done" });
@@ -78,11 +72,11 @@ test("path checkboxes: custom box, purple when checked, 44px tap target on a pho
   await target.click();
   await expect(box).toBeChecked();
   const drawn = target.locator("span").first();
-  await expect.poll(() => drawn.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(107, 76, 235)");   // #6B4CEB (after the colour transition)
+  await expect.poll(() => drawn.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(107, 76, 235)");
   await box.focus();
   await page.keyboard.press("Space");
   await expect(box).not.toBeChecked();
-  expect(await drawn.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");               // focus ring shows (keyboard)
+  expect(await drawn.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");
   await target.click();
   await page.screenshot({ path: "../test-output/screens/04-path-checked-phone.png" });
   await resetProgress(request);

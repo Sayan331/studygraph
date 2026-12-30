@@ -1,7 +1,3 @@
-/**
- * access.test.ts - the small "who may do what" rules (lib/access.ts): which sign-in buttons show, when the invite-only card replaces the form, and how a
- * refusal from the server is recognised. The card must appear ONLY when the server positively says "not invited" (never while /me is loading or has failed).
- */
 import { describe, expect, it } from "vitest";
 import { ACCESS_URL, isInviteOnlyRefusal, isLimitRefusal, isNotInvited, signInMethods } from "@/lib/access";
 import { me } from "@/lib/schemas";

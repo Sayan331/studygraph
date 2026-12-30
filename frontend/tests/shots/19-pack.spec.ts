@@ -1,11 +1,3 @@
-/**
- * 19-pack.spec.ts - the prompt pack, on a laptop and a phone: choosing who writes the notes, the stage screens of such a subject, the parts and
- * their prompts, pasting and uploading an answer, what went in and what did not, and reading a topic afterwards. Also: hostile text shown as
- * text, and a roadmap deleted while the answer was being checked.
- * The whole API is mocked. The parts, the prompt, the answer's result and the plan are tests/fixtures/pack.json, which a backend test proves is
- * what the server answers (backend/tests/test_pack_screen_fixture.py); the subject form's answers are tests/fixtures/subjects.json.
- * Pictures go to PACK_SHOTS (default test-output/pack/).
- */
 import { expect, test, type Page } from "@playwright/test";
 import { signedIn } from "./auth";
 import form from "../fixtures/subjects.json";
@@ -27,7 +19,7 @@ const ANSWER = 'Here you go!\n```json\n{"format": "studygraph-pack-v1", "topics"
 const VIDEO = "abcdefghijk";
 
 const python = before.stages[0]!;
-const topics = python.parts[0]!.topics;                              // the eight topics of part 1: one module of the made-up stage
+const topics = python.parts[0]!.topics;
 const written = new Set(result.added.map((t) => t.id));
 const NONE = { video_minutes: 0, practice_minutes: 0, articles: 0 };
 const PROGRESS = { done: 0, total: topics.length, percent: 0, done_concept_ids: [] as string[] };
@@ -130,7 +122,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const who = page.getByRole("group", { name: "Who writes the notes and finds the videos?" });
     await card("Alpha").getByRole("checkbox").check();
     await expect(page.getByRole("button", { name: "Build Alpha" })).toBeEnabled();
-    await expect(who).toHaveCount(0);                                    // a prepared subject needs no writer
+    await expect(who).toHaveCount(0);
     await card("Python").getByRole("checkbox").check();
     await expect(who.getByRole("radio", { name: "StudyGraph, with your API key" })).toBeChecked();
     await who.getByRole("radio", { name: "Your own ChatGPT or Claude chat" }).check();
@@ -158,7 +150,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.getByRole("button", { name: "Prepare this module" })).toHaveCount(0);
     await note.getByRole("link", { name: "Open the prompt pack" }).click();
     await page.waitForURL(`**/c/${R}/pack`);
-    expect(server.posts).toEqual([]);                                     // no notes are asked of a model
+    expect(server.posts).toEqual([]);
     expect(server.errors).toEqual([]);
   });
 
@@ -167,7 +159,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const server = await open(page, viewport, `/c/${R}/pack`);
     await expect(page.getByRole("heading", { name: "Write the notes with your own chat" })).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole("region", { name: "Python" })).toContainText("26 topics in 4 parts. None has notes yet.");
-    await expect(page.getByTestId("pack-part")).toHaveCount(8);            // the prepared subject has no parts
+    await expect(page.getByTestId("pack-part")).toHaveCount(8);
     await shot(page, `${size}-03-parts`);
     const part = firstPart(page);
     await part.getByRole("button", { name: /^Part 1/ }).click();
@@ -194,7 +186,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await outcome.getByRole("button", { name: "Copy the fix-this message" }).click();
     expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n")).toBe(result.fix_message);
     const sent = server.posts.at(-1)!;
-    expect([sent.body, sent.type?.split(";")[0], sent.key]).toEqual([ANSWER, "text/plain", undefined]);   // the model key is not sent
+    expect([sent.body, sent.type?.split(";")[0], sent.key]).toEqual([ANSWER, "text/plain", undefined]);
     expect(await noSideScroll(page)).toBe(true);
     await outcome.scrollIntoViewIfNeeded();
     await shot(page, `${size}-05-result`);
@@ -252,7 +244,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.route((url) => url.port === "8000" && url.pathname === `/subjects/plans/${R}/pack`, (route) => route.fulfill({ json: bare }));
     await page.reload();
     await expect(firstPart(page)).toContainText("No videos in this part yet: turn on web search in your chat and send the prompt again.", { timeout: 20000 });
-    await expect(page.getByText("No videos in this part yet")).toHaveCount(1);      // parts without notes say nothing
+    await expect(page.getByText("No videos in this part yet")).toHaveCount(1);
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `${size}-09-no-videos`, false);
     expect(server.errors).toEqual([]);
@@ -282,7 +274,7 @@ test("hostile text in a result is shown as text", async ({ page }) => {
   await expect(part.getByTestId("pack-result")).toContainText(`${bad} is not allowed`);
   await expect(part.getByTestId("pack-result")).toContainText("Nothing was added.");
   await expect(part.locator("img")).toHaveCount(0);
-  await expect(part.getByRole("textbox", { name: "2. Paste your chat's answer" })).toHaveValue(bad);   // nothing went in: what was pasted stays
+  await expect(part.getByRole("textbox", { name: "2. Paste your chat's answer" })).toHaveValue(bad);
   expect(await noSideScroll(page)).toBe(true);
   expect(server.errors).toEqual([]);
 });

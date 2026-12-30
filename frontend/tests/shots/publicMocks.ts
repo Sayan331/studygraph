@@ -1,14 +1,9 @@
-/**
- * publicMocks.ts - the API as a signed-out visitor meets it, for 14-public.spec.ts.
- * The curated roadmap's address is the real one (the home page only offers that); its content is made up, or saved answers from CURATED_DATA.
- */
 import type { Page, Route } from "@playwright/test";
 import { signedIn } from "./auth";
 import type { Data } from "./curatedMocks";
 
 export const CURATED_ID = "4bad46a5-35ee-4914-88a3-0706ef011e47";
 
-/** The data as it is once published: the real address, flagged public, nothing ticked. The made-up data gets one stage with nothing marked. */
 export function publicData(data: Data): Data {
   const copy = structuredClone(data);
   copy.overview.id = CURATED_ID;

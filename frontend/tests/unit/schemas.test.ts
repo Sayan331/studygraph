@@ -1,4 +1,3 @@
-/** schemas.test.ts - the API reply shapes accept what the backend sends and reject what it should never send. */
 import { describe, expect, it } from "vitest";
 import { modelsView } from "@/lib/schemas";
 

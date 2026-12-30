@@ -1,7 +1,3 @@
-/**
- * 06-landing.spec.ts - the landing page: sections, real content, no horizontal overflow on a phone, motion off under reduced-motion, and
- * full-page pictures for visual review (desktop and phone). /health is mocked so the picture does not depend on the API.
- */
 import { test, expect, type Page } from "@playwright/test";
 
 const SHOTS = "../test-output/screens";
@@ -26,22 +22,24 @@ test("desktop landing page: sections, real graph in the hero, real content", asy
   await expect(page.getByRole("link", { name: "Build your roadmap" }).first()).toHaveAttribute("href", "/new");
   await expect(page.getByRole("link", { name: "Try the sample" }).first()).toHaveAttribute("href", /\/r\/95b3e170/);
   await expect(page.getByText("Stop tutorial hell")).toBeVisible();
-  await expect(page.locator(".react-flow__node-concept").first()).toBeVisible({ timeout: 15000 });   // the real graph component
-  await expect(page.getByText("Let's build the GPT Tokenizer").first()).toBeVisible();                           // step 3 card
+  await expect(page.locator(".react-flow__node-concept").first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Let's build the GPT Tokenizer").first()).toBeVisible();
   await expect(page.getByText("0:00–1:29").first()).toBeVisible();
   for (const h of ["From your goal to the exact minutes", "Measured on our own data", "Built to be read", "Your interview is coming. Study the minutes that matter."]) await expect(page.getByRole("heading", { name: h })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the sample" })).toHaveAttribute("href", /\/r\/95b3e170/);
   const accentish = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => /rgb\((61, 123, 255|106, 166, 255|156, 194, 255|90, 160, 255)\)/.test(getComputedStyle(e).color + getComputedStyle(e).backgroundColor + getComputedStyle(e).borderColor)).length);
-  expect(accentish).toBe(0);                                                                                    // no blue accents left
-  await expect(page.getByText("Source:")).toHaveCount(4);                                                       // every number says where it comes from
+  expect(accentish).toBe(0);
+  await expect(page.getByText("Source:")).toHaveCount(4);
   await expect(page.getByText(/testimonial|\u201c/i)).toHaveCount(0);
   const h1 = await page.getByRole("heading", { level: 1 }).evaluate((e) => { const c = getComputedStyle(e); return { size: c.fontSize, weight: c.fontWeight, ls: c.letterSpacing, bgclip: c.backgroundClip || "" }; });
-  expect(h1).toMatchObject({ size: "72px", weight: "400" });                                                    // template metrics, plain white
-  expect(h1.bgclip).not.toBe("text");                                            // no invented quotes
+  expect(h1).toMatchObject({ size: "72px", weight: "400" });
+  expect(h1.bgclip).not.toBe("text");
   await expect(page.getByRole("status").filter({ hasText: "Server online" })).toBeVisible();
-  await page.waitForTimeout(1200);                                                 // let the hero fade-in finish
+  // Let the hero animation finish before capturing it.
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: `${SHOTS}/07-landing-hero-desktop.png` });
   await page.locator("figure").first().scrollIntoViewIfNeeded();
+  // Let the graph reveal finish before capturing it.
   await page.waitForTimeout(1200);
   await page.locator("figure").first().screenshot({ path: `${SHOTS}/07-landing-hero-graph-desktop.png` });
   await scrollThrough(page);
@@ -54,16 +52,19 @@ test("phone landing page: nothing overflows sideways, menu works", async ({ page
   await expect(page.locator(".react-flow__node-concept").first()).toBeVisible({ timeout: 15000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  // Let the hero animation finish before capturing it.
   await page.waitForTimeout(1200);
-  await page.screenshot({ path: `${SHOTS}/07-landing-hero-phone.png` });                              // first screen, menu closed
+  await page.screenshot({ path: `${SHOTS}/07-landing-hero-phone.png` });
   await page.getByText("Menu", { exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Settings" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/07-landing-menu-phone.png` });
   await page.keyboard.press("Escape");
   await page.locator("figure").first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(900);                                                  // let the fade-in finish
+  // Let the graph reveal finish before capturing it.
+  await page.waitForTimeout(900);
   await page.locator("figure").first().screenshot({ path: `${SHOTS}/07-landing-hero-graph-phone.png` });
   await page.locator("#how .react-flow").first().scrollIntoViewIfNeeded();
+  // Let the second graph reveal finish before capturing it.
   await page.waitForTimeout(900);
   await page.locator("#how .react-flow").first().screenshot({ path: `${SHOTS}/07-landing-step2-graph-phone.png` });
   await page.getByText("Menu", { exact: true }).click();
@@ -78,7 +79,7 @@ test("reduced motion: content is visible at once with no animation wrappers", as
   await open(page);
   await expect(page.getByRole("heading", { name: "Built to be read" })).toBeVisible();
   const hidden = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *, body > div *")].filter((e) => getComputedStyle(e).opacity === "0" && e.offsetHeight > 0).length);
-  expect(hidden).toBe(0);                                                                                       // nothing waits for a scroll animation
+  expect(hidden).toBe(0);
   await context.close();
 });
 

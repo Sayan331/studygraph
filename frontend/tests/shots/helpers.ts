@@ -1,8 +1,3 @@
-/**
- * helpers.ts - shared by the screenshot specs that tick progress on the stored sample roadmap.
- * Why: progress is saved on the REAL server now, so a test must leave the sample roadmap as it found it: `resetProgress` unticks everything
- * through the API before and after. (Unticked rows stay in the table with status 'not_started'; that is harmless and is what the app itself does.)
- */
 import type { APIRequestContext } from "@playwright/test";
 
 export const API = "http://127.0.0.1:8000";
@@ -20,5 +15,6 @@ export async function setDone(request: APIRequestContext, conceptId: string, don
 }
 
 export async function resetProgress(request: APIRequestContext): Promise<void> {
+  // Clear persisted sample progress so browser tests run independently.
   for (const id of (await getSample(request)).progress.done_concept_ids) await setDone(request, id, false);
 }

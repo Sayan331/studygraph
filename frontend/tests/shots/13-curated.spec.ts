@@ -1,9 +1,3 @@
-/**
- * 13-curated.spec.ts - a curated roadmap's three levels (stages, modules, concepts) as graph and path, on a laptop and a phone. API mocked.
- * Pictures go to CURATED_SHOTS (default test-output/curated/). The checks: opening by click, tap and keyboard, Back, one stage loaded at a time,
- * the zoom limits on the cards, ticks counted on every level, links into another stage, and nothing wider than a phone. Also the texts above the
- * roadmap and a stage, a concept's texts with answers folded, "Needs first" inside the module's card, and the "Interview first" switch.
- */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { load, madeUp, openCurated, type Data } from "./curatedMocks";
 import { cardLayout, columnsFor, conceptCount, interviewIds, moduleCards, moduleLinks, moduleNeeds, nearby, stageCards } from "../../lib/curated";
@@ -12,7 +6,6 @@ const DIR = process.env.CURATED_SHOTS ?? "../test-output/curated";
 const SIZES = { laptop: { width: 1366, height: 768 }, phone: { width: 390, height: 844 } };
 const DATA = load();
 
-/** The biggest stage and its biggest module: the hardest screen of each level. */
 function hardest(data: Data) {
   const size = (s: Data["overview"]["stages"][number]) => s.modules.reduce((n, m) => n + m.concept_ids.length, 0);
   const stage = [...data.overview.stages].sort((a, b) => size(b) - size(a))[0]!;
@@ -20,7 +13,6 @@ function hardest(data: Data) {
   return { stage, biggest, stageNumber: data.overview.stages.indexOf(stage) + 1, moduleNumber: stage.modules.indexOf(biggest) + 1 };
 }
 
-/** A stage's module grid: its links, and which of them join cards that are not neighbours. */
 function grid(data: Data, stageId: string, phone: boolean) {
   const stage = data.overview.stages.find((s) => s.id === stageId)!;
   const cards = moduleCards(data.overview, stage);
@@ -30,14 +22,12 @@ function grid(data: Data, stageId: string, phone: boolean) {
   return { stage, cards, links, beside: links.filter((l) => nearby(spot(l.source), spot(l.target))) };
 }
 
-/** The number of the module card with the most links that are only drawn when it is pointed at. */
 function farCard(data: Data, stageId: string, phone: boolean): number {
   const { cards, links, beside } = grid(data, stageId, phone);
   const hidden = (id: string) => links.filter((l) => !beside.includes(l) && (l.source === id || l.target === id)).length;
   return [...cards].sort((a, b) => hidden(b.id) - hidden(a.id))[0]!.number;
 }
 
-/** `middle` is drawn below `above` and before `below`. */
 async function expectBetween(above: Locator, middle: Locator, below: Locator) {
   const [a, m, b] = [(await above.boundingBox())!, (await middle.boundingBox())!, (await below.boundingBox())!];
   expect(m.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
@@ -63,7 +53,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await openCurated(page, DATA, viewport, `?view=graph&stage=${stage.id}`);
     await page.locator(".react-flow__node-card").first().waitFor();
     await shot(page, `${size}-2-modules-graph`);
-    // the card with the most links to cards that are not beside it, focused by keyboard so that they are drawn
     const far = farCard(DATA, stage.id, size === "phone");
     for (let i = 0; i < 60 && !(await page.evaluate((n) => document.activeElement?.getAttribute("aria-label")?.startsWith(`Open module ${n}:`) ?? false, far)); i++) await page.keyboard.press("Tab");
     await shot(page, `${size}-2-modules-graph-focused`);
@@ -123,7 +112,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const pane = (await page.locator(".react-flow__pane").boundingBox())!;
     for (let i = 0; i < 6; i++) { await page.mouse.move(pane.x + 20, pane.y + 20); await page.mouse.down(); await page.mouse.move(pane.x + pane.width - 20, pane.y + pane.height - 20, { steps: 4 }); await page.mouse.up(); }
     const visible = await page.locator(".react-flow__node-card").evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight; }).length);
-    expect(visible).toBeGreaterThan(0);                                        // dragged as far as it goes, the cards are still there
+    expect(visible).toBeGreaterThan(0);
   });
 }
 
@@ -136,7 +125,7 @@ test("keyboard only: open a stage, a module and a concept", async ({ page }) => 
     throw new Error(`Tab never reached ${name}`);
   };
   const first = await tabTo(new RegExp(`^Open stage ${stageNumber}:`));
-  await expect(first).toBeInViewport({ ratio: 0.9 });                          // focusing an off-screen card brings it into view
+  await expect(first).toBeInViewport({ ratio: 0.9 });
   await page.keyboard.press("Enter");
   await expect(heading(page)).toHaveText(stage.title);
   await expect(heading(page)).toBeFocused();
@@ -187,7 +176,7 @@ test("a tick is counted on every level, and a prerequisite in another stage is a
   await expect(page.getByRole("button", { name: /^Open stage 2:/ })).toHaveAccessibleName(/1 of \d+ done$/);
   await page.goBack();
   await page.getByRole("button", { name: /^Open module 1:/ }).click();
-  await page.getByText("Needs first:").first().getByRole("button").first().click();      // the last concept of stage 1
+  await page.getByText("Needs first:").first().getByRole("button").first().click();
   await expect(heading(page)).toHaveText(data.overview.stages[0]!.modules.at(-1)!.title);
   await expect(page).toHaveURL(/concept=c33/);
   await page.getByRole("tab", { name: "Graph" }).click();
@@ -209,7 +198,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const number = farCard(DATA, stage.id, size === "phone"), id = cards[number - 1]!.id;
     const touching = links.filter((l) => l.source === id || l.target === id);
     const wanted = new Set([...beside, ...touching]).size;
-    expect(wanted).toBeGreaterThan(beside.length);                              // otherwise this shows nothing
+    expect(wanted).toBeGreaterThan(beside.length);
     const card = page.getByRole("button", { name: new RegExp(`^Open module ${number}:`) });
     for (let i = 0; i < 60 && !(await card.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(drawn).toHaveCount(wanted);
@@ -226,7 +215,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   test(`the path view: needs of a module, numbers within the module, the title once, ${size}`, async ({ page }) => {
     const { stage } = hardest(DATA);
     const needs = moduleNeeds(DATA.overview, DATA.overview.stages.find((s) => s.id === stage.id)!);
-    const inMain = page.getByRole("main").getByText(DATA.overview.title);       // the tab title is also read out, outside the page
+    const inMain = page.getByRole("main").getByText(DATA.overview.title);
     await openCurated(page, DATA, viewport, "?view=path");
     await expect(inMain).toHaveCount(1);
     await openCurated(page, DATA, viewport, `?view=path&stage=${stage.id}`);
@@ -246,7 +235,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 test("a concept that slides under a still mouse is not lit; moving onto it lights it", async ({ page }) => {
   const data = madeUp();
   const stage = data.overview.stages[0]!, first = stage.modules[0]!;
-  data.stages[stage.id]!.roadmap.edges = [];                                   // no links: pointing at one concept dims all the others
+  data.stages[stage.id]!.roadmap.edges = [];
   await openCurated(page, data, SIZES.laptop, `?view=graph&stage=${stage.id}&module=${first.id}`);
   const nodes = page.locator(".react-flow__node-concept button");
   await nodes.first().waitFor();
@@ -260,21 +249,21 @@ test("a concept that slides under a still mouse is not lit; moving onto it light
   const box = (await nodes.first().boundingBox())!;
   const at = { x: box.x + box.width / 2, y: box.y + 12 };
   await page.mouse.move(at.x, at.y);
-  await expect.poll(dimmed).toBe(first.concept_ids.length - 1);               // the mouse moved onto it: lit
+  await expect.poll(dimmed).toBe(first.concept_ids.length - 1);
   await page.mouse.move(5, 700);
   await press("Zoom in");
   await press("Zoom in");
-  await page.mouse.move(at.x, at.y);                                           // whatever is there now is pointed at, which is right
+  await page.mouse.move(at.x, at.y);
   await page.mouse.move(5, 700);
   await page.mouse.move(at.x, at.y);
   const under = () => page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest(".react-flow__node-concept")?.getAttribute("data-id") ?? null, at);
-  expect(await under()).toBeNull();                                            // zoomed, the spot is empty
-  await press("Fit whole graph on screen");                                    // the graph moves back under the still mouse
+  expect(await under()).toBeNull();
+  // Fitting shifts nodes under the stationary pointer; refresh hover afterward.
+  await press("Fit whole graph on screen");
   expect(await under()).not.toBeNull();
   expect(await dimmed()).toBe(0);
 });
 
-/** A module that has a marked concept whose prerequisite, in the same module, is not marked. Only the made-up data is sure to have one. */
 function mixed(data: Data) {
   const only = interviewIds(data.overview);
   for (const stage of data.overview.stages) {
@@ -300,7 +289,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await openCurated(page, DATA, viewport, `?view=${view}`);
       const about = page.getByRole("region", { name: "About this roadmap" });
       await expect(about.getByText("Curated roadmap", { exact: true })).toBeVisible();
-      await expect(about).not.toContainText(/put together|the author|author's|generated/i);      // only the small tag says what it is
+      await expect(about).not.toContainText(/put together|the author|author's|generated/i);
       const folded = size === "phone" && view === "graph";
       if (folded) {
         await expect(about.getByTestId("hours")).toBeHidden();
@@ -326,7 +315,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       }
       await expect(about).toContainText(stage.outcome.slice(0, 40));
       await expect(about.getByTestId("hours")).toContainText("stage project included");
-      await expect(page.getByTestId("total-estimate")).toHaveCount(0);           // a stage shows only the computed hours
+      await expect(page.getByTestId("total-estimate")).toHaveCount(0);
       const expected = about.getByText("Expected result", { exact: true });
       await expect(expected).toBeHidden();
       await about.getByText(/^Project: /).click();
@@ -341,7 +330,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const only = interviewIds(DATA.overview);
     const { stage } = hardest(DATA);
     const view = DATA.stages[stage.id]!;
-    // a concept with code in its practice if there is one, else any with practice and a question
     const full = view.roadmap.concepts.filter((c) => view.extras[c.slug]!.practice.length && c.interview_questions[0]?.strong_answer_includes.length);
     const concept = full.find((c) => view.extras[c.slug]!.practice.some((p) => /\n\s*(def |class |import |create )/.test(p.instructions))) ?? full.find((c) => only.has(c.id)) ?? full[0]!;
     const extra = view.extras[concept.slug]!;
@@ -351,7 +339,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await openCurated(page, DATA, viewport, `?view=path&stage=${stage.id}&module=${theModule.id}`);
     const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: concept.title, exact: true }) }).first();
     await expect(card).toContainText(`priority: ${extra.priority}`);
-    // the description stands under the title and above the video, without anything having to be opened
     const inCard = card.getByText(concept.description, { exact: true });
     await expect(inCard).toBeVisible();
     await expectBetween(card.getByRole("heading", { level: 3, name: concept.title, exact: true }), inCard, card.getByRole("list", { name: "Resources" }));
@@ -406,11 +393,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
     expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
     const titles = DATA.overview.stages.flatMap((s) => s.modules);
-    await chip.click();                                                        // the chip, not the card under it
+    await chip.click();
     await expect(heading(page)).toHaveText(titles.find((m) => m.id === first[0]!.moduleId)!.title);
     await page.goBack();
     const box = (await card.boundingBox())!;
-    await page.mouse.click(box.x + box.width - 12, box.y + box.height - 6);    // an empty corner of the card opens the module
+    await page.mouse.click(box.x + box.width - 12, box.y + box.height - 6);
     await expect(heading(page)).toHaveText(titles.find((m) => m.id === moduleId)!.title);
   });
 
@@ -447,7 +434,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.getByTestId("hours")).toContainText("Interview first");
     await expect(page.getByRole("button", { name: /^Open stage / })).toHaveCount(stageCards(data.overview, only).length);
 
-    await openCurated(page, data, viewport, `?view=path&stage=${stage.id}`);        // a new visit: the choice is still there
+    await openCurated(page, data, viewport, `?view=path&stage=${stage.id}`);
     await expect(interviewButton(page)).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: /^Open module / })).toHaveCount(moduleCards(data.overview, stage, only).length);
     await page.getByRole("tab", { name: "Graph" }).click();
@@ -463,7 +450,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await shot(page, `${size}-7-outside-need-path`);
     await card.locator("label").click();
     await expect(card.getByRole("checkbox")).toBeChecked();
-    await fullButton(page).click();                                              // the same tick in the full roadmap
+    await fullButton(page).click();
     await expect(page.getByRole("checkbox")).toHaveCount(module.concept_ids.length);
     await expect(page.getByRole("checkbox", { name: `Mark ${after.title} as done` })).toBeChecked();
     await interviewButton(page).click();
@@ -475,7 +462,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.keyboard.press("Enter");
     const panel = page.getByRole("complementary", { name: `Details: ${after.title}` });
     if (size === "phone") await panel.getByRole("button", { name: "Show more" }).click();
-    // following a need that is outside the list opens the full roadmap there; Back returns to the chosen list
     await panel.getByRole("button", { name: `${before.title} (not in Interview first)` }).click();
     await expect(page.getByRole("complementary", { name: `Details: ${before.title}` })).toBeVisible();
     await expect(fullButton(page)).toHaveAttribute("aria-pressed", "true");
@@ -489,7 +475,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
 test("a module with nothing marked says so, and a file that marks nothing has no switch", async ({ page }) => {
   const data = madeUp();
-  const stage = data.overview.stages[0]!, empty = stage.modules[1]!;            // the made-up second module has no marks
+  const stage = data.overview.stages[0]!, empty = stage.modules[1]!;
   await openCurated(page, data, SIZES.laptop, `?view=path&stage=${stage.id}&module=${empty.id}`);
   await interviewButton(page).click();
   await expect(page.getByText("Nothing here is marked Interview first.")).toBeVisible();

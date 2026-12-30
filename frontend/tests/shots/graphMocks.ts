@@ -1,7 +1,3 @@
-/**
- * graphMocks.ts - made-up roadmaps of any size for the graph tests, and a fully mocked API (nothing reaches a server, nothing is spent).
- * Why: the graph must be checked at sizes no stored roadmap has yet (35 concepts, and 100 for the planned larger planner).
- */
 import type { Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,9 +26,9 @@ export function mockRoadmap(concepts: number, modules: number) {
     progress: { done: 0, total: concepts, percent: 0, done_concept_ids: [] } };
 }
 
-/** Sample = the real 26 concepts with its first two modules prepared, so the "Prepare this module" buttons show. */
 export async function openGraph(page: Page, roadmap: { id: string; modules: { id: string; position: number }[] }, viewport: { width: number; height: number }) {
   await signedIn(page);
+  // Keep the sample's first two modules prepared so later modules show prepare controls.
   const firstTwo = new Set([...roadmap.modules].sort((a, b) => a.position - b.position).slice(0, 2).map((m) => m.id));
   const steps = samplePath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id));
   await page.route((url) => url.port === "8000", (route) => {

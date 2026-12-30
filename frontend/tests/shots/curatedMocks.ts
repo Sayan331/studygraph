@@ -1,10 +1,3 @@
-/**
- * curatedMocks.ts - the data and the mocked API for the curated-roadmap tests (nothing reaches a server, nothing is spent).
- * Why: by default the data is made up here: 16 stages and 520 concepts, larger than the roadmap the screens are built for. With CURATED_DATA set
- * to a folder, the server's own answers saved there are used instead (overview.json and stage-<id>.json); such a folder stays outside the repo.
- * In the made-up data every third concept is marked "Interview first", except in one module per stage, which has none (so it is hidden there).
- * Most tests walk the full roadmap, so `openCurated` starts with "Full roadmap" chosen; a test of the first visit passes `firstVisit`.
- */
 import type { Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -43,7 +36,8 @@ export function madeUp(total = 520, stageCount = 16): Data {
   for (let s = 0; s < stageCount; s++) {
     const stageId = `stage-${s + 1}`, stageTitle = `Stage ${s + 1}: ${TOPICS[s % TOPICS.length]}`;
     const inStage = Math.floor(total / stageCount) + (s < total % stageCount ? 1 : 0);
-    const moduleCount = 4 + (s % 5);                                   // 4 to 8 modules, so the card grid has different shapes
+    // Vary grid sizes to cover different card layouts.
+    const moduleCount = 4 + (s % 5);
     const view: StageView = { stage_id: stageId, title: stageTitle, steps: [], outside: [], extras: {}, roadmap: { id: ROADMAP, title: overview.title, topics: ["testing"], status: "ready", learner_profile: null, latest_job: null, is_sample: false, modules: [], concepts: [], edges: [], study_order: [], progress: overview.progress } };
     const stage: CuratedOverview["stages"][number] = { id: stageId, title: stageTitle, state: "ready", unwritten: 0, notes_error: "", modules: [], outcome: "You can explain each idea of this stage and build a small version of it yourself.",
       author_hours: 50, project: PROJECT, time: time(270, 1500, 6), interview_time: time(100, 200, 2) };
@@ -57,7 +51,8 @@ export function madeUp(total = 520, stageCount = 16): Data {
       for (let i = 0; i < size; i++) {
         const n = ++conceptNo, id = uuid(2, n), slug = `c${n}`, title = `Concept ${n}: ${TOPICS[(n + 3) % TOPICS.length]!.toLowerCase()} in practice`;
         ids.push(id);
-        const interview = n % 3 === 1 && m !== 1;                      // the second module of a stage has none
+        // Leave one module without marked topics to cover the empty state.
+        const interview = n % 3 === 1 && m !== 1;
         if (interview) marked.push(id);
         view.extras[slug] = { priority: PRIORITY[n % 3 === 1 ? 0 : n % 3 === 2 ? 1 : 2]!, interview_first: interview, practice: n % 4 === 0 ? [] : [PRACTICE] };
         view.roadmap.concepts.push({ id, slug, title, module_id: moduleId, level: (["foundation", "core", "advanced"] as const)[n % 3]!, description: `What concept ${n} is, in two made-up sentences. It comes before the video.`, why_it_matters: "It stands for a real one, so that the screens can be checked at full size.",
@@ -78,14 +73,14 @@ export function madeUp(total = 520, stageCount = 16): Data {
       }
       stage.modules.push({ id: moduleId, title: moduleTitle, position: moduleNo, concept_ids: ids, interview_ids: marked });
     }
-    overview.links.push({ source: stage.modules[0]!.id, target: stage.modules[2]!.id });   // a link between cards that are not neighbours
+    // Include a non-neighbor link for the card graph.
+    overview.links.push({ source: stage.modules[0]!.id, target: stage.modules[2]!.id });
     overview.stages.push(stage);
     stages[stageId] = view;
   }
   return { overview, stages };
 }
 
-/** Most concepts have a video; some only an article, a note, or nothing, so every shape is on screen. */
 function madeUpStep(n: number, id: string, slug: string, title: string, moduleId: string): PathStep {
   const kind = n % 9 === 4 ? "article" : n % 17 === 5 ? "note" : n % 23 === 7 ? "nothing" : "video";
   const video = `vid${String(n).padStart(8, "0")}`;
@@ -108,10 +103,10 @@ export function load(): Data {
   return { overview, stages: Object.fromEntries(overview.stages.map((s) => [s.id, read(`stage-${s.id}.json`) as StageView])) };
 }
 
-/** The whole API of a curated roadmap, mocked. Returns the paths asked for, to show that only the opened stage is loaded. */
 export async function openCurated(page: Page, data: Data, viewport: { width: number; height: number }, query = "", { firstVisit = false } = {}): Promise<string[]> {
   const asked: string[] = [];
-  if (!firstVisit) await page.addInitScript(() => {             // once per tab, so a choice made in the test is remembered
+  // Seed once per tab so the list choice persists across navigation.
+  if (!firstVisit) await page.addInitScript(() => {
     if (!sessionStorage.getItem("__list")) { sessionStorage.setItem("__list", "1"); localStorage.setItem("studygraph.curatedList", "full"); }
   });
   const ticked = new Set(data.overview.progress.done_concept_ids);

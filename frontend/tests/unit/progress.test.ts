@@ -1,4 +1,3 @@
-/** progress.test.ts - the pure progress logic: the same rounded-down percentage as the server, the optimistic update, the schemas. */
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import pathJson from "../../lib/sample/path.json";

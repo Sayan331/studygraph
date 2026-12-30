@@ -1,8 +1,3 @@
-/**
- * 15-my-data.spec.ts - the "My data" page on a laptop and a phone: what is listed, the two confirmation boxes, what happens after a delete and
- * after a refused one, and a signed-out visitor. The whole API is mocked, so no delete ever reaches a server.
- * Pictures go to MY_DATA_SHOTS (default test-output/my-data/).
- */
 import { expect, test, type Page } from "@playwright/test";
 import { signedIn, TOKEN } from "./auth";
 import type { MyData, StoredRoadmap } from "../../lib/schemas";
@@ -83,7 +78,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await card(page, RAG.title).getByRole("button", { name: "Delete this roadmap's content" }).click();
     await page.keyboard.press("Escape");
     await expect(box(page)).toHaveCount(0);
-    expect(server.deletes).toEqual([]);                                          // neither way of saying no sends anything
+    expect(server.deletes).toEqual([]);
 
     await card(page, RAG.title).getByRole("button", { name: "Delete this roadmap's content" }).click();
     await box(page).getByRole("button", { name: "Yes, delete it" }).click();
@@ -108,22 +103,22 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.getByRole("button", { name: "Delete everything", exact: true }).click();
     const go = box(page).getByRole("button", { name: "Yes, delete everything" });
     const word = box(page).getByLabel("Type DELETE to confirm");
-    await expect(word).toHaveValue("");                                           // typed words do not survive closing the box
+    await expect(word).toHaveValue("");
     for (const wrong of ["", "delete", "DELET", "DELETE ME"]) {
       await word.fill(wrong);
       await expect(go).toBeDisabled();
     }
-    await word.press("Enter");                                                    // Enter in the box sends nothing either
+    await word.press("Enter");
     expect(server.deletes).toEqual([]);
     await word.fill("DELETE");
     await expect(go).toBeEnabled();
     await shot(page, `${size}-4b-confirm-typed`);
     await go.click();
     await expect(page.getByText("Everything that could be deleted has been deleted.")).toBeVisible();
-    await expect(card(page, CURATED.title)).toBeVisible();                        // the public and curated ones stay
+    await expect(card(page, CURATED.title)).toBeVisible();
     await expect(card(page, SAMPLE.title)).toBeVisible();
     await expect(page.getByRole("list", { name: "Stored roadmaps" }).getByRole("listitem", { name: RAG.title })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Delete everything", exact: true })).toBeDisabled();   // nothing of yours is left
+    await expect(page.getByRole("button", { name: "Delete everything", exact: true })).toBeDisabled();
     expect(server.deletes.map((d) => d.path)).toEqual(["/me/data"]);
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `${size}-5-everything-deleted`, true);
@@ -139,11 +134,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await box(page).getByRole("button", { name: "Cancel" }).click();
     await expect(card(page, RAG.title)).toBeVisible();
     await expect(page.getByText("has been deleted")).toHaveCount(0);
-    expect(server.reads).toBeGreaterThan(1);                                      // the list was read again, not guessed
+    expect(server.reads).toBeGreaterThan(1);
   });
 }
 
-/** Everything a reader of the page can see or be read: the text of the whole body, an open box included. */
 const words = (page: Page) => page.locator("body").innerText();
 
 for (const [size, viewport] of Object.entries(SIZES)) {

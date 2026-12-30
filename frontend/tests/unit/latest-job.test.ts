@@ -1,6 +1,3 @@
-/**
- * latest-job.test.ts - the words for a job found again later, and which jobs the site-wide banner announces.
- */
 import { describe, expect, it } from "vitest";
 import { announcedJobs, jobLine, jobName } from "@/lib/jobs";
 import { roadmapList, type RoadmapListItem } from "@/lib/schemas";

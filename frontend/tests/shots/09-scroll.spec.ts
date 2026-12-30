@@ -1,9 +1,3 @@
-/**
- * 09-scroll.spec.ts - no page scrolls past its own content, and the roadmap screen has one scrollbar only. The API is mocked: nothing is spent
- * and the backend need not be running.
- * Why: a visually hidden checkbox is positioned absolutely; inside a scroll box that was not `position: relative` it escaped the box and made the
- * whole page as tall as the list, so the page kept scrolling into empty space. The check is on heights, not on how a scrollbar looks.
- */
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,7 +17,6 @@ const models = { providers: { gemini: { default_cheap: model.id, default_strong:
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 
-/** Every call to our API is answered here; anything not listed is refused, so nothing can reach a real server. */
 async function mockApi(page: Page) {
   await signedIn(page);
   await page.route((url) => url.port === "8000", (route) => {
@@ -42,7 +35,6 @@ async function mockApi(page: Page) {
   });
 }
 
-/** How tall the page is, how tall its in-flow content is, and the window. A page taller than both of the last two scrolls into nothing. */
 const heights = (page: Page) => page.evaluate(() => ({ page: document.documentElement.scrollHeight, content: Math.ceil(document.body.getBoundingClientRect().height), window: window.innerHeight }));
 
 async function expectNoEmptyScroll(page: Page, where: string) {
@@ -51,6 +43,7 @@ async function expectNoEmptyScroll(page: Page, where: string) {
 }
 
 for (const [size, viewport] of Object.entries(SIZES)) {
+  // Hidden checkbox inputs must stay inside the path's scroll container.
   test(`roadmap Path view (${size}): the page is no taller than the window and the last concept can be reached, ticked and focused`, async ({ page }) => {
     await mockApi(page);
     await page.setViewportSize(viewport);
@@ -62,23 +55,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     let h = await heights(page);
     expect(h.page, `page ${h.page}px in a ${h.window}px window`).toBeLessThanOrEqual(h.window);
 
-    // the list's own scrollbar reaches the end: scroll with the wheel, as a person would
     await expect(heading).not.toBeInViewport();
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await expect(async () => { await page.mouse.wheel(0, 4000); await expect(heading).toBeInViewport({ timeout: 200 }); }).toPass({ timeout: 15000 });
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-    // keyboard: focus and tick the last checkbox; the focus ring shows and the page does not move
     const box = page.getByRole("checkbox", { name: `Mark ${last.concept_title} as done` });
     await box.focus();
     await page.keyboard.press("Space");
     await expect(box).toBeChecked();
-    const target = box.locator("xpath=..");                      // the label: the input itself is visually hidden, so look at what is drawn
+    const target = box.locator("xpath=..");
     await expect(target).toBeInViewport();
     expect(await target.locator("span").first().evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");
-    await target.click();                                        // and with the mouse or a finger
+    await target.click();
     await expect(box).not.toBeChecked();
-    const top = page.getByRole("checkbox").first();              // focusing a box far up the list scrolls the list to it, not the page
+    const top = page.getByRole("checkbox").first();
     await top.focus();
     await expect(top.locator("xpath=..")).toBeInViewport();
     h = await heights(page);
@@ -99,7 +90,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     for (const [where, ready] of [["/roadmaps", "Roadmap 24"], ["/new", "New roadmap"], ["/settings", "Settings"], ["/", null]] as const) {
       await page.goto(where);
       await expect(ready ? page.getByText(ready).first() : page.locator("h1").first()).toBeAttached({ timeout: 20000 });
-      for (let y = 0; y < 12; y++) await page.mouse.wheel(0, 900);                 // the landing page reveals sections as they are reached
+      for (let y = 0; y < 12; y++) await page.mouse.wheel(0, 900);
       await page.waitForTimeout(700);
       await expectNoEmptyScroll(page, where);
     }

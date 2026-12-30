@@ -1,24 +1,15 @@
-/**
- * auth.ts - Playwright helpers for the signed-in state. No real Supabase is ever contacted by the tests.
- * `signedIn(page)` plants a Supabase-shaped session in this browser's localStorage so the UI believes someone is signed in, and watches the calls to
- * our API: it RECORDS the Authorization header the app sent (to prove the bearer token is attached) and then REMOVES it before the request reaches
- * the real local backend, because a fake token is (rightly) rejected by the real token check. The local backend runs with the dev bypass for these
- * tests (APP_ENV=local, ALLOW_DEV_BYPASS=true), so a token-less request from this machine acts as the dev user. The real token check is proven by
- * the backend tests (tests/test_auth_jwt.py, test_route_access.py), `scripts.smoke_ownership_db`, and a manual check with a real sign-in.
- * `mockSupabase(page)` answers the few Supabase auth calls the app makes (sign-in link, code exchange, sign-out) with canned replies.
- */
 import type { Page, Route } from "@playwright/test";
 
 export const SESSION_KEY = "studygraph.auth";
 export const ADA = { id: "11111111-2222-4333-8444-555555555555", email: "ada@example.com", name: "Ada Lovelace", avatar: "https://avatars.githubusercontent.com/u/1?v=4" };
 export const TOKEN = fakeJwt();
-// A small purple-and-white picture standing in for the GitHub avatar, so no request leaves the machine.
+// Serve a local avatar so the browser never requests GitHub images.
 const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#6B4CEB"/><circle cx="20" cy="15" r="7" fill="#fff"/><path d="M6 40c2-11 10-14 14-14s12 3 14 14z" fill="#fff"/></svg>`;
 
 function b64(value: object): string { return Buffer.from(JSON.stringify(value)).toString("base64url"); }
 
-/** A structurally valid but UNSIGNED token (the backend would reject it; the browser only needs it to look like one). */
 function fakeJwt(): string {
+  // This token only looks valid in the browser; the backend rejects its fake signature.
   return `${b64({ alg: "ES256", typ: "JWT", kid: "test" })}.${b64({ sub: ADA.id, role: "authenticated", aud: "authenticated", exp: 4_102_444_800 })}.c2lnbmF0dXJl`;
 }
 
@@ -34,7 +25,7 @@ const isApi = (url: URL) => url.port === "8000";
 export async function signedIn(page: Page, options: { withAvatar?: boolean } = {}): Promise<{ authHeaders: (string | undefined)[] }> {
   const seen: (string | undefined)[] = [];
   const session = JSON.stringify(sessionFor({ ...ADA, avatar: options.withAvatar === false ? null : ADA.avatar }));
-  // Seeded once per browser tab (sessionStorage flag), so a test that signs out and reloads stays signed out.
+  // Seed once per tab so signed-out reloads stay signed out.
   await page.addInitScript(([key, value]) => {
     if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem(key!, value!); }
   }, [SESSION_KEY, session]);
@@ -50,9 +41,9 @@ export async function signedIn(page: Page, options: { withAvatar?: boolean } = {
 
 export type SupabaseCalls = { otp: { url: URL; body: Record<string, unknown> }[]; token: number; logout: number };
 
-/** Canned answers for Supabase's auth endpoints (any host: matched by path, so it works whatever project address .env.local has). */
 export async function mockSupabase(page: Page, options: { otpStatus?: number; tokenFails?: boolean } = {}): Promise<SupabaseCalls> {
   const calls: SupabaseCalls = { otp: [], token: 0, logout: 0 };
+  // Match paths so mocks work with any configured Supabase host.
   await page.route(/\/auth\/v1\/otp/, async (route: Route) => {
     calls.otp.push({ url: new URL(route.request().url()), body: route.request().postDataJSON() });
     if (options.otpStatus && options.otpStatus !== 200) return route.fulfill({ status: options.otpStatus, json: { code: options.otpStatus, error_code: "over_email_send_rate_limit", msg: "email rate limit exceeded" } });

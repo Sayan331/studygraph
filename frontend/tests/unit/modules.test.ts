@@ -1,4 +1,3 @@
-/** modules.test.ts - prepared vs waiting modules, on the real sample and on a roadmap with only two modules built. */
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import pathJson from "../../lib/sample/path.json";

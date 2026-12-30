@@ -1,4 +1,3 @@
-/** intake.test.ts - form text -> Intake, and the validation rules that mirror the backend's limits. */
 import { describe, expect, it } from "vitest";
 import { EMPTY_FORM, splitList, toIntake, validate } from "@/lib/intake";
 

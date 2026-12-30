@@ -1,7 +1,3 @@
-/**
- * curated.test.ts - the pure rules of a curated roadmap's screens: the cards of each level, the links between them, one module as a small
- * roadmap, the links that leave it, the address, and the instant tick.
- */
 import { describe, expect, it } from "vitest";
 import { awayLinks, CARD, cardLayout, columnsFor, conceptCount, interviewIds, listProgress, moduleCards, moduleLinks, moduleNeeds, moduleRoadmap, moduleSteps, nearby, doneLine, NOT_LISTED, placeQuery, readPlace, routeBetween, shortTitle, stageCards, stageLinks, tickOverview, type CuratedOverview, type Point, type Spot, type StageView } from "@/lib/curated";
 import { durationText, hoursFigure, totalText } from "@/lib/format";
@@ -62,7 +58,7 @@ describe("one module", () => {
       needs: [{ slug: "c2", title: "C2", where: "A", stageId: "s1", moduleId: "m1", listed: true }],
       unlocks: [{ slug: "c4", title: "C4", where: "Two", stageId: "s2", moduleId: "m3", listed: true }],
     });
-    expect(awayLinks(stage, "c1")).toEqual({ needs: [], unlocks: [] });            // its only links stay in the module or are not prerequisites
+    expect(awayLinks(stage, "c1")).toEqual({ needs: [], unlocks: [] });
   });
 });
 
@@ -81,7 +77,6 @@ describe("the address and the tick", () => {
   });
 });
 
-/** Does a straight piece of a line go inside a card (not merely along or up to its edge)? Pieces are horizontal or vertical. */
 function enters(a: Point, b: Point, card: Spot): boolean {
   const overlaps = (from: number, to: number, start: number, size: number) => Math.min(from, to) < start + size && Math.max(from, to) > start;
   if (a.x === b.x) return a.x > card.x && a.x < card.x + CARD.width && overlaps(a.y, b.y, card.y, CARD.height);
@@ -143,7 +138,7 @@ describe("Interview first", () => {
     const cards = stageCards(none, interviewIds(none));
     expect(cards.map((c) => [c.number, c.total])).toEqual([[1, 1], [2, 0], [3, 1]]);
     expect([cards[1]!.detail, doneLine(cards[1]!), doneLine(cards[0]!)]).toEqual([NOT_LISTED, "", "0 of 1 done"]);
-    expect(stageCards(none)[1]!.total).toBe(1);                      // the full roadmap shows it as always
+    expect(stageCards(none)[1]!.total).toBe(1);
   });
 
   it("shortens a long roadmap title for a button", () => {

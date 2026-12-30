@@ -1,15 +1,9 @@
-/**
- * 08-auth.spec.ts - sign-in, sign-out and what a signed-out visitor sees. Supabase is mocked (tests/shots/auth.ts); the roadmap API is the real
- * local one. Checks: protected pages send you to sign-in and back; the email link and GitHub round trips; error screens; open-redirect attempts;
- * the account menu and sign-out (the LLM key is removed by default and kept on request); the bearer token is sent to the API; a 401 signs this device
- * out; the public sample is readable signed out and each of its progress boxes leads to sign-in. Screenshots go to test-output/screens/.
- */
 import { test, expect, type Page } from "@playwright/test";
 import { ADA, mockSupabase, SESSION_KEY, signedIn, TOKEN } from "./auth";
 import { SAMPLE_ID } from "./helpers";
 
 const SHOTS = "../test-output/screens";
-const alert = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });          // Next.js adds its own empty role=alert (route announcer)
+const alert = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 const settingsKey = () => localStorage.getItem("studygraph.settings.v1");
 const session = (page: Page) => page.evaluate((k) => localStorage.getItem(k), SESSION_KEY);
 
@@ -58,7 +52,7 @@ test.describe("signed out", () => {
     await expect(page.getByText("ada@example.com")).toBeVisible();
     expect(calls.otp).toHaveLength(1);
     expect(calls.otp[0]!.body.email).toBe("ada@example.com");
-    expect(calls.otp[0]!.url.searchParams.get("redirect_to")).toBe("http://localhost:3000/auth/callback");      // the allow-listed address, with no ?next= (that is remembered instead)
+    expect(calls.otp[0]!.url.searchParams.get("redirect_to")).toBe("http://localhost:3000/auth/callback");
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/08-check-your-email-desktop.png` });
   });
@@ -77,21 +71,22 @@ test.describe("signed out", () => {
     await page.goto("/sign-in?next=%2Fnew");
     await page.getByRole("button", { name: "Continue with GitHub" }).click();
     await expect(page).toHaveURL(/\/new$/, { timeout: 20000 });
-    expect(calls.token).toBe(1);                                                         // exactly one exchange, even though dev mode runs effects twice
+    // React development mode can run the callback effect twice.
+    expect(calls.token).toBe(1);
     await expect(page.locator("summary[aria-label='Account menu for Ada Lovelace']")).toBeVisible();
     expect(await session(page)).toContain(ADA.id);
   });
 
   test("a sign-in link that does not work, one opened in another browser, and a refused sign-in each get a clear screen", async ({ page }) => {
     await mockSupabase(page, { tokenFails: true });
-    await page.goto("/auth/callback?code=whatever");                                     // no code verifier in this browser: the "same browser" case
+    await page.goto("/auth/callback?code=whatever");
     await expect(alert(page, "same browser")).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: `${SHOTS}/08-callback-error-desktop.png` });
     await expect(page.getByRole("link", { name: "Back to sign-in" })).toHaveAttribute("href", "/sign-in");
 
     await page.goto("/auth/callback?error=access_denied&error_description=User+denied");
     await expect(alert(page, "cancelled or refused")).toBeVisible();
-    await expect(page.getByText("User denied")).toHaveCount(0);                          // provider text is never echoed onto the page
+    await expect(page.getByText("User denied")).toHaveCount(0);
 
     await page.goto("/auth/callback");
     await expect(alert(page, "nothing to finish")).toBeVisible();
@@ -107,7 +102,7 @@ test.describe("signed out", () => {
     await page.getByRole("tab", { name: "Path" }).click();
     const first = page.getByRole("link", { name: /^Sign in to mark .* as done$/ }).first();
     await expect(first).toHaveAttribute("href", `/sign-in?next=%2Fr%2F${SAMPLE_ID}`, { timeout: 20000 });
-    await expect(page.getByRole("checkbox")).toHaveCount(0);                                     // no box that does nothing
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Sign in to save your progress" })).toHaveAttribute("href", `/sign-in?next=%2Fr%2F${SAMPLE_ID}`);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOTS}/08-sample-signed-out-desktop.png` });
@@ -125,11 +120,8 @@ test.describe("signed out", () => {
   });
 });
 
-/**
- * What the server answers an ANONYMOUS visitor: no ticks. (The local backend runs with the dev bypass, which would otherwise answer a token-less
- * request as the developer and show the developer's own ticks. The real anonymous answer is checked by the backend tests and scripts.smoke_ownership_db.)
- */
 async function anonymousAnswers(page: Page) {
+  // Override the local dev bypass so signed-out screens show no progress.
   const none = { done: 0, total: 26, percent: 0, done_concept_ids: [] };
   await page.route(new RegExp(`:8000/roadmaps/${SAMPLE_ID}$`), async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), progress: none } }));
   await page.route(new RegExp(`:8000/roadmaps/${SAMPLE_ID}/path`), async (route) => {
@@ -138,8 +130,8 @@ async function anonymousAnswers(page: Page) {
   });
 }
 
-/** For a test that starts signed out and signs in during the test: the app will then send the (fake) token, which the real local backend would reject, so remove it like `signedIn` does. */
 async function stripBearerFromApiCalls(page: Page) {
+  // Remove the fake token so the local dev bypass can serve the request.
   await page.route("https://avatars.githubusercontent.com/**", (route) => route.fulfill({ status: 404, body: "" }));
   await page.route((url) => url.port === "8000", (route) => { const h = { ...route.request().headers() }; delete h.authorization; return route.continue({ headers: h }); });
 }
@@ -165,8 +157,9 @@ test.describe("signed in", () => {
     await expect(page.getByTestId("empty-roadmaps")).toBeVisible({ timeout: 15000 });
     await page.goto(`/r/${SAMPLE_ID}`);
     await expect(page.getByText("Sample (read-only) ·")).toBeVisible({ timeout: 20000 });
-    expect(api.authHeaders.filter((h) => h === `Bearer ${TOKEN}`).length).toBeGreaterThan(0);          // sent on real API calls (this one is recorded before it is removed for the local bypass)
-    await expect(page.getByText("You are looking at the public sample.")).toHaveCount(0);              // signed in: no sign-in nudge
+    // Record the token before stripping it for the local dev bypass.
+    expect(api.authHeaders.filter((h) => h === `Bearer ${TOKEN}`).length).toBeGreaterThan(0);
+    await expect(page.getByText("You are looking at the public sample.")).toHaveCount(0);
 
     await page.locator("summary[aria-label^='Account menu']").click();
     await expect(page.getByTestId("user-name")).toHaveText("Ada Lovelace");
@@ -189,10 +182,10 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL(/localhost:3000\/$/, { timeout: 15000 });
     expect(calls.logout).toBe(1);
     expect(await session(page)).toBeNull();
-    expect(JSON.parse((await page.evaluate(settingsKey))!).state.keys).toEqual({});                        // the key is gone
+    expect(JSON.parse((await page.evaluate(settingsKey))!).state.keys).toEqual({});
     await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
     await page.goto("/roadmaps");
-    await expect(page).toHaveURL(/\/sign-in/, { timeout: 15000 });                                         // and the private page is closed again
+    await expect(page).toHaveURL(/\/sign-in/, { timeout: 15000 });
   });
 
   test("sign out keeps the API key when 'Keep my API key on this device' is ticked", async ({ page }) => {

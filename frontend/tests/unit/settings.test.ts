@@ -1,4 +1,3 @@
-/** settings.test.ts - the BYOK headers: key and provider always, model/thinking only when chosen, never a request without a key. */
 import { describe, expect, it } from "vitest";
 import { llmHeaders, MissingKeyError } from "@/lib/settings";
 

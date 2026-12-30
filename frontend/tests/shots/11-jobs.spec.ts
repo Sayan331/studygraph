@@ -1,8 +1,3 @@
-/**
- * 11-jobs.spec.ts - a job survives closing the tab (API mocked; nothing is started for real and nothing is spent).
- * The tab is closed while a job runs, or after it stopped; a new tab opens at the front page and must find the progress, or the right next step:
- * "Retry" only for planning, "Prepare again" for a module. A signed-out visitor sees nothing.
- */
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +40,7 @@ test("planning: a new tab at the front page finds the progress", async ({ contex
   const first = await openTab(context, server);
   await first.goto(`/r/${ID}`);
   await expect(first.getByText("Checking what interviewers ask")).toBeVisible({ timeout: 20000 });
-  await first.close();                                                             // the learner closes the tab
+  await first.close();
 
   server.job.stage = "architect";
   const page = await openTab(context, server);
@@ -55,9 +50,9 @@ test("planning: a new tab at the front page finds the progress", async ({ contex
   await page.screenshot({ path: `${SHOTS}/11-front-page-running-phone.png` });
   await banner(page).getByRole("link", { name: "Open it" }).click();
   await expect(page.getByText("Designing the concept graph")).toBeVisible({ timeout: 20000 });
-  await expect(banner(page)).toHaveCount(0);                                       // the page itself shows the job
+  await expect(banner(page)).toHaveCount(0);
   server.job.status = "done"; server.planned = true;
-  await expect(page.getByRole("tab", { name: "Path" })).toBeVisible({ timeout: 20000 });   // the finished roadmap appears by itself
+  await expect(page.getByRole("tab", { name: "Path" })).toBeVisible({ timeout: 20000 });
 });
 
 test("planning that failed: a new tab offers Retry", async ({ context }) => {

@@ -1,4 +1,3 @@
-/** The words on the "My data" page: what is listed as stored, what is called kept, and which roadmaps are protected. */
 import { describe, expect, it } from "vitest";
 import { deletedLine, KEPT_ALWAYS, KEPT_EVERYTHING, otherTicksLine, protectedNote, storedLines } from "@/lib/myData";
 import { myData, type StoredRoadmap } from "@/lib/schemas";
@@ -18,7 +17,7 @@ describe("my data", () => {
   });
   it("lists nothing that is not stored", () => {
     expect(storedLines(bare)).toEqual(["Its title, topics and what you typed to make it"]);
-    expect(storedLines({ ...bare, kept: "curated" })).toEqual(["Its title and topics"]);         // imported from a file, not typed
+    expect(storedLines({ ...bare, kept: "curated" })).toEqual(["Its title and topics"]);
   });
   it("says what stays: the empty rows with dates and counts, and the backups made by hand", () => {
     for (const list of [KEPT_ALWAYS, KEPT_EVERYTHING]) {

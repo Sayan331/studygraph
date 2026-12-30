@@ -1,10 +1,3 @@
-/**
- * 17-samples.spec.ts - the "Sample roadmaps" page: how every menu reaches it (signed out, signed in, laptop, phone), its two cards, the way back
- * from each sample roadmap, the home page's buttons, and the page while the curated roadmap is not public. Also the buttons on other screens that
- * lead here (sign-in, empty "My roadmaps", invite-only card) and "Sign in" on the home page, which only a signed-out visitor is offered.
- * API mocked, nothing reaches a server.
- * Pictures go to SAMPLE_SHOTS (default test-output/samples/). With CURATED_DATA set, saved signed-out answers of the server are drawn.
- */
 import { expect, test, type Page, type Route } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -26,7 +19,6 @@ const AUTHORSHIP = /put together|by the author|author's|not generated|generated|
 
 type Options = { signedInAs?: boolean; overview?: (route: Route) => Promise<void> };
 
-/** The public API of both roadmaps. The sample's routes are added after `serve`, so they are asked first. */
 async function open(page: Page, viewport: { width: number; height: number }, options: Options = {}): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -46,7 +38,6 @@ const curatedCard = (page: Page) => page.getByRole("article", { name: NAME });
 const ragCard = (page: Page) => page.getByRole("article", { name: "RAG" });
 const back = (page: Page, size: string) => page.getByRole("link", { name: size === "phone" ? "Samples" : "Sample roadmaps", exact: true }).last();
 
-/** From a page of the app (not the home page), by its top bar. */
 async function byAppMenu(page: Page, size: string) {
   if (size === "phone") await page.getByRole("banner").getByLabel("Menu", { exact: true }).click();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sample roadmaps" }).click();
@@ -75,7 +66,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       }
       await byAppMenu(page, size);
       await expect(title(page)).toBeVisible({ timeout: 30000 });
-      if (size === "phone") await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sample roadmaps" })).toBeHidden();   // the menu closed
+      if (size === "phone") await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sample roadmaps" })).toBeHidden();
       expect(await noSideScroll(page)).toBe(true);
       expect(errors).toEqual([]);
     });
@@ -100,13 +91,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await shot(page, `${tag}-3-choice`);
       await shot(page, `${tag}-3-choice-full`, true);
 
-      // the whole card is the link, not only its button
       await curatedCard(page).click({ position: { x: 30, y: 30 } });
       await expect(page).toHaveURL(new RegExp(`/c/${CURATED_ID}$`));
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(DATA.overview.title);
       await expect(back(page, size)).toBeVisible();
       await shot(page, `${tag}-4-curated`);
-      // two levels down the way back is still there
       const stage = DATA.overview.stages[0]!;
       await page.goto(`/c/${CURATED_ID}?view=path&stage=${stage.id}&module=${stage.modules[0]!.id}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(stage.modules[0]!.title);
@@ -117,7 +106,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await ragCard(page).click({ position: { x: 30, y: 30 } });
       await expect(page).toHaveURL(new RegExp(`/r/${SAMPLE_ID}$`));
       await expect(back(page, size)).toBeVisible();
-      // the roadmap is drawn; a phone leaves out the label in the bar, which the banner and the list already say
       if (size === "phone") await expect(page.getByText("RAG path", { exact: true })).toBeVisible({ timeout: 20000 });
       else await expect(page.getByText(`${sample.concepts.length} concepts · ${sample.modules.length} modules`)).toBeVisible({ timeout: 20000 });
       expect(await noSideScroll(page)).toBe(true);
@@ -162,9 +150,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     test(`the home page offers "Sign in" only to someone signed out, ${size}, ${who}`, async ({ page }) => {
       const errors = await open(page, viewport, { signedInAs: who === "signed in" });
       await page.goto("/");
-      const banner = page.locator("header").first();                                  // the home page's top bar sits inside <main>
+      const banner = page.locator("header").first();
       const account = banner.getByLabel(/^Account menu for /);
-      // wait until the page knows who is here, or "no Sign in link" would pass simply because nothing is drawn yet
+      // Wait for auth hydration so a missing link cannot pass before render.
       if (who === "signed in") await expect(account).toBeVisible();
       else await expect(page.getByTestId("hero-actions").locator("..").getByRole("link", { name: "Sign in" })).toBeVisible();
       if (size === "phone") {
@@ -226,12 +214,12 @@ for (const [why, answer] of Object.entries(PRIVATE)) {
       const errors = await open(page, SIZES.phone, { overview: answer, signedInAs: who === "signed in" });
       await page.goto("/samples");
       await expect(ragCard(page)).toBeVisible();
-      await expect(page.getByRole("status")).toHaveCount(0);                              // the waiting box is gone
+      await expect(page.getByRole("status")).toHaveCount(0);
       const cards = page.getByRole("main").getByRole("article");
       await expect(cards).toHaveCount(1);
       await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
       expect(await page.getByRole("main").innerText()).not.toContain("Curated");
-      await expect(page).toHaveURL(/\/samples$/);                                          // not sent to sign in
+      await expect(page).toHaveURL(/\/samples$/);
       if (why === "private (401)" && who === "signed out") await shot(page, "phone-signed-out-7-unpublished", true);
       expect(errors).toEqual([]);
     });

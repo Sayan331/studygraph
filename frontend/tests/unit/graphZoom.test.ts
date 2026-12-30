@@ -1,4 +1,3 @@
-/** graphZoom.test.ts - the zoom rules (fit, pan limit, what is drawn when) and the text contrast on the graph's canvas. */
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import { layoutGraph } from "@/lib/graphModel";
@@ -70,7 +69,6 @@ describe("what is drawn at a zoom", () => {
   });
 });
 
-/** WCAG contrast of text on the canvas and on the half-transparent module bands over it (colours as in globals.css and LaneNode). */
 describe("text contrast on the graph canvas", () => {
   type Rgb = [number, number, number];
   const hex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
@@ -82,7 +80,7 @@ describe("text contrast on the graph canvas", () => {
   it("is at least 4.5:1 for concept labels, module titles and the grey concept count, on every module colour", () => {
     const canvas = hex("#1b1631");
     for (const h of MODULE_HUES) {
-      // color-mix(hue 9%, rgba(44,36,74,.5)): the mix's colour and alpha are both weighted
+      // The translucent band weights both its color and alpha over the canvas.
       const alpha = 0.09 + 0.91 * 0.5;
       const band = mix(mix(hsl(h, 39, 60), hex("#2c244a"), 0.09 / alpha), canvas, alpha);
       for (const back of [canvas, band]) {

@@ -1,9 +1,3 @@
-/**
- * 14-public.spec.ts - the curated roadmap made public, seen signed out: the home page, the roadmap, a stage, a topic and a stage with nothing in
- * "Interview first", on a laptop and a phone; and the home page while the roadmap is private. API mocked, nothing reaches a server.
- * Pictures go to PUBLIC_SHOTS (default test-output/public/). With CURATED_DATA set, the server's own signed-out answers saved there are drawn
- * (`python -m scripts.preview_public` makes them); such a folder stays outside the repo.
- */
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { load, type Data } from "./curatedMocks";
 import { CURATED_ID, publicData, serve } from "./publicMocks";
@@ -19,14 +13,13 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const shot = async (page: Page, name: string, fullPage = false) => { await page.waitForTimeout(700); await page.screenshot({ path: `${DIR}/${name}.png`, fullPage }); };
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
-/** How see-through the element really is, its parents included: toBeVisible() counts an element at opacity 0 as visible. */
+// toBeVisible() accepts opacity 0, so check opacity directly.
 const opacity = (page: Page, selector: string) => page.locator(selector).first().evaluate((e) => {
   let o = 1;
   for (let n: Element | null = e; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
   return o;
 });
 
-/** The stage with nothing marked "Interview first", and the stage and module a picture of a topic is taken from. */
 function places(data: Data) {
   const marked = interviewIds(data.overview);
   const none = data.overview.stages.find((s) => !s.modules.some((m) => m.interview_ids.length))!;
@@ -37,7 +30,7 @@ function places(data: Data) {
 
 for (const [size, viewport] of Object.entries(SIZES)) {
   test(`home page while the roadmap is public, ${size}`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });                        // nothing waits for a scroll to appear
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await serve(page, DATA, viewport);
     await page.goto("/");
     const actions = page.getByTestId("hero-actions");
@@ -57,7 +50,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(card).toContainText(`${DATA.overview.stages.length} stages`);
     await expect(card).toContainText(`${concepts} concepts`);
     await expect(card.getByRole("list", { name: "Stages in the curated roadmap" }).getByRole("listitem")).toHaveCount(DATA.overview.stages.length);
-    await card.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 90));         // just under the sticky header
+    await card.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 90));
     await shot(page, `${size}-1-home-card`);
     await shot(page, `${size}-1-home-full`, true);
     expect(await noSideScroll(page)).toBe(true);
@@ -69,10 +62,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   test(`signed out: the roadmap, a stage, a topic and the stage with nothing marked, ${size}`, async ({ page }) => {
     test.setTimeout(120_000);
     const { none, noneNumber, stage, theModule } = places(DATA);
-    const view = size === "laptop" ? "graph" : "path";                          // what each size opens with
+    const view = size === "laptop" ? "graph" : "path";
     await serve(page, DATA, viewport);
 
-    // the roadmap: opens on Interview first, says what it is, how to sign in and how to ask for access
     await page.goto(`/c/${CURATED_ID}`);
     await expect(heading(page)).toHaveText(DATA.overview.title);
     await expect(page).toHaveTitle(`${DATA.overview.title} · StudyGraph`);
@@ -89,7 +81,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     if (size === "laptop") await page.locator(".react-flow__node-card").first().waitFor();
     await shot(page, `${size}-2-roadmap`);
 
-    // a stage
     await page.goto(`/c/${CURATED_ID}?view=${view}&stage=${stage.id}`);
     await expect(heading(page)).toHaveText(stage.title);
     await page.getByRole("button", { name: /^Open module 1:/ }).waitFor();
@@ -97,7 +88,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(await page.locator("body").innerText()).not.toMatch(AUTHORSHIP);
     await shot(page, `${size}-3-stage`);
 
-    // the stage with nothing marked: a note, and the way to its topics
     await page.goto(`/c/${CURATED_ID}?view=${view}&stage=${none.id}`);
     await expect(page.getByText("Nothing in this stage is marked Interview first. Its topics are in the full roadmap.")).toBeVisible();
     await shot(page, `${size}-5-stage-nothing-marked`);
@@ -105,7 +95,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.getByRole("button", { name: "Show the full roadmap" }).click();
     await expect(page.getByRole("button", { name: /^Open module 1:/ })).toBeVisible();
 
-    // a topic: its video and texts, and a done box that leads to sign-in instead of doing nothing
     await page.goto(`/c/${CURATED_ID}?view=path&stage=${stage.id}&module=${theModule.id}`);
     await page.evaluate(() => localStorage.setItem("studygraph.curatedList", "interview"));
     await page.reload();
@@ -126,7 +115,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.goto(`/c/${CURATED_ID}?view=path&stage=${stage.id}&module=${theModule.id}`);
     await box.click();
     await expect(page).toHaveURL(new RegExp(`/sign-in\\?next=%2Fc%2F${CURATED_ID}`), { timeout: 15000 });
-    expect(decodeURIComponent(page.url())).toContain(`module=${theModule.id}`);          // back to the same module after signing in
+    expect(decodeURIComponent(page.url())).toContain(`module=${theModule.id}`);
     await expect(page.getByText(/Building your own roadmap is invite-only/)).toBeVisible();
     await expect(page.getByRole("link", { name: "ask for access" })).toBeVisible();
   });
@@ -136,7 +125,6 @@ const PRIVATE: Record<string, (route: Route) => Promise<void>> = {
   "private (401)": (route) => route.fulfill({ status: 401, json: { detail: "Please sign in to open this roadmap." } }),
   "not found (404)": (route) => route.fulfill({ status: 404, json: { detail: "Roadmap not found." } }),
   "server not answering": (route) => route.abort("connectionrefused"),
-  // the owner's own private roadmap answers 200 with is_sample false: it is not public, so it is not offered
   "not flagged public": (route) => route.fulfill({ json: { ...DATA.overview, is_sample: false } }),
 };
 
@@ -161,5 +149,5 @@ test("the home page asks for the public roadmap without a login token, even when
   await expect(page.getByTestId("hero-actions").getByRole("link", { name: `Open the ${NAME} roadmap` })).toBeVisible();
   expect(seen.overviewTokens.length).toBeGreaterThan(0);
   expect(seen.overviewTokens.every((t) => t === undefined)).toBe(true);
-  await expect(page.getByText(/No account needed to read\./)).toHaveCount(0);      // signed in: no sign-in line
+  await expect(page.getByText(/No account needed to read\./)).toHaveCount(0);
 });

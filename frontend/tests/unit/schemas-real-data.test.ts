@@ -1,4 +1,3 @@
-/** schemas-real-data.test.ts - the zod schemas accept the real sample roadmap and path exported from the live API. */
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import pathJson from "../../lib/sample/path.json";

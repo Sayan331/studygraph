@@ -1,4 +1,3 @@
-/** settings-form.test.ts - the model menu text shows the relative cost hint so nobody picks the priciest model by accident. */
 import { describe, expect, it } from "vitest";
 import { optionText } from "@/components/SettingsForm";
 

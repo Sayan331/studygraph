@@ -1,8 +1,3 @@
-/**
- * 10-why-next.spec.ts - the "why this comes next" line of a path step is shown whole, on a phone and on a desktop. The API is mocked: nothing is
- * spent and the backend need not be running.
- * Why: the line can be up to 300 characters. It used to be clipped to two lines, which on a phone hid the end of most sentences.
- */
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";

@@ -1,10 +1,3 @@
-/**
- * 16-projects.spec.ts - the project screens on a laptop and a phone: adding a repository or a description, progress, the question chains with
- * their labels and links, "Generate more", "My real reason was", a failure with "Continue", and what hostile content looks like.
- * The whole API is mocked. The project shown is tests/fixtures/project-view.json, which a backend test proves is what the server answers for
- * a made-up repository (backend/tests/test_project_screen_fixture.py).
- * Pictures go to PROJECT_SHOTS (default test-output/projects/).
- */
 import { expect, test, type Page } from "@playwright/test";
 import { signedIn } from "./auth";
 import fixture from "../fixtures/project-view.json";
@@ -87,7 +80,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.getByLabel("GitHub user name").fill("asha-example");
     await page.getByRole("button", { name: "List public repositories" }).click();
     await expect(page.getByRole("list", { name: "Public repositories" }).getByRole("listitem")).toHaveCount(2);
-    await expect(page.getByText("<img src=x onerror=alert(1)>")).toBeVisible();          // shown as the text it is
+    await expect(page.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
     await page.getByRole("radio").first().check();
     await page.getByLabel("Your part (optional)").fill("I wrote the search in app/.");
     expect(await noSideScroll(page)).toBe(true);
@@ -129,7 +122,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     if (size === "phone") await expect(chains(page)).toBeHidden();
     const first = question(page, WHY);
     await expect(first).toContainText("Your repo says why");
-    await expect(first.getByText("I used FAISS because")).toBeHidden();                 // answers start folded
+    await expect(first.getByText("I used FAISS because")).toBeHidden();
     await first.locator("summary").click();
     await expect(first.getByText("I used FAISS because")).toBeVisible();
     const links = first.getByRole("list", { name: "Where this comes from" }).getByRole("link");
@@ -216,7 +209,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.getByText("Writing questions (2 of 6 chains)")).toBeVisible({ timeout: 20000 });
     await shot(page, `${size}-9-writing`);
     server.project = { ...half, job: { id: "job-1", status: "failed", stage: "writing", error: "GitHub's hourly request limit for this server is used up. Try again in about 20 minutes.", nothing_new: [] } };
-    await expect(page.getByText("Try again in about 20 minutes")).toBeVisible({ timeout: 10000 });         // the page asks again by itself
+    await expect(page.getByText("Try again in about 20 minutes")).toBeVisible({ timeout: 10000 });
     await expect(chains(page)).toContainText("Not written yet");
     await shot(page, `${size}-10-stopped`);
     await page.getByRole("button", { name: "Continue" }).click();
@@ -256,7 +249,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   test(`the menu shows Projects only when the server has it switched on, ${size}`, async ({ page }) => {
     const menu = page.getByRole("navigation", { name: "Main" });
     await open(page, viewport, "/settings/data", { off: true });
-    await expect(menu.getByRole("link", { name: /^New/ })).toBeVisible({ timeout: 20000 });        // Settings is inside the phone's menu
+    await expect(menu.getByRole("link", { name: /^New/ })).toBeVisible({ timeout: 20000 });
     await page.waitForLoadState("networkidle");
     await expect(menu.getByRole("link", { name: "Projects" })).toHaveCount(0);
     const on = await page.context().newPage();

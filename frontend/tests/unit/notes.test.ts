@@ -1,4 +1,3 @@
-/** notes.test.ts - a note's layout is read without changing a line of it. */
 import { describe, expect, it } from "vitest";
 import { noteBlocks, type NoteBlock } from "../../lib/notes";
 

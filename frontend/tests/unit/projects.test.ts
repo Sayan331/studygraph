@@ -1,4 +1,3 @@
-/** The words on the project screens: the label under an answer, the sentence for a missing reason, which links are clickable, what is sent. */
 import { describe, expect, it } from "vitest";
 import { isWorking, labelText, missingReason, moreCost, nothingNewTitles, projectStep, safeLink, sentNotice, splitBlanks } from "@/lib/projects";
 import { projectView } from "@/lib/schemas";

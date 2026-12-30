@@ -1,4 +1,3 @@
-/** jobs.test.ts - how job rows become steps, polling pace, and plain-language failure text. */
 import { describe, expect, it } from "vitest";
 import { failedJobAction, failureHelp, needsNewKey, PLAN_STEPS, PREPARE_STEPS, pollInterval, stepIndex } from "@/lib/jobs";
 

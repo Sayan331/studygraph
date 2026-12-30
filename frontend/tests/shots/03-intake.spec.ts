@@ -1,7 +1,3 @@
-/**
- * 03-intake.spec.ts - the two-step intake and the progress screen, with every API call mocked (no LLM quota is spent).
- * Proves: validation messages, the follow-up question step, the answers reaching POST /roadmaps, progress stepper, failure + retry, done.
- */
 import { test, expect, type Page } from "@playwright/test";
 import { signedIn } from "./auth";
 
@@ -17,7 +13,7 @@ const job = (status: string, stage: string | null, extra: object = {}) => ({
   created_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:00:05Z", ...extra,
 });
 
-test.beforeEach(async ({ page }) => { await signedIn(page); });          // these screens need a signed-in learner (see auth.ts)
+test.beforeEach(async ({ page }) => { await signedIn(page); });
 
 test("intake: validation, questions, answers, progress, failure and retry, done", async ({ page }) => {
   await withKey(page);
@@ -38,7 +34,7 @@ test("intake: validation, questions, answers, progress, failure and retry, done"
   await page.screenshot({ path: `${SHOTS}/03-intake-errors-desktop.png`, fullPage: true });
 
   await page.getByLabel("What do you want to learn?").fill("RAG, vector databases");
-  await expect(page.getByText("Enter at least one topic")).toBeHidden();      // the message goes away as soon as the field is fixed
+  await expect(page.getByText("Enter at least one topic")).toBeHidden();
   await page.getByLabel("Target role (optional)").fill("ML engineer");
   await page.getByLabel("Your background (optional)").fill("Final-year CS student, some Python.");
   await page.screenshot({ path: `${SHOTS}/03-intake-form-desktop.png`, fullPage: true });
@@ -54,7 +50,7 @@ test("intake: validation, questions, answers, progress, failure and retry, done"
 
   await expect(page.getByRole("heading", { name: "Building your roadmap" })).toBeVisible();
   expect(created.topics).toEqual(["RAG", "vector databases"]);
-  expect(created.answers).toEqual([{ question: "Do you already know Python?", answer: "Yes, two years" }]);   // the unanswered one is dropped
+  expect(created.answers).toEqual([{ question: "Do you already know Python?", answer: "Yes, two years" }]);
   await expect(page.getByText("Designing the concept graph")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/03-progress-running-desktop.png` });
 

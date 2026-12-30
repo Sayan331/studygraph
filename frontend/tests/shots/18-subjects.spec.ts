@@ -1,11 +1,3 @@
-/**
- * 18-subjects.spec.ts - the subject form and a roadmap of several subjects, on a laptop and a phone: the form, the subjects with their reasons,
- * the choice, the build (running, stopped, paused at a limit, continued), a subject's notes on first opening, "Prepare this module", and what a
- * built roadmap says about itself. Also: the switch off, an empty form, and hostile text shown as text.
- * The whole API is mocked. The form and plan answers are tests/fixtures/subjects.json, which a backend test proves is what the server answers
- * for a made-up form (backend/tests/test_subject_screen_fixture.py). The stage answers below are typed with the screens' own types.
- * Pictures go to SUBJECT_SHOTS (default test-output/subjects/).
- */
 import { expect, test, type Page } from "@playwright/test";
 import { signedIn } from "./auth";
 import fixture from "../fixtures/subjects.json";
@@ -23,7 +15,6 @@ const plans = {
 };
 const oneSubject = (plan: SubjectPlan): SubjectPlan => ({ ...plan, subjects: plan.subjects.slice(0, 1) });
 
-// ---------------------------------------------------------------- the made-up stages
 
 type Topic = { id: string; slug: string; title: string; module: string; must: boolean; built: boolean };
 const MODULES = {
@@ -91,13 +82,11 @@ function stageView(s: Server, stage: string): StageView {
   };
 }
 
-/** Practice of one prepared topic, as the roadmap of a single prepared subject carries it. The second address is hostile on purpose. */
 const PRACTICE = [
   { type: "exercise" as const, title: "Sort four snippets", instructions: "<img src=x onerror=alert(1)> List the terms.", minutes: 15, url: "https://example.org/sheet" },
   { type: "quick_check" as const, title: "Say it aloud", instructions: "Explain it in one minute.", minutes: 5, url: "javascript:alert(1)" },
 ];
 
-/** The whole roadmap as GET /roadmaps/{id} gives it: the single-subject screen and the "Prepare" card read it. */
 function whole(s: Server) {
   const ready = planned(s).filter((x) => x.state === "ready");
   const topics = ready.flatMap((x) => TOPICS[x.stage]!.map((t) => ({ stage: x.stage, t })));
@@ -196,11 +185,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(card(page, "System Design")).toContainText("Usual for: backend engineer");
     await expect(page.getByText("Contact details and links were removed")).toBeVisible();
     await expect(page.getByText("left out")).toHaveCount(0);
-    // first a plain list with levels and the question: no tick box and no "Add a subject" yet
     await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByLabel("Add a subject")).toHaveCount(0);
     await shot(page, `${size}-02-subjects`);
-    // nothing is chosen for the learner: no build until the question is answered and a subject ticked
     await expect(page.getByRole("button", { name: "Build my roadmap" })).toBeDisabled();
     await page.getByRole("radio", { name: "Complete roadmap" }).check();
     await expect(page.getByTestId("build-line")).toContainText("6 subjects, each a stage of one roadmap. 1 prepared and ready at once.");
@@ -223,7 +210,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `${size}-03-choice`);
 
-    await page.reload();                                                           // nothing is asked of the model again
+    await page.reload();
     await expect(page.getByRole("button", { name: "Build my roadmap" })).toBeVisible({ timeout: 20000 });
     expect(server.posts.filter((p) => p.path === "/subjects/find")).toHaveLength(1);
     await page.getByRole("button", { name: "Build my roadmap" }).click();
@@ -287,7 +274,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   test(`a subject's notes are written when it is first opened, ${size}`, async ({ page }) => {
     const server = await open(page, viewport, `/c/${R}?view=path`, { unwritten: { python: 2 } });
     await expect(page.getByTestId("plan-notes")).toContainText("Planned: about", { timeout: 20000 });
-    expect(server.posts).toEqual([]);                                              // nothing is written for a subject never opened
+    expect(server.posts).toEqual([]);
     await shot(page, `${size}-08-all-ready`, false);
     await page.getByRole("button", { name: /Python/ }).first().click();
     const note = page.getByTestId("stage-note");
@@ -315,7 +302,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const server = await open(page, viewport, `/c/${R}?stage=ztest-alpha&module=m-first&view=path`);
     const list = page.getByRole("tabpanel");
     await expect(list.getByRole("heading", { name: "Flimmet" })).toBeVisible({ timeout: 20000 });
-    await expect(list.getByRole("heading", { name: "Quorble" })).toHaveCount(0);      // must-know first, until the full roadmap is chosen
+    await expect(list.getByRole("heading", { name: "Quorble" })).toHaveCount(0);
     await page.getByRole("button", { name: /^Full roadmap/ }).click();
     await expect(list.getByRole("heading", { name: "Quorble" })).toBeVisible();
     await shot(page, `${size}-10-module-path`, false);
@@ -358,15 +345,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const server = await open(page, viewport, `/r/${R}`, { plan: oneSubject(plans.done), practice: true });
     await page.getByRole("tab", { name: "Path" }).click({ timeout: 20000 });
     const list = page.getByRole("tabpanel");
-    await expect(list.getByText("Practice (2)")).toHaveCount(1);                    // only the topic that has some
+    await expect(list.getByText("Practice (2)")).toHaveCount(1);
     await list.getByText("Practice (2)").click();
     await expect(list.getByText("<img src=x onerror=alert(1)> List the terms.")).toBeVisible();
-    await expect(list.getByRole("link", { name: "Open the page" })).toHaveCount(1);  // the javascript: address is not a link
+    await expect(list.getByRole("link", { name: "Open the page" })).toHaveCount(1);
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `${size}-16-practice-path`, false);
     await list.getByRole("button", { name: "Show Quorble in the graph" }).click();
     const panel = page.getByRole("complementary", { name: "Details: Quorble" });
-    if (size === "phone") await panel.getByRole("button", { name: "Show more" }).click();   // the phone sheet opens small
+    if (size === "phone") await panel.getByRole("button", { name: "Show more" }).click();
     await expect(panel.getByRole("heading", { name: "Practice" })).toBeVisible();
     await expect(panel.getByRole("link", { name: "Open the page" })).toHaveCount(1);
     await shot(page, `${size}-17-practice-graph`, false);
@@ -406,11 +393,11 @@ test("hostile text is shown as text, and no subject found says so", async ({ pag
   await page.getByRole("button", { name: "Find my subjects" }).click();
   await expect(page.getByText("We found no subject in what you wrote.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Build/ })).toHaveCount(0);
-  await expect(page.getByLabel("Add a subject")).toBeVisible();                      // they add by hand
+  await expect(page.getByLabel("Add a subject")).toBeVisible();
 
   await page.getByLabel("Add a subject").fill("System Design");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Build/ })).toBeVisible();          // added by hand: it can be built
+  await expect(page.getByRole("button", { name: /^Build/ })).toBeVisible();
   await expect(page.getByRole("checkbox").first()).toBeChecked();
   await expect(page.getByRole("button", { name: "Back to the form" })).toBeVisible();
   expect(server.errors).toEqual([]);

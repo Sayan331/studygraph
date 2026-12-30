@@ -1,4 +1,3 @@
-/** subjects.test.ts - the subject form's checks and words, and that what the server answers (the fixture) is read without loss. */
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/subjects.json";
 import { jobLine, jobName, stepsFor } from "@/lib/jobs";
@@ -54,7 +53,7 @@ describe("the choice", () => {
   });
   it("says prepared and the calls from the server's numbers", () => {
     expect(preparedFor(row("Alpha"))?.version).toBe(2);
-    expect(preparedFor(row("Alphy"))).toBeNull();                                        // unsure: planned unless chosen
+    expect(preparedFor(row("Alphy"))).toBeNull();
     expect(preparedFor({ ...row("Alphy"), useCore: "ztest-alpha" })?.title).toBe("Zeta Alpha");
     expect(callsLine(row("Python"), found)).toBe("About 10 model calls, 1 on the slower model.");
     expect(callsLine(row("Alpha"), found)).toBe("Prepared, so it is ready at once. Then about 2 model calls to fit it to your job and projects.");

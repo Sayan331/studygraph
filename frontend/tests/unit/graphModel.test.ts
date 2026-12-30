@@ -1,4 +1,3 @@
-/** graphModel.test.ts - layout (columns by prerequisite depth, one lane per module), status, chain, label wrapping, on the real sample roadmap. */
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
 import pathJson from "../../lib/sample/path.json";
@@ -87,7 +86,7 @@ describe("chainOf", () => {
   it("is the concept, everything it needs, and everything it unlocks", () => {
     const chain = chainOf(roadmap, "nlp-llm-foundations.transformer-architecture-overview");
     expect(chain.has("nlp-llm-foundations.transformer-architecture-overview")).toBe(true);
-    expect(chain.has("nlp-llm-foundations.word-embeddings")).toBe(true);                 // a prerequisite
+    expect(chain.has("nlp-llm-foundations.word-embeddings")).toBe(true);
     expect(chain.size).toBe(15);
   });
   it("is just the concept when it has no connections", () => {

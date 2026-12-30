@@ -1,4 +1,3 @@
-/** my-roadmaps.test.ts - the words and dates on the "My roadmaps" cards (pure functions). */
 import { describe, expect, it } from "vitest";
 import { createdLabel, modulesLine, statusInfo } from "@/lib/myRoadmaps";
 
@@ -25,7 +24,7 @@ describe("modulesLine", () => {
 
 describe("createdLabel", () => {
   it("shows a readable date", () => {
-    expect(createdLabel("2026-12-19T09:00:00Z")).toMatch(/19 Dec 2026|20 Dec 2026/);       // depends on the viewer's time zone
+    expect(createdLabel("2026-12-19T09:00:00Z")).toMatch(/19 Dec 2026|20 Dec 2026/);
   });
   it("falls back to an empty string for a bad date instead of showing 'Invalid Date'", () => {
     expect(createdLabel("not a date")).toBe("");

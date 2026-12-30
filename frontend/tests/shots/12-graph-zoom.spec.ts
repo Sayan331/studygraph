@@ -1,7 +1,3 @@
-/**
- * 12-graph-zoom.spec.ts - pictures of the graph at fit, middle and close zoom (26, 35 and 100 concepts, desktop and phone). API mocked.
- * GRAPH_SHOTS=before|after chooses the folder under test-output/graph-zoom/. Also checks the zoom and pan limits, the overview and the highlight.
- */
 import { expect, test, type Page } from "@playwright/test";
 import { mockRoadmap, openGraph, sample } from "./graphMocks";
 
@@ -19,7 +15,7 @@ for (const [size, viewport] of Object.entries(SIZES)) for (const [n, roadmap] of
     const plus = page.getByRole("button", { name: "Zoom in" });
     for (let i = 0; i < 3; i++) { await plus.click(); await page.waitForTimeout(250); }
     await shoot(page, `${n}-${size}-2-middle`);
-    for (let i = 0; i < 3; i++) { if (await plus.isEnabled()) await plus.click(); await page.waitForTimeout(250); }      // isEnabled: stop at the limit
+    for (let i = 0; i < 3; i++) { if (await plus.isEnabled()) await plus.click(); await page.waitForTimeout(250); }
     await shoot(page, `${n}-${size}-3-close`);
   });
 }
@@ -45,18 +41,18 @@ for (const [size, viewport] of Object.entries(SIZES)) for (const [n, roadmap] of
     await fitButton(page).click();
     await page.waitForTimeout(600);
     const fitted = await zoomOf(page), box = await lanesBox(page);
-    for (const side of [box.left, box.right, box.top, box.bottom]) expect(side).toBeGreaterThanOrEqual(8);     // whole roadmap on screen, with a margin
-    expect(Math.min(box.left + box.right, box.top + box.bottom)).toBeLessThan(110);                            // and it fills the screen in one direction
+    for (const side of [box.left, box.right, box.top, box.bottom]) expect(side).toBeGreaterThanOrEqual(8);
+    expect(Math.min(box.left + box.right, box.top + box.bottom)).toBeLessThan(110);
 
     for (let i = 0; i < 3; i++) if (await page.getByRole("button", { name: "Zoom out" }).isEnabled()) await page.getByRole("button", { name: "Zoom out" }).click();
     await page.waitForTimeout(500);
-    expect(await zoomOf(page)).toBeCloseTo(fitted, 3);                                                         // cannot zoom out further
+    expect(await zoomOf(page)).toBeCloseTo(fitted, 3);
 
     for (const [dx, dy] of [[900, 900], [-900, -900]] as const) {
       await drag(page, dx, dy);
       const b = await lanesBox(page);
       expect(Math.min(b.width - b.left - b.right, b.width)).toBeGreaterThan(0);
-      for (const side of [b.left, b.right, b.top, b.bottom]) expect(side).toBeGreaterThanOrEqual(0);           // a fitted graph cannot be dragged away
+      for (const side of [b.left, b.right, b.top, b.bottom]) expect(side).toBeGreaterThanOrEqual(0);
     }
     for (let i = 0; i < 6; i++) { if (await page.getByRole("button", { name: "Zoom in" }).isEnabled()) await page.getByRole("button", { name: "Zoom in" }).click(); await page.waitForTimeout(220); }
     for (const [dx, dy] of [[900, 900], [-900, -900]] as const) {
@@ -79,8 +75,8 @@ test("zoomed out: labels give way to module titles with counts, Prepare is hidde
   expect(await opacity(page, ".concept-label")).toBe("0");
   await expect(page.locator(".lane-overview").first()).toBeVisible();
   await expect(page.locator(".lane-overview").first()).toContainText("· 7 concepts");
-  expect((await page.locator(".lane-overview").first().boundingBox())!.height).toBeGreaterThanOrEqual(12);       // readable on screen
-  await expect(page.getByRole("button", { name: /^Prepare this module:/ })).toHaveCount(0);                     // hidden: not clickable, not in Tab order
+  expect((await page.locator(".lane-overview").first().boundingBox())!.height).toBeGreaterThanOrEqual(12);
+  await expect(page.getByRole("button", { name: /^Prepare this module:/ })).toHaveCount(0);
   const overview = await positions();
   for (let i = 0; i < 7; i++) { if (await zoomOf(page) >= 0.6) break; await page.getByRole("button", { name: "Zoom in" }).click(); await page.waitForTimeout(250); }
   await expect(page.locator(".graph-canvas")).toHaveAttribute("data-detail", "detail");
@@ -102,16 +98,16 @@ test("pointing at, focusing and tapping a concept light its links and fade the r
   const before = await page.locator(".react-flow__viewport").getAttribute("style");
   await node.focus();
   await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");                                                    // a real keyboard focus
+  await page.keyboard.press("Tab");
   await expect(node).toBeFocused();
   await expect.poll(faded).toBe(26 - 15);
-  expect(await page.locator(".react-flow__viewport").getAttribute("style")).toBe(before);   // already on screen: the fitted view stays put
+  expect(await page.locator(".react-flow__viewport").getAttribute("style")).toBe(before);
   await node.blur();
   await expect.poll(faded).toBe(0);
   await node.click();
   await expect(page.getByRole("complementary", { name: /Details: Transformer Architecture Fundamentals/ })).toBeVisible();
   await page.mouse.move(2, 2);
-  await expect.poll(faded).toBe(26 - 15);                                              // a tap keeps it lit (it selects)
+  await expect.poll(faded).toBe(26 - 15);
 });
 
 test("a finger tap on a phone opens the concept and lights its links", async ({ browser }) => {
@@ -154,7 +150,6 @@ for (const [size, viewport] of Object.entries(SIZES)) for (const [n, roadmap] of
   });
 }
 
-/** Every way of zooming, pushed far past both limits. */
 async function expectLimits(page: Page, fitted: number, out: () => Promise<void>, inward: () => Promise<void>) {
   await out();
   await page.waitForTimeout(500);
@@ -179,9 +174,9 @@ test("zoom limits: mouse wheel, trackpad, double click", async ({ page }) => {
   const fitted = await fittedZoom(page);
   await page.mouse.move(720, 500);
   const wheel = (dy: number, times: number) => async () => { for (let i = 0; i < times; i++) await page.mouse.wheel(0, dy); };
-  await expectLimits(page, fitted, wheel(600, 15), wheel(-600, 15));                        // a mouse wheel
-  await expectLimits(page, fitted, wheel(12, 200), wheel(-12, 200));                        // two fingers on a trackpad: many small steps
-  await page.keyboard.down("Control");                                                      // a trackpad pinch arrives as Ctrl + wheel
+  await expectLimits(page, fitted, wheel(600, 15), wheel(-600, 15));
+  await expectLimits(page, fitted, wheel(12, 200), wheel(-12, 200));
+  await page.keyboard.down("Control");
   await expectLimits(page, fitted, wheel(40, 40), wheel(-40, 40));
   await page.keyboard.up("Control");
   await page.mouse.dblclick(720, 700);
@@ -193,10 +188,11 @@ test("zoom limits: the buttons, by mouse and by keyboard", async ({ page }) => {
   await openGraph(page, ROADMAPS["26"], SIZES.desktop);
   const fitted = await fittedZoom(page);
   const press = (button: ReturnType<typeof zoomIn>, how: () => Promise<void>) => async () => { for (let i = 0; i < 20; i++) { await button.focus(); await how(); await page.waitForTimeout(60); } };
-  const click = (b: ReturnType<typeof zoomIn>) => press(b, () => b.click({ force: true }));      // force: also click it once it looks disabled
+  // Force-click to exercise aria-disabled controls at the limit.
+  const click = (b: ReturnType<typeof zoomIn>) => press(b, () => b.click({ force: true }));
   await expectLimits(page, fitted, click(zoomOut(page)), click(zoomIn(page)));
   await expectLimits(page, fitted, press(zoomOut(page), () => page.keyboard.press("Enter")), press(zoomIn(page), () => page.keyboard.press("Space")));
-  await expect(zoomIn(page)).toBeFocused();                                                   // reaching the limit does not throw focus away
+  await expect(zoomIn(page)).toBeFocused();
   expect(await zoomIn(page).evaluate((e) => getComputedStyle(e).opacity)).toBe("0.35");
 });
 
@@ -224,10 +220,10 @@ for (const [name, before, after] of [["a window made larger", { width: 900, heig
     await page.setViewportSize(after);
     await page.waitForTimeout(1200);
     const box = await lanesBox(page), now = await zoomOf(page);
-    expect(Math.min(box.width - box.left, box.width - box.right)).toBeGreaterThan(0);        // the graph is on the screen
+    expect(Math.min(box.width - box.left, box.width - box.right)).toBeGreaterThan(0);
     const fitted = await fittedZoom(page);
-    expect(Math.abs(fitted - old)).toBeGreaterThan(0.001);                                   // the limit really moved (little on a phone, by coincidence)
-    expect(now).toBeGreaterThanOrEqual(fitted - 0.001);                                      // and the view was not left beyond it
+    expect(Math.abs(fitted - old)).toBeGreaterThan(0.001);
+    expect(now).toBeGreaterThanOrEqual(fitted - 0.001);
     for (let i = 0; i < 3; i++) await zoomOut(page).click({ force: true });
     await page.waitForTimeout(400);
     expect(await zoomOf(page)).toBeCloseTo(fitted, 3);

@@ -1,4 +1,3 @@
-/** format.test.ts - timestamps and links. */
 import { describe, expect, it } from "vitest";
 import { clock, safeHref, youtubeUrl } from "@/lib/format";
 
