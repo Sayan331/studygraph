@@ -60,11 +60,11 @@ def test_failed_module_keeps_finished_ones_and_resume_redoes_only_it(fakes):
     err = info.value
     assert err.missing_modules == ["B"] and err.kind == "unavailable"
     assert set(err.progress.details) == {"c-a", "c-c"}
-    assert fakes["calls"].count("b") == 2          # once in parallel, once alone
+    assert fakes["calls"].count("b") == 2
 
     fakes["calls"].clear()
     fakes["fail"] = {}
-    # progress survives a JSON round trip (that is how the try-script saves it between runs)
+    # Resume stores progress as JSON between runs.
     saved = ArchitectProgress.model_validate_json(err.progress.model_dump_json())
     graph = _build(resume=saved).value
     assert fakes["calls"] == ["b"]
@@ -76,7 +76,7 @@ def test_quota_exhausted_skips_the_solo_retry_calls(fakes):
     with pytest.raises(PartialGraphError) as info:
         _build()
     assert info.value.kind == "quota_exhausted"
-    assert sorted(fakes["calls"]) == ["a", "b", "c"]   # no second round of calls
+    assert sorted(fakes["calls"]) == ["a", "b", "c"]
     assert set(info.value.progress.details) == {"c-a"}
 
 
@@ -104,11 +104,11 @@ def test_allow_fallback_defaults_to_true_everywhere(monkeypatch):
 
     asyncio.run(build_graph(None, None, None, provider="gemini", api_key="k"))
     asyncio.run(architect.build_outline(None, None, None, provider="gemini", api_key="k"))
-    assert seen and all(seen)                       # default: fallback on, in every step
+    assert seen and all(seen)
 
     seen.clear()
     asyncio.run(build_graph(None, None, None, provider="gemini", api_key="k", allow_fallback=False))
-    assert seen and not any(seen)                   # only an explicit False turns it off
+    assert seen and not any(seen)
 
 
 def test_each_module_is_told_the_study_order_that_code_computed(monkeypatch):
