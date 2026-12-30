@@ -214,7 +214,14 @@ def test_making_a_core_reads_no_roadmap():
         imported = [n.module or "" for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ImportFrom)]
         imported += [f"{n.module}.{a.name}" for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ImportFrom) for a in n.names]
         assert not [m for m in imported if m in ("app.db.repo", "app.db.path_repo", "app.db.curated_repo", "app.db.project_repo")], name
-    publishing = (BACKEND / "app/db/core_repo.py").read_text(encoding="utf-8").split("# ---------------------------------------------------------------- copying")[0]
+    source = (BACKEND / "app/db/core_repo.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    expected = ("_json", "stored_versions", "current_cores", "load_version", "find_cores", "find_core", "_months_after",
+                "publish_problems", "publish", "withdraw")
+    copy_core_index = next(i for i, node in enumerate(tree.body) if isinstance(node, ast.AsyncFunctionDef) and node.name == "copy_core")
+    covered = [node for node in tree.body[:copy_core_index] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    assert tuple(node.name for node in covered) == expected
+    publishing = "\n".join(ast.get_source_segment(source, node) for node in covered)
     assert not learner_tables.search(publishing)
 
 
