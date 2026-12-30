@@ -14,7 +14,6 @@ from scripts import run_eval
 CONCEPTS = [core.Concept("rag.chunking", "Text Chunking", "cut documents"), core.Concept("rag.rag", "Retrieval-Augmented Generation (RAG)"),
             core.Concept("rag.rerank", "Cross-Encoder Re-ranking"), core.Concept("rag.other", "Prompt Caching")]
 GOLD = [core.Gold("rag", "RAG"), core.Gold("chunk", "Chunking", ("text chunking",)), core.Gold("rr", "Reranking"), core.Gold("bm25", "BM25")]
-# Hand-made vectors: "rr" is close to the re-ranking concept, "bm25" is close to nothing.
 GOLD_V = [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 0, 1]]
 CONCEPT_V = [[0, 1, 0, 0, 0], [1, 0, 0, 0, 0], [0, 0, 0.9, 0.3, 0], [0, 0, 0, 1, 0]]
 
@@ -51,7 +50,7 @@ def test_recall_follows_the_verdicts_and_says_when_it_is_only_provisional():
     assert (first["full_matched"], first["full_recall"], first["reviewed"], first["unreviewed_rows"]) == (3, 0.75, False, 2)
     by_id = {r["gold_id"]: r for r in rows}
     by_id["rr"]["verdict"] = "n"
-    by_id["bm25"]["verdict"] = "Prompt Caching"                                  # corrected by title
+    by_id["bm25"]["verdict"] = "Prompt Caching"
     result = core.recall(rows, CONCEPTS, GOLD)
     assert result["reviewed"] and result["full_matched"] == 3 and result["missed"] == ["rr"]
     assert result["generated_matching_no_gold"] == 1
@@ -174,7 +173,6 @@ def test_match_then_recall_through_the_files(tmp_path, monkeypatch):
     asyncio.run(run_eval.run(run_eval.parse_args(["recall", *args])))
     assert '"full_matched": 3' in (tmp_path / "rag-b03300fa-recall.json").read_text(encoding="utf-8")
 
-    # The reviewer may give one generated concept to several gold ones: rag.chunking to its own row ('y') and to two more, by slug and by title.
     path = tmp_path / "rag-b03300fa-matches.csv"
     rows = run_eval.read_csv(path)
     for row in rows:
