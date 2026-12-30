@@ -1,13 +1,4 @@
-"""
-github.py - reads a PUBLIC repository through GitHub's API, without any token.
-
-Why this file exists:
-- Learners name their own projects; we read a small part of them. Only `api.github.com` is ever contacted, and only with an owner and a
-  repository name that passed a strict check, so a learner cannot make our server fetch some other address.
-- Nothing is cloned or run. Every answer has a size limit, every request a time limit, and a redirect is followed only if it stays on GitHub's API.
-- Without a token GitHub allows about 60 requests an hour for the whole server, so "limit reached" is an ordinary answer with its own message.
-- A deleted repository and a private one look the same from outside (404), so the message says both.
-"""
+"""Ingestion helpers for github."""
 import base64
 import json
 import re
@@ -25,7 +16,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,100}$")
 _URL = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([^/\s?#]+)/([^/\s?#]+?)(?:\.git)?/?(?:[/?#].*)?$", re.IGNORECASE)
 HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "StudyGraph (+https://studygraph.sayansadhukhan.dev)",
            "X-GitHub-Api-Version": "2022-11-28"}
-MAX_ANSWER_BYTES = 8_000_000          # GitHub cuts a file list at about 7 MB; a bigger answer is not something we asked for
+MAX_ANSWER_BYTES = 8_000_000          # Reject unexpectedly large file-list responses.
 TIMEOUT_SECONDS = 20.0
 
 NOT_A_REPO = 'That is not a GitHub repository. Paste its address, like https://github.com/name/project, or write "name/project".'
@@ -33,7 +24,6 @@ NOT_FOUND = "We could not find a public repository with that name. It may be pri
 
 
 class GitHubError(Exception):
-    """`kind`: bad_name, not_found, private, rate_limit, empty, too_big, unavailable. The message is safe to show."""
 
     def __init__(self, kind: str, message: str, retry_after: int | None = None) -> None:
         super().__init__(message)
@@ -42,7 +32,6 @@ class GitHubError(Exception):
 
 
 def parse_repo(text: str) -> tuple[str, str]:
-    """(owner, name) from a pasted address or "owner/name". Raises GitHubError for anything else, other websites included."""
     value = text.strip()
     match = _URL.match(value)
     parts = list(match.groups()) if match else value.removesuffix(".git").split("/")
@@ -59,8 +48,7 @@ def valid_user(name: str) -> str:
 
 
 def line_url(owner: str, name: str, sha: str, path: str, start: int, end: int) -> str:
-    """A permanent link to lines of a file at the commit that was read. Built here, never taken from a model or a file."""
-    plain = "?plain=1" if path.lower().endswith((".md", ".rst", ".ipynb")) else ""      # otherwise GitHub renders the page and the lines are lost
+    plain = "?plain=1" if path.lower().endswith((".md", ".rst", ".ipynb")) else ""      # Request raw text so source line numbers are preserved.
     return f"https://github.com/{owner}/{name}/blob/{sha}/{quote(path)}{plain}#L{start}-L{end}"
 
 
@@ -79,7 +67,7 @@ class GitHubClient:
         self._client = httpx.AsyncClient(transport=transport, headers=HEADERS, timeout=TIMEOUT_SECONDS, follow_redirects=False)
         self._clock = clock
         self.requests = 0
-        self.remaining: int | None = None      # requests left this hour, as GitHub last said
+        self.remaining: int | None = None
         self.reset_at: float | None = None
 
     async def close(self) -> None:
@@ -111,7 +99,7 @@ class GitHubClient:
         status = response.status_code
         if status in (301, 302, 307) and not redirected:
             target = headers.get("location", "")
-            if target.startswith(API + "/"):                # a renamed repository; never anywhere but GitHub's API
+            if target.startswith(API + "/"):                # Keep redirects within the GitHub API.
                 return await self._get(target, redirected=True)
             raise GitHubError("unavailable", "GitHub sent us somewhere else. Paste the repository's current address.")
         if status == 429 or (status == 403 and (self.remaining == 0 or "retry-after" in headers)):
@@ -134,7 +122,6 @@ class GitHubClient:
                 for r in data if not r.get("private")]
 
     async def head(self, owner: str, name: str) -> str:
-        """The commit that is newest on the default branch. A private repository is refused even if GitHub would show it."""
         info = await self._get(f"{API}/repos/{owner}/{name}")
         if info.get("private"):
             raise GitHubError("private", "Only public repositories are read.")
@@ -142,15 +129,13 @@ class GitHubClient:
         return str((await self._get(f"{API}/repos/{owner}/{name}/commits/{branch}"))["sha"])
 
     async def tree(self, owner: str, name: str, sha: str) -> list[TreeFile]:
-        """Every file at this commit. A list GitHub had to cut is refused: we would not know what is missing."""
         data = await self._get(f"{API}/repos/{owner}/{name}/git/trees/{sha}?recursive=1")
         if data.get("truncated"):
             raise GitHubError("too_big", "This repository has too many files: GitHub cut its file list short, so it cannot be read reliably.")
         return [TreeFile(path=e["path"], sha=e["sha"], size=int(e.get("size") or 0))
-                for e in data.get("tree", []) if e.get("type") == "blob" and e.get("mode") != "120000"]     # 120000 = a symbolic link
+                for e in data.get("tree", []) if e.get("type") == "blob" and e.get("mode") != "120000"]     # Skip symbolic links when reading repository files.
 
     async def blob(self, owner: str, name: str, sha: str) -> str | None:
-        """One file's text, or None if it is not text."""
         data = await self._get(f"{API}/repos/{owner}/{name}/git/blobs/{sha}")
         try:
             raw = base64.b64decode(data.get("content", ""))
@@ -159,6 +144,5 @@ class GitHubClient:
         return None if b"\x00" in raw else raw.decode("utf-8", errors="replace")
 
     def check_room(self, needed: int) -> None:
-        """Stop before downloading half a repository that the hour's limit cannot finish."""
         if self.remaining is not None and self.remaining < needed:
             raise self._limited()

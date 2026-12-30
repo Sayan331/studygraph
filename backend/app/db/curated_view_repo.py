@@ -1,14 +1,4 @@
-"""
-curated_view_repo.py - the reads behind a curated roadmap's screens: the overview, and one stage (needs migration 013).
-
-Why this file exists:
-- It is the only way a curated roadmap is read over the API; `repo.load_roadmap` and `path_repo.load_path` refuse one.
-- The rule for who may read it is the same as for any roadmap: its owner, or anybody if it is flagged as a public sample. Both functions
-  return None otherwise, and the route answers 401 or 404.
-- Hidden concepts (`removed_at`) are never returned.
-
-Writing is in curated_repo.py (the importer). Nothing here writes.
-"""
+"""Database operations for curated view repo."""
 import json
 from uuid import UUID
 
@@ -65,7 +55,6 @@ async def load_overview(session: AsyncSession, roadmap_id: UUID, viewer_id: str 
 
 
 async def load_stage(session: AsyncSession, roadmap_id: UUID, stage_id: str, viewer_id: str | None) -> StageView | None:
-    """One stage: its modules, concepts, the edges between them, its study steps, and the prerequisites that cross into other stages."""
     head = await _head(session, roadmap_id, viewer_id)
     if head is None:
         return None
@@ -119,7 +108,7 @@ async def load_stage(session: AsyncSession, roadmap_id: UUID, stage_id: str, vie
         id=roadmap_id, title=head["title"], topics=list(head["topics"]), status="ready", learner_profile=None,
         is_sample=bool(head["is_sample"]), progress=progress,
         modules=[ModuleView(id=m["id"], title=m["title"], position=m["position"]) for m in in_stage if m["id"] in shown],
-        concepts=[ConceptView(**{**{k: v for k, v in c.items() if k != "practice"},          # sent in `extras`
+        concepts=[ConceptView(**{**{k: v for k, v in c.items() if k != "practice"},
                                  "interview_questions": _json(c["interview_questions"]), "key_terms": list(c["key_terms"])}) for c in concepts],
         edges=inside_edges, study_order=[v.concept_slug for v in views])
     extras = {c["slug"]: ConceptExtra(priority=c["priority"], interview_first=c["interview_first"], practice=_json(c["practice"]) or [])

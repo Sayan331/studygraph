@@ -1,12 +1,4 @@
-"""
-progress.py - data shapes for learner progress: the PUT answer, the summary shown with a roadmap or path, and the "My roadmaps" list.
-
-Why this file exists:
-- One place says what "progress" looks like on the wire. It lives in the existing `progress` table (001_init.sql, one row per user + concept,
-  `segment_ref = ''` meaning "the whole concept"), so this needs no schema change.
-- `percent_of` is the ONE place a percentage is computed (code computes). It rounds DOWN, so a roadmap never shows 100% until every
-  single concept is done.
-"""
+"""Data models for progress."""
 from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID
@@ -17,7 +9,6 @@ from app.schemas.jobs import LatestJob
 
 
 def percent_of(done: int, total: int) -> int:
-    """Whole percent done, rounded down; 0 when there is nothing to do yet (an empty or failed roadmap)."""
     if total <= 0:
         return 0
     return min(100, max(0, done) * 100 // total)
@@ -39,7 +30,6 @@ class ProgressSummary(BaseModel):
 
 
 def summarize(total: int, done_ids: Iterable[UUID]) -> ProgressSummary:
-    """Build the summary from the roadmap's concept count and the ids marked done (repeats are counted once)."""
     unique = sorted(set(done_ids), key=str)
     return ProgressSummary(done=len(unique), total=total, percent=percent_of(len(unique), total), done_concept_ids=unique)
 
@@ -59,15 +49,15 @@ class RoadmapListItem(BaseModel):
     id: UUID
     title: str
     topics: list[str]
-    status: str                 # draft | planning | resolving | ready | failed
+    status: str
     created_at: datetime
-    modules: int                # how many modules the roadmap has
-    prepared_modules: int       # modules whose every step has its path built (videos or articles attached)
+    modules: int
+    prepared_modules: int
     concepts: int
-    done: int                   # concepts the learner marked done
-    percent: int                # done / concepts, rounded down, computed by percent_of
+    done: int
+    percent: int
     latest_job: LatestJob | None = None
-    curated: bool = False       # imported from a hand-written file: opened on its own screens
+    curated: bool = False
 
 
 class RoadmapList(BaseModel):

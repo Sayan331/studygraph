@@ -1,19 +1,4 @@
-"""
-quota.py - the per-learner spending rules, applied when a job is admitted.
-
-Why this file exists:
-- The free quotas (YouTube, Supadata, Tavily, the server's own CPU) are shared by everyone, so one learner may only use a slice. `decide` is a PURE function
-  (usage numbers in, a refusal or nothing out) so every rule is tested with plain numbers (tests/test_quota.py); `admit` reads the numbers from the database
-  (app/db/quota_repo.py) and turns a refusal into an HTTP 429 with a plain sentence and when to come back.
-- Kinds of work: "roadmap" (a new roadmap: counts against roadmaps_per_day), "resolve_module" / "build_path" / "fill_gaps" / "run_roadmap" / "regenerate_node"
-  (count against jobs_per_day) and "retry" (a failed roadmap's next attempt). Both "roadmap" and "retry" start a `generate` job, so both also count against
-  generate_jobs_per_day; a failed roadmap with no modules does not count against roadmaps_per_day. Which of them may spend which shared
-  quota is in SPENDS below; a learner at a spending cap is refused the kinds that spend it, but can still read, tick progress and build paths from the library.
-- Per-roadmap and global caps (credits per roadmap, the daily search cap, the monthly ledger) still apply on top; these are the per-LEARNER ones.
-- The transcript cap per learner per day (supadata.transcripts_per_user_per_day) is enforced inside the resolver as before (it degrades to "use the cached
-  library" instead of refusing); it now counts every kind of job.
-- `admit` must run in the same transaction as the job insert: it first takes the learner's advisory lock, so two requests at once cannot both take the last place.
-"""
+"""Enforce per-user spending limits."""
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -26,7 +11,6 @@ from app.ingestion.ledger import cycle_start
 from app.settings import get_settings
 from app.limits import Limits, get_limits
 
-# kind -> which shared quotas it can spend: (supadata credits, web searches, youtube searches)
 SPENDS: dict[str, tuple[bool, bool, bool]] = {
     "roadmap": (False, False, False),
     "retry": (False, False, False),
@@ -35,14 +19,14 @@ SPENDS: dict[str, tuple[bool, bool, bool]] = {
     "fill_gaps": (True, True, True),
     "regenerate_node": (True, True, True),
     "run_roadmap": (True, True, True),
-    "project_questions": (False, False, False),     # the learner's own model key, and GitHub's free requests
-    "build_stages": (False, False, False),          # planning several subjects: the learner's own model key, 2 web searches counted by the job
-    "write_notes": (False, False, False),           # the notes of one stage, written when it is first opened
+    "project_questions": (False, False, False),
+    "build_stages": (False, False, False),
+    "write_notes": (False, False, False),
 }
-BUILDS = {"roadmap", "retry", "build_stages"}       # a build of later subjects may run for a long time: other work need not wait for it
-QUESTION_KINDS = {"project_questions", "write_notes"}      # one daily limit together: many small jobs that use only the learner's key
+BUILDS = {"roadmap", "retry", "build_stages"}
+QUESTION_KINDS = {"project_questions", "write_notes"}
 COUNTS_AS_JOB = {"resolve_module", "build_path", "fill_gaps", "run_roadmap", "regenerate_node", "build_stages"}
-COUNTS_AS_GENERATE = {"roadmap", "retry"}       # both start a "generate" job: the first attempt and every retry share one daily cap
+COUNTS_AS_GENERATE = {"roadmap", "retry"}
 
 
 @dataclass(frozen=True)
@@ -68,7 +52,6 @@ def _in(seconds: int) -> str:
 
 
 def decide(kind: str, usage: Usage, limits: Limits, now: datetime) -> Refusal | None:
-    """The first rule the learner would break by starting `kind` of work now, or None if there is room. Order: the cheap, most common reasons first."""
     if kind not in SPENDS:
         raise ValueError(f"unknown kind of work: {kind}")
     q = limits.per_user
@@ -103,12 +86,10 @@ def refusal_error(refusal: Refusal) -> HTTPException:
 
 
 def stuck_minutes() -> int:
-    """How long a job may be silent and still count as running: a planning job may stay quiet for as long as its own time limit."""
     return max(get_limits().per_user.stuck_after_minutes, get_settings().planning_deadline_seconds // 60 + 5)
 
 
 async def admit(session: AsyncSession, user_id: str, kind: str) -> None:
-    """Raise 429 if this learner may not start `kind` of work now. Call it inside the transaction that inserts the job, right before the insert."""
     limits = get_limits()
     now = datetime.now(timezone.utc)
     await quota_repo.lock_user(session, user_id)

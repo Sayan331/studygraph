@@ -1,14 +1,4 @@
-"""
-project_repo.py - reading and saving projects and their questions (needs migration 014).
-
-Why this file exists:
-- A project lives under a row of `roadmaps`, so deleting, the daily limits and the job system work for it as they do for a roadmap. A project
-  added on its own gets its own such row (`origin` = 'project'), which is never shown as a roadmap.
-- Every read joins that row and leaves out a deleted one (empty title), and every function that a route uses takes the caller's id.
-- No table holds a project's files: only the findings with short quotes, and which files were read.
-
-No function here commits: the caller decides the transaction.
-"""
+"""Database operations for project repo."""
 import json
 from uuid import UUID, uuid4
 
@@ -26,14 +16,12 @@ def _json(value):
 
 
 async def count_standalone(session: AsyncSession, user_id: str) -> int:
-    """Projects added on their own that the learner still has: what the cap counts."""
     row = await session.execute(text(f"select count(*) {_LIVE} where p.user_id = cast(:u as uuid) and r.origin = 'project'"), {"u": user_id})
     return int(row.scalar())
 
 
 async def create_project(session: AsyncSession, user_id: str, *, kind: str, name: str, repo_url: str | None, my_part: str,
                          answers: dict[str, str]) -> tuple[UUID, UUID]:
-    """A new project in its own container row. Returns (project_id, roadmap_id)."""
     project_id, roadmap_id = uuid4(), uuid4()
     await session.execute(
         text("""insert into roadmaps (id, user_id, title, topics, status, origin)
@@ -57,7 +45,6 @@ async def create_job(session: AsyncSession, roadmap_id: UUID, user_id: str, proj
 
 
 async def load(session: AsyncSession, project_id: UUID, user_id: str) -> dict | None:
-    """One project of this learner, or None (not theirs, not there, or deleted)."""
     row = (await session.execute(
         text(f"""select p.id, p.roadmap_id, p.kind, p.name, p.repo_url, p.commit_sha, p.my_part, p.answers, p.findings, p.created_at {_LIVE}
                  where p.id = cast(:p as uuid) and p.user_id = cast(:u as uuid)"""),
@@ -101,7 +88,6 @@ async def questions(session: AsyncSession, project_id: UUID) -> list[dict]:
 
 
 async def add_questions(session: AsyncSession, roadmap_id: UUID, project_id: UUID, chain: str, rows: list[dict]) -> None:
-    """`rows`: question, answer, checks, mistake, label, links. They go after the chain's last question."""
     start = (await session.execute(
         text("select coalesce(max(position), 0) from project_questions where project_id = cast(:p as uuid) and chain = :c"),
         {"p": str(project_id), "c": chain})).scalar()

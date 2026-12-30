@@ -1,11 +1,4 @@
-"""
-path_repo.py - database reads and writes for the ordered study path. Raw SQL, same style as repo.py.
-
-Why this file exists: keeps the path builder's SQL in one place. Needs migration 008 (`path_steps.chosen_segments`, `built_at`).
-- `segments` (written by the resolver) are a concept's own best candidates: never touched here.
-- `chosen_segments` (written here, also after a search for single concepts) are what the learner sees: primary + follow-ups, plus vetoed ones carrying `veto_reason`.
-No transcript text is read or stored anywhere in this file.
-"""
+"""Database operations for path repo."""
 import json
 from dataclasses import dataclass, field
 from uuid import UUID
@@ -34,8 +27,8 @@ class StepInput:
     description: str
     est_minutes: int | None
     candidates: list[Segment]
-    resolved: bool                  # the resolver ran for this concept (it has candidates or was flagged a gap)
-    fallback: list[FallbackItem] = field(default_factory=list)      # article/note items from the gap filler
+    resolved: bool
+    fallback: list[FallbackItem] = field(default_factory=list)
 
 
 @dataclass
@@ -48,15 +41,13 @@ class ModuleInput:
 @dataclass
 class SavedStep:
     concept_id: str
-    chosen: list[PathSegment]       # shown first (primary, follow-ups), then vetoed ones with veto_reason
+    chosen: list[PathSegment]
     gap: bool
     why_next: str
-    fallback: list[FallbackItem] = field(default_factory=list)      # only kept while the step has no video
+    fallback: list[FallbackItem] = field(default_factory=list)
 
 
 def split_stored(items: list[dict]) -> tuple[list[dict], list[FallbackItem]]:
-    """A stored list holds video segments (no `kind`, as written by the resolver and path builder; "curated_video" for the videos of a subject
-    core, which a person chose) and, since the gap filler, article/note fallback items."""
     videos = [i for i in items if i.get("kind", "video") in ("video", "curated_video")]
     return videos, [FallbackItem.model_validate(i) for i in items if i.get("kind") in ("article", "note")]
 
@@ -106,8 +97,6 @@ async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedSt
 
 
 async def show_found(session: AsyncSession, roadmap_id: str, concept_ids: set[str]) -> None:
-    """After a search for some concepts (`fill_gaps`, "Find a video"): put what it saved into `chosen_segments`, the column the screens read.
-    Without this the job succeeds and the learner sees nothing. `built_at` is left alone: a module that was never prepared stays so."""
     if not concept_ids:
         return
     rows = (await session.execute(
@@ -126,7 +115,6 @@ async def show_found(session: AsyncSession, roadmap_id: str, concept_ids: set[st
 
 
 def _shown_segment(item: dict) -> PathSegment | CuratedSegment:
-    """A core's video was chosen by a person: it has no score or coverage, and none is invented."""
     if item.get("kind") != "curated_video":
         return PathSegment.model_validate(item)
     return CuratedSegment(youtube_id=item["youtube_id"], start_s=item["start_s"], end_s=item["end_s"], role=item["role"],
@@ -135,9 +123,6 @@ def _shown_segment(item: dict) -> PathSegment | CuratedSegment:
 
 async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None, module_id: UUID | None = None,
                     *, skip_prepared: bool = False) -> PathView | None:
-    """The whole path (or one module's) in study order, for the roadmap's owner or, for the public sample, for anybody (`user_id` None = anonymous).
-    None if the roadmap does not exist, is someone else's, or is curated (served by its own screens). The `done` flags are always the VIEWER's own.
-    `skip_prepared` leaves out steps copied from a subject core (the reviewer does not judge or change them)."""
     owner = (await session.execute(text("select 1 from roadmaps where id = cast(:r as uuid) and (user_id = cast(:u as uuid) or is_sample) and origin <> 'curated' and title <> ''"),
                                    {"r": str(roadmap_id), "u": user_id})).first()
     if owner is None:
@@ -156,7 +141,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None
     split = [split_stored(_json(row["chosen_segments"])) for row in rows]
     parsed = [[_shown_segment(item) for item in vids] for vids, _ in split]
     videos = await load_videos(session, sorted({s.youtube_id for segs in parsed for s in segs if isinstance(s, PathSegment)}))
-    for vids, _ in split:                    # a core's videos carry their own title and channel: they are not in the shared video table
+    for vids, _ in split:                    # Core videos keep their own metadata outside the shared video table.
         videos.update({i["youtube_id"]: VideoInfo(youtube_id=i["youtube_id"], title=i["title"], channel_title=i.get("channel", ""),
                                                   duration_s=i.get("duration_s")) for i in vids if i.get("kind") == "curated_video"})
     steps = []

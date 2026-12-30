@@ -1,15 +1,4 @@
-"""
-subjects.py - the subject form of "New roadmap": find the subjects a learner needs, let them choose, build one. Routes under /subjects.
-
-Why this file exists:
-- "Find" stores nothing: it cleans the form, asks the model (only if there is free text to read, and once more if that gave nothing) and keeps a
-  suggestion only when code finds its words in the form, or (for "usual for" a role) the role's name. A prepared subject named in the text is
-  added by code.
-- "Build" makes ONE roadmap with one stage per chosen subject. A subject with a prepared core is copied at once; the others are planned one
-  after the other by a background job (pipeline/stages_runner.py), which pauses at daily limits and can be stopped and continued.
-- The notes of a planned stage are written when it is first opened (pipeline/notes_runner.py).
-- Every route answers 503 while the server setting SUBJECTS_ENABLED is off (the default), and before the database has the tables (migration 014).
-"""
+"""API helpers for subjects."""
 from datetime import date
 from typing import Annotated
 from uuid import UUID
@@ -55,7 +44,6 @@ BUILD_RUNNING = ("queued", "running")
 
 
 def switched_on() -> None:
-    """The server's switch. On the router, so it also covers a route added later, before anything else is looked at."""
     if not get_settings().subjects_enabled:
         raise HTTPException(status_code=503, detail=NOT_READY)
 
@@ -81,7 +69,6 @@ def _provider(name: str) -> str:
 
 
 async def _projects(session: AsyncSession, ids: list[UUID], user_id: str) -> list[rules.Project]:
-    """What may be quoted from the learner's own projects: what was found in them and what they wrote about their part."""
     if not ids:
         return []
     if not get_settings().projects_enabled:
@@ -99,7 +86,6 @@ async def _projects(session: AsyncSession, ids: list[UUID], user_id: str) -> lis
 
 
 async def _read_form(session: AsyncSession, form: PlanForm, user_id: str) -> tuple[PlanForm, list[rules.Source], bool, int]:
-    """(the cleaned form, the texts a reason may quote, whether contact details were removed, ordering sentences removed)."""
     cleaned, took, removed = rules.clean_form(form)
     projects = await _projects(session, form.project_ids, user_id)
     return cleaned, rules.sources(cleaned, projects), took, removed
@@ -120,7 +106,6 @@ async def _core_choices(session: AsyncSession, names: list[str], vectors: Embedd
 
 
 def _one_per_core(subjects: list[Suggestion]) -> list[Suggestion]:
-    """Two names that match the same prepared subject are one subject: the first is kept."""
     taken: set[str] = set()
     out = []
     for subject in subjects:
@@ -157,12 +142,12 @@ async def find_subjects(
         except LLMError as err:
             status = {"auth": 401, "rate_limit": 429, "quota_exhausted": 429}.get(err.kind, 502)
             raise HTTPException(status_code=status, detail=str(err).replace(x_llm_key, "[key]")) from None
-        if not rules.usable(suggested, form, texts):          # nothing to show: the light model is asked once more
+        if not rules.usable(suggested, form, texts):
             asked_model = 2
             try:
                 suggested = (await agent.find(model, texts, form.goal, form.wanted)).subjects or suggested
             except LLMError:
-                pass                                          # the first answer was a good answer with nothing in it
+                pass
     published = await core_repo.current_cores(session) if texts and get_settings().subject_cores else {}
     cores = [[c.core.title, *c.core.accepted_names] for c in published.values()]
     found, no_reason, over = rules.collect(form, suggested, texts, most=get_limits().subjects.max_subjects, cores=cores)
@@ -201,7 +186,6 @@ async def match_subject(
 
 
 def _checked(chosen: ChosenSubject, texts: list[rules.Source]) -> dict | None:
-    """One row of the screen as it may be stored: the name checked, and a quoted reason only if the words are really in the form."""
     name = rules.valid_name(chosen.name)
     if name is None:
         return None
@@ -246,7 +230,7 @@ async def build_subjects(
     if not wanted:
         raise HTTPException(status_code=400, detail=NOT_TICKED)
 
-    chosen, cores = [], set()                # (row, the prepared subject to copy or None)
+    chosen, cores = [], set()
     for row, use in wanted:
         match = await core_repo.find_core(session, row["name"], vectors)
         if use and use not in match.subjects:
@@ -254,14 +238,14 @@ async def build_subjects(
         core = match.subjects[0] if match.kind == "matched" else use
         if core is None:
             chosen.append((row, None))
-        elif core not in cores:              # two names for one prepared subject: it is added once
+        elif core not in cores:
             cores.add(core)
             chosen.append((row, core))
     needs_job = bool(texts) or any(core is None for _, core in chosen)
     if needs_job and not x_llm_key:
         raise HTTPException(status_code=400, detail=NO_KEY)
 
-    await quota.admit(session, user_id, "roadmap")          # one roadmap of the day, however many subjects; also refuses while a job runs
+    await quota.admit(session, user_id, "roadmap")
     intake = stage_rules.roadmap_intake(form, [(row["name"], row["level"]) for row, _ in chosen], today)
     published = await core_repo.current_cores(session) if cores else {}
     names = [published[core].core.title if core else row["name"] for row, core in chosen]
@@ -294,7 +278,7 @@ async def build_subjects(
         row["stage"] = slug
 
     analysis = {"scope": body.scope, "subjects": rows}
-    if body.writer == "chat" and any(core is None for _, core in chosen):          # prepared subjects alone need no writer
+    if body.writer == "chat" and any(core is None for _, core in chosen):
         analysis["writer"] = "chat"
     if texts:
         analysis["texts"] = [{"reason_from": t.reason_from, "text": t.text, "project": t.project} for t in texts]
@@ -318,12 +302,11 @@ def _personal_state(stage: dict, building: bool, job_id: UUID | None) -> Persona
     state = PersonalState(state=stored["state"], raised=stored.get("raised", 0), added=stored.get("added", 0), job_id=job_id,
                           error=stored.get("error") or None)
     if state.state == "pending" and not building and stage["state"] == "ready":
-        state.state = "failed"                                        # the job ended without saying so (a stop, a server restart)
+        state.state = "failed"
     return state
 
 
 async def _built(session: AsyncSession, roadmap_id: UUID, user_id: str) -> dict:
-    """The caller's own roadmap made with the form, or 404."""
     access = await repo.roadmap_access(session, roadmap_id, user_id)
     if access is None or not access.is_owner or access.is_project:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
@@ -379,7 +362,6 @@ async def get_plan(
 
     states = [p.state for p in personal_states]
     together = PersonalState(
-        # "pending" only while a build runs: a paused roadmap's later stages get their part when they are planned
         state="pending" if "pending" in states and building else "failed" if "failed" in states else "done" if "done" in states else "none",
         raised=sum(p.raised for p in personal_states), added=sum(p.added for p in personal_states),
         job_id=job["id"] if job else None, error=next((p.error for p in personal_states if p.error), None))

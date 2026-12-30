@@ -1,11 +1,4 @@
-"""
-nodes.py - POST /nodes/{concept_id}/regenerate.
-
-Why this file exists: the learner can ask StudyGraph to try again for ONE concept that has no video: look in the shared library again, then
-search the web, then YouTube, and finally write a labelled note. It is the `fill_gaps` job restricted to one concept with `refill=True`
-(an old article or note is replaced). A concept that already has a video is refused (409): it is not a gap, and the stored video segments
-must not be overwritten by a retry.
-"""
+"""API helpers for nodes."""
 from typing import Annotated
 from uuid import UUID
 
@@ -40,7 +33,7 @@ async def regenerate_node(
     owning_roadmap = await repo.roadmap_of_concept(session, concept_id)
     if owning_roadmap is None:
         raise HTTPException(status_code=404, detail="Concept not found.")
-    await require_writable(session, owning_roadmap, user_id)            # 404 if not theirs, 403 for the read-only sample
+    await require_writable(session, owning_roadmap, user_id)
     where = await repo.concept_location(session, concept_id, user_id)
     if where is None:
         raise HTTPException(status_code=404, detail="Concept not found.")

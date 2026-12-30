@@ -1,13 +1,4 @@
-"""
-projects.py - the shapes of everything about a learner's project: what the model must answer, what we keep, and what the screens get.
-
-Why this file exists:
-- The model answers in a fixed shape, so code can check every part of it (does this file exist? are these words in it?).
-- The shapes the model fills have no length limits on purpose: code cuts what is too long. A limit here would turn a long sentence into a
-  second model call.
-- A "finding" is one thing we can point at in the project's own text: a technology, a concept or a design decision, with the file, the lines
-  and our own copy of the quoted words.
-"""
+"""Data models for projects."""
 from typing import Literal
 from uuid import UUID
 
@@ -18,7 +9,6 @@ FindingKind = Literal["technology", "concept", "decision"]
 Label = Literal["repo_says", "seen_in_code", "no_reason"]
 
 
-# ---------------------------------------------------------------- what the model answers
 
 class SeenAnswer(BaseModel):
     name: str
@@ -51,7 +41,7 @@ class ReasonCheckAnswer(BaseModel):
 
 class QuestionAnswer(BaseModel):
     question: str
-    about: str = ""                  # the id of the finding it is about, or empty
+    about: str = ""
     answer: str
     interviewer_checks: str = ""
     common_mistake: str = ""
@@ -65,7 +55,6 @@ class RewriteAnswer(BaseModel):
     answer: str
 
 
-# ---------------------------------------------------------------- what we keep
 
 class Passage(BaseModel):
     file: str
@@ -84,12 +73,12 @@ class Finding(Passage):
 class ReadSummary(BaseModel):
     """What was read, kept with the findings so that a later step needs no second reading."""
     files: list[str] = Field(default_factory=list)
-    blobs: dict[str, str] = Field(default_factory=dict)     # path -> GitHub's id of the file at that commit, to read it again
-    secrets: list[dict] = Field(default_factory=list)        # [{"file": "...", "line": 3}]: never the value
+    blobs: dict[str, str] = Field(default_factory=dict)
+    secrets: list[dict] = Field(default_factory=list)
     dropped_quotes: int = 0
     has_tests: bool = False
-    numbers: list[str] = Field(default_factory=list)         # the numbers written in what was read (see algorithms/claims.py)
-    phrases: list[str] = Field(default_factory=list)         # the "we measured" style phrases written in it
+    numbers: list[str] = Field(default_factory=list)
+    phrases: list[str] = Field(default_factory=list)
 
 
 class ProjectFindings(BaseModel):
@@ -97,7 +86,6 @@ class ProjectFindings(BaseModel):
     read: ReadSummary = Field(default_factory=ReadSummary)
 
 
-# ---------------------------------------------------------------- requests
 
 class DescriptionAnswers(BaseModel):
     problem: str = Field(min_length=1, max_length=2000)
@@ -131,7 +119,6 @@ class MyReason(BaseModel):
     reason: str = Field(min_length=3, max_length=600)
 
 
-# ---------------------------------------------------------------- answers to the screens
 
 class RepoChoice(BaseModel):
     name: str
@@ -166,8 +153,8 @@ class ProjectList(BaseModel):
 
 
 class Link(BaseModel):
-    text: str                       # "README.md, lines 3 to 5" or "From your answer: Tools and why"
-    url: str | None = None          # built by code, always https://github.com/...; none for a description project
+    text: str
+    url: str | None = None
 
 
 class FindingView(BaseModel):
@@ -204,7 +191,7 @@ class JobState(BaseModel):
     status: str
     stage: str
     error: str | None = None
-    nothing_new: list[str] = Field(default_factory=list)      # chains this job asked for that got no new question
+    nothing_new: list[str] = Field(default_factory=list)
 
 
 class SecretSeen(BaseModel):
@@ -225,6 +212,6 @@ class ProjectView(BaseModel):
     dropped_quotes: int = 0
     findings: list[FindingView] = Field(default_factory=list)
     chains: list[ChainView] = Field(default_factory=list)
-    complete: bool = False               # every chain is written
-    more_calls: int = 1                  # model calls one "Generate more" makes
+    complete: bool = False
+    more_calls: int = 1
     more_github_requests: int = 0

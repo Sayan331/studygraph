@@ -1,12 +1,4 @@
-"""
-main.py - creates the FastAPI app: the entry point of the backend.
-
-Why this file exists:
-- Builds the `app` object that uvicorn runs.
-- Sets CORS so only our frontend's address can call the API from a browser.
-- Defines /health (server alive, which code and which sign-in mode) and /health/db (database reachable, pgvector on).
-- Attaches the routers from app/api/.
-"""
+"""Configure the FastAPI application."""
 import logging
 
 from contextlib import asynccontextmanager
@@ -23,7 +15,7 @@ from app.version import started_version
 
 settings = get_settings()
 
-# Our own log lines (job stages, per-call model/finish/tokens; never keys) go to the terminal.
+# Log job stages and usage without keys.
 _log = logging.getLogger("studygraph")
 if not _log.handlers:
     _handler = logging.StreamHandler()
@@ -31,16 +23,13 @@ if not _log.handlers:
     _log.addHandler(_handler)
     _log.setLevel(logging.INFO)
 
-started_version()          # remember which code this process loaded, before anything can change on disk
+started_version()          # Record the version loaded at startup.
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """At startup, mark jobs left 'queued'/'running' by a previous process as 'needs_key' (their background task died with it). Only in
-    production or with SWEEP_INTERRUPTED_JOBS=true (see settings). A database that cannot be reached must not stop the server from starting, so
-    any error here is only logged."""
     if deps.auth_mode(settings) == "dev-bypass":
         logging.getLogger("studygraph").warning("DEV BYPASS IS ON (APP_ENV=local, ALLOW_DEV_BYPASS=true): requests without a login token act as DEV_USER_ID. Never on a deployed server.")
-    invited = len(settings.allowed_emails_set)                       # a count only: the emails themselves are never logged
+    invited = len(settings.allowed_emails_set)                       # Log only the invite count, never the emails.
     logging.getLogger("studygraph").info("invite list: %d email(s)%s", invited, "" if invited else " (EMPTY: nobody can start work, only the sample is readable)")
     if settings.sweeps_at_startup:
         await _mark_interrupted_jobs()
@@ -66,16 +55,16 @@ app = FastAPI(
     description="Multi-agent system that turns a topic into an interview-ready study graph.",
 )
 
-# CORS: browsers may call this API only from the addresses in ALLOWED_ORIGINS.
+# Restrict browser requests to configured origins.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
-    allow_credentials=False,  # we send login tokens in a header, not cookies
-    allow_methods=["*"],      # GET, POST, PUT, DELETE...
-    allow_headers=["*"],      # needed for Authorization and X-LLM-Key headers
+    allow_credentials=False,  # Login tokens use headers, not cookies.
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-# Every router that makes LLM calls validates the optional X-LLM-Model-* / X-LLM-Thinking headers first (app/api/models.py).
+# Validate model override headers before LLM routes run.
 llm = [Depends(models.apply_llm_overrides)]
 app.include_router(models.router)
 app.include_router(me.router)
@@ -86,7 +75,7 @@ app.include_router(jobs.router, dependencies=llm)
 app.include_router(nodes.router, dependencies=llm)
 app.include_router(projects.router, dependencies=llm)
 app.include_router(subjects.router, dependencies=llm)
-app.include_router(pack.router)                  # no model call: the learner's own chat writes
+app.include_router(pack.router)                  # The learner’s chat writes prompt pack answers.
 
 
 @app.get("/health", dependencies=[Depends(rate_limit("public"))])

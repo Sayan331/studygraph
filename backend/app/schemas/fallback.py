@@ -1,13 +1,4 @@
-"""
-fallback.py - what a gap concept gets when no good video segment exists.
-
-Why this file exists:
-- Fallback order for a gap: cached library -> channel fallback -> web articles -> YouTube search + transcript -> a clearly labelled note.
-  The first two and the fourth produce ordinary video `Segment`s. The other two produce a `FallbackItem`:
-  * kind "article": a link, the section to open and OUR OWN short summary. Never the page's text.
-  * kind "note": a few sentences written by StudyGraph's model, always shown as "written by StudyGraph", never as a source.
-- `ArticlePicks` / `NoteDraft` are the strict shapes the gap-filler LLM must answer in; code validates them.
-"""
+"""Data models for fallback."""
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -15,12 +6,12 @@ from pydantic import BaseModel, Field
 
 class FallbackItem(BaseModel):
     kind: Literal["article", "note"]
-    title: str = ""                       # article: the page title; note: the fixed label "Written by StudyGraph"
-    url: str = ""                         # article only
-    domain: str = ""                      # article only: the site (e.g. "medium.com"), shown separately from the title
-    section: str = ""                     # article: which part to read, from the snippet and title (may be empty)
-    summary: str = ""                     # article: our own 1-2 sentences; note: the note itself
-    source: Literal["web_search", "studygraph", "prepared", "chat"] = "web_search"       # prepared: from a subject core; chat: the learner's own chat
+    title: str = ""
+    url: str = ""
+    domain: str = ""
+    section: str = ""
+    summary: str = ""
+    source: Literal["web_search", "studygraph", "prepared", "chat"] = "web_search"
 
 
 class ArticlePick(BaseModel):

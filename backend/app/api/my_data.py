@@ -1,11 +1,4 @@
-"""
-my_data.py - what a learner has stored, and deleting it: GET /me/data, DELETE /me/data, DELETE /roadmaps/{id}/content.
-
-Why this file exists:
-- All three need a signed-in caller but NOT the invite list: someone who was taken off the list must still be able to delete what they stored.
-- A delete runs in one transaction, so it happens completely or not at all. The rules (whose it is, public and curated roadmaps, running jobs) live
-  in app/db/erase_repo.py, next to the SQL.
-"""
+"""API helpers for my data."""
 import logging
 from collections.abc import Awaitable, Callable
 from uuid import UUID
@@ -42,7 +35,7 @@ async def _delete(session: AsyncSession, work: Callable[[], Awaitable[int]]) -> 
             return Erased(roadmaps=await work())
     except erase_repo.Refused as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from None
-    except Exception as exc:          # only the type is logged: a database error message can hold the content itself
+    except Exception as exc:          # Log only the error type; database messages may contain private content.
         log.error("delete failed: %s", type(exc).__name__)
         raise HTTPException(status_code=500, detail=FAILED) from None
 

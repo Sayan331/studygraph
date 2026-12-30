@@ -1,11 +1,4 @@
-"""
-jobs.py - data shape for a background job's status.
-
-Why this file exists:
-- GET /jobs/{id} returns this; the frontend polls it every few seconds for the progress screen.
-- The allowed values for kind and status match the CHECK rules on the jobs table in
-  001_init.sql. If one changes, change the other too.
-"""
+"""Data models for jobs."""
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -23,8 +16,8 @@ class LatestJob(BaseModel):
     kind: JobKind
     status: JobState
     stage: str | None = None
-    module_id: UUID | None = None       # set for module jobs
-    concept_id: UUID | None = None      # set for "find a video for this concept"
+    module_id: UUID | None = None
+    concept_id: UUID | None = None
     updated_at: datetime
 
 

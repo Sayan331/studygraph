@@ -1,16 +1,4 @@
-"""
-curated.py - the shape of a hand-written roadmap file (format "curated-roadmap-v1").
-
-Why this file exists:
-- A curated roadmap is written outside the app as one JSON file. These models say exactly which fields it may have and how long each may be, so a
-  typing mistake is reported instead of silently ignored.
-- Each concept, resource and practice item is validated on its own (see app/algorithms/curated_check.py). That is why `concepts`, `resources` and
-  `practice` are plain lists here: one bad item must not stop the other checks.
-
-Things a beginner may find surprising:
-- `strict=True` means no silent conversions: "20" in quotes is not the number 20.
-- `extra="forbid"` rejects a field that is not listed here.
-"""
+"""Data models for curated."""
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -87,7 +75,7 @@ class ConceptItem(_Item):
     weight: float = Field(default=0.5, ge=0, le=1)
     priority: Literal["must", "good", "optional"] | None = None
     interview_first: bool = False
-    rank: int | None = Field(default=None, ge=1)             # lower is better; breaks ties only, prerequisites always win
+    rank: int | None = Field(default=None, ge=1)
     key_terms: list[_text(80)] = Field(default_factory=list, max_length=10)
     questions: list[Question] = Field(default_factory=list, max_length=4)
     prerequisites: list[Slug] = Field(default_factory=list)
@@ -109,7 +97,7 @@ class StageItem(_Item):
     title: _text(120)
     outcome: _text(400)
     project: Any = None
-    author_hours: float | None = Field(default=None, gt=0)    # the author's own estimate, including reading and revision
+    author_hours: float | None = Field(default=None, gt=0)
 
 
 class ModuleItem(_Item):
@@ -120,7 +108,7 @@ class ModuleItem(_Item):
 
 class RoadmapHeader(_Item):
     format: Literal["curated-roadmap-v1"]
-    partial: bool = False                                     # true = the file holds only some stages of the roadmap
+    partial: bool = False
     title: _text(200)
     topics: list[_text(100)] = Field(min_length=1, max_length=5)
     label: _text(100) | None = None

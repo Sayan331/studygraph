@@ -1,16 +1,4 @@
-"""
-curated_repo.py - the database side of importing a curated roadmap: find it, write it, keep its earlier files, go back (needs migration 013).
-
-Why this file exists:
-- Importing again must keep everyone's ticks. Ticks point at a concept's row, so a concept is updated in place (found by its id in the file) and is
-  NEVER deleted; one that is no longer in the file is hidden with `removed_at`, and comes back, ticks and all, when a file names it again.
-- Edges and path steps hold nothing a learner made, so they are simply replaced.
-- Every imported file is saved in `roadmap_versions` (the last 10). `roadmaps.plan.version` says which one is shown; going back shows the one before.
-- Nothing is written to the tables other roadmaps search (resources, transcripts, judge scores, market analyses).
-
-No function here commits: the caller puts the whole import in ONE transaction, so it happens completely or not at all.
-Only a roadmap whose `origin` is 'curated' can be written.
-"""
+"""Database operations for curated repo."""
 import json
 from dataclasses import dataclass, field
 from uuid import uuid4
@@ -30,13 +18,13 @@ class ImportRefused(Exception):
 @dataclass
 class State:
     """A curated roadmap as it is stored now."""
-    roadmap_id: str | None = None                     # None = not imported yet
+    roadmap_id: str | None = None
     title: str = ""
-    version: int = 0                                  # the file that is shown
-    file: dict | None = None                          # that file: {"roadmap": ..., "videos": ..., "files": [...]}
-    visible: set[str] = field(default_factory=set)    # concept slugs shown
-    removed: set[str] = field(default_factory=set)    # concept slugs hidden
-    modules: set[str] = field(default_factory=set)    # module slugs with a shown concept
+    version: int = 0
+    file: dict | None = None
+    visible: set[str] = field(default_factory=set)
+    removed: set[str] = field(default_factory=set)
+    modules: set[str] = field(default_factory=set)
 
 
 def _json(value):
@@ -44,7 +32,6 @@ def _json(value):
 
 
 async def is_ready(session: AsyncSession) -> bool:
-    """False until migration 013 has run."""
     return bool((await session.execute(text("select to_regclass('roadmap_versions') is not null"))).scalar())
 
 
@@ -59,8 +46,6 @@ async def user_id_for_email(session: AsyncSession, email: str) -> str | None:
 
 
 async def load_state(session: AsyncSession, roadmap_id: str, *, lock: bool = False, with_file: bool = True) -> State:
-    """`lock` holds the roadmap's row until the transaction ends, so two imports cannot mix. The saved file can be a megabyte or more, so a
-    caller that does not compare against it says `with_file=False`."""
     head = (await session.execute(
         text(f"""select title, coalesce((plan->>'version')::int, 0) as version from roadmaps
                  where id = cast(:r as uuid) and origin = 'curated'{' for update' if lock else ''}"""), {"r": roadmap_id})).first()
@@ -91,7 +76,6 @@ async def version_before(session: AsyncSession, roadmap_id: str, version: int) -
 
 
 async def create_roadmap(session: AsyncSession, user_id: str, desired: Desired) -> str:
-    """The empty roadmap row, private to `user_id`."""
     roadmap_id = str(uuid4())
     await session.execute(
         text("""insert into roadmaps (id, user_id, title, topics, status, origin)
@@ -101,7 +85,6 @@ async def create_roadmap(session: AsyncSession, user_id: str, desired: Desired) 
 
 
 async def save_file(session: AsyncSession, roadmap_id: str, after: int, file: dict) -> int:
-    """Keep a newly imported file as the version after the one shown. Files newer than the shown one (left by going back) are replaced."""
     args = {"r": roadmap_id, "v": after}
     await session.execute(text("delete from roadmap_versions where roadmap_id = cast(:r as uuid) and version > :v"), args)
     await session.execute(text("insert into roadmap_versions (roadmap_id, version, file) values (cast(:r as uuid), :v, cast(:f as jsonb))"),
@@ -112,7 +95,6 @@ async def save_file(session: AsyncSession, roadmap_id: str, after: int, file: di
 
 
 async def write_roadmap(session: AsyncSession, roadmap_id: str, desired: Desired, version: int) -> None:
-    """Make the stored roadmap show `desired`. The roadmap must be curated (checked here again) and the caller holds the transaction."""
     r = {"r": roadmap_id}
     updated = await session.execute(
         text("""update roadmaps set title = :t, topics = cast(:topics as text[]), status = 'ready', plan = cast(:plan as jsonb)
@@ -121,7 +103,7 @@ async def write_roadmap(session: AsyncSession, roadmap_id: str, desired: Desired
     if updated.rowcount != 1:
         raise ImportRefused("Only a curated roadmap can be written.")
 
-    # Positions are unique per roadmap, so every module first steps aside to a negative one. Modules not in the file go after the others.
+    # Move existing positions aside before inserting imported rows.
     await session.execute(text("update modules set position = -position where roadmap_id = cast(:r as uuid)"), r)
     await session.execute(
         text("""insert into modules (roadmap_id, slug, title, stage_slug, position, resolved)
@@ -175,18 +157,16 @@ async def write_roadmap(session: AsyncSession, roadmap_id: str, desired: Desired
          for i, slug in enumerate(desired.order, 1)])
 
 
-# ---------- public or private ----------
-# "Public" is the same flag the sample uses (`is_sample`): anybody may read it, nobody may change it, each signed-in learner ticks for themselves.
+# Public curated roadmaps are readable but not writable; each learner tracks progress separately.
 
 @dataclass
 class Audience:
-    """What the importer shows before it makes a curated roadmap public or private again. Counts only: never who ticked."""
     roadmap_id: str
     title: str
     public: bool
     modules: int
     concepts: int
-    others_ticking: int          # learners other than the owner with at least one concept ticked
+    others_ticking: int
 
 
 async def audience(session: AsyncSession, roadmap_id: str) -> Audience:
@@ -204,28 +184,24 @@ async def audience(session: AsyncSession, roadmap_id: str) -> Audience:
 
 
 async def set_public(session: AsyncSession, roadmap_id: str, public: bool) -> None:
-    """Changes the flag and nothing else: no tick, concept or version is touched, so it can be switched back and forth."""
     updated = await session.execute(
         text("update roadmaps set is_sample = :p where id = cast(:r as uuid) and origin = 'curated'"), {"r": roadmap_id, "p": public})
     if updated.rowcount != 1:
         raise ImportRefused("Only a curated roadmap can be made public or private.")
 
 
-# ---------- the three things the importer does (the caller holds one transaction around each) ----------
 
 def desired_of(file: dict) -> Desired:
     return build_desired(file["roadmap"], file["videos"])
 
 
 async def preview(session: AsyncSession, roadmap_id: str | None, desired: Desired) -> tuple[State, Changes]:
-    """What importing `desired` into this roadmap (None = a new one) would do. Reads only."""
     state = await load_state(session, roadmap_id) if roadmap_id else State()
     old = desired_of(state.file) if state.file else None
     return state, compare(old, desired, state.visible, state.removed, state.modules)
 
 
 async def apply_import(session: AsyncSession, roadmap_id: str | None, owner_id: str | None, file: dict, *, seen_version: int) -> tuple[str, int]:
-    """Write a new file: (roadmap id, its version). `seen_version` is what the preview was made from; if it changed meanwhile, nothing is written."""
     desired = desired_of(file)
     if roadmap_id is None:
         if not owner_id:
@@ -241,7 +217,6 @@ async def apply_import(session: AsyncSession, roadmap_id: str | None, owner_id: 
 
 
 async def go_back(session: AsyncSession, roadmap_id: str, *, seen_version: int) -> int:
-    """Show the file imported before the current one. Nothing is deleted; returns its version."""
     state = await load_state(session, roadmap_id, lock=True, with_file=False)
     if state.version != seen_version:
         raise ImportRefused("The roadmap changed after the preview. Run the command again.")

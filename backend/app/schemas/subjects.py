@@ -1,17 +1,4 @@
-"""
-subjects.py - the shapes of the subject form: what the learner fills in, the subjects found, what is built, and what the model may answer.
-
-Why this file exists:
-- Step 1 turns a goal, a job description and projects into a list of subjects; step 2 builds one of them. These classes are what travels between
-  the screen and the server, so both are checked.
-- The model's answers (at the end) are deliberately lenient: every field has a default, so ONE bad entry does not spoil the whole answer.
-  algorithms/subjects.py and algorithms/personal.py then check each entry and drop what cannot be proved.
-
-Things a beginner may find surprising:
-- A "reason" is never the model's own sentence. It is the learner's words (`quote`), found again by code, plus where they were found (`reason_from`).
-- "usual" is the one other kind: the form names a job but not this subject. It carries the role (`usual_for`, also the learner's words) and never
-  a quote, so the screen cannot show it as something they wrote about the subject.
-"""
+"""Data models for subjects."""
 from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
@@ -25,7 +12,7 @@ from app.schemas.profile import Goal, Level
 
 ReasonFrom = Literal["asked", "added", "in_words", "role", "background", "job_description", "project", "usual"]
 Scope = Literal["complete", "some"]
-Writer = Literal["studygraph", "chat"]     # who writes a planned subject's notes: StudyGraph with the learner's key, or their own chat
+Writer = Literal["studygraph", "chat"]
 _Name = Annotated[str, StringConstraints(max_length=200)]
 
 
@@ -38,10 +25,10 @@ class PlanForm(BaseModel):
     in_words: str = Field(default="", max_length=600)
     target_role: str = Field(default="", max_length=100)
     background: str = Field(default="", max_length=1000)
-    wanted: list[_Name] = Field(default_factory=list, max_length=12)              # subjects the learner already wants
+    wanted: list[_Name] = Field(default_factory=list, max_length=12)
     known_topics: list[_Name] = Field(default_factory=list, max_length=30)
     job_description: str = Field(default="", max_length=6000)
-    project_ids: list[UUID] = Field(default_factory=list, max_length=5)          # their own projects (Projects must be on)
+    project_ids: list[UUID] = Field(default_factory=list, max_length=5)
     weekly_hours: int = Field(default=10, ge=1, le=80)
     deadline: date | None = None
 
@@ -69,9 +56,9 @@ class CoreChoice(BaseModel):
 class Suggestion(BaseModel):
     name: str
     reason_from: ReasonFrom
-    quote: str = ""                        # the learner's own words, or a line of their project
-    project: str = ""                      # the project's name, when the reason is from a project
-    usual_for: str = ""                    # the role named in the form, when the reason is "usual"
+    quote: str = ""
+    project: str = ""
+    usual_for: str = ""
     level: Level | None = None
     core: CoreChoice = Field(default_factory=CoreChoice)
 
@@ -85,23 +72,23 @@ class SubjectCalls(BaseModel):
     """About how many model calls building ONE subject takes (estimates from config/limits.yaml)."""
 
     planned: Calls
-    prepared: Calls                        # a prepared subject, with whatever personal part this form needs (often none)
+    prepared: Calls
 
 
 class LeftOut(BaseModel):
-    no_reason: int = 0                     # suggested without words that could be found in the form
+    no_reason: int = 0
     over_limit: int = 0
-    instructions: int = 0                  # lines that read like orders to an AI, removed before anything was sent
+    instructions: int = 0
 
 
 class FoundSubjects(BaseModel):
     subjects: list[Suggestion]
     calls: SubjectCalls
-    personal: bool                         # true = the form says something a prepared subject can be fitted to
+    personal: bool
     left_out: LeftOut = Field(default_factory=LeftOut)
     contacts_removed: bool = False
     model_calls: int = 0
-    nothing_found: bool = False            # the texts were read and gave no subject beyond those the learner named: they add by hand
+    nothing_found: bool = False
 
 
 class MatchSubject(BaseModel):
@@ -124,27 +111,26 @@ class ChosenSubject(BaseModel):
     usual_for: str = Field(default="", max_length=100)
     level: Level | None = None
     ticked: bool = False
-    use_core: str | None = Field(default=None, max_length=60)     # the learner's answer to "use the prepared one?"; None = plan it
+    use_core: str | None = Field(default=None, max_length=60)
 
 
 class BuildSubjects(BaseModel):
     form: PlanForm
-    scope: Scope                           # "complete" = every subject listed; "some" = the ticked ones
+    scope: Scope
     subjects: list[ChosenSubject] = Field(min_length=1, max_length=20)
     writer: Writer = "studygraph"
 
 
 class SubjectBuilt(BaseModel):
     roadmap_id: UUID
-    job_id: UUID | None = None             # None = nothing to run: every subject is prepared and ready now
-    stages: int = 1                        # how many subjects the roadmap has
+    job_id: UUID | None = None
+    stages: int = 1
 
 
 class ContinueBuild(BaseModel):
-    light: bool = False                    # go on without the stronger model (its daily limit is used up)
+    light: bool = False
 
 
-# ---------------------------------------------------------------- what was built (GET /subjects/plans/{id})
 
 class Prepared(BaseModel):
     subject: str
@@ -172,7 +158,7 @@ class SharedTopic(BaseModel):
     """A topic left out of a later subject because an earlier one teaches it."""
     title: str
     with_title: str
-    stage: str                             # the earlier subject's title
+    stage: str
 
 
 class PlanSubject(BaseModel):
@@ -183,14 +169,14 @@ class PlanSubject(BaseModel):
     usual_for: str = ""
     level: Level | None = None
     state: Literal["waiting", "planning", "ready", "paused", "failed", "not_chosen"]
-    stage: str = ""                        # the stage's name in the roadmap; "" when it was not chosen
+    stage: str = ""
     title: str = ""
     error: str = ""
-    basic: bool = False                    # planned by the light model
+    basic: bool = False
     prepared: Prepared | None = None
     personal: PersonalState = Field(default_factory=PersonalState)
     topics: int = 0
-    written: int = 0                       # topics that have their notes
+    written: int = 0
     shared: list[SharedTopic] = Field(default_factory=list)
 
 
@@ -202,24 +188,23 @@ class BuildJob(BaseModel):
 class Plan(BaseModel):
     scope: Scope
     writer: Writer = "studygraph"
-    subjects: list[PlanSubject]            # the stages in their order, then the subjects not chosen
-    personal: PersonalState = Field(default_factory=PersonalState)        # all stages together
-    module_id: UUID | None = None                          # the first module "For your job and projects"
-    notes: dict[str, list[TopicNote]] = Field(default_factory=dict)       # concept id -> why it is there or moved up
-    prepared_concepts: list[str] = Field(default_factory=list)            # concept ids copied from a prepared subject
-    job: BuildJob | None = None            # the newest build
-    writing: dict[str, UUID] = Field(default_factory=dict)                # stage -> the job writing its notes now
+    subjects: list[PlanSubject]
+    personal: PersonalState = Field(default_factory=PersonalState)
+    module_id: UUID | None = None
+    notes: dict[str, list[TopicNote]] = Field(default_factory=dict)
+    prepared_concepts: list[str] = Field(default_factory=list)
+    job: BuildJob | None = None
+    writing: dict[str, UUID] = Field(default_factory=dict)
     can_continue: bool = False
-    pause: str = ""                        # why the build paused: "daily", "strong", "quota", "provider", "auth", "stopped"
+    pause: str = ""
     hours_planned: int = 0
-    hours_available: int | None = None     # until the learner's date; None without a date
+    hours_available: int | None = None
 
 
 class PlanAnswer(BaseModel):
-    plan: Plan | None = None               # None = this roadmap was not built with the subject form
+    plan: Plan | None = None
 
 
-# ---------------------------------------------------------------- what the model answers (each entry is checked by code afterwards)
 
 class FoundSubject(BaseModel):
     name: str = ""
@@ -272,7 +257,7 @@ class ExtraNotesAnswer(BaseModel):
 
 
 class SamePair(BaseModel):
-    n: int                   # the pair's number in the request
+    n: int
     same: bool
 
 

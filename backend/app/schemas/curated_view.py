@@ -1,19 +1,4 @@
-"""
-curated_view.py - what the two stage routes return: the overview (stages and modules) and one stage. Used by a curated roadmap and by a
-roadmap built subject by subject.
-
-Why this file exists:
-- A curated roadmap is large (hundreds of concepts), so the screens do not take it in one piece like a generated one. They take the overview
-  first (stages, their modules, which concepts each holds) and then one stage at a time.
-- Its videos were chosen by a person, so they carry no score, coverage or clarity. Reusing `PathSegment` would mean inventing those numbers,
-  which is why these shapes are separate.
-
-The overview lists concept ids, not counts: the screen counts the ticked ones itself, so a tick shows at once on every level. It also says which
-ids are marked "Interview first", so the screen can switch between that list and the full roadmap without asking the server again.
-
-Hours are computed in code (algorithms/curated_view.py) from what is stored: the running time of the chosen videos and the file's practice
-minutes. How long an article takes to read is not known, so the articles are only counted. The author's own estimate is kept apart.
-"""
+"""Data models for curated view."""
 from typing import Literal
 from uuid import UUID
 
@@ -27,9 +12,9 @@ from app.schemas.roadmaps import RoadmapView
 
 
 class StudyTime(BaseModel):
-    video_minutes: int = 0             # running time of the chosen videos; a stretch used by several concepts counts once
-    practice_minutes: int = 0          # the file's practice minutes (and, for the full roadmap, the stage projects)
-    articles: int = 0                  # how many articles there are to read; their time is not counted
+    video_minutes: int = 0
+    practice_minutes: int = 0
+    articles: int = 0
 
 
 class OverviewModule(BaseModel):
@@ -37,21 +22,21 @@ class OverviewModule(BaseModel):
     title: str
     position: int
     concept_ids: list[UUID]
-    interview_ids: list[UUID] = Field(default_factory=list)     # those of concept_ids marked "Interview first"
+    interview_ids: list[UUID] = Field(default_factory=list)
 
 
 class OverviewStage(BaseModel):
-    id: str                        # the stage's id in the file
+    id: str
     title: str
     modules: list[OverviewModule]
-    state: Literal["waiting", "planning", "ready", "paused", "failed"] = "ready"      # a built roadmap's stages fill one by one
-    unwritten: int = 0             # built roadmaps: topics of this stage whose notes are not written yet
-    notes_error: str = ""          # why the newest try to write them failed
+    state: Literal["waiting", "planning", "ready", "paused", "failed"] = "ready"
+    unwritten: int = 0
+    notes_error: str = ""
     outcome: str = ""
-    author_hours: float | None = None           # the author's estimate for this stage, including reading and revision
+    author_hours: float | None = None
     project: PracticeItem | None = None
-    time: StudyTime = Field(default_factory=StudyTime)                  # project included
-    interview_time: StudyTime = Field(default_factory=StudyTime)        # the marked concepts only, no project
+    time: StudyTime = Field(default_factory=StudyTime)
+    interview_time: StudyTime = Field(default_factory=StudyTime)
 
 
 class ModuleLink(BaseModel):
@@ -66,10 +51,10 @@ class CuratedOverview(BaseModel):
     title: str
     topics: list[str]
     is_sample: bool = False
-    built: bool = False                # built with the subject form (its stages can be waiting), not curated
+    built: bool = False
     stages: list[OverviewStage]
     links: list[ModuleLink]
-    sources: list[Source] = Field(default_factory=list)                 # what the author built the roadmap from
+    sources: list[Source] = Field(default_factory=list)
     sources_note: str = ""
     author_hours: float | None = None
     time: StudyTime = Field(default_factory=StudyTime)
@@ -113,15 +98,15 @@ class CuratedStep(BaseModel):
 class OutsideLink(BaseModel):
     """A prerequisite that crosses a stage's edge, seen from the concept inside the stage being shown."""
 
-    concept_slug: str                              # the concept in this stage
+    concept_slug: str
     direction: Literal["needs", "unlocks"]
-    slug: str                                      # the concept in the other stage
+    slug: str
     title: str
     module_id: UUID
     module_title: str
     stage_id: str
     stage_title: str
-    interview_first: bool = False                  # whether the concept in the other stage is in the "Interview first" list
+    interview_first: bool = False
 
 
 class ConceptExtra(BaseModel):
@@ -135,7 +120,7 @@ class ConceptExtra(BaseModel):
 class StageView(BaseModel):
     stage_id: str
     title: str
-    roadmap: RoadmapView                           # this stage's modules, concepts and edges; `progress` is the whole roadmap's
-    steps: list[PathStepView] | list[CuratedStep]      # generated steps (scored videos) or curated ones
+    roadmap: RoadmapView
+    steps: list[PathStepView] | list[CuratedStep]
     outside: list[OutsideLink]
-    extras: dict[str, ConceptExtra] = Field(default_factory=dict)       # by concept slug
+    extras: dict[str, ConceptExtra] = Field(default_factory=dict)

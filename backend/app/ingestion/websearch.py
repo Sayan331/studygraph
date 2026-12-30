@@ -1,19 +1,4 @@
-"""
-websearch.py - web search behind one small interface: Tavily (default) or Serper.
-
-Why this file exists:
-- The gap filler (articles) and the market analyst (real sources) need web search. Free plans change often, so the rest of the app only
-  knows `WebSearchProvider.search(query, max_results)`; switching provider is one line in config/limits.yaml (`web_search.provider`).
-- A search spends a limited shared quota, so exactly like Supadata: the ledger reserves 1 search BEFORE the request (`web_searches`,
-  monthly cap, in credits), a 5xx / 429 / network failure refunds it, and there are NO retry loops. `LimitedSearch` adds a per-roadmap cap.
-- The API key comes from backend/.env (TAVILY_API_KEY / SERPER_API_KEY), is sent only in a header, and never appears in an error message.
-- Only a short snippet comes back with each result. It is used in memory to write OUR OWN summary and is never stored or returned
-  (articles are link + section + our summary, never their text).
-
-Things a beginner may find surprising:
-- A rejected key (401/403) is not refunded: the provider said no, so no search happened, but we also say so loudly instead of
-  retrying. A 5xx is refunded because the provider says it did not charge.
-"""
+"""Ingestion helpers for websearch."""
 import logging
 from typing import Protocol
 
@@ -64,7 +49,6 @@ class _HttpSearch:
 
     @property
     def credits(self) -> int:
-        """What one search costs in provider credits (the ledger counts credits, not searches)."""
         return 1
 
     def _request(self, query: str, max_results: int) -> tuple[str, dict, dict]:
@@ -78,7 +62,7 @@ class _HttpSearch:
         if not query:
             raise ValueError("empty search query")
         max_results = max(1, min(max_results, self._limits.results_per_search))
-        await self._ledger.spend("web_searches", self.credits)                  # reserve first; BudgetExceeded means nothing is sent
+        await self._ledger.spend("web_searches", self.credits)                  # Reserve quota before sending the search.
         url, headers, body = self._request(query, max_results)
         try:
             response = await self._http.post(url, headers=headers, json=body)
@@ -97,7 +81,7 @@ class _HttpSearch:
             results = self._parse(data, max_results)
         except (ValueError, TypeError, AttributeError):
             raise ProviderFailed(f"{self.name} sent an answer we could not read") from None
-        log.info("%s search: %d results", self.name, len(results))      # never the key; the query stays out of the log too
+        log.info("%s search: %d results", self.name, len(results))      # Do not log the API key or search query.
         return results
 
 

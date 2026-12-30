@@ -1,6 +1,4 @@
-"""
-my_data.py - the shapes of the "My data" answers: what is stored for a learner, and what a delete removed.
-"""
+"""Data models for my data."""
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -28,21 +26,21 @@ class StoredRoadmap(BaseModel):
     kept: Literal["", "public", "curated"]
     modules: int
     concepts: int
-    ticks: int                    # the caller's own done marks
+    ticks: int
     jobs: int
     study_profile: bool
-    resources: bool               # videos or articles are attached
-    is_project: bool = False      # the row only holds a project added on its own
+    resources: bool
+    is_project: bool = False
     projects: list[StoredProject] = []
-    form: bool = False            # the subjects chosen on the form, with the words quoted as their reasons
+    form: bool = False
 
 
 class MyData(BaseModel):
-    can_delete: bool              # False until the database has what deleting needs
+    can_delete: bool
     roadmaps: list[StoredRoadmap]
-    other_ticks: int              # the caller's done marks on other people's public roadmaps
-    deleted: int                  # roadmaps already deleted: only dates and counts are left
+    other_ticks: int
+    deleted: int
 
 
 class Erased(BaseModel):
-    roadmaps: int                 # how many roadmaps were emptied by this request
+    roadmaps: int

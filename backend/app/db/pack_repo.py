@@ -1,18 +1,4 @@
-"""
-pack_repo.py - the database side of the prompt pack: the topics of the planned subjects, and saving the content of the good ones.
-
-Why this file exists:
-- A pack fills the same columns the model or a prepared subject would: a topic's notes, questions and practice on `concepts`, and its videos and
-  page on its study step. No table or column is new.
-- A written step carries the marker {"kind": "pack"} in `segments`. That marks it as prepared (db/repo.py), so no job searches for it and its
-  text is never put into a model request.
-
-Things a beginner may find surprising:
-- A second upload REPLACES what a topic holds. Ticks are rows of `progress` keyed by the concept, which keeps its id, so they stay.
-- The daily limits need no new table: each upload adds 1 to a number on the roadmap's own job row ("pack_uploads:<day>", and "pack_youtube:<day>"
-  when YouTube is asked). Job rows are never deleted and keep their numbers when a roadmap is erased, so deleting does not reset a limit.
-- No function here commits: the caller puts each action in one transaction.
-"""
+"""Database operations for pack repo."""
 import json
 from uuid import UUID
 
@@ -30,7 +16,6 @@ def _json(value):
 
 
 async def load_topics(session: AsyncSession, roadmap_id: UUID) -> dict[str, list[Topic]]:
-    """{stage: its topics in study order} for every subject that was planned (a prepared one has its content already)."""
     r = {"r": str(roadmap_id)}
     rows = (await session.execute(
         text("""select c.id, c.slug, c.title, c.level, c.priority, c.description <> '' as written, c.seen_in, m.stage_slug, p.chosen_segments
@@ -56,18 +41,16 @@ async def load_topics(session: AsyncSession, roadmap_id: UUID) -> dict[str, list
 
 
 async def lock_day(session: AsyncSession, user_id: str) -> None:
-    """Held until the transaction ends, so that "count, then add one" cannot be passed twice: this learner's lock, then the site's."""
     await quota_repo.lock_user(session, user_id)
     await session.execute(text("select pg_advisory_xact_lock(hashtext('pack:youtube'))"))
 
 
-# today's two keys on `jobs.counts`; the day is the database's, like every other quota
+# Use the database date for the daily counters.
 _TODAY = """with k as (select 'pack_uploads:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD') as up,
                           'pack_youtube:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD') as yt)"""
 
 
 async def used_today(session: AsyncSession, user_id: str) -> tuple[int, int]:
-    """(answers this learner had checked today, YouTube checks all learners' answers made today)."""
     row = (await session.execute(
         text(f"""{_TODAY}
                  select (select coalesce(sum((j.counts->>k.up)::int), 0) from jobs j, k
@@ -78,7 +61,6 @@ async def used_today(session: AsyncSession, user_id: str) -> tuple[int, int]:
 
 
 async def count_upload(session: AsyncSession, roadmap_id: UUID, user_id: str, youtube_checks: int) -> bool:
-    """Add one upload (and its YouTube checks) to a job row of this roadmap, a finished one if there is one. False if it has none."""
     row = await session.execute(
         text(f"""{_TODAY}
                  update jobs set counts = jobs.counts || jsonb_build_object(
@@ -92,7 +74,6 @@ async def count_upload(session: AsyncSession, roadmap_id: UUID, user_id: str, yo
 
 
 async def lock_roadmap(session: AsyncSession, roadmap_id: UUID, user_id: str) -> bool:
-    """Hold the roadmap's row until the transaction ends, so that a delete or a second upload waits. False if it is gone."""
     row = await session.execute(
         text("select 1 from roadmaps where id = cast(:r as uuid) and user_id = cast(:u as uuid) and title <> '' and not is_sample for update"),
         {"r": str(roadmap_id), "u": user_id})

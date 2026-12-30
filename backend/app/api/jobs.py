@@ -1,18 +1,4 @@
-"""
-jobs.py - GET /jobs/{id}: how far a background job has got.
-
-Why this file exists:
-- The frontend polls this every few seconds after POST /roadmaps. It returns the status
-  (queued/running/needs_key/done/failed), the stage (profiler, market_analyst, architect, saving, done),
-  progress counts, and, for a failed job, `error_kind` (e.g. 'deadline', 'quota_exhausted', 'auth') with
-  a safe message.
-- POST /jobs/{id}/retry restarts a failed (or needs_key) PLANNING job: it makes a NEW job for the same roadmap
-  that reuses the saved intake, profile, outline and finished modules and builds only what is missing.
-  The learner sends their key again (same headers as POST /roadmaps); it is never stored.
-- Only planning can be retried, and only while the roadmap has nothing to lose: planning replaces every
-  concept, and prepared modules, videos and ticks would be deleted with them. Other jobs (prepare a module,
-  find a video) are started again from their own routes, which keep finished work.
-"""
+"""API helpers for jobs."""
 from typing import Annotated
 from uuid import UUID
 
@@ -61,7 +47,7 @@ async def retry_job(
     old = await repo.get_job(session, job_id, user_id)
     if old is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    await require_writable(session, old.roadmap_id, user_id)           # the public sample is read-only, even for its owner
+    await require_writable(session, old.roadmap_id, user_id)           # The public sample is read-only, even for its owner.
     if old.status not in ("failed", "needs_key"):
         raise HTTPException(status_code=409, detail=f"Only a failed job can be retried (this one is {old.status}).")
     if old.kind != "generate":
@@ -73,7 +59,7 @@ async def retry_job(
     saved = await repo.load_resume_state(session, old.roadmap_id, user_id)
     if saved is None or saved.intake is None:
         raise HTTPException(status_code=409, detail="This roadmap has no saved intake, so it cannot be retried.")
-    # The reads above already opened this session's transaction, so commit the writes explicitly.
+    # Commit writes because the reads already opened the transaction.
     if await repo.has_active_job(session, old.roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "retry")

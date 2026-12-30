@@ -1,17 +1,4 @@
-"""
-stages_repo.py - the database side of a roadmap with several subjects: its stages, and writing one stage's plan and content into the roadmap.
-
-Why this file exists:
-- A subject's PLAN (modules, topics, links, order) and its CONTENT (the notes of each topic) are written by two separate functions. `write_stage`
-  makes the topics with empty notes; `write_content` fills them in. So the content can come from the model when a stage is first opened, and could
-  as well come from a file somebody uploads.
-- The tables exist already (001 and migration 014): no schema change.
-
-Things a beginner may find surprising:
-- Module and path positions must be unique in a roadmap. To put a new stage in the middle, every position is first made negative and then given
-  its new number.
-- No function here commits: the caller puts each action in one transaction.
-"""
+"""Database operations for stages repo."""
 import json
 from uuid import UUID, uuid4
 
@@ -25,7 +12,6 @@ STOPPED = "You stopped this. What was finished is kept; press Continue to go on.
 
 
 async def create_roadmap(session: AsyncSession, user_id: str, *, title: str, topics: list[str], intake_json: str, planner: str) -> UUID:
-    """An empty roadmap that will get one stage per subject."""
     roadmap_id = uuid4()
     await session.execute(
         text("""insert into roadmaps (id, user_id, title, topics, status, intake, plan)
@@ -37,7 +23,6 @@ async def create_roadmap(session: AsyncSession, user_id: str, *, title: str, top
 
 async def add_stage(session: AsyncSession, roadmap_id: UUID, *, slug: str, title: str, position: int, level: str | None, reason: str,
                     plan: dict) -> None:
-    """A stage that still has to be planned."""
     await session.execute(
         text("""insert into roadmap_stages (roadmap_id, slug, title, position, level, reason, state, plan)
                 values (cast(:r as uuid), :slug, :title, :position, :level, :reason, 'waiting', cast(:plan as jsonb))"""),
@@ -47,7 +32,6 @@ async def add_stage(session: AsyncSession, roadmap_id: UUID, *, slug: str, title
 
 async def set_stage(session: AsyncSession, roadmap_id: UUID, slug: str, *, state: str | None = None, patch: dict | None = None,
                     basic: bool | None = None) -> None:
-    """Change a stage's state, and/or add keys to its plan (a key that exists is replaced)."""
     await session.execute(
         text("""update roadmap_stages set state = coalesce(cast(:state as text), state), basic = coalesce(cast(:basic as boolean), basic),
                        plan = coalesce(plan, '{}'::jsonb) || cast(:patch as jsonb)
@@ -56,7 +40,6 @@ async def set_stage(session: AsyncSession, roadmap_id: UUID, slug: str, *, state
 
 
 async def add_saved_steps(session: AsyncSession, roadmap_id: UUID, slug: str, steps: dict) -> None:
-    """The area planner's finished steps, kept per stage (plan.saved), so that subjects never overwrite each other."""
     await session.execute(
         text("""update roadmap_stages set plan = jsonb_set(coalesce(plan, '{}'::jsonb), '{saved}',
                        coalesce(plan->'saved', '{}'::jsonb) || cast(:steps as jsonb))
@@ -65,7 +48,6 @@ async def add_saved_steps(session: AsyncSession, roadmap_id: UUID, slug: str, st
 
 
 async def set_status(session: AsyncSession, roadmap_id: UUID) -> None:
-    """"ready" as soon as one stage can be studied; "planning" while nothing is ready and a build may still come."""
     await session.execute(
         text("""update roadmaps set status = case
                     when exists (select 1 from roadmap_stages s where s.roadmap_id = roadmaps.id and s.state = 'ready') then 'ready'
@@ -76,7 +58,6 @@ async def set_status(session: AsyncSession, roadmap_id: UUID) -> None:
 
 
 async def existing_topics(session: AsyncSession, roadmap_id: UUID, besides: str) -> list[dict]:
-    """The topics of every stage but `besides`: {id, title, stage (slug)}."""
     rows = await session.execute(
         text("""select c.id, c.title, m.stage_slug from concepts c join modules m on m.id = c.module_id
                 where c.roadmap_id = cast(:r as uuid) and c.removed_at is null and m.stage_slug is not null and m.stage_slug <> :s
@@ -86,7 +67,6 @@ async def existing_topics(session: AsyncSession, roadmap_id: UUID, besides: str)
 
 
 async def has_content(session: AsyncSession, roadmap_id: UUID, stage: str) -> bool:
-    """True once the stage's topics are in the roadmap (a retry must not write them twice)."""
     row = await session.execute(
         text("select 1 from modules where roadmap_id = cast(:r as uuid) and stage_slug = :s limit 1"), {"r": str(roadmap_id), "s": stage})
     return row.first() is not None
@@ -94,8 +74,6 @@ async def has_content(session: AsyncSession, roadmap_id: UUID, stage: str) -> bo
 
 async def write_stage(session: AsyncSession, roadmap_id: UUID, stage: str, outline: ConceptOutline, order: list[str],
                       priorities: dict[str, tuple[str, int]], links: list[tuple[str, str]]) -> None:
-    """Add one stage's plan to the roadmap: its modules, topics (with empty notes), links and study steps, after everything that is there.
-    `links`: (id of an earlier concept, slug in this outline that needs it)."""
     r = {"r": str(roadmap_id)}
     last = (await session.execute(text("select coalesce(max(position), 0) from modules where roadmap_id = cast(:r as uuid)"), r)).scalar()
     module_ids = {}
@@ -129,7 +107,6 @@ async def write_stage(session: AsyncSession, roadmap_id: UUID, stage: str, outli
 
 
 async def write_content(session: AsyncSession, roadmap_id: UUID, stage: str, details: dict[str, ConceptDetail]) -> int:
-    """The notes of some topics of one stage ({concept slug inside the stage: text}). A topic that already has notes keeps them."""
     written = 0
     for slug, d in details.items():
         result = await session.execute(
@@ -144,7 +121,6 @@ async def write_content(session: AsyncSession, roadmap_id: UUID, stage: str, det
 
 
 async def stage_counts(session: AsyncSession, roadmap_id: UUID) -> dict[str, tuple[int, int, int]]:
-    """{stage: (topics, topics with notes, planned minutes)}."""
     rows = await session.execute(
         text("""select m.stage_slug, count(*), count(*) filter (where c.description <> ''), coalesce(sum(c.est_minutes), 0)
                 from concepts c join modules m on m.id = c.module_id
@@ -154,7 +130,6 @@ async def stage_counts(session: AsyncSession, roadmap_id: UUID) -> dict[str, tup
 
 
 async def stage_concepts(session: AsyncSession, roadmap_id: UUID, stage: str) -> list[dict]:
-    """A stage's topics: {slug (inside the stage), title, level, module (slug inside the stage), module_title, est_minutes, written, quote}."""
     rows = await session.execute(
         text("""select c.slug, c.title, c.level, m.slug as module, m.title as module_title, c.est_minutes, c.description <> '' as written,
                        c.seen_in
@@ -171,7 +146,6 @@ async def stage_concepts(session: AsyncSession, roadmap_id: UUID, stage: str) ->
 
 
 async def stage_needs(session: AsyncSession, roadmap_id: UUID) -> dict[str, set[str]]:
-    """{stage: the stages it needs a topic from}, from the prerequisite links that cross stages."""
     rows = await session.execute(
         text("""select distinct t.stage_slug, s.stage_slug from concept_edges e
                 join concepts a on a.id = e.source_id join modules s on s.id = a.module_id
@@ -185,7 +159,6 @@ async def stage_needs(session: AsyncSession, roadmap_id: UUID) -> dict[str, set[
 
 
 async def reorder(session: AsyncSession, roadmap_id: UUID, stages: list[str]) -> None:
-    """Put the stages, their modules and their study steps in the order of `stages` (slugs). Inside a stage nothing moves."""
     r = {"r": str(roadmap_id)}
     place = {slug: i for i, slug in enumerate(stages, 1)}
     for slug, position in place.items():
@@ -206,7 +179,6 @@ async def reorder(session: AsyncSession, roadmap_id: UUID, stages: list[str]) ->
 
 
 async def stop_jobs(session: AsyncSession, roadmap_id: UUID) -> int:
-    """Mark this roadmap's running build and notes jobs as stopped. The job itself looks before every save and writes nothing more."""
     result = await session.execute(
         text("""update jobs set status = 'failed', error = :e where roadmap_id = cast(:r as uuid)
                 and kind in ('build_stages', 'write_notes') and status in ('queued', 'running')"""),
@@ -220,7 +192,6 @@ async def job_active(session: AsyncSession, job_id: UUID) -> bool:
 
 
 async def active_jobs(session: AsyncSession, roadmap_id: UUID) -> list[dict]:
-    """The queued or running jobs of one roadmap: {id, kind, stage_slug (for a notes job)}."""
     rows = await session.execute(
         text("""select id, kind, counts->>'stage_slug' as stage_slug from jobs where roadmap_id = cast(:r as uuid)
                 and status in ('queued', 'running') order by created_at"""), {"r": str(roadmap_id)})
@@ -228,7 +199,6 @@ async def active_jobs(session: AsyncSession, roadmap_id: UUID) -> list[dict]:
 
 
 async def stages_planned_today(session: AsyncSession, user_id: str) -> int:
-    """How many stages this learner's builds have planned since 00:00 UTC (copies of prepared subjects do not count)."""
     row = await session.execute(
         text("""select coalesce(sum((counts->>'stages_planned')::int), 0) from jobs
                 where user_id = cast(:u as uuid) and kind = 'build_stages'

@@ -1,12 +1,4 @@
-"""
-resources.py - data shapes for videos, transcripts and chunks.
-
-Why this file exists:
-- Every transcript provider answers in its own format (Supadata: offsets in milliseconds). We convert once, at
-  the edge, into `TranscriptSegment` (seconds, start and end), and everything after that speaks seconds.
-- `Chunk` is the unit we store, embed and search: a ~60-90 s stretch of transcript with its start and end time.
-- Transcript text is server-side only: none of these types is ever returned by an API endpoint.
-"""
+"""Data models for resources."""
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -54,7 +46,7 @@ class VideoMeta(BaseModel):
     channel_title: str = ""
     duration_s: int = Field(ge=0)
     published_at: str | None = None
-    has_captions: bool = False          # contentDetails.caption: captions exist, so a transcript fetch can work
+    has_captions: bool = False
     chapters: list[Chapter] = Field(default_factory=list)
 
     @property

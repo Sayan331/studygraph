@@ -1,11 +1,4 @@
-"""
-mapping.py - data shapes for judging transcript chunks and for the segments saved on a path step.
-
-Why this file exists:
-- `ChunkVerdict` is what the judge LLM returns for one transcript excerpt.
-- `Segment` is what we save in `path_steps.segments` and later show to the learner: a video, a time range, scores
-  and ONE judge-written sentence. It has no field for transcript text on purpose.
-"""
+"""Data models for mapping."""
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -51,4 +44,4 @@ class Segment(BaseModel):
     clarity: float
     summary: str = ""
     preferred_channel: bool = False
-    low_confidence: bool = False         # built from chapter titles only (no captions)
+    low_confidence: bool = False

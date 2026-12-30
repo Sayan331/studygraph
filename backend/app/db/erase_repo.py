@@ -1,16 +1,4 @@
-"""
-erase_repo.py - what a learner has stored, and deleting it: one roadmap's content, or everything (deleting needs migration 014).
-
-Why this file exists:
-- Rows of `roadmaps` and `jobs` are never deleted, because the daily limits are counted from them. Deleting therefore EMPTIES those two (dates and
-  counts stay, words go) and removes the roadmap's rows from every other table.
-- Every table of the database is listed below with what deleting does to it. A test fails when a migration adds a table that is not listed.
-- The public sample and curated (imported) roadmaps are never touched, not even for their owner. The database refuses it as well.
-- A roadmap whose content was deleted has an empty title; the database keeps that in step with `erased_at`. Code that reads roadmaps leaves such rows
-  out with `title <> ''`, which also works before the migration has run.
-
-No function here commits: the caller puts the whole delete in ONE transaction, so it happens completely or not at all.
-"""
+"""Database operations for erase repo."""
 from uuid import UUID
 
 from sqlalchemy import text
@@ -19,13 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.segment_judge import title_key
 from app.db import project_repo, quota_repo, repo
 
-# The roadmap's rows are removed from these, in this order (rows that point at others first).
+# Delete rows that reference other rows first.
 ROADMAP_TABLES = ("project_questions", "projects", "progress", "concept_candidates", "path_steps", "concept_edges", "concepts", "modules",
                   "roadmap_stages", "learner_profiles", "roadmap_versions")
-EMPTIED_TABLES = ("roadmaps", "jobs")                         # rows stay with their dates and counts
-NAMED_CACHE_TABLES = ("market_snapshots", "segment_judgements")    # shared: removed only when no other roadmap uses the same topics or concept name
-PERSON_TABLES = ("profiles",)                                 # the learner's own settings: "delete everything" only
-KEPT_TABLES = ("resources", "transcript_chunks", "channels", "field_maps", "api_usage", "usage_counters")    # public material and counters
+EMPTIED_TABLES = ("roadmaps", "jobs")
+NAMED_CACHE_TABLES = ("market_snapshots", "segment_judgements")
+PERSON_TABLES = ("profiles",)
+KEPT_TABLES = ("resources", "transcript_chunks", "channels", "field_maps", "api_usage", "usage_counters")
 
 NOT_READY = "Deleting is not switched on yet on this server."
 NOT_FOUND = "Roadmap not found."
@@ -44,14 +32,11 @@ class Refused(Exception):
 
 
 async def is_ready(session: AsyncSession) -> bool:
-    """False until migration 014 has run."""
     return bool((await session.execute(text("select to_regclass('roadmap_stages') is not null"))).scalar())
 
 
-# ---------------------------------------------------------------- what is stored
 
 async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, int]:
-    """(one row per roadmap of this learner that still has content, their ticks on other people's roadmaps, how many roadmaps were deleted)."""
     u = {"u": user_id}
     rows = (await session.execute(
         text("""select r.id, r.title, r.created_at, r.is_sample, r.origin = 'curated' as curated, r.origin = 'project' as is_project,
@@ -69,7 +54,7 @@ async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, 
                 where g.user_id = cast(:u as uuid) and g.status = 'done' and g.segment_ref = '' and r.user_id <> cast(:u as uuid)"""), u)).scalar()
     deleted = (await session.execute(text("select count(*) from roadmaps where user_id = cast(:u as uuid) and title = ''"), u)).scalar()
     projects, forms = [], set()
-    if await is_ready(session):                                                    # this table and this column exist only after 014
+    if await is_ready(session):
         projects = await project_repo.listing(session, user_id)
         forms = set((await session.execute(
             text("select id from roadmaps where user_id = cast(:u as uuid) and title <> '' and analysis <> '{}'::jsonb"), u)).scalars())
@@ -77,13 +62,11 @@ async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, 
             int(other_ticks), int(deleted))
 
 
-# ---------------------------------------------------------------- deleting
 
 async def erase_roadmap(session: AsyncSession, user_id: str, roadmap_id: UUID, stuck_after_minutes: int) -> int:
-    """Delete one roadmap's content. Returns 1. Raises Refused: 404 not theirs, 403 public or curated, 409 a job is running, 503 not ready."""
     if not await is_ready(session):
         raise Refused(503, NOT_READY)
-    await quota_repo.lock_user(session, user_id)          # the same lock a new job takes, so none can start while we delete
+    await quota_repo.lock_user(session, user_id)          # Use the job lock to prevent work starting during deletion.
     access = await repo.roadmap_access(session, roadmap_id, user_id)
     if access is None:
         raise Refused(404, NOT_FOUND)
@@ -98,8 +81,6 @@ async def erase_roadmap(session: AsyncSession, user_id: str, roadmap_id: UUID, s
 
 
 async def erase_everything(session: AsyncSession, user_id: str, stuck_after_minutes: int) -> int:
-    """Delete the content of all of this learner's roadmaps, all their ticks (on public roadmaps too) and their settings. Public and curated
-    roadmaps themselves are left alone. Returns how many roadmaps were emptied."""
     if not await is_ready(session):
         raise Refused(503, NOT_READY)
     await quota_repo.lock_user(session, user_id)
@@ -112,8 +93,6 @@ async def erase_everything(session: AsyncSession, user_id: str, stuck_after_minu
 
 
 async def _lock_deletable(session: AsyncSession, user_id: str, roadmap_id: UUID | None = None) -> list[str]:
-    """The learner's roadmaps that may be deleted (all, or just the one asked for). `for update` holds the rows until the transaction ends: a
-    write that arrives meanwhile waits, and is then refused by the database."""
     one = "and id = cast(:r as uuid)" if roadmap_id else ""
     rows = await session.execute(
         text(f"""select id from roadmaps where user_id = cast(:u as uuid) and title <> '' and not is_sample and origin <> 'curated' {one}
@@ -122,13 +101,11 @@ async def _lock_deletable(session: AsyncSession, user_id: str, roadmap_id: UUID 
 
 
 async def _forget_person(session: AsyncSession, user_id: str) -> None:
-    """What is the learner's own wherever it is: their done marks, also on public roadmaps, and their settings."""
     await session.execute(text("delete from progress where user_id = cast(:u as uuid)"), {"u": user_id})
     await session.execute(text("delete from profiles where user_id = cast(:u as uuid)"), {"u": user_id})
 
 
 async def _require_idle(session: AsyncSession, ids: list[str], stuck_after_minutes: int) -> None:
-    """A job that has been silent for longer than the limit is treated as dead (the database still refuses anything it writes later)."""
     busy = (await session.execute(
         text(f"""select 1 from jobs where roadmap_id = {IDS} and status in ('queued', 'running')
                         and updated_at > now() - make_interval(mins => :stuck) limit 1"""),
@@ -138,16 +115,15 @@ async def _require_idle(session: AsyncSession, ids: list[str], stuck_after_minut
 
 
 async def _erase(session: AsyncSession, ids: list[str]) -> None:
-    """The delete itself. The caller has checked that every id may be deleted and holds its row lock."""
     p = {"ids": ids}
-    await _forget_cached_names(session, ids)             # first: it needs the topics and concept names that are about to go
-    # A failed roadmap with no modules never took one of the day's places. Every other roadmap did, and must go on counting.
+    await _forget_cached_names(session, ids)             # Clear name-keyed caches before deleting their topic names.
+    # Only admitted jobs count toward the daily limit.
     await session.execute(
         text(f"""update roadmaps set status = case when status = 'failed' and not exists (select 1 from modules m where m.roadmap_id = roadmaps.id)
                                                    then 'failed' else 'draft' end where id = {IDS}"""), p)
     for table in ROADMAP_TABLES:
         await session.execute(text(f"delete from {table} where roadmap_id = {IDS}"), p)
-    # Job rows: keep kind, dates and numbers. A dead 'running' job becomes 'failed', or touching its row here would make it look alive again.
+    # Keep job accounting and mark abandoned running jobs failed.
     await session.execute(
         text(f"""update jobs set status = case when status in ('queued', 'running') then 'failed' else status end, stage = null,
                         error = case when error is null then null else coalesce(substring(error from '^([a-z_]+): '), 'other') || ': removed' end,
@@ -160,7 +136,6 @@ async def _erase(session: AsyncSession, ids: list[str]) -> None:
 
 
 async def _forget_cached_names(session: AsyncSession, ids: list[str]) -> None:
-    """Two shared caches are filed under names a learner's roadmap used: the market analysis under its topics, video ratings under a concept name."""
     await session.execute(
         text(f"""delete from market_snapshots s
                  where s.domain in (select array_to_string(r.topics, ', ') from roadmaps r where r.id = {IDS})

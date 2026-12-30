@@ -1,16 +1,4 @@
-"""
-profile.py - data shapes for the learner: intake form, follow-up questions, learner profile.
-
-Why this file exists:
-- Intake: what the user submits to start a roadmap (checked by FastAPI before our code runs).
-- ProfilerQuestions: the profiler's first pass - up to 4 questions when the intake is vague.
-- LearnerProfile: the profiler's final verdict, used by the market analyst and architect.
-The LLM's JSON is validated against these classes, so malformed output is caught immediately.
-
-Time budget (added later): the learner's deadline decides what is realistic.
-The LLM extracts deadline_days and judges feasibility; code computes the hour totals,
-because LLMs are unreliable at arithmetic.
-"""
+"""Data models for profile."""
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -44,7 +32,6 @@ class Intake(BaseModel):
     @field_validator("topics")
     @classmethod
     def no_blank_topic(cls, topics: list[str]) -> list[str]:
-        """The roadmap's title is made from the topics, and an empty title means "content deleted"."""
         if any(not topic.strip() for topic in topics):
             raise ValueError("A topic cannot be blank.")
         return topics
@@ -77,6 +64,5 @@ class LearnerProfile(BaseModel):
         default_factory=list,
         description="Defaults the profiler chose where information was missing; shown to the user to correct",
     )
-    # Computed by code after the LLM answers (leave null): see agents/profiler.py
     weekly_minutes: int | None = None
     total_hours: int | None = None

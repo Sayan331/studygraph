@@ -1,15 +1,4 @@
-"""
-core_repo.py - the database side of subject cores: publish, withdraw, read, and copy one into a roadmap. No migration: cores live in `field_maps`.
-
-Why this file exists:
-- A published core is one row per version (key "subject/version"). A version is never rewritten: publishing adds the next one, and withdrawing only
-  marks rows, so going back is one command and every copy already made keeps working.
-- `publish` is the only way a core gets into the database. It takes a core FILE and checks it again here, so nothing unchecked can be stored. It is
-  called by scripts/subject_core.py alone: the API has no route for it, and nothing reads a learner's roadmap to make a core.
-- Copying is plain SQL from the stored core: no model, no YouTube, no web search.
-
-No function here commits: the caller puts each action in ONE transaction, so it happens completely or not at all.
-"""
+"""Database operations for core repo."""
 import json
 from dataclasses import dataclass
 from datetime import date
@@ -34,10 +23,8 @@ def _json(value):
     return json.loads(value) if isinstance(value, str) else value
 
 
-# ---------------------------------------------------------------- reading
 
 async def stored_versions(session: AsyncSession, subject: str | None = None) -> list[PublishedCore]:
-    """Every stored version (of one subject), oldest first."""
     rows = await session.execute(
         text("""select map from field_maps where map->>'kind' = 'core' and (cast(:s as text) is null or map->>'subject' = :s)
                 order by map->>'subject', (map->>'version')::int"""), {"s": subject})
@@ -45,7 +32,6 @@ async def stored_versions(session: AsyncSession, subject: str | None = None) -> 
 
 
 async def current_cores(session: AsyncSession) -> dict[str, PublishedCore]:
-    """What a new roadmap would get: per subject, the newest version that is not withdrawn."""
     return {c.subject: c for c in await stored_versions(session) if c.state == "published"}
 
 
@@ -54,8 +40,6 @@ async def load_version(session: AsyncSession, subject: str, version: int) -> Pub
 
 
 async def find_cores(session: AsyncSession, subjects: list[str], embedder: Embedder) -> list[core_match.Match]:
-    """For each name: is it one with a prepared core? "matched": yes. "unsure": ask the learner; with no answer, plan it separately. Code
-    decides, with the free local embedding model; no language model is asked. Always "none" while the switch is off."""
     nothing = [core_match.Match("none") for _ in subjects]
     if not get_settings().subject_cores or not subjects:
         return nothing
@@ -63,7 +47,7 @@ async def find_cores(session: AsyncSession, subjects: list[str], embedder: Embed
     names = [name for _, accepted in cores for name in accepted]
     if not names:
         return nothing
-    vectors = await embedder.embed([*subjects, *names])          # length 1, so the dot product is the cosine
+    vectors = await embedder.embed([*subjects, *names])          # Normalized vectors make the dot product cosine similarity.
     out = []
     for subject, vector in zip(subjects, vectors):
         closeness = {name: sum(a * b for a, b in zip(vector, other)) for name, other in zip(names, vectors[len(subjects):])}
@@ -72,11 +56,9 @@ async def find_cores(session: AsyncSession, subjects: list[str], embedder: Embed
 
 
 async def find_core(session: AsyncSession, subject: str, embedder: Embedder) -> core_match.Match:
-    """`find_cores` for one name."""
     return (await find_cores(session, [subject], embedder))[0]
 
 
-# ---------------------------------------------------------------- publishing (only scripts/subject_core.py calls these)
 
 def _months_after(day: date, months: int) -> date:
     year, month = divmod(day.month - 1 + months, 12)
@@ -85,7 +67,6 @@ def _months_after(day: date, months: int) -> date:
 
 def publish_problems(core: CoreFile, current: dict[str, PublishedCore], similarity: dict[tuple[str, str, str], float],
                      *, private_terms: list[str]) -> list[str]:
-    """Why this core may not be published: the file's own problems, a name another subject uses, pairs of topics nobody has decided."""
     limits = get_limits()
     out = core_check.problems(core, must_share=limits.planner.must_know_share, private_terms=private_terms)
     others = [c.core for subject, c in current.items() if subject != core.subject]
@@ -102,7 +83,6 @@ def publish_problems(core: CoreFile, current: dict[str, PublishedCore], similari
 
 async def publish(session: AsyncSession, core: CoreFile, *, similarity: dict[tuple[str, str, str], float], private_terms: list[str],
                   today: date) -> int:
-    """Store the next version of this subject's core and return its number. Refuses a core with any problem."""
     await session.execute(text("select pg_advisory_xact_lock(hashtext('studygraph-core-publish'))"))
     found = publish_problems(core, await current_cores(session), similarity, private_terms=private_terms)
     if found:
@@ -116,7 +96,6 @@ async def publish(session: AsyncSession, core: CoreFile, *, similarity: dict[tup
 
 
 async def withdraw(session: AsyncSession, subject: str, version: int | None = None) -> list[int]:
-    """Stop new copies: of every version, or of one (the newest earlier version then counts again). Returns the versions marked."""
     marked = [c.version for c in await stored_versions(session, subject) if c.state == "published" and version in (None, c.version)]
     if not marked:
         raise CoreRefused(f"There is no published version of '{subject}'" + (f" with the number {version}." if version else "."))
@@ -126,7 +105,6 @@ async def withdraw(session: AsyncSession, subject: str, version: int | None = No
     return marked
 
 
-# ---------------------------------------------------------------- copying into a roadmap (no route calls this yet)
 
 @dataclass
 class Copied:
@@ -135,12 +113,10 @@ class Copied:
     version: int
     modules: int
     concepts: int
-    shared: dict[str, str]                             # topics an earlier stage already teaches
+    shared: dict[str, str]
 
 
 async def copy_core(session: AsyncSession, user_id: str, subject: str, roadmap_id: UUID | None = None) -> Copied:
-    """Add the current core of `subject` as a stage: of a new roadmap, or (`roadmap_id`) after the stages of one this learner already has from
-    cores. Refuses when the switch is off."""
     if not get_settings().subject_cores:
         raise CoreRefused("Subject cores are not switched on (SUBJECT_CORES).")
     published = (await current_cores(session)).get(subject)

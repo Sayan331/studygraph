@@ -1,18 +1,4 @@
-"""
-pack.py - the routes of the prompt pack: the parts of each planned subject, one part's prompt, and taking the answer back.
-
-Why this file exists:
-- A learner who chose "my own chat writes the notes" gets a prompt per part here, built by code (no model call, no key needed), and pastes the
-  answer back. The rules are in app/algorithms/pack.py; this file only reads the request, asks YouTube and the page links, and saves.
-- The answer is untrusted: its size is limited while it is still arriving, it is never sent to a model, and no database transaction is held open
-  while YouTube and other sites are asked.
-- Two daily limits (config/limits.yaml, `pack`) are counted in the database before anything outside is asked: answers per learner, and YouTube
-  checks for the whole site, so that pasted answers cannot use up the quota the rest of the site needs.
-
-Things a beginner may find surprising:
-- The body of an upload is the pasted text itself, not JSON around it (a file is read in the browser and sent the same way).
-- Between reading and saving, the roadmap may be deleted: the row is locked and looked at again before anything is written.
-"""
+"""API helpers for pack."""
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from uuid import UUID
@@ -55,7 +41,6 @@ Links = Callable[[list[str]], Awaitable[dict[str, LinkResult]]]
 
 
 def video_source() -> Videos:
-    """What YouTube says about some videos (1 quota unit for up to 50)."""
     async def ask(ids: list[str]) -> dict[str, VideoFacts]:
         key = get_settings().youtube_api_key
         if not key:
@@ -78,7 +63,6 @@ def link_source() -> Links:
 
 
 async def _chat(session: AsyncSession, roadmap_id: UUID, user_id: str) -> dict:
-    """The caller's own roadmap whose notes come from their chat; 404 if it is not theirs, 409 if StudyGraph writes it."""
     built = await subjects._built(session, roadmap_id, user_id)
     if built["analysis"].get("writer") != "chat":
         raise HTTPException(status_code=409, detail=NOT_CHAT)
@@ -94,7 +78,6 @@ def _ref(topic: pack.Topic) -> PackTopicRef:
 
 
 async def _count(session: AsyncSession, roadmap_id: UUID, user_id: str, asks_youtube: bool) -> None:
-    """Take one of today's places for this answer, or refuse it (429) before YouTube or any page is asked."""
     limits = get_limits().pack
     await pack_repo.lock_day(session, user_id)
     uploads, checks = await pack_repo.used_today(session, user_id)
@@ -130,7 +113,7 @@ async def get_pack(
     topics = await pack_repo.load_topics(session, roadmap_id)
     stages = []
     for stage in built["stages"]:
-        if "core" in stage["plan"]:                        # a prepared subject comes with its notes
+        if "core" in stage["plan"]:                        # Prepared subjects already have notes.
             continue
         state = stage_rules.shown_state(stage["state"], building)
         mine = topics.get(stage["slug"], []) if state == "ready" else []
@@ -163,7 +146,6 @@ async def get_prompt(
 
 
 async def _body(request: Request, limit: int) -> str:
-    """The pasted text, refused as soon as it is larger than `limit` bytes."""
     too_big = HTTPException(status_code=413, detail=TOO_BIG.format(limit=limit // 1000))
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
@@ -198,7 +180,7 @@ async def upload(
     """Take one answer: the good topics are saved at once; for the rest there is a message to paste back into the chat."""
     await require_writable(session, roadmap_id, user_id)
     await _chat(session, roadmap_id, user_id)
-    await session.commit()                              # a slowly arriving body must not hold a database connection
+    await session.commit()                              # Read uploads without holding a database connection.
     limits = get_limits().pack
     text = await _body(request, limits.max_upload_bytes)
     topics = await pack_repo.load_topics(session, roadmap_id)
@@ -215,7 +197,7 @@ async def upload(
             ready[topic_id] = topic
     ids = pack.video_ids(ready.values())
     await _count(session, roadmap_id, user_id, asks_youtube=bool(ids))
-    await session.commit()                              # nothing is held open while YouTube and the pages are asked
+    await session.commit()                              # Release the connection before external requests.
 
     facts = await videos(ids) if ids else {}
     urls = list(dict.fromkeys(t.page.url for t in ready.values()))
@@ -234,7 +216,7 @@ async def upload(
         if notes or hint:
             hints[topic_id] = notes + ([hint] if hint else [])
 
-    saved: dict[str, bool] = {}                         # id -> the topic has a video now
+    saved: dict[str, bool] = {}
     shared: list[str] = []
     if good:
         if not await pack_repo.lock_roadmap(session, roadmap_id, user_id):

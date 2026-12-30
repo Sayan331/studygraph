@@ -1,12 +1,4 @@
-"""
-projects.py - a learner's own projects and the interview questions about them: the routes under /projects.
-
-Why this file exists:
-- A project is private: every route takes the caller's id and a project that is not theirs is simply "not found".
-- Anything that reads GitHub or calls a model needs an invited caller and counts against the per-minute and daily limits.
-- What the learner types is cleaned of secrets and contact details before it is stored.
-- Every route answers 503 while the server setting PROJECTS_ENABLED is off (the default), and before the database has the tables (migration 014).
-"""
+"""API helpers for projects."""
 from typing import Annotated
 from uuid import UUID
 
@@ -36,7 +28,6 @@ GITHUB_STATUS = {"bad_name": 400, "not_found": 404, "private": 403, "rate_limit"
 
 
 def switched_on() -> None:
-    """The server's switch for Projects. On the router, so it also covers a route added later, before anything else is looked at."""
     if not get_settings().projects_enabled:
         raise HTTPException(status_code=503, detail=NOT_READY)
 
@@ -95,7 +86,6 @@ async def list_projects(user_id: str = Depends(current_user_id), session: AsyncS
 
 async def _start(session: AsyncSession, background: BackgroundTasks, *, project_id: UUID, roadmap_id: UUID, user_id: str, provider: str,
                  api_key: str, chain: str | None = None) -> ProjectCreated:
-    """Insert the job, commit, and run it behind the answer. The caller has admitted it."""
     job_id = await project_repo.create_job(session, roadmap_id, user_id, project_id)
     await session.commit()
     background.add_task(run_project_job, job_id=job_id, roadmap_id=roadmap_id, project_id=project_id, user_id=user_id, provider=provider,
@@ -126,7 +116,7 @@ async def create_project(
         answers = {key: redact.clean_own_words(value) for key, value in body.answers.model_dump().items()}
         if not title or not all(answers[key] for key in ("problem", "my_part", "tools_and_why")):
             raise HTTPException(status_code=400, detail="Give the project a name and answer the first three questions in words.")
-    await quota.admit(session, user_id, "project_questions")          # takes the learner's lock, so the count below cannot race
+    await quota.admit(session, user_id, "project_questions")          # Take the learner lock so the quota count cannot race.
     most = get_limits().projects.max_projects
     if await project_repo.count_standalone(session, user_id) >= most:
         raise HTTPException(status_code=409, detail=f"You can keep {most} projects. Delete one on the My data page to add another.")
@@ -170,7 +160,6 @@ async def get_project(project_id: UUID, user_id: str = Depends(current_user_id),
 
 
 async def _restart(session: AsyncSession, project: dict, user_id: str) -> None:
-    """The two checks before another job on an existing project."""
     latest = await project_repo.latest_job(session, project["id"], project["roadmap_id"], user_id)
     if latest and latest.status in ("queued", "running") and await repo.has_active_job(session, project["roadmap_id"]):
         raise HTTPException(status_code=409, detail=BUSY)
@@ -241,7 +230,7 @@ async def my_real_reason(
     reason = redact.clean_own_words(body.reason)
     if len(reason) < 3:
         raise HTTPException(status_code=400, detail="Write your reason in words.")
-    await session.commit()                                   # no transaction is held open while the model answers
+    await session.commit()                                   # Do not hold a transaction while the model answers.
     try:
         edited = await agent.rewrite(agent.Model(provider=provider, api_key=x_llm_key, patience="interactive"), row["question"], reason)
     except LLMError as err:

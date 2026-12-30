@@ -1,14 +1,4 @@
-"""
-models.py - GET /models and the per-request model/thinking overrides.
-
-Why this file exists:
-- GET /models serves the allow-list from config/models.yaml so the settings page can offer a provider's cheap model, strong model and
-  thinking level without hard-coding names in the frontend. No key is needed: the list is public configuration.
-- `apply_llm_overrides` is a router dependency: it reads the optional headers X-LLM-Model-Cheap, X-LLM-Model-Strong and X-LLM-Thinking,
-  checks them against the allow-list of the provider in X-LLM-Provider (400 otherwise, never echoing the key), and stores them in the gateway's
-  context variable so every LLM call of the request and of the background job it starts uses them.
-The key itself is untouched here: it stays in the browser and in the X-LLM-Key header.
-"""
+"""API helpers for models."""
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Depends
@@ -28,13 +18,13 @@ class ModelOption(BaseModel):
     label: str
     thinking: bool
     note: str = ""
-    cost_hint: str = ""          # cheapest | low cost | balanced | high cost | most expensive (relative, from models.yaml)
+    cost_hint: str = ""
 
 
 class ProviderModels(BaseModel):
     default_cheap: str
     default_strong: str
-    live_verified: bool = True    # false: wired and tested with mocks only (OpenAI, 20 Dec 2026)
+    live_verified: bool = True
     models: list[ModelOption]
 
 
@@ -44,11 +34,10 @@ class ModelsView(BaseModel):
 
 
 def _options(provider: str) -> list[ModelOption]:
-    """The provider's allow-list plus its two defaults (always allowed), without duplicates."""
     cfg: dict[str, Any] = load_models()[provider]
     out: dict[str, ModelOption] = {}
     for tier in ("cheap", "strong"):
-        out[cfg[tier]] = ModelOption(id=cfg[tier], label=cfg[tier].split("/", 1)[-1], thinking=False)  # replaced by the allow-list entry below when present
+        out[cfg[tier]] = ModelOption(id=cfg[tier], label=cfg[tier].split("/", 1)[-1], thinking=False)
     for entry in cfg.get("allowed", []) or []:
         out[entry["model"]] = ModelOption(id=entry["model"], label=entry.get("label", entry["model"]), thinking=bool(entry.get("thinking", False)),
                                           note=entry.get("note", "") or "", cost_hint=entry.get("cost_hint", "") or "")
@@ -64,7 +53,6 @@ async def list_models() -> ModelsView:
 
 
 def validate_overrides(provider: str, cheap: str | None, strong: str | None, thinking: str | None) -> LLMOverrides:
-    """Turn the three optional header values into overrides, or raise ValueError with a safe message."""
     if provider not in load_models():
         raise ValueError(f"Provider '{provider}' is not configured yet.")
     allowed = {o.id for o in _options(provider)}
@@ -83,11 +71,9 @@ async def apply_llm_overrides(
     x_llm_model_strong: Annotated[str | None, Header(alias="X-LLM-Model-Strong")] = None,
     x_llm_thinking: Annotated[str | None, Header(alias="X-LLM-Thinking")] = None,
 ) -> None:
-    """Router dependency: validate the optional model/thinking headers and activate them for this request's LLM calls (async on purpose:
-    it must run in the request's own task so background jobs inherit the context variable)."""
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
-        return                                  # the endpoint itself reports an unknown provider with its own message
+        return
     try:
         overrides = validate_overrides(provider, x_llm_model_cheap, x_llm_model_strong, x_llm_thinking)
     except ValueError as err:

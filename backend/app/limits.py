@@ -1,13 +1,4 @@
-"""
-limits.py - loads and checks config/limits.yaml (budgets and tuning numbers).
-
-Why this file exists:
-- Quotas (YouTube units, Supadata credits) and tuning numbers (chunk sizes, scoring weights) live in one
-  YAML file anyone can edit. This module turns it into typed, validated objects, so a typo or a nonsense
-  value (a negative cap, weights that do not add up) stops the app at startup with a clear message instead
-  of causing a silent overspend later.
-- `get_limits()` reads the file once and reuses the result.
-"""
+"""Load and validate application limits."""
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -23,12 +14,12 @@ class YouTubeLimits(BaseModel):
     channel_upload_cap: int = Field(gt=0, le=1_000)
     channel_refresh_days: int = Field(gt=0)
     search_fallback_per_roadmap: int = Field(ge=0, le=5)
-    search_daily_cap: int = Field(ge=0, le=80)          # 80 x 100 units = the whole 8,000-unit cap
+    search_daily_cap: int = Field(ge=0, le=80)          # 80 segments at 100 units each make the full cap.
 
 
 class WebSearchLimits(BaseModel):
     provider: Literal["tavily", "serper"]
-    search_depth: Literal["basic", "advanced"] = "basic"     # Tavily: basic = 1 credit, advanced = 2 credits (docs.tavily.com/documentation/api-credits)
+    search_depth: Literal["basic", "advanced"] = "basic"
     monthly_cap: int = Field(ge=0)
     per_roadmap: int = Field(ge=0, le=50)
     results_per_search: int = Field(gt=0, le=20)
@@ -48,15 +39,15 @@ class GapFillLimits(BaseModel):
     youtube_results: int = Field(gt=0, le=10)
     articles_per_concept: int = Field(gt=0, le=5)
     max_video_minutes: int = Field(gt=0, le=600)
-    blocked_domains: list[str] = Field(default_factory=list)      # course-sales / paywalled hosts never used as articles
-    preferred_domains: list[str] = Field(default_factory=list)    # official docs and engineering blogs, listed first and winning ties
+    blocked_domains: list[str] = Field(default_factory=list)
+    preferred_domains: list[str] = Field(default_factory=list)
     preferred_host_prefixes: list[str] = Field(default_factory=list)
 
 
 class SupadataLimits(BaseModel):
     credit_cap: int = Field(ge=0)
-    credit_cap_period: Literal["total", "monthly"]      # monthly = a billing cycle that restarts on `credit_reset_day`
-    credit_reset_day: int = Field(default=1, ge=1, le=28)  # <= 28 so the day exists in every month
+    credit_cap_period: Literal["total", "monthly"]      # Monthly limits reset on the configured billing day.
+    credit_reset_day: int = Field(default=1, ge=1, le=28)  # Use a reset day present in every month.
     transcripts_per_roadmap: int = Field(ge=0)
     credits_per_roadmap: int = Field(ge=0)
     transcripts_per_user_per_day: int = Field(ge=0)
@@ -68,8 +59,8 @@ class FunnelLimits(BaseModel):
     chapter_only_per_resolve: int = Field(ge=0, le=20)
     unflagged_caption_weight: float = Field(gt=0, le=1)
     other_module_weight: float = Field(ge=0, le=1)
-    rating_weights: list[float] = Field(min_length=4, max_length=4)    # what a video rating of 0, 1, 2, 3 is worth when buying
-    rating_timeout_s: float = Field(gt=0, le=60)                       # the whole rating step, retries included; then similarity decides
+    rating_weights: list[float] = Field(min_length=4, max_length=4)
+    rating_timeout_s: float = Field(gt=0, le=60)
 
     @field_validator("rating_weights")
     @classmethod
@@ -100,7 +91,7 @@ class ChunkingLimits(BaseModel):
 
 class EmbeddingLimits(BaseModel):
     model: str = Field(min_length=1)
-    dimensions: Literal[384]   # the vector(384) columns in 001_init.sql and 006 fix this
+    dimensions: Literal[384]   # Keep vector dimensions aligned with the database schema.
     batch_size: int = Field(gt=0, le=256)
 
 
@@ -150,36 +141,36 @@ class StudyTimeLimits(BaseModel):
 
 class PlannerLimits(BaseModel):
     """The area-by-area planner (the longer one). See app/algorithms/planner.py."""
-    interview_ready_hours: float = Field(gt=0, le=500)    # most planned study hours of an interview-ready plan; an upper limit, not a target
+    interview_ready_hours: float = Field(gt=0, le=500)
     must_know_share: float = Field(gt=0, le=1)
-    starter_areas: int = Field(ge=0, le=3)                # most starter areas, and most topics in one
+    starter_areas: int = Field(ge=0, le=3)
     starter_topics: int = Field(ge=1, le=40)
-    beginner_starter_areas: int = Field(ge=0, le=3)       # the same for a learner who says they are a beginner
+    beginner_starter_areas: int = Field(ge=0, le=3)
     beginner_starter_topics: int = Field(ge=1, le=40)
-    editor_repeat_similarity: float = Field(ge=0, le=1)   # two topics are one lesson only if their meaning vectors are this close
-    editor_repeat_share: float = Field(ge=0, le=1)        # shares of the topics the editor was shown
+    editor_repeat_similarity: float = Field(ge=0, le=1)
+    editor_repeat_share: float = Field(ge=0, le=1)
     editor_off_subject_share: float = Field(ge=0, le=1)
-    editor_removed_share: float = Field(ge=0, le=1)       # repeats and off-subject together
-    editor_area_keep_share: float = Field(ge=0, le=1)     # an area keeps at least this share of its topics ...
-    editor_area_keep_topics: int = Field(ge=0, le=40)     # ... and at least this many
+    editor_removed_share: float = Field(ge=0, le=1)
+    editor_area_keep_share: float = Field(ge=0, le=1)
+    editor_area_keep_topics: int = Field(ge=0, le=40)
     editor_max_missing: int = Field(ge=0, le=100)
-    editor_unlink_share: float = Field(ge=0, le=1)        # share of the prerequisite links it may remove
-    priority_rounds: int = Field(ge=1, le=10)             # how many times each topic is put in a group
+    editor_unlink_share: float = Field(ge=0, le=1)
+    priority_rounds: int = Field(ge=1, le=10)
     priority_group_size: int = Field(ge=4, le=20)
     priority_groups_per_call: int = Field(ge=1, le=200)
     step_attempts: int = Field(ge=1, le=5)
     details_batch: int = Field(ge=1, le=20)
     call_timeout_seconds: float = Field(gt=0, le=600)
-    writing_timeout_seconds: float = Field(gt=0, le=900)  # steps where the model thinks before it answers
+    writing_timeout_seconds: float = Field(gt=0, le=900)
     strong_try_seconds: float = Field(ge=0, le=600)
 
 
 class ProjectLimits(BaseModel):
     """Reading a learner's project and writing questions about it. See app/pipeline/project_runner.py."""
     max_projects: int = Field(ge=0, le=100)
-    max_files: int = Field(ge=1, le=55)                  # 60 GitHub requests an hour without a token, 3 to 4 of them are not files
+    max_files: int = Field(ge=1, le=55)
     max_file_bytes: int = Field(gt=0, le=1_000_000)
-    total_chars: int = Field(gt=0, le=350_000)           # about 100,000 tokens at most
+    total_chars: int = Field(gt=0, le=350_000)
     file_chars: int = Field(gt=0, le=100_000)
     doc_chars: int = Field(gt=0, le=100_000)
     quote_chars: int = Field(ge=40, le=1_000)
@@ -193,9 +184,9 @@ class ProjectLimits(BaseModel):
 
 class CoreLimits(BaseModel):
     """Subject cores: prepared subjects that are copied into roadmaps. See app/db/core_repo.py."""
-    unsure_similarity: float = Field(gt=0, le=1)          # a subject name this close to an accepted name is asked about
-    overlap_similarity: float = Field(gt=0, le=1)         # topics of two cores this close must be decided before publishing
-    check_months_stable: int = Field(ge=1, le=60)         # when a published core should be looked at again
+    unsure_similarity: float = Field(gt=0, le=1)
+    overlap_similarity: float = Field(gt=0, le=1)
+    check_months_stable: int = Field(ge=1, le=60)
     check_months_fast: int = Field(ge=1, le=60)
 
 
@@ -215,20 +206,20 @@ class SubjectLimits(BaseModel):
     max_subjects: int = Field(ge=1, le=30)
     max_raised: int = Field(ge=0, le=30)
     max_added: int = Field(ge=0, le=30)
-    stages_per_day: int = Field(ge=1, le=200)               # subjects one learner's builds may plan a day (copies do not count)
-    calls: CallEstimates                                    # estimates shown beside the Build button
+    stages_per_day: int = Field(ge=1, le=200)
+    calls: CallEstimates
 
 
 class PackLimits(BaseModel):
     """The prompt pack: notes written in the learner's own chat and pasted back. See app/algorithms/pack.py."""
     topics_per_part: int = Field(ge=1, le=20)
-    max_upload_bytes: int = Field(ge=1_000, le=2_000_000)   # one pasted answer or file
+    max_upload_bytes: int = Field(ge=1_000, le=2_000_000)
     max_topics_per_upload: int = Field(ge=1, le=100)
-    link_timeout_s: int = Field(ge=1, le=60)                # one page link
-    links_total_timeout_s: int = Field(ge=1, le=300)        # all the links of one upload together
+    link_timeout_s: int = Field(ge=1, le=60)
+    links_total_timeout_s: int = Field(ge=1, le=300)
     max_redirects: int = Field(ge=0, le=10)
     uploads_per_user_per_day: int = Field(ge=1, le=1000)
-    youtube_checks_per_day: int = Field(ge=1, le=5000)      # each check is 1 YouTube quota unit
+    youtube_checks_per_day: int = Field(ge=1, le=5000)
 
 
 class RateLimits(BaseModel):
@@ -276,7 +267,6 @@ class Limits(BaseModel):
 
 
 def load_limits(path: Path = LIMITS_FILE) -> Limits:
-    """Read and validate a limits file (a different path is used by tests)."""
     with path.open(encoding="utf-8") as f:
         return Limits.model_validate(yaml.safe_load(f) or {})
 

@@ -1,26 +1,4 @@
-"""
-resources_repo.py - the shared video cache: videos, their transcripts and chunk vectors.
-
-Why this file exists:
-- A video is fetched ONCE for all users. These functions are the only place that
-  reads and writes `resources` and `transcript_chunks`, so the "never fetch twice" rules live in one spot.
-- Kept apart from `repo.py` (roadmaps and jobs) so each file stays readable.
-
-Cache states of a video (`video_states`):
-- "transcript": transcript, chunks and vectors are saved and complete -> free to use.
-- "none": we asked and there is no transcript (no captions). Remembered (`transcript_source = 'none'`) so we
-  never pay to ask again. (A plain text value in an existing column: no schema change.)
-- "raw": a transcript was PAID for and its raw segments are saved, but chunks/vectors are not finished (a crash or error after the
-  fetch). Completing it costs no credit: ingest rebuilds chunks from the saved segments. This is why a credit can never be spent twice.
-- "unfetched": known from the YouTube API (metadata only) or not known at all.
-
-Things a beginner may find surprising:
-- `fetched_at` is written LAST, in the same transaction as the chunks. A video with `fetched_at` set is therefore
-  complete; a crash halfway leaves nothing behind (the transaction rolls back).
-- Two jobs may want the same video at once. `pg_advisory_xact_lock` makes the second wait, then see the result.
-- `raw_segments` keeps the original caption lines, so chunking can be redone later without paying again.
-- Nothing here is returned by an API endpoint.
-"""
+"""Database operations for resources repo."""
 import json
 from typing import Literal
 
@@ -35,7 +13,6 @@ State = Literal["transcript", "raw", "none", "unfetched"]
 
 
 async def video_states(session: AsyncSession, youtube_ids: list[str]) -> dict[str, State]:
-    """Cache state of each id (ids we have never seen are 'unfetched')."""
     states: dict[str, State] = {vid: "unfetched" for vid in youtube_ids}
     if not youtube_ids:
         return states
@@ -53,7 +30,6 @@ async def video_states(session: AsyncSession, youtube_ids: list[str]) -> dict[st
 
 
 async def upsert_video(session: AsyncSession, video: VideoMeta, meta_embedding: list[float] | None = None) -> str:
-    """Insert or refresh a video's metadata (never touches its transcript fields). Returns the resource id."""
     row = await session.execute(
         text("""insert into resources (kind, url, youtube_id, title, channel_id, channel_title, duration_s, description, chapters, has_captions, meta_embedding)
                 values ('video', :url, :yt, :title, :ch, :chtitle, :dur, :desc, cast(:chapters as jsonb), :caps, cast(:emb as extensions.vector))
@@ -73,8 +49,6 @@ async def save_transcript(
     session: AsyncSession, resource_id: str, segments: list[TranscriptSegment], chunks: list[Chunk],
     vectors: list[list[float]], source: str = "supadata",
 ) -> None:
-    """Save raw segments, chunks and vectors, and mark the video complete. Call inside `session.begin()`:
-    the caller's transaction makes it all-or-nothing."""
     if len(chunks) != len(vectors):
         raise ValueError("Every chunk needs exactly one vector.")
     await session.execute(text("select pg_advisory_xact_lock(hashtext(:k))"), {"k": f"resource:{resource_id}"})
@@ -91,8 +65,6 @@ async def save_transcript(
 
 
 async def save_raw(session: AsyncSession, resource_id: str, segments: list[TranscriptSegment], source: str = "supadata") -> None:
-    """Store a freshly paid-for transcript AT ONCE, before any chunking, embedding or judging. `fetched_at` stays empty, so the
-    video reads as state "raw" (incomplete) until `save_transcript` finishes it. Call in its own committed transaction."""
     await session.execute(
         text("""update resources set raw_segments = cast(:raw as jsonb), transcript_source = :src
                 where id = :r and fetched_at is null"""),
@@ -100,7 +72,6 @@ async def save_raw(session: AsyncSession, resource_id: str, segments: list[Trans
 
 
 async def load_raw(session: AsyncSession, youtube_id: str) -> list[TranscriptSegment] | None:
-    """The saved raw segments of a video (None if there are none)."""
     row = (await session.execute(text("select raw_segments from resources where youtube_id = :y"), {"y": youtube_id})).first()
     if row is None or row[0] is None:
         return None
@@ -109,20 +80,15 @@ async def load_raw(session: AsyncSession, youtube_id: str) -> list[TranscriptSeg
 
 
 async def mark_no_transcript(session: AsyncSession, resource_id: str) -> None:
-    """Remember that this video has no transcript, so we never pay to ask again."""
     await session.execute(
         text("update resources set has_transcript = false, transcript_source = 'none', fetched_at = now() where id = :r"),
         {"r": resource_id})
 
 
 async def top_chunks(session: AsyncSession, query_vector: list[float], limit: int) -> list[dict]:
-    """The `limit` chunks closest in meaning to the query among ALL cached transcripts: a plain nearest-neighbour search by cosine
-    distance (no WHERE filter), so the HNSW index can serve it. Paid transcripts are thereby reused across concepts and roadmaps.
-    Server-side use only: the text must not leave the backend."""
-    # pgvector's HNSW search returns at most `hnsw.ef_search` rows (default 40): raise it for this transaction to cover the pool.
+    # Raise HNSW search breadth to cover the candidate pool.
     await session.execute(text("select set_config('hnsw.ef_search', :n, true)"), {"n": str(min(max(limit, 40), 1000))})
-    # The nearest-neighbour search runs on transcript_chunks ALONE (inner query), so the HNSW index can serve it; the join to
-    # `resources` happens afterwards on the few winners. Joining first would make Postgres sort every chunk (measured with EXPLAIN).
+    # Filter with HNSW before joining resource metadata.
     rows = await session.execute(
         text("""select c.id as chunk_id, r.youtube_id, coalesce(r.channel_id, '') as channel_id, c.start_s, c.end_s, c.text,
                        1 - c.dist as similarity, (r.transcript_source = 'chapters') as low_confidence
@@ -135,7 +101,6 @@ async def top_chunks(session: AsyncSession, query_vector: list[float], limit: in
 
 
 async def upsert_videos(session: AsyncSession, items: list[tuple[VideoMeta, list[float] | None]]) -> None:
-    """Bulk version of upsert_video for catalogues (one round trip instead of one per video)."""
     if not items:
         return
     await session.execute(
@@ -152,7 +117,6 @@ async def upsert_videos(session: AsyncSession, items: list[tuple[VideoMeta, list
 
 
 async def known_vectors(session: AsyncSession, youtube_ids: list[str]) -> dict[str, list[float]]:
-    """Cached metadata vectors (resources.meta_embedding), so known videos are not embedded again."""
     if not youtube_ids:
         return {}
     rows = await session.execute(
@@ -162,7 +126,6 @@ async def known_vectors(session: AsyncSession, youtube_ids: list[str]) -> dict[s
 
 
 async def save_candidates(session: AsyncSession, roadmap_id: str, concept_id: str, candidates: list[tuple[str, float, dict]]) -> None:
-    """Replace a concept's scout result. `candidates` = [(youtube_id, score, signals)]; videos must already exist."""
     await session.execute(text("delete from concept_candidates where concept_id = cast(:c as uuid)"), {"c": concept_id})
     if not candidates:
         return
@@ -174,7 +137,6 @@ async def save_candidates(session: AsyncSession, roadmap_id: str, concept_id: st
 
 
 async def get_judgements(session: AsyncSession, concept_key: str, chunk_ids: list[int]) -> dict[int, ChunkVerdict]:
-    """Cached verdicts for (concept, chunk) pairs, shared across roadmaps. `summary` is stored in the `evidence` column."""
     if not chunk_ids:
         return {}
     rows = await session.execute(
@@ -196,8 +158,6 @@ async def save_judgements(session: AsyncSession, concept_key: str, verdicts: dic
 
 
 async def load_catalog(session: AsyncSession, channel_ids: list[str], max_age_days: int) -> dict[str, list[VideoMeta]]:
-    """Cached catalogue per channel, only for channels listed within `max_age_days` that have saved videos
-    (a channel row alone, e.g. from verify_channels, does not count as a listed catalogue)."""
     if not channel_ids:
         return {}
     fresh = await session.execute(

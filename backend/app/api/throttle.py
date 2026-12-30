@@ -1,18 +1,4 @@
-"""
-throttle.py - the per-minute rate limits as FastAPI dependencies, one "limit class" per route.
-
-Why this file exists:
-- Every route declares ONE class, so the rule "no route is unlimited" can be tested (tests/test_throttle.py has an inventory like test_route_access.py):
-    public : no login needed (/health, /health/db, /models)       -> per client address,  `rate_limits.public_per_ip` a minute
-    read   : reads and small writes (lists, progress, the sample)  -> per user (per address when anonymous), `read_per_user`
-    job    : starts a job or makes an LLM call                     -> per user, `job_per_user`; also the MAINTENANCE switch (503) lives here
-  Each class has its own counter, so polling a job never uses up the budget for starting one.
-- The client address is `request.client.host`, nothing else. Behind our reverse proxy uvicorn is started with `--proxy-headers --forwarded-allow-ips <the proxy>`,
-  which sets that value from X-Forwarded-For ONLY for requests that really came from the proxy. This file never reads X-Forwarded-For itself, so a visitor
-  cannot pick their own address by sending the header (tests/test_throttle.py checks it).
-- A limit that is hit answers 429 with a plain sentence and a `Retry-After` header (seconds). The frontend shows the sentence and never retries silently.
-- The daily and monthly SPENDING budgets (credits, searches, roadmaps) are a different thing and live in app/quota.py.
-"""
+"""API helpers for throttle."""
 import math
 import time
 from typing import Literal
@@ -29,7 +15,6 @@ MAINTENANCE = "StudyGraph is paused for maintenance. The sample and your saved r
 
 
 class Registry:
-    """One limiter per class. Built lazily from config/limits.yaml; tests build their own with tiny numbers and a fake clock."""
 
     def __init__(self, limits: RateLimits, clock=time.monotonic) -> None:
         self.limiters: dict[str, SlidingWindowLimiter] = {
@@ -50,7 +35,6 @@ def get_registry() -> Registry:
 
 
 def reset_registry(registry: Registry | None = None) -> None:
-    """Forget every counter (tests call this before each test; `registry` installs one with different numbers)."""
     global _registry
     _registry = registry
 
@@ -72,7 +56,6 @@ def _check(kind: str, key: str) -> None:
 
 
 def rate_limit(kind: Kind):
-    """The dependency for one limit class. It carries `limit_class` so the inventory test can read which class a route has."""
     if kind == "public":
         async def limit(request: Request) -> None:
             _check("public", f"ip:{_address(request)}")

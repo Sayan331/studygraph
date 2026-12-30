@@ -1,23 +1,4 @@
-"""
-graph.py - data shapes for market data and the knowledge graph.
-
-Why this file exists:
-- ConceptGraph is the contract between agents: the architect writes it, later agents attach
-  resources to its concepts, the frontend draws it. Everything refers to it.
-- The architect builds it in two steps (one huge reply made the model compress):
-  ConceptOutline (skeleton: modules, short concepts, edges), then ModuleDetails per module
-  (descriptions, relations, interview questions). Code merges them into a ConceptGraph.
-- Concepts and modules are named by slugs (e.g. 'rag.chunking'); the database assigns real IDs
-  when saving. LLMs repeat meaningful names reliably, random IDs not.
-- Outline and graph check their references with the same function. Its messages are written to
-  be sent back to the LLM so it can fix its output.
-- Cycle detection lives in algorithms/toposort.py, not here, so it can be tested on its own.
-
-Edge direction: source -> target. For 'prerequisite' it means "learn source before target".
-
-SkillWeight.category: job descriptions list tools, interviews test fundamentals; separating
-them stops trendy tools drowning out concepts.
-"""
+"""Data models for graph."""
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -29,11 +10,9 @@ EdgeKind = Literal["prerequisite", "uses", "part_of", "alternative_to"]
 Trend = Literal["rising", "stable", "falling"]
 SkillCategory = Literal["fundamental", "tool", "practice"]
 
-# lowercase words joined by '.', '-' or '_', e.g. 'rag.chunking', 'vector-db', 'python_basics'
 SLUG_PATTERN = r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
 
 
-# ---------- Market ----------
 
 class SkillWeight(BaseModel):
     skill: str
@@ -52,7 +31,6 @@ class MarketSnapshot(BaseModel):
     sources: list[str] = Field(default_factory=list)
 
 
-# ---------- Shared pieces ----------
 
 class InterviewQuestion(BaseModel):
     question: str
@@ -74,7 +52,6 @@ class Edge(BaseModel):
 def find_reference_problems(
     module_slugs: list[str], concepts: list[tuple[str, str]], edges: list[Edge]
 ) -> list[str]:
-    """Shared checks for outlines and graphs. concepts = [(slug, module_slug), ...]."""
     problems: list[str] = []
     modules = set(module_slugs)
     concept_slugs = [slug for slug, _ in concepts]
@@ -103,7 +80,6 @@ def find_reference_problems(
     return problems
 
 
-# ---------- Step 1: outline ----------
 
 class OutlineConcept(BaseModel):
     slug: str = Field(pattern=SLUG_PATTERN, max_length=80)
@@ -130,7 +106,6 @@ class ConceptOutline(BaseModel):
         return self
 
 
-# ---------- Step 2: details per module ----------
 
 class ConceptDetail(BaseModel):
     slug: str = Field(pattern=SLUG_PATTERN, max_length=80)
@@ -142,7 +117,6 @@ class ConceptDetail(BaseModel):
 
     @model_validator(mode="after")
     def no_promised_defences(self) -> "ConceptDetail":
-        """A note a model wrote never says a security defence always works (algorithms/promises.py)."""
         topic = f"{self.slug} {self.description}"
         self.description = promises.honest(self.description, topic)
         self.why_it_matters = promises.honest(self.why_it_matters, topic)
@@ -155,7 +129,6 @@ class ModuleDetails(BaseModel):
     concepts: list[ConceptDetail] = Field(min_length=1)
 
 
-# ---------- The merged graph ----------
 
 class Concept(BaseModel):
     slug: str = Field(pattern=SLUG_PATTERN, max_length=80)
@@ -173,7 +146,7 @@ class Concept(BaseModel):
 
 class ConceptGraph(BaseModel):
     modules: list[Module] = Field(min_length=1, max_length=20)
-    concepts: list[Concept] = Field(min_length=1, max_length=80)  # broad topics are split per module later
+    concepts: list[Concept] = Field(min_length=1, max_length=80)
     edges: list[Edge] = Field(default_factory=list)
 
     @model_validator(mode="after")

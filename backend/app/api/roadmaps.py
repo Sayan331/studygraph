@@ -1,18 +1,4 @@
-"""
-roadmaps.py - start a roadmap and read it back.
-
-Why this file exists:
-- POST /roadmaps takes the learner's intake plus their own LLM key (headers X-LLM-Key and
-  X-LLM-Provider, bring-your-own-key), creates the roadmap and a job, starts the pipeline in the
-  background and answers at once with the ids. The key is handed to the background task in memory only:
-  it is not stored, not logged and not part of any response.
-- POST /roadmaps/{id}/path starts the `build_path` job for one resolved module (choose segments, educator); GET /roadmaps/{id}/path
-  returns the ordered path with timestamped segments and gap slots (never transcript text).
-- GET /roadmaps lists the learner's roadmaps ("My roadmaps"); PUT /roadmaps/{id}/progress/{concept_id} ticks or unticks one concept for them.
-- GET /roadmaps/{id}/stages and .../stages/{stage_id} serve a curated (imported) roadmap: its stages and modules, then one stage at a time.
-- GET /roadmaps/{id} returns the whole graph and the study order once the job has finished (or what
-  was kept, with status 'failed', if it stopped early).
-"""
+"""API helpers for roadmaps."""
 from typing import Annotated
 from uuid import UUID
 
@@ -45,7 +31,6 @@ router = APIRouter(prefix="/roadmaps", tags=["roadmaps"])
 
 
 def _not_visible(viewer_id: str | None) -> HTTPException:
-    """What to answer when a roadmap is not readable by this caller: 'sign in' for an anonymous visitor, 'not found' for a signed-in one."""
     if viewer_id is None:
         return HTTPException(status_code=401, detail="Please sign in to open this roadmap.", headers={"WWW-Authenticate": "Bearer"})
     return HTTPException(status_code=404, detail="Roadmap not found.")
@@ -56,14 +41,14 @@ async def profile_questions(
     intake: Intake,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    _user_id: str = Depends(invited_user_id),            # sign-in required: strangers must not use our server as a free LLM proxy
+    _user_id: str = Depends(invited_user_id),            # Require sign-in so this route cannot become a public LLM proxy.
 ) -> ProfilerQuestions:
     """Step 1 of the intake: the profiler's first pass (one cheap call). Stores nothing: no roadmap or job exists until POST /roadmaps."""
     provider = x_llm_provider.strip().lower()
     if provider not in load_models():
         raise HTTPException(status_code=400, detail=f"Provider '{provider}' is not configured yet.")
     try:
-        extra = {"planner": True} if get_settings().new_planner else {}       # the longer planner has its own version of this prompt
+        extra = {"planner": True} if get_settings().new_planner else {}
         result = await profiler.ask_questions(intake, provider=provider, api_key=x_llm_key, **extra)
     except LLMError as err:
         status = 429 if err.kind == "quota_exhausted" else 400

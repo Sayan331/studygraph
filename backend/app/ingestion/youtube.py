@@ -1,20 +1,4 @@
-"""
-youtube.py - the YouTube Data API v3 client: channels, upload lists and video details (no transcripts).
-
-Why this file exists:
-- The scout needs a catalogue of candidate videos (title, description, duration, whether captions exist,
-  chapters) before we spend any scarce Supadata credit. The official API is the cheap, allowed way to get it. Quota costs: channels.list 1 unit, playlistItems.list 1 unit per 50 videos, videos.list 1 unit per 50.
-  search.list costs 100 units and is only a counted fallback.
-- Every request first calls `ledger.spend("youtube_units", n)`; if the day's cap is reached `BudgetExceeded`
-  is raised and nothing is sent.
-- The API key is sent as a query parameter (YouTube's design), so errors NEVER include the URL or key.
-- Pure parsers (`parse_duration`, `parse_chapters`) are separate functions so they can be tested alone.
-
-Things a beginner may find surprising:
-- Durations arrive as ISO-8601 text such as "PT1H2M3S".
-- Chapters are not a field: they are lines like "03:15 Chunking" (or "Chunking 03:15") written in the video description, and they
-  only count as chapters if the first one is at 0:00 and there are at least 3.
-"""
+"""Ingestion helpers for youtube."""
 import re
 from collections.abc import Iterable
 
@@ -26,14 +10,13 @@ from app.schemas.resources import Chapter, ChannelInfo, VideoMeta
 
 BASE = "https://www.googleapis.com/youtube/v3"
 _DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
-# Before the time there may be bullets or symbols ("⌨️ 3:15 ..."), but no letters or digits. It is ONE character class on purpose: a nested repeat
-# would take exponential time on the "======" divider lines that descriptions are full of.
+# Use one character class to avoid exponential regex backtracking.
 _CHAPTER_LINE = re.compile(r"^[^\w()\[\]]*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]?\s*(.+?)\s*$")
 
 
-# The other style, "Title 2:15": the time ends the line. The character before it must be a space or a separator, so "?t=1:00" is not a time.
+# Require a separator before a chapter time so URL query times do not match.
 _END_TIME = re.compile(r"(?<![^\s(\[\-–—:|])((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?$")
-MAX_END_TITLE = 100                                  # a longer line is a sentence, not a chapter title
+MAX_END_TITLE = 100                                  # Ignore long lines as chapter titles.
 
 
 class YouTubeError(Exception):
@@ -41,7 +24,6 @@ class YouTubeError(Exception):
 
 
 def parse_duration(value: str) -> int:
-    """ISO-8601 duration -> whole seconds. 'PT1H2M3S' -> 3723, 'P0D' (live/upcoming) -> 0."""
     match = _DURATION.match(value or "")
     if not match:
         raise ValueError(f"not an ISO-8601 duration: {value!r}")
@@ -58,7 +40,6 @@ def _to_seconds(stamp: str) -> int:
 
 
 def _in_order(found: list[Chapter]) -> list[Chapter]:
-    """The longest run of increasing times that starts at 0:00. A line out of order is left out (one mistyped time must not lose the rest)."""
     first = next((i for i, c in enumerate(found) if c.start_s == 0), None)
     if first is None:
         return []
@@ -81,8 +62,6 @@ def _end_chapter(line: str) -> Chapter | None:
 
 
 def _end_chapters(lines: list[str]) -> list[Chapter]:
-    """Chapters written as "Title 2:15". Words often end in a time ("live every day at 6:00"), so only an unbroken list counts: lines one
-    after another (blank lines allowed) that all end this way. Returns the longest such list in time order."""
     blocks: list[list[Chapter]] = [[]]
     for line in lines:
         line = line.strip()
@@ -97,8 +76,6 @@ def _end_chapters(lines: list[str]) -> list[Chapter]:
 
 
 def parse_chapters(description: str, duration_s: int | None = None) -> list[Chapter]:
-    """Chapters from description lines like '03:15 Chunking', or else 'Chunking 03:15'. Follows YouTube's rule: the first chapter must
-    start at 0:00 and there must be at least 3. A line whose time is out of order is skipped. Otherwise returns []."""
     lines = (description or "").splitlines()
     found: list[Chapter] = []
     for line in lines:
@@ -128,7 +105,6 @@ def parse_video(item: dict) -> VideoMeta:
 
 
 def facts_from(item: dict) -> VideoFacts:
-    """What the checks of a hand-picked video need, from one `videos.list` item (parts snippet, contentDetails, status, statistics)."""
     video = parse_video(item)
     status, details = item.get("status", {}), item.get("contentDetails", {})
     region = details.get("regionRestriction", {})
@@ -154,7 +130,7 @@ class YouTubeClient:
         self._http = http or httpx.AsyncClient(timeout=20)
 
     async def _get(self, path: str, units: int, params: dict) -> dict:
-        await self._ledger.spend("youtube_units", units)          # raises BudgetExceeded before any request
+        await self._ledger.spend("youtube_units", units)          # Check YouTube quota before requesting data.
         try:
             response = await self._http.get(f"{BASE}/{path}", params={**params, "key": self._key})
         except httpx.HTTPError as exc:
@@ -169,7 +145,6 @@ class YouTubeClient:
         return response.json()
 
     async def channel_by_handle(self, handle: str) -> ChannelInfo | None:
-        """1 unit. None if YouTube knows no such handle."""
         data = await self._get("channels", 1, {"part": "snippet,contentDetails", "forHandle": handle})
         items = data.get("items") or []
         if not items:
@@ -179,7 +154,6 @@ class YouTubeClient:
                            uploads_playlist_id=item["contentDetails"]["relatedPlaylists"]["uploads"])
 
     async def list_upload_ids(self, uploads_playlist_id: str, cap: int) -> list[str]:
-        """Newest-first video ids of a channel's uploads, at most `cap` (1 unit per 50)."""
         ids: list[str] = []
         token: str | None = None
         while len(ids) < cap:
@@ -194,11 +168,9 @@ class YouTubeClient:
         return ids[:cap]
 
     async def video_details(self, video_ids: list[str]) -> list[VideoMeta]:
-        """Details for videos, 50 per request (1 unit each). Unknown/private ids are simply missing."""
         return [parse_video(item) for item in await self.video_items(video_ids)]
 
     async def video_items(self, video_ids: list[str], parts: str = "snippet,contentDetails") -> list[dict]:
-        """The raw videos.list answers, 50 per request. Asking for more `parts` costs no extra units."""
         out: list[dict] = []
         for batch in _batches(list(dict.fromkeys(video_ids)), 50):
             data = await self._get("videos", 1, {"part": parts, "id": ",".join(batch), "maxResults": 50})
@@ -206,7 +178,6 @@ class YouTubeClient:
         return out
 
     async def search_video_ids(self, query: str, max_results: int = 10) -> list[str]:
-        """FALLBACK ONLY: 100 units. Callers must count how many they allow per roadmap (limits.yaml)."""
         data = await self._get("search", 100, {"part": "id", "q": query, "type": "video", "maxResults": max_results,
                                                "videoCaption": "closedCaption"})
         return [it["id"]["videoId"] for it in data.get("items", []) if it.get("id", {}).get("videoId")]

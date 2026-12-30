@@ -1,14 +1,4 @@
-"""
-stage_view_repo.py - a roadmap built subject by subject, read in the shape of the stage screens (the ones the curated roadmap uses).
-
-Why this file exists:
-- Ten subjects make a roadmap far too large for one graph. The stage screens already show stages, then modules, then concepts, so a roadmap
-  with several subjects is read into the same shapes and the screens are shared.
-- Unlike a curated roadmap, a stage here may still be empty (waiting, being planned, paused or failed), so every stage is listed with its
-  state, and a study step is the generated kind: with the videos found for it, or an estimate while its module is not prepared.
-
-Only the owner reads these (a generated roadmap is never a public sample). Nothing here writes.
-"""
+"""Database operations for stage view repo."""
 import json
 from uuid import UUID
 
@@ -20,7 +10,7 @@ from app.db import path_repo, progress_repo, repo
 from app.schemas.curated_view import ConceptExtra, CuratedOverview, ModuleLink, OutsideLink, OverviewModule, OverviewStage, StageView
 from app.schemas.roadmaps import ConceptView, EdgeView, ModuleView, RoadmapView
 
-BUILD_KINDS = ("build_stages", "write_notes")      # shown by the build notes, not by the job box of a module or concept
+BUILD_KINDS = ("build_stages", "write_notes")
 
 
 def _json(value):
@@ -36,7 +26,6 @@ async def _head(session: AsyncSession, roadmap_id: UUID, user_id: str | None):
 
 
 async def _stages(session: AsyncSession, roadmap_id: UUID) -> list[dict]:
-    """The stages in order, with the state to show: "planning" with no build running (the server was restarted) reads as paused."""
     args = {"r": str(roadmap_id)}
     building = (await session.execute(
         text("select 1 from jobs where roadmap_id = cast(:r as uuid) and kind = 'build_stages' and status in ('queued', 'running')"), args)).first()
@@ -52,7 +41,6 @@ async def _modules(session: AsyncSession, roadmap_id: UUID) -> list[dict]:
 
 
 async def _notes_errors(session: AsyncSession, roadmap_id: UUID) -> dict[str, str]:
-    """{stage: why the newest notes job of that stage failed}; a stage whose newest one did not fail is not listed."""
     rows = (await session.execute(
         text("""select counts->>'stage_slug' as stage_slug, status, error from jobs
                 where roadmap_id = cast(:r as uuid) and kind = 'write_notes' order by created_at, id"""), {"r": str(roadmap_id)})).mappings().all()
@@ -61,7 +49,6 @@ async def _notes_errors(session: AsyncSession, roadmap_id: UUID) -> dict[str, st
 
 
 async def load_overview(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> CuratedOverview | None:
-    """None unless this is the viewer's own roadmap and it has stages."""
     head = await _head(session, roadmap_id, user_id)
     if head is None:
         return None
@@ -98,7 +85,6 @@ async def load_overview(session: AsyncSession, roadmap_id: UUID, user_id: str | 
 
 
 async def load_stage(session: AsyncSession, roadmap_id: UUID, stage_id: str, user_id: str | None) -> StageView | None:
-    """One planned stage: its modules, concepts, the edges between them, its study steps, and the prerequisites that cross into other stages."""
     head = await _head(session, roadmap_id, user_id)
     if head is None:
         return None

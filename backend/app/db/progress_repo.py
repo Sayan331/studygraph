@@ -1,21 +1,4 @@
-"""
-progress_repo.py - database reads and writes for learner progress and the "My roadmaps" list.
-
-Why this file exists:
-- The `progress` table was created in migration 001 (one row per user + concept; `segment_ref = ''` means "the whole concept") and its
-  read-own-rows policy in 002; all writes go through the backend. So this needs no new migration, only this code.
-- Like repo.py, no function here commits: the caller decides the transaction.
-
-Things a beginner may find surprising:
-- Unticking a concept does not delete its row: it sets `status = 'not_started'`. That keeps the row's `updated_at` ("when did this last
-  change") and means ticking and unticking the same box twice is just two upserts of one row.
-- "Done" always means `status = 'done' AND segment_ref = ''`. Segment-level progress (a finer grain the table allows) is not used yet.
-- Percentages come from `percent_of` in Python, never from SQL or the browser.
-- A concept hidden by a later import of a curated roadmap (`removed_at`) keeps its tick but is not counted.
-- A module counts as "prepared" when it has at least one path step and every step has `built_at` set (the same rule the Path view uses).
-- "My roadmaps" also holds public roadmaps of other people that the learner has a tick on. Everything counted or shown in a list entry is the
-  CALLER's own (ticks, latest job), never the owner's: on somebody else's roadmap the two are different people.
-"""
+"""Database operations for progress repo."""
 from uuid import UUID
 
 from sqlalchemy import text
@@ -26,7 +9,6 @@ from app.schemas.progress import ProgressSaved, ProgressSummary, RoadmapListItem
 
 
 async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str | None) -> ProgressSummary:
-    """This learner's progress in one roadmap (`user_id` None = anonymous: nothing done). The caller has already checked access to the roadmap."""
     args = {"r": str(roadmap_id), "u": user_id}
     total = (await session.execute(text("select count(*) from concepts where roadmap_id = cast(:r as uuid) and removed_at is null"),
                                    {"r": args["r"]})).scalar()
@@ -39,8 +21,6 @@ async def load_summary(session: AsyncSession, roadmap_id: UUID, user_id: str | N
 
 
 async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, user_id: str, done: bool) -> ProgressSaved | None:
-    """Tick or untick one concept for this learner. None if the concept is not in a roadmap they may use: their own, or the public sample (where the
-    row is stored under THEIR id, never the sample owner's). The API answers 404."""
     owned = (await session.execute(
         text("""select 1 from concepts c join roadmaps r on r.id = c.roadmap_id
                 where c.id = cast(:c as uuid) and c.roadmap_id = cast(:r as uuid) and c.removed_at is null
@@ -58,9 +38,6 @@ async def set_done(session: AsyncSession, roadmap_id: UUID, concept_id: UUID, us
 
 
 async def list_roadmaps(session: AsyncSession, user_id: str) -> list[RoadmapListItem]:
-    """The learner's roadmaps, newest first, each with its module, prepared-module and progress counts. These are: their own (a generated public
-    sample is left out; a curated roadmap stays after it is made public), and any public roadmap on which they have a concept ticked now.
-    A curated roadmap counts only what is shown: not the concepts a later import hid, nor their ticks. A deleted roadmap has no title and is left out."""
     rows = (await session.execute(
         text("""select r.id, r.title, r.topics, r.status, r.created_at, r.origin = 'curated' as curated,
                        (select count(*) from modules m where m.roadmap_id = r.id
