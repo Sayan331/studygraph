@@ -1,14 +1,4 @@
-"""
-probe_transcript.py - fetch ONE transcript with mode=native and report what came back (SPENDS 1 SUPADATA CREDIT).
-
-Why this file exists: to test whether YouTube's `contentDetails.caption` flag (our `has_captions`) is wrong for auto-generated
-captions, i.e. whether Supadata's native mode returns a transcript for a video our data marks caption-less. One request through the
-normal provider (credit reserved in the ledger first, refunded on 5xx/429, 202 polling for long videos, no retries).
-It prints only counts and labels, never transcript text. It SAVES the raw segments to the database right away (a paid
-transcript must never be thrown away); the next resolve finishes the video without a credit.
-
-Run from backend/ with the venv active:  python -m scripts.probe_transcript VIDEO_ID
-"""
+"""Fetch one transcript for inspection."""
 import asyncio
 import sys
 
@@ -30,8 +20,7 @@ async def main(video_id: str) -> None:
         segments = await provider.fetch(video_id)
         print(f"TRANSCRIPT CAME BACK: {len(segments)} segments, {segments[-1].end_s / 60:.1f} minutes, words={sum(len(s.text.split()) for s in segments)}")
         print("labels from Supadata:", provider.last_meta)
-        # Save what the credit bought (raw segments), so it is never paid for twice. Real metadata comes from the cached row
-        # (a placeholder would overwrite the title and channel through the upsert), so the video must already be in the catalogue.
+        # Save the paid transcript with its real metadata so the upsert cannot overwrite it.
         async with SessionLocal() as session:
             row = (await session.execute(text("select title, coalesce(channel_id, ''), coalesce(duration_s, 0), has_captions from resources where youtube_id = :y"),
                                          {"y": video_id})).first()
