@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# check_env.sh - refuse to deploy with a server env file that is unsafe or incomplete.
-#
-# Usage: check_env.sh ENV_FILE [--check-mode]
-# It looks only at variable NAMES and at whether a value is empty or not; it never prints a value.
-# Exit code 0 = fine (warnings may print), 1 = a problem was printed, nothing should be deployed.
+
+
+
+
+
 set -u
 
 file="${1:-}"
@@ -20,14 +20,14 @@ if [ "$check_mode" = "--check-mode" ]; then
   [ "$mode" = "600" ] || fail "$file has mode $mode; it holds secrets, run: chmod 600 $file"
 fi
 
-# value of NAME= (last assignment wins, like a shell would); empty output means missing or empty
+# Use the last assignment, like a shell would.
 value_of() { grep -E "^[[:space:]]*$1=" "$file" | tail -n 1 | sed -E "s/^[[:space:]]*$1=//; s/^[\"']//; s/[\"']?[[:space:]]*$//" ; }
 
 for name in DATABASE_URL SUPABASE_URL ALLOWED_ORIGINS; do
   [ -n "$(value_of "$name")" ] || fail "$name is missing or empty"
 done
 
-# Things that must never exist on a deployed server.
+
 [ -z "$(value_of DEV_USER_ID)" ] || fail "DEV_USER_ID is set; it is for a developer's PC only, remove the line"
 [ -z "$(value_of SUPABASE_SECRET_KEY)" ] || fail "SUPABASE_SECRET_KEY is set; nothing in the backend uses it, remove the line"
 bypass="$(value_of ALLOW_DEV_BYPASS | tr '[:upper:]' '[:lower:]')"

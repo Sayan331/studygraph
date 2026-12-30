@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# bootstrap.sh - turn a brand-new Ubuntu 24.04 server into a StudyGraph server. Safe to run again: every step checks first.
-#
-# Usage, on the new server, logged in with your SSH key as the normal user (`ubuntu` on an AWS EC2 Ubuntu image), with sudo:
-#   sudo bash bootstrap.sh              everything below EXCEPT locking down SSH
-#   sudo bash bootstrap.sh harden-ssh   lock down SSH (do this only after the setup works, with a second window open)
-#   sudo bash bootstrap.sh reboot-off   stop automatic reboots (before an acceptance run)
-#   sudo bash bootstrap.sh reboot-on    allow automatic reboots again, at 03:00 India time
-#
-# Which user runs the app: the user who typed `sudo` (so `ubuntu` on AWS). If you run it as root directly, a user named `deploy`
-# is created instead (the provider's key for root is copied to it). Set DEPLOY_USER=name to choose another.
-#
-# What the default run does:
-#   1. stops at once unless this is x86-64 Ubuntu 24.04 (the packages in requirements.lock are built for that)
-#   2. sets the clock zone to India time, so "03:00" below means 03:00 in India
-#   3. installs updates, then ufw, fail2ban, unattended-upgrades, git, curl
-#   4. makes sure the app user exists and has your SSH key (an existing user such as `ubuntu` is left as it is)
-#   5. firewall: allow only SSH (22), HTTP (80) and HTTPS (443); fail2ban watches SSH (the provider's own firewall in front is a second layer)
-#   6. automatic security updates, rebooting only when needed and only at 03:00
-#   7. Docker from Docker's own package repository, with limited container logs
-#   8. a 2 GB swap file as a safety net (this server has 2 GB of RAM), journald capped at 200 MB
-#   9. /opt/studygraph with the code (public repo) and an env file with the variable NAMES (you type the values)
-#
-# It never asks for, prints or stores a secret.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/Sayan331/studygraph.git}"
@@ -33,7 +33,7 @@ UNATTENDED_FILE=/etc/apt/apt.conf.d/52studygraph-unattended
 say() { echo; echo "== $*"; }
 need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run this with sudo: sudo bash bootstrap.sh (you are $(id -un))."; exit 1; }; }
 
-# On AWS EC2, print the instance type and remind about the CPU credit mode (only read from the metadata service; nothing is changed).
+# Read EC2 metadata only; this does not change the instance.
 report_aws_instance() {
   local token type
   token="$(curl -fsS -m 2 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null)" || return 0
@@ -91,7 +91,7 @@ create_deploy_user() {
   else
     adduser --disabled-password --gecos "" "$DEPLOY_USER"
     usermod -aG sudo "$DEPLOY_USER"
-    # A key-only user has no password, so sudo must not ask for one.
+    # A key-only user needs passwordless sudo.
     echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$DEPLOY_USER"
     chmod 440 "/etc/sudoers.d/90-$DEPLOY_USER"
     visudo -cf "/etc/sudoers.d/90-$DEPLOY_USER"
@@ -170,7 +170,7 @@ install_docker() {
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get -y -q install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   fi
-  # Container logs rotate: at most 3 files of 10 MB per container, so a log can never fill the disk.
+  # Log rotation prevents logs from filling the disk.
   cat > /etc/docker/daemon.json <<'EOF'
 {
   "log-driver": "json-file",
@@ -231,7 +231,7 @@ harden_ssh() {
   echo "Keep this window open. Is the setup working and do you have your key loaded? (type yes)"
   read -r answer
   [ "$answer" = "yes" ] || { echo "Not changed."; exit 1; }
-  # The 10- prefix makes this file win over the provider's own files in the same folder (the first value found is used).
+  # The 10- prefix gives this file precedence.
   cat > /etc/ssh/sshd_config.d/10-studygraph.conf <<EOF
 PermitRootLogin no
 PasswordAuthentication no

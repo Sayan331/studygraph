@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# update.sh - put the newest code live (or roll back to an older one), and check that it came up.
-#
-# Usage, on the server, as the app user (ubuntu on AWS):
-#   ./deploy/update.sh              pull the newest main, rebuild, restart
-#   ./deploy/update.sh abc1234      switch to that commit (rollback), rebuild, restart
-#
-# What it does, in order: check the env file, update the code, check the Caddy config, build, start, wait until the API is
-# healthy and print what /health says. It stops at the first problem and leaves the old containers running if the build fails.
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

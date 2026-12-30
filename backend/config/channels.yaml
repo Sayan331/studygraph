@@ -1,7 +1,7 @@
-# channels.yaml - curated seed channels per domain.
-# Written by scripts/verify_channels.py: every entry was confirmed with the YouTube API
-# (channels.list forHandle) on 2026-12-19; the channel id is what the scout uses.
-# The learner's own preferred channels always rank before these. Re-run the script after editing candidates.
+
+
+
+
 channels:
 - name: Krish Naik
   handle: '@krishnaik06'

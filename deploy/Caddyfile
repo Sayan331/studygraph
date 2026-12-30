@@ -1,8 +1,8 @@
-# Caddyfile - the HTTPS front door. Caddy gets and renews the certificate by itself (Let's Encrypt) and forwards
-# requests to the API container. Names in {$...} come from compose.yaml's environment.
+
+
 
 {
-	# HTTP/1.1 and HTTP/2 only: the server's firewall opens TCP 443, not UDP 443 (HTTP/3).
+	# UDP 443 is closed by the server firewall.
 	servers {
 		protocols h1 h2
 	}
@@ -17,8 +17,8 @@
 		-Server
 	}
 
-	# One JSON line per request, rotated. Request headers are dropped from the log completely: they carry the
-	# learner's login token and their own LLM key (X-LLM-Key), and neither may ever reach a log file.
+	# Request headers stay out of logs because they carry tokens and keys.
+
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 10MiB
@@ -32,7 +32,7 @@
 		}
 	}
 
-	# Caddy puts the visitor's real address into X-Forwarded-For (it discards any value the visitor sent, because no
-	# trusted proxy is configured). The API trusts that header only when it comes from this container.
+	# The API trusts X-Forwarded-For only from this container.
+
 	reverse_proxy api:8000
 }
