@@ -7,7 +7,7 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-TRANSCRIPT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "supadata_native_5etgvUg0-gw.json"
+TRANSCRIPT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "supadata_native_sample.json"
 
 
 class PMC(ctypes.Structure):

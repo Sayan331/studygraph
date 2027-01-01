@@ -32,9 +32,10 @@ async def main(video_id: str) -> None:
         sys.exit("Not a synchronous 200 answer (long video, no captions or an error): nothing saved. Credit kept unless it was a 5xx/429.")
     body = response.json()
     segments = segments_from_content(body["content"])
-    out = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / f"supadata_native_{video_id}.json"
+    out = Path(__file__).resolve().parent / "output" / f"supadata_native_{video_id}.json"
+    out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"saved {out.name}: {len(segments)} segments, {segments[-1].end_s / 60:.1f} minutes, lang={body.get('lang')}, keys={sorted(body)}")
+    print(f"saved {out}: {len(segments)} segments, {segments[-1].end_s / 60:.1f} minutes, lang={body.get('lang')}, keys={sorted(body)}")
     await engine.dispose()
 
 
