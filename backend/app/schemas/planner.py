@@ -2,7 +2,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 
 from app.schemas.graph import Concept, ConceptGraph, ConceptOutline, Depth, Module, ModuleDetails, OutlineConcept
 
@@ -123,6 +123,16 @@ class Editor(BaseModel):
     off_subject: list[OffSubject]
     missing: list[MissingTopic]
     wrong_needs: list[WrongNeed]
+
+
+class SameLesson(BaseModel):
+    n: StrictInt
+    keep: str                   # the id of the topic that stays, or "" if the two are not the same lesson
+    add: str                    # what the removed one teaches that the kept sentence does not say
+
+
+class SameLessons(BaseModel):
+    pairs: list[SameLesson] = Field(max_length=2 * MAX_PLANNED_CONCEPTS)
 
 
 class GroupPick(BaseModel):

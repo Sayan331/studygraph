@@ -14,6 +14,7 @@ FILLER_PREFIX = re.compile(r"^\s*(introduction to|overview of|basics of|fundamen
 ORDER_FREE_WORDS = frozenset("an the and or of in on for vs versus with".split())
 DIRECTION_WORDS = frozenset("to from into before after over without".split())
 GENERIC_WORDS = frozenset("introduction basic basics fundamental fundamentals".split())
+SUMMARY_CHARS = 300                  # the longest summary of a topic (OutlineConcept.summary)
 UNSAID = "not mentioned in the form"
 
 
@@ -357,7 +358,7 @@ def to_outline(areas: list[PlanArea], *, minutes_by_level: dict[str, int]) -> tu
             slug = _slug(topic.name, 80, "topic", concept_slugs, prefix=f"{module}.")
             slug_of[topic.id] = slug
             by_slug[slug] = topic
-            concepts.append(OutlineConcept(slug=slug, title=topic.name[:120], module=module, level=topic.level, summary=topic.line[:300],
+            concepts.append(OutlineConcept(slug=slug, title=topic.name[:120], module=module, level=topic.level, summary=topic.line[:SUMMARY_CHARS],
                                            est_minutes=minutes_by_level[topic.level]))
     edges = [Edge(source=slug_of[need], target=slug_of[t.id], kind="prerequisite")
              for t in topics_of(areas) for need in t.needs if need in slug_of and t.id in slug_of]

@@ -152,6 +152,7 @@ planner:                          # Used only when NEW_PLANNER is enabled.
   editor_area_keep_topics: 3
   editor_max_missing: 20
   editor_unlink_share: 0.25
+  same_lesson_nearest: 2          # Each topic is asked about with this many of the closest topics of its area (0 = not asked).
   priority_rounds: 6
   priority_group_size: 6
   priority_groups_per_call: 40

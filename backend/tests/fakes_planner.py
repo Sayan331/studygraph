@@ -37,7 +37,7 @@ PROFILE = {"levels": [{"domain": "Bicycle repair", "level": "beginner", "reason"
            "target_depth": "core", "deadline_days": None, "feasibility": "comfortable", "feasibility_note": "There is time."}
 
 STEP_OF = {"LearnerProfile": "profile", "MarketSnapshot": "market", "ProfilerQuestions": "questions", "AreaList": "areas", "TopicList": "topics",
-           "StarterTopicList": "topics", "CourseList": "course", "Editor": "editor", "ExactPicks": "priority", "Needs": "links",
+           "StarterTopicList": "topics", "CourseList": "course", "Editor": "editor", "SameLessons": "same", "ExactPicks": "priority", "Needs": "links",
            "ExactDetails": "details",
            "ConceptOutline": "outline", "ModuleDetails": "old_details"}
 
@@ -112,6 +112,9 @@ class FakeModel:
             return MARKET
         if step == "questions":
             return {"questions": []}
+        if step == "same":
+            asked = [json.loads(line) for line in user.split("<pairs>\n")[1].split("\n</pairs>")[0].splitlines()]
+            return {"pairs": [{"n": item["n"], "keep": "", "add": ""} for item in asked]}
         if step == "areas":
             return self.area_list()
         if step == "topics":

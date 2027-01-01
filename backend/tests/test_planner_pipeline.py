@@ -16,7 +16,7 @@ from app.schemas.profile import Intake
 from tests.fakes_planner import AREAS, CASES, STARTER, UNCLAIMED, FakeDB, FakeModel, Stop
 
 ATTEMPTS = 2
-STEPS = ["profile", "market", "areas", "topics", "course", "links", "editor", "priority", "details"]
+STEPS = ["profile", "market", "areas", "topics", "course", "links", "editor", "priority", "same", "details"]
 STRONG_STEPS = ("areas", "editor")
 SUBJECT = [name for name, _line, kind in AREAS if kind == "subject"]
 
@@ -80,7 +80,7 @@ def test_one_job_runs_every_step_once_and_saves_a_finished_plan(monkeypatch):
     assert record["source"] == "model only" and record["basic"] is False
     strong = gateway.load_models()["gemini"]["strong"]
     assert record["areas_model"] == record["editor_model"] == strong and record["fallbacks"] == {}
-    assert set(record["models"]) == ({"areas", "links", "editor"} | {k for k in db.plan if k.startswith(("topics.", "second.", "priority.", "detail."))})
+    assert set(record["models"]) == ({"areas", "links", "editor", "same_lesson"} | {k for k in db.plan if k.startswith(("topics.", "second.", "priority.", "detail."))})
     assert record["planned_minutes"] <= 80 * 60 and record["complete_map"]
     assert db.job["counts"]["concepts"] == len(graph.concepts) and db.job["counts"]["modules_done"] == len(AREAS)
     assert db.job["counts"]["llm_calls"] == len(model.requests)
@@ -401,6 +401,9 @@ def test_a_failure_at_any_request_then_a_retry_asks_only_what_was_missing(monkey
         db, model = make(monkeypatch)
         model.script = lambda step, user, t=target: "quota_exhausted" if (step, user) == t else None
         db.run()
+        if target[0] == "same":                           # joining repeated topics may fail: the plan is finished without it
+            assert db.job["status"] == "done" and db.plan["result"]["same_lesson"]["failed"] == "quota_exhausted"
+            continue
         assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan, target[0]
         assert db.job["error"].startswith("quota_exhausted: "), target[0]
         first_run = asked(model)
@@ -478,8 +481,11 @@ def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step,
     if step in STRONG_STEPS:
         requests += 2 if how == "wrong" else 1
     assert len(bad) == requests, [r["step"] for r in bad]
-    assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan
     kind = "bad_output" if how == "wrong" else "truncated"
+    if step == "same":                                    # joining repeated topics may fail: the plan is finished without it
+        assert db.job["status"] == "done" and db.plan["result"]["same_lesson"]["failed"] == kind
+        return
+    assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan
     assert db.job["error"].startswith(f"{kind}: Planning stopped at the step '")
     if step == "details":
         assert db.graph is None and db.partial is not None and "Finished work was kept" in db.job["error"]

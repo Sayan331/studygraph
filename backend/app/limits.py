@@ -155,6 +155,7 @@ class PlannerLimits(BaseModel):
     editor_area_keep_topics: int = Field(ge=0, le=40)
     editor_max_missing: int = Field(ge=0, le=100)
     editor_unlink_share: float = Field(ge=0, le=1)
+    same_lesson_nearest: int = Field(ge=0, le=10)
     priority_rounds: int = Field(ge=1, le=10)
     priority_group_size: int = Field(ge=4, le=20)
     priority_groups_per_call: int = Field(ge=1, le=200)

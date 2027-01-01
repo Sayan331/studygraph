@@ -774,6 +774,26 @@ def test_the_area_planner_plans_each_subject_without_notes(store, model, monkeyp
     assert all(c["description"] for c in store.of_stage("bicycle-repair")) and store.job()["status"] == "done"
 
 
+def test_a_topic_merged_inside_a_subject_is_gone_before_subjects_are_compared(store, model, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(get_settings(), "new_planner", True)
+    merged: list[str] = []
+
+    def same_lesson(user):
+        pairs = [json.loads(line) for line in user.split("<pairs>\n")[1].split("\n</pairs>")[0].splitlines()]
+        merged.append(pairs[0]["second"]["name"])
+        return {"pairs": [{"n": p["n"], "keep": p["first"]["id"] if p["n"] == 1 else "", "add": ""} for p in pairs]}
+
+    model.answers["SameLessons"] = same_lesson
+    plain(store, model, "Bicycle repair", "Bicycle touring")
+    assert store.job()["status"] == "done" and len(merged) == 2
+    record = store.stage("bicycle-touring")["plan"]
+    assert merged[1] not in [c["title"] for c in record["outline"]["concepts"]]
+    assert merged[1] not in [t["title"] for t in record["shared"] + record["overlaps"]]
+    asked = model.calls("SharedAnswer")[0]["user"]
+    assert merged[1] not in [json.loads(line)["title"] for line in asked.splitlines()[1:-1]]
+    whole(store)
+
+
 def test_continuing_with_the_light_model_marks_the_area_plan_basic(store, model, monkeypatch, helium):  # noqa: F811
     monkeypatch.setattr(get_settings(), "new_planner", True)
     model.script = lambda step, _user: "quota_exhausted" if step == "AreaList" else None

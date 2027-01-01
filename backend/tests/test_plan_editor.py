@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.algorithms import plan_editor, planner
+from app.algorithms.toposort import topological_order
 from app.limits import get_limits
 from app.schemas.planner import Covered, Editor, MissingTopic, OffSubject, PlanArea, PlanTopic, Repeat, WrongNeed
 
@@ -64,11 +65,15 @@ def apply(areas, answer, *alike, starter_limit: int = 5) -> plan_editor.Changes:
 
 
 def check_no_circle(areas) -> None:
-    """Every prerequisite points to a topic that is present and earlier, so there can be no circle."""
-    seen: set[str] = set()
-    for t in planner.topics_of(areas):
-        assert set(t.needs) <= seen, (t.id, t.needs)
-        seen.add(t.id)
+    """Every prerequisite is present, there is no circle, and inside an area it stands before the topic that needs it. (A merge can make
+    a topic need one of a later area; the study order of the whole plan puts that one first.)"""
+    topics = planner.topics_of(areas)
+    topological_order([t.id for t in topics], [(need, t.id) for t in topics for need in t.needs])          # raises on a circle
+    for area in areas:
+        here, seen = {t.id for t in area.topics}, set()
+        for t in area.topics:
+            assert {n for n in t.needs if n in here} <= seen, (t.id, t.needs)
+            seen.add(t.id)
 
 
 def ids(areas) -> list[str]:
@@ -178,10 +183,10 @@ def test_needs_of_a_repeat_move_to_the_kept_topic():
     assert areas[1].topics[2].needs == ["t002"] and changes.lost_links == []
 
 
-def test_a_need_that_would_point_forward_is_dropped_and_reported():
+def test_a_need_of_a_topic_kept_in_a_later_area_is_not_lost():
     areas = plan(5, 5, needs={"t004": ["t002"]})
     changes = apply(areas, edit(repeats=[same("t008", "t002")]), ("t008", "t002"))
-    assert areas[0].topics[2].needs == [] and changes.lost_links == ["'Part e' no longer needs 'Part c'"]
+    assert next(t for t in planner.topics_of(areas) if t.id == "t004").needs == ["t008"] and changes.lost_links == []
 
 
 def test_needs_of_an_off_subject_topic_go_with_it():

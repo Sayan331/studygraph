@@ -21,7 +21,7 @@ from app.llm.gateway import LLMError, RetrySlot, details_tier_for, load_models, 
 from app.llm.structured import generate_structured
 from app.schemas.graph import Concept, ConceptDetail, MarketSnapshot, Module
 from app.schemas.planner import (
-    AreaList, CourseList, Editor, Needs, PlanArea, PlannedGraph, PlannedOutline, PriorityPicks, StarterTopicList, TopicList, details_for,
+    AreaList, CourseList, Editor, Needs, PlanArea, PlannedGraph, PlannedOutline, PriorityPicks, SameLessons, StarterTopicList, TopicList, details_for,
     picks_for,
 )
 from app.schemas.profile import Intake, LearnerProfile
@@ -246,6 +246,27 @@ async def _study_text(p: _Planner, intake: Intake, profile: LearnerProfile, mark
     return details
 
 
+async def join_repeats(p: _Planner, intake_text: str, areas: list[PlanArea], embedder: Embedder) -> plan_editor.Joined:
+    """One question about topics of one area that may be the same lesson. If it fails, the plan stays as it is."""
+    topics = planner.topics_of(areas)
+    vectors = dict(zip((t.id for t in topics), await embedder.embed(planner.topic_texts(areas)), strict=True))
+    pairs = plan_editor.nearest_pairs(areas, vectors, nearest=p.limits.same_lesson_nearest, at_least=p.limits.editor_repeat_similarity)
+    if not pairs:
+        return plan_editor.Joined()
+    try:
+        value = await p.answer("same_lesson", "joining repeated topics", SameLessons, system=system_prompt("same_lesson"),
+                               user=f"{intake_text}\n{plan_editor.pairs_block(areas, pairs)}", max_tokens=16000)
+    except LLMError as err:
+        if err.kind == "auth":
+            raise
+        log.warning("planner: repeated topics were not joined (%s), the plan stays as it is", err.kind)
+        return plan_editor.Joined(asked=len(pairs), failed=err.kind)
+    joined = plan_editor.merge_same_lessons(areas, pairs, SameLessons.model_validate(value), p.limits)
+    for text in joined.refused:
+        log.info("planner same lesson, refused: %s", text)
+    return joined
+
+
 async def build_plan(
     intake: Intake, profile: LearnerProfile, market: MarketSnapshot, *, provider: str, api_key: str, saved: dict[str, Any], save: Save,
     embedder: Embedder, checkpoint: Checkpoint, notes: bool = True, light_only: bool = False,
@@ -353,6 +374,8 @@ async def build_plan(
                                user=f"{intake_text}\n{planner.groups_block(areas, batch)}", max_tokens=8000)
         picks += PriorityPicks.model_validate(value).groups
     planner.set_priority(areas, picks, must_share=limits.must_know_share)
+    joined = await join_repeats(p, intake_text, areas, embedder)          # after ranking: the kept topic takes the higher mark
+    changes.covered = {n: list(dict.fromkeys(joined.now(i) for i in ids)) for n, ids in changes.covered.items()}
 
     fitted, left_out = planner.fit_to_hours(areas, max_hours=limits.interview_ready_hours, minutes_by_level=minutes,
                                             keep_needed_starters=beginner)
@@ -390,12 +413,14 @@ async def build_plan(
         "usual_background": listed.usual_background,
         "headings": heading_report,
         "editor": changes.record(),
+        "same_lesson": joined.record(),
         "interview_ready_hours": limits.interview_ready_hours,
         "planned_minutes": planner.planned_minutes(fitted, minutes),
         "complete_minutes": planner.planned_minutes(areas, minutes),
         "complete_map": [a.model_dump(mode="json") for a in areas],
         "left_out": [t.id for t in left_out],
     }
+    log.info("plan of %s: %d repeated topics joined of %d pairs asked", subject, len(joined.merges), joined.asked)
     log.info("plan of %s: %d concepts (%d left out), %d equal names removed, %d added from the second list; editor: %d repeats and %d "
              "off-subject removed, %d added, %d refused; %d standard parts without a topic; fall-backs: %s",
              subject, len(outline.concepts), len(left_out), len(repeats), added, len(changes.repeats), len(changes.off_subject),

@@ -3,7 +3,7 @@ from typing import Literal
 
 from app.llm.prompts import load_prompt, render
 
-Step = Literal["areas", "topics", "course_list", "editor", "priority", "links", "details", "profile", "questions"]
+Step = Literal["areas", "topics", "course_list", "editor", "priority", "links", "same_lesson", "details", "profile", "questions"]
 
 
 def system_prompt(step: Step, *, beginner: bool = False, starter: bool = False) -> str:
@@ -14,6 +14,8 @@ def system_prompt(step: Step, *, beginner: bool = False, starter: bool = False) 
         return render("planner_areas", goal=goal, start_rule=load_prompt(f"planner_areas_start_{learner}").strip())
     if step == "topics" and starter:
         return render("planner_topics", goal=goal).rstrip() + "\n\n" + load_prompt(f"planner_topics_starter_{learner}")
+    if step == "same_lesson":
+        return load_prompt("planner_same_lesson")
     if step in ("topics", "course_list", "editor", "priority"):
         return render(f"planner_{step}", goal=goal)
     if step == "links":
