@@ -11,7 +11,7 @@ ROADMAP_TABLES = ("project_questions", "projects", "progress", "concept_candidat
 EMPTIED_TABLES = ("roadmaps", "jobs")
 NAMED_CACHE_TABLES = ("market_snapshots", "segment_judgements")
 PERSON_TABLES = ("profiles",)
-KEPT_TABLES = ("resources", "transcript_chunks", "channels", "field_maps", "api_usage", "usage_counters")
+KEPT_TABLES = ("resources", "transcript_chunks", "channels", "field_maps", "api_usage", "usage_counters", "youtube_items", "youtube_refresh_runs")
 
 NOT_READY = "Deleting is not switched on yet on this server."
 NOT_FOUND = "Roadmap not found."
