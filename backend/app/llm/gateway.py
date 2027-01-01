@@ -199,6 +199,10 @@ def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str
     return models[provider][tier]
 
 
+def same_model(provider: str) -> bool:
+    return resolve_model(provider, "strong") == resolve_model(provider, "cheap")
+
+
 def _configured_tier(provider: str, key: str) -> Tier:
     value = load_models().get(provider, {}).get(key, "strong")
     return value if value in ("cheap", "strong") else "strong"  # type: ignore[return-value]
@@ -353,7 +357,9 @@ async def complete(
     try:
         return await _call_with_retries(model=model, timeout=timeout or TIMEOUTS[tier], waits=retry_waits, **call)
     except LLMError as err:
+        tried = {model}
         if tier == "strong" and model == GEMINI_HELIUM and err.kind in BACKUP_KINDS:
+            tried.add(GEMINI_HELIUM_BACKUP)
             try:
                 return await _call_with_retries(model=GEMINI_HELIUM_BACKUP, timeout=timeout or TIMEOUTS["strong"], waits=[],
                                                 **(call | {"max_tokens": original_max_tokens, "thinking": original_thinking}))
@@ -363,7 +369,10 @@ async def complete(
         if not (fallback_to_cheap and tier == "strong" and err.kind in FALLBACK_KINDS):
             raise err
 
-    cheap_model = resolve_model(provider, "cheap")
+        cheap_model = resolve_model(provider, "cheap")
+        if cheap_model in tried:
+            raise err
+
     # Preserve the caller's timeout when falling back.
     result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], fallback=True,
                                       **(call | {"max_tokens": original_max_tokens, "thinking": original_thinking}))

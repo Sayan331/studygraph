@@ -204,7 +204,7 @@ def _script(model: FakeModel, step: str, outcomes: list, backup_outcomes: list):
     (["unavailable"] * 3 + ["wrong", "unavailable"], 5, "unavailable", ["unavailable"], True),
 ])
 def test_a_strong_step_tries_only_so_often_and_then_the_light_model_answers(monkeypatch, caplog, step, outcomes, strong_requests,
-                                                                             fell_back, backup_outcomes, uses_backup):
+                                                                             fell_back, backup_outcomes, uses_backup, helium):
     db, model = make(monkeypatch)
     strong, cheap = _strong_and_light()
     monkeypatch.setattr(gateway, "_request", _script(model, step, list(outcomes), list(backup_outcomes)))
@@ -224,6 +224,8 @@ def test_a_strong_step_tries_only_so_often_and_then_the_light_model_answers(monk
     assert len(light) == (1 if fell_back else 0) and all(r["thinking"] == "medium" for r in light)
     record = db.plan["result"]
     assert record["fallbacks"] == ({step: fell_back} if fell_back else {})
+    assert record["basic"] is bool(fell_back)
+    assert db.plan[step]["basic"] is bool(fell_back)
     assert record[f"{step}_model"] == (cheap if fell_back else strong)
     warned = [m for m in caplog.messages if f"planner step {step}: FELL BACK to {cheap}" in m]
     assert len(warned) == (1 if fell_back else 0)
@@ -248,7 +250,7 @@ def test_a_plan_whose_areas_or_editor_came_from_the_light_model_is_labelled_basi
 
 
 @pytest.mark.parametrize("step", STRONG_STEPS)
-def test_a_rejected_key_at_a_strong_step_asks_for_a_new_one(monkeypatch, step):
+def test_a_rejected_key_at_a_strong_step_asks_for_a_new_one(monkeypatch, step, helium):
     db, model = make(monkeypatch)
     model.script = lambda s, _user: "auth" if s == step else None
     db.run()
@@ -307,6 +309,48 @@ def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, p
                                  ("priority", "cheap", None), ("links", "cheap", None), ("areas", "strong", "medium")]:
         assert {(r["model"], r["thinking"]) for r in model.calls(step)} == {(models[tier], thinking)}, step
     assert db.plan["result"]["basic"] is False
+
+
+def test_gemini_defaults_use_only_the_light_path_for_areas_and_editor(monkeypatch, caplog):
+    db, model = make(monkeypatch)
+    caplog.set_level("INFO", logger="studygraph.planner")
+    db.run()
+    assert db.job["status"] == "done" and db.plan["result"]["basic"] is False
+    assert db.plan["result"]["fallbacks"] == {}
+    for step in STRONG_STEPS:
+        assert [(r["model"], r["timeout"], r["thinking"]) for r in model.calls(step)] == [
+            ("gemini/gemini-3.5-flash-lite", 300, "medium")]
+        assert "fell_back" not in db.plan[step] and db.plan[step]["basic"] is False
+    assert not any("FELL BACK" in message for message in caplog.messages)
+
+
+def test_a_light_strong_choice_is_not_basic_even_when_the_cheap_model_differs(monkeypatch):
+    db, model = make(monkeypatch)
+    chosen = "gemini/gemini-flash-lite-latest"
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(strong_model=chosen))
+    try:
+        db.run()
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert db.job["status"] == "done" and db.plan["result"]["basic"] is False
+    for step in STRONG_STEPS:
+        assert [r["model"] for r in model.calls(step)] == [chosen]
+        assert db.plan[step]["basic"] is False
+    writers = [value for key, value in db.plan.items() if key.startswith(("topics.", "second."))]
+    assert writers and all(value["basic"] for value in writers)
+
+
+def test_helium_on_both_tiers_still_uses_the_backup(monkeypatch):
+    db, model = make(monkeypatch)
+    model.script = lambda step, _user: "quota_exhausted" if step == "areas" and not model.calls(step) else None
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(strong_model=gateway.GEMINI_HELIUM, cheap_model=gateway.GEMINI_HELIUM))
+    try:
+        db.run()
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert db.job["status"] == "done" and db.plan["result"]["basic"] is False
+    assert [r["model"] for r in model.calls("areas")] == [gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP]
+    assert db.plan["result"]["fallbacks"] == {}
 
 
 def test_a_strong_writer_answered_by_the_light_model_is_labelled_basic(monkeypatch):
@@ -401,7 +445,7 @@ def _first_question(questions: Counter, step: str) -> tuple[str, str]:
 
 @pytest.mark.parametrize("how", ["wrong", "cut"])
 @pytest.mark.parametrize("step", STEPS)
-def test_one_bad_answer_at_any_step_is_asked_again(monkeypatch, step, how):
+def test_one_bad_answer_at_any_step_is_asked_again(monkeypatch, step, how, helium):
     questions, finished, _ = reference(monkeypatch)
     target = _first_question(questions, step)
     db, model = make(monkeypatch)
@@ -421,7 +465,7 @@ def test_one_bad_answer_at_any_step_is_asked_again(monkeypatch, step, how):
 
 @pytest.mark.parametrize("how,requests", [("wrong", 2 * ATTEMPTS), ("cut", ATTEMPTS)])
 @pytest.mark.parametrize("step", STEPS)
-def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step, how, requests):
+def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step, how, requests, helium):
     questions, finished, _ = reference(monkeypatch)
     target = _first_question(questions, step)
     db, model = make(monkeypatch)

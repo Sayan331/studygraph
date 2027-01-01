@@ -80,6 +80,40 @@ def test_quota_exhausted_triggers_cheap_fallback(monkeypatch):
     assert result.fallback_used and seen == [gateway.GEMINI_HELIUM_BACKUP, gateway.load_models()["gemini"]["cheap"]]
 
 
+def test_matching_tiers_stop_after_the_normal_retries(monkeypatch):
+    seen = []
+
+    async def request(**call):
+        seen.append(call["model"])
+        raise LLMError("busy", "unavailable")
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(gateway, "_request", request)
+    monkeypatch.setattr(gateway.asyncio, "sleep", no_wait)
+    with pytest.raises(LLMError, match="busy"):
+        asyncio.run(gateway.complete(provider="gemini", api_key="k", messages=[], tier="strong", fallback_to_cheap=True))
+    assert seen == ["gemini/gemini-3.5-flash-lite"] * (1 + len(gateway.BACKOFF_SECONDS["interactive"]))
+
+
+def test_a_failed_backup_is_not_retried_as_the_cheap_model(monkeypatch, helium):
+    seen = []
+
+    async def request(**call):
+        seen.append(call["model"])
+        raise LLMError("daily", "quota_exhausted")
+
+    monkeypatch.setattr(gateway, "_request", request)
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(cheap_model=gateway.GEMINI_HELIUM_BACKUP))
+    try:
+        with pytest.raises(LLMError, match="daily"):
+            asyncio.run(gateway.complete(provider="gemini", api_key="k", messages=[], tier="strong", fallback_to_cheap=True))
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert seen == [gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP]
+
+
 def _complete_gemini_with_outcomes(monkeypatch, outcomes):
     seen = []
 
@@ -98,6 +132,7 @@ def _complete_gemini_with_outcomes(monkeypatch, outcomes):
     return result, seen
 
 
+@pytest.mark.usefixtures("helium")
 def test_helium_busy_retries_then_uses_the_strong_backup(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     busy = [LLMError("busy", "unavailable")] * 3
@@ -106,6 +141,7 @@ def test_helium_busy_retries_then_uses_the_strong_backup(monkeypatch):
     assert result.model == backup and not result.fallback_used
 
 
+@pytest.mark.usefixtures("helium")
 def test_helium_timeout_goes_straight_to_the_light_fallback(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     cheap = gateway.load_models()["gemini"]["cheap"]
@@ -114,6 +150,7 @@ def test_helium_timeout_goes_straight_to_the_light_fallback(monkeypatch):
     assert seen == [helium, cheap] and result.model == cheap and result.fallback_used
 
 
+@pytest.mark.usefixtures("helium")
 def test_helium_rate_limit_retries_then_uses_the_strong_backup(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     busy = [LLMError("busy", "rate_limit")] * 3
@@ -122,6 +159,7 @@ def test_helium_rate_limit_retries_then_uses_the_strong_backup(monkeypatch):
     assert result.model == backup and not result.fallback_used
 
 
+@pytest.mark.usefixtures("helium")
 def test_unusual_backup_error_keeps_the_light_fallback(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     cheap = gateway.load_models()["gemini"]["cheap"]
@@ -132,6 +170,7 @@ def test_unusual_backup_error_keeps_the_light_fallback(monkeypatch):
     assert result.model == cheap and result.fallback_used
 
 
+@pytest.mark.usefixtures("helium")
 def test_both_strong_models_busy_then_use_the_existing_light_fallback(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     cheap = gateway.load_models()["gemini"]["cheap"]
@@ -141,6 +180,7 @@ def test_both_strong_models_busy_then_use_the_existing_light_fallback(monkeypatc
     assert result.model == cheap and result.fallback_used
 
 
+@pytest.mark.usefixtures("helium")
 def test_helium_daily_limit_uses_the_backup_before_the_light_model(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     result, seen = _complete_gemini_with_outcomes(
@@ -148,6 +188,7 @@ def test_helium_daily_limit_uses_the_backup_before_the_light_model(monkeypatch):
     assert seen == [helium, backup] and result.model == backup and not result.fallback_used
 
 
+@pytest.mark.usefixtures("helium")
 def test_daily_limits_on_both_strong_models_use_the_existing_light_fallback(monkeypatch):
     helium, backup = gateway.GEMINI_HELIUM, gateway.GEMINI_HELIUM_BACKUP
     cheap = gateway.load_models()["gemini"]["cheap"]
@@ -156,7 +197,7 @@ def test_daily_limits_on_both_strong_models_use_the_existing_light_fallback(monk
     assert seen == [helium, backup, cheap] and result.model == cheap and result.fallback_used
 
 
-def test_wrong_key_does_not_try_the_strong_backup(monkeypatch):
+def test_wrong_key_does_not_try_the_strong_backup(monkeypatch, helium):
     seen = []
 
     async def request(**call):

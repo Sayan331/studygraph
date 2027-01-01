@@ -120,7 +120,7 @@ def _job_updates(w):
     return [kw for name, _a, kw in w.log if name == "update_job"]
 
 
-def test_happy_path_stages_and_final_counts(world):
+def test_happy_path_stages_and_final_counts(world, helium):
     world.run()
     updates = _job_updates(world)
     assert [u["stage"] for u in updates if "stage" in u] == ["profiler", "market_analyst", "architect", "saving", "done"]
@@ -136,12 +136,25 @@ def test_happy_path_stages_and_final_counts(world):
     assert world.log[-2][0] == "set_roadmap_status" and world.log[-2][1][1] == "ready"
 
 
-def test_gemini_3_6_backup_counts_as_strong():
+def test_gemini_3_6_backup_counts_as_strong(helium):
     records = [CallRecord(model=gateway.GEMINI_HELIUM, ok=False, seconds=0.1, error_kind="unavailable"),
                CallRecord(model=gateway.GEMINI_HELIUM_BACKUP, ok=True, seconds=0.1),
                CallRecord(model=gateway.load_models()["gemini"]["cheap"], ok=True, seconds=0.1)]
     counts = runner.tally(records, "gemini")
     assert (counts["strong_calls"], counts["cheap_calls"], counts["fallback_calls"]) == (2, 1, 0)
+
+
+@pytest.mark.parametrize("choice", [None, gateway.GEMINI_HELIUM])
+def test_matching_tiers_count_every_call_as_cheap(choice):
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(cheap_model=choice, strong_model=choice))
+    try:
+        model = resolve_model("gemini", "strong")
+        records = [CallRecord(model=model, ok=False, seconds=0.1, error_kind="unavailable"),
+                   CallRecord(model=model, ok=True, seconds=0.1)]
+        counts = runner.tally(records, "gemini")
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert (counts["llm_calls"], counts["strong_calls"], counts["cheap_calls"], counts["failed_calls"]) == (2, 0, 2, 1)
 
 
 def test_checkpoints_report_modules_done(world):
@@ -274,7 +287,7 @@ def test_resume_without_saved_intake_fails_cleanly(resumable):
     assert resumable.profile_calls == []
 
 
-def test_failed_job_still_reports_every_request_it_made(world):
+def test_failed_job_still_reports_every_request_it_made(world, helium):
     async def fails_after_calls(checkpoint):
         _call(resolve_model("gemini", "strong"), ok=False)
         _call(resolve_model("gemini", "strong"))

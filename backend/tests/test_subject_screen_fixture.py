@@ -13,7 +13,7 @@ from tests.test_subject_routes import build, client, find, model, plan_of, run_j
 FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures" / "subjects.json"
 
 
-def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatch):  # noqa: F811
+def test_the_browser_tests_show_what_the_server_answers(store, model, monkeypatch, helium):  # noqa: F811
     numbers = itertools.count(1)
     monkeypatch.setattr(fakes_stages, "uuid4", lambda: UUID(int=0xB0000000_0000_4000_8000_000000000000 + next(numbers)))
     model.answers["SubjectsAnswer"] = {"subjects": [

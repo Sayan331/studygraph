@@ -63,7 +63,7 @@ async def _web_credits_left(factory, user_id: str) -> int:
 
 def tally(records: list[CallRecord], provider: str) -> dict[str, Any]:
     """Summarize every provider request, including failures and retries."""
-    strong_models = {resolve_model(provider, "strong")}
+    strong_models = set() if gateway.same_model(provider) else {resolve_model(provider, "strong")}
     if strong_models == {gateway.GEMINI_HELIUM}:
         strong_models.add(gateway.GEMINI_HELIUM_BACKUP)
     strong = sum(1 for c in records if c.model in strong_models)

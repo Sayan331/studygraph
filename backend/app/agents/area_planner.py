@@ -59,9 +59,17 @@ def step(label: str) -> Iterator[None]:
 
 
 def is_light(provider: str, model: str) -> bool:
-    """Return whether a provider model is treated as basic."""
+    """Check the model's cost hint."""
     entry = next((e for e in load_models().get(provider, {}).get("allowed", []) if e["model"] == model), None)
     return entry is None or entry.get("cost_hint") in LIGHT_HINTS
+
+
+def is_basic(provider: str, model: str) -> bool:
+    return is_light(provider, model) and model != gateway.resolve_model(provider, "strong")
+
+
+def _step_basic(value: dict[str, Any]) -> bool:
+    return value.get("basic", bool(value.get("fell_back")))
 
 
 def _say(key: str, value: dict[str, Any], *, reused: bool = False) -> None:
@@ -90,7 +98,8 @@ class _Planner:
                     "attempts": self.limits.step_attempts} | settings
         result = await generate_structured(schema, provider=self.provider, api_key=self.api_key, system=system, user=user,
                                            max_tokens=max_tokens, **settings)
-        return result.value.model_dump(mode="json") | {"model": result.calls[-1].model}
+        model = result.calls[-1].model
+        return result.value.model_dump(mode="json") | {"model": model, "basic": is_basic(self.provider, model)}
 
     async def answer(self, key: str, label: str, schema: type[BaseModel], *, system: str, user: str, max_tokens: int,
                      **settings) -> dict[str, Any]:
@@ -113,7 +122,8 @@ class _Planner:
             return self.saved[key]
         failure = None
         with step(label):
-            if self.limits.strong_try_seconds and not self.light_only:
+            light_path = gateway.same_model(self.provider) and gateway.resolve_model(self.provider, "strong") != gateway.GEMINI_HELIUM
+            if self.limits.strong_try_seconds and not self.light_only and not light_path:
                 try:
                     value = await self.ask(schema, system=system, user=user, max_tokens=max_tokens, tier="strong", thinking="medium",
                                            patience="strong_step", attempts=1, timeout=self.limits.strong_try_seconds,
@@ -192,7 +202,7 @@ async def text_batch(p: "_Planner", base: str, module: Module, slugs: list[str])
         value = await p.ask(details_for(slugs), system=system_prompt("details"), user=user, max_tokens=architect.DETAILS_MAX_TOKENS,
                             tier=details_tier_for(p.provider), thinking="medium", timeout=300)
     _say(f"study text of {module.slug}", value)
-    return {d["slug"]: d | {"model": value["model"]} for d in value["concepts"] if d["slug"] in slugs}
+    return {d["slug"]: d | {"model": value["model"], "basic": value["basic"]} for d in value["concepts"] if d["slug"] in slugs}
 
 
 def writer(provider: str, api_key: str) -> "_Planner":
@@ -361,8 +371,10 @@ async def build_plan(
                           market_weight=c.market_weight, **details[c.slug].model_dump(exclude={"slug"})) for c in outline.concepts]
     ) if notes else None
     answers = {key: value for key, value in p.saved.items() if isinstance(value, dict) and "model" in value}
-    writers = [value["model"] for key, value in answers.items() if key.startswith(("topics.", "second."))]
-    deciders = [answers["areas"]["model"], answers["editor"]["model"]]
+    writers = [value for key, value in answers.items() if key.startswith(("topics.", "second."))]
+    basic = _step_basic(answers["areas"]) or _step_basic(answers["editor"])
+    if planner_tier_for(provider) == "strong":
+        basic = basic or any(_step_basic(value) for value in writers)
     added_by_editor = {a.name: [t.name for t in a.topics if t.from_editor] for a in areas}
     heading_report = plan_editor.coverage(headings, areas, changes.covered, home_of, added_by_editor, {t.id for t in left_out})
     for part in heading_report["missing"]:
@@ -371,11 +383,10 @@ async def build_plan(
         "source": SOURCE,
         "areas_model": answers["areas"]["model"],
         "editor_model": answers["editor"]["model"],
-        "topics_models": sorted(set(writers)),
+        "topics_models": sorted({value["model"] for value in writers}),
         "models": {key: value["model"] for key, value in answers.items()},
         "fallbacks": {key: value["fell_back"] for key, value in answers.items() if value.get("fell_back")},
-        "basic": any(is_light(provider, model) for model in deciders) or
-                 (planner_tier_for(provider) == "strong" and any(is_light(provider, model) for model in writers)),
+        "basic": basic,
         "usual_background": listed.usual_background,
         "headings": heading_report,
         "editor": changes.record(),

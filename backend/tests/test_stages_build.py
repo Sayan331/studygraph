@@ -15,7 +15,7 @@ from tests.fakes_stages import FakeModel, FakeSession, Store, install
 from tests.fakes_subjects import JOB
 from tests.test_subject_routes import ALPHA, KEY, build, client, model, plan_of, run_job, store  # noqa: F401  (pytest fixtures)
 
-STRONG = resolve_model("gemini", "strong")
+STRONG = gateway.GEMINI_HELIUM
 STRONG_BACKUP = gateway.GEMINI_HELIUM_BACKUP
 
 
@@ -219,7 +219,7 @@ def test_two_failures_of_the_service_in_a_row_pause_the_rest(store, model):  # n
     assert set(store.states().values()) == {"ready"} and store.status == "ready"
 
 
-def test_helium_daily_limit_uses_the_backup_without_pausing_or_marking_basic(store, model):  # noqa: F811
+def test_helium_daily_limit_uses_the_backup_without_pausing_or_marking_basic(store, model, helium):  # noqa: F811
     failed = False
 
     def script(step, _user):
@@ -236,7 +236,7 @@ def test_helium_daily_limit_uses_the_backup_without_pausing_or_marking_basic(sto
     assert all(s["basic"] is False for s in plan_of(store)["subjects"])
 
 
-def test_both_strong_models_daily_limits_pause_before_the_next_subject(store, model):  # noqa: F811
+def test_both_strong_models_daily_limits_pause_before_the_next_subject(store, model, helium):  # noqa: F811
     model.script = lambda step, _user: "quota_exhausted" if step == "ConceptOutline" and model_of(model) in {STRONG, STRONG_BACKUP} else None
     plain(store, model, "Python", "Databases", "Git")
     assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"} and store.stage("python")["basic"] is True
@@ -247,6 +247,28 @@ def test_both_strong_models_daily_limits_pause_before_the_next_subject(store, mo
     continue_build(store, light=True)
     assert set(store.states().values()) == {"ready"} and all(STRONG not in r["model"] for r in model.requests[before:])
     assert [s["basic"] for s in plan_of(store)["subjects"]] == [True, True, True]
+
+
+def test_gemini_default_daily_limit_pauses_for_quota(store, model):  # noqa: F811
+    fail_when(model, '<topics>["Databases"]', "quota_exhausted")
+    plain(store, model, "Python", "Databases", "Git")
+    assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"}
+    assert plan_of(store)["pause"] == "quota" and store.stage("python")["basic"] is False
+    assert [r["model"] for r in model.requests if r["step"] == "ConceptOutline"] == [resolve_model("gemini", "cheap")] * 2
+
+
+def test_one_quota_error_in_a_finished_subject_does_not_pause_the_next(store, model):  # noqa: F811
+    def record_limit(_number):
+        request = model.requests[-1]
+        if request["step"] == "ConceptOutline" and '<topics>["Python"]' in request["user"]:
+            gateway.call_recorder.get().append(gateway.CallRecord(model=request["model"], ok=False, seconds=0.1,
+                                                                  error_kind="quota_exhausted"))
+
+    model.after = record_limit
+    plain(store, model, "Python", "Databases")
+    assert store.job()["counts"]["failed_by_reason"] == {"quota_exhausted": 1}
+    assert store.states() == {"python": "ready", "databases": "ready"}
+    assert plan_of(store)["pause"] == "" and all(not s["basic"] for s in plan_of(store)["subjects"])
 
 
 def model_of(model) -> str:  # noqa: F811
@@ -502,6 +524,61 @@ def test_the_area_planner_plans_each_subject_without_notes(store, model, monkeyp
     assert all(c["description"] for c in store.of_stage("bicycle-repair")) and store.job()["status"] == "done"
 
 
+def test_continuing_with_the_light_model_marks_the_area_plan_basic(store, model, monkeypatch, helium):  # noqa: F811
+    monkeypatch.setattr(get_settings(), "new_planner", True)
+    model.script = lambda step, _user: "quota_exhausted" if step == "AreaList" else None
+    plain(store, model, "Bicycle repair")
+    assert plan_of(store)["pause"] == "quota"
+    model.script = lambda step, _user: None
+    before = len(model.requests)
+    continue_build(store, light=True)
+    assert store.states() == {"bicycle-repair": "ready"} and store.stage("bicycle-repair")["basic"] is True
+    saved = store.stage("bicycle-repair")["plan"]["saved"]
+    for key in ("areas", "editor"):
+        assert saved[key]["basic"] is True and "fell_back" not in saved[key]
+    assert all(r["model"] == resolve_model("gemini", "cheap") for r in model.requests[before:])
+
+
+@pytest.mark.parametrize("started_with_helium", [False, True])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_continue_keeps_the_saved_areas_mark(store, model, monkeypatch, started_with_helium, legacy):  # noqa: F811
+    monkeypatch.setattr(get_settings(), "new_planner", True)
+    light = resolve_model("gemini", "cheap")
+    first, second = (STRONG, light) if started_with_helium else (light, STRONG)
+
+    def script(step, _user):
+        if step == "AreaList" and model_of(model) == STRONG:
+            return "timeout"
+        if step == "Editor":
+            return "quota_exhausted"
+        return None
+
+    model.script = script
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(strong_model=first))
+    try:
+        plain(store, model, "Bicycle repair")
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert plan_of(store)["pause"] == "quota"
+    areas = store.stage("bicycle-repair")["plan"]["saved"]["areas"]
+    assert areas["model"] == light and areas["basic"] is started_with_helium
+    assert bool(areas.get("fell_back")) is started_with_helium
+    if legacy:
+        del areas["basic"]
+
+    model.script = lambda step, _user: None
+    before = len(model.requests)
+    token = gateway.llm_overrides.set(gateway.LLMOverrides(strong_model=second))
+    try:
+        continue_build(store)
+    finally:
+        gateway.llm_overrides.reset(token)
+    assert store.states() == {"bicycle-repair": "ready"}
+    assert store.stage("bicycle-repair")["basic"] is started_with_helium
+    assert [r["model"] for r in model.requests[before:] if r["step"] == "Editor"] == [second]
+    assert all(r["step"] != "AreaList" for r in model.requests[before:])
+
+
 @pytest.mark.parametrize("at", [3, 4, 9, 14])
 def test_the_area_planner_continues_from_its_saved_steps(monkeypatch, at):
     s, m = fresh(monkeypatch)
@@ -525,6 +602,7 @@ def test_the_area_planner_continues_from_its_saved_steps(monkeypatch, at):
     assert len(m.requests) <= total + 2
 
 
-def test_the_models_are_the_ones_the_file_names():
+def test_the_models_are_the_ones_the_file_names(helium):
+    assert STRONG == resolve_model("gemini", "strong")
     assert STRONG != resolve_model("gemini", "cheap") and "gemini" in load_models()
     app.dependency_overrides.clear()

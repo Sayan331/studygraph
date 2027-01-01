@@ -19,8 +19,10 @@ def cfg(provider):
 
 def test_all_three_providers_are_configured_with_a_cheap_and_a_strong_default():
     for p in PROVIDERS:
-        assert cfg(p)["cheap"].startswith(p + "/") and cfg(p)["strong"].startswith(p + "/") and cfg(p)["cheap"] != cfg(p)["strong"]
-    assert cfg("gemini")["strong"] == "gemini/gemini-helium"
+        assert cfg(p)["cheap"].startswith(p + "/") and cfg(p)["strong"].startswith(p + "/")
+    for p in ("anthropic", "openai"):
+        assert cfg(p)["cheap"] != cfg(p)["strong"]
+    assert cfg("gemini")["strong"] == "gemini/gemini-3.5-flash-lite"
     assert cfg("gemini")["cheap"] == "gemini/gemini-3.5-flash-lite"
 
 
@@ -42,7 +44,10 @@ def test_the_cheapest_hint_is_on_the_cheap_default_and_the_expensive_one_is_neve
     for p in PROVIDERS:
         by = {e["model"]: e["cost_hint"] for e in cfg(p)["allowed"]}
         assert by[cfg(p)["cheap"]] == "cheapest"
-        assert by[cfg(p)["strong"]] in {"balanced", "high cost"}
+        if p == "gemini":
+            assert by[cfg(p)["strong"]] == "cheapest"
+        else:
+            assert by[cfg(p)["strong"]] in {"balanced", "high cost"}
         assert "most expensive" in by.values() or p == "gemini"
 
 
@@ -108,7 +113,7 @@ def test_openai_requests_reach_litellm_with_the_openai_model_the_key_and_reasoni
 @pytest.mark.parametrize("thinking,expected", [(None, "medium"), ("low", "low"), ("high", "high")])
 @pytest.mark.parametrize("max_tokens,expected_max", [(4096, 12096), (60000, 65536)])
 def test_gemini_helium_sets_thinking_expands_the_limit_and_omits_unsupported_params(monkeypatch, thinking, expected, max_tokens,
-                                                                                    expected_max):
+                                                                                    expected_max, helium):
     seen = {}
 
     async def fake(**kw):

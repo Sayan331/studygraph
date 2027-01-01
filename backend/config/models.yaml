@@ -1,46 +1,9 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 gemini:
-
-
-
-
-
-
-
-
-
-
   cheap: gemini/gemini-3.5-flash-lite
-  strong: gemini/gemini-helium
-  # Cheap tier saves scarce free-tier requests.
-
-
+  strong: gemini/gemini-3.5-flash-lite
+  # Both tiers default to Flash-Lite.
   details_tier: cheap
   planner_tier: cheap
-  # Cheap tier avoids scarce, slower requests.
-
   educator_tier: cheap
   reviewer_tier: strong
   allowed:
@@ -48,7 +11,7 @@ gemini:
     - {model: gemini/gemini-helium, cost_hint: balanced, label: "Gemini Helium", thinking: true, note: "Google's newer model. A free key allows about 20 requests a day."}
     - {model: gemini/gemini-3.6-flash, cost_hint: balanced, label: "Gemini 3.6 Flash", thinking: true, note: "Slower on the free tier (half a minute or more) and limited to a small number of requests a day."}
     - {model: gemini/gemini-3.8-flash, cost_hint: balanced, label: "Gemini 3.8 Flash", thinking: true, note: "Often gave no answer to large requests on the free tier when we tried it."}
-    # Previous defaults stay available for saved choices.
+    # Older models stay available for saved choices.
     - {model: gemini/gemini-flash-lite-latest, cost_hint: cheapest, label: "Gemini Flash-Lite (fast)", thinking: false, note: "Fast: usually answers in a second or two."}
     - {model: gemini/gemini-3.5-flash, cost_hint: balanced, label: "Gemini 3.5 Flash", thinking: true, note: "Slower on the free tier (30 seconds to two minutes) and limited to a small number of requests a day."}
     - {model: gemini/gemini-flash-latest, cost_hint: balanced, label: "Gemini Flash (latest alias)", thinking: true, note: "Often slow (about a minute) or busy on the free tier."}
@@ -66,10 +29,7 @@ anthropic:
     - {model: anthropic/claude-opus-5-5, cost_hint: most expensive, label: "Claude Opus 5.5 (most capable, costs most)", thinking: true, note: ""}
 
 openai:
-
   # Mock-tested only; no live key was used.
-
-
   live_verified: false
   cheap: openai/gpt-5.6-luna
   strong: openai/gpt-5.6-terra

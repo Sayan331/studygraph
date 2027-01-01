@@ -21,7 +21,7 @@ from scripts import frozen_eval_run as run
 from scripts.eval_core import Gold
 from tests.fakes_planner import FakeModel
 
-STRONG = gateway.resolve_model("gemini", "strong")
+STRONG = gateway.GEMINI_HELIUM
 LIGHT = gateway.resolve_model("gemini", "cheap")
 SITES = {"answers.example"}
 BLOCKED_URL = "https://www.answers.example/syllabus"
@@ -162,7 +162,7 @@ def test_a_strong_step_answered_by_the_light_model_is_seen_in_the_log():
 
 
 @pytest.mark.parametrize("planner", core.PLANNERS)
-def test_a_run_finishes_without_the_database_and_without_the_blocked_pages(tmp_path, planner):
+def test_a_run_finishes_without_the_database_and_without_the_blocked_pages(tmp_path, planner, helium):
     world = World(tmp_path)
     real_repo, real_request = runner.repo, gateway._request
     assert world.sit(f"os-{planner}-1") == (core.FINISHED, "")
@@ -179,7 +179,7 @@ def test_a_run_finishes_without_the_database_and_without_the_blocked_pages(tmp_p
 
 
 @pytest.mark.parametrize("planner", core.PLANNERS)
-def test_the_real_search_class_works_while_transcript_credits_are_refused(tmp_path, planner):
+def test_the_real_search_class_works_while_transcript_credits_are_refused(tmp_path, planner, helium):
     sent = []
 
     def answer(request):
@@ -197,7 +197,7 @@ def test_the_real_search_class_works_while_transcript_credits_are_refused(tmp_pa
 
 @pytest.mark.parametrize("planner", core.PLANNERS)
 @pytest.mark.parametrize("how", ["daily limit", "killed"])
-def test_a_run_stopped_at_any_request_goes_on_without_asking_anything_twice(tmp_path, planner, how):
+def test_a_run_stopped_at_any_request_goes_on_without_asking_anything_twice(tmp_path, planner, how, helium):
     run_id = f"os-{planner}-1"
     whole = World(tmp_path / "whole")
     whole.sit(run_id)
@@ -220,7 +220,7 @@ def test_a_run_stopped_at_any_request_goes_on_without_asking_anything_twice(tmp_
         assert world.state["tavily_used"] == 2 and len(world.search.queries) == 2
 
 
-def test_a_wrong_answer_is_replayed_with_its_repair(tmp_path):
+def test_a_wrong_answer_is_replayed_with_its_repair(tmp_path, helium):
     whole = World(tmp_path)
     asked = {"links": 0}
 
@@ -241,7 +241,7 @@ def test_a_wrong_answer_is_replayed_with_its_repair(tmp_path):
 
 @pytest.mark.parametrize("run_id,step,error", [("os-old-1", "ConceptOutline", busy()), ("os-new-1", "AreaList", busy()),
                                                ("os-new-1", "Editor", LLMError("slow", "timeout"))])
-def test_a_strong_step_with_no_answer_spoils_the_try_and_the_light_model_is_not_asked(tmp_path, run_id, step, error):
+def test_a_strong_step_with_no_answer_spoils_the_try_and_the_light_model_is_not_asked(tmp_path, run_id, step, error, helium):
     world = World(tmp_path)
     world.fail = lambda model, asked, _n: error if model == STRONG and asked == step else None
     assert world.sit(run_id)[0] == core.FELL_BACK
@@ -249,7 +249,7 @@ def test_a_strong_step_with_no_answer_spoils_the_try_and_the_light_model_is_not_
     assert not core.strong_step_answered_by_another(world.log(run_id), STRONG)
 
 
-def test_a_dropped_connection_at_a_strong_step_is_a_pause_not_a_fall_back(tmp_path):
+def test_a_dropped_connection_at_a_strong_step_is_a_pause_not_a_fall_back(tmp_path, helium):
     for run_id, step in (("os-old-1", "ConceptOutline"), ("os-new-1", "AreaList")):
         world = World(tmp_path / run_id)
         world.fail = lambda model, _s, _n: LLMError("down", "connection") if model == STRONG else None
@@ -257,7 +257,7 @@ def test_a_dropped_connection_at_a_strong_step_is_a_pause_not_a_fall_back(tmp_pa
         assert (LIGHT, step) not in world.tried
 
 
-def test_a_daily_limit_of_the_strong_model_pauses_and_is_no_try_lost(tmp_path):
+def test_a_daily_limit_of_the_strong_model_pauses_and_is_no_try_lost(tmp_path, helium):
     world = World(tmp_path)
     world.fail = lambda model, _s, _n: daily() if model == STRONG else None
     assert world.sit("os-new-1") == (core.PAUSED, "daily_limit")
@@ -279,7 +279,7 @@ def test_the_daily_limit_is_read_from_the_providers_words(tmp_path, monkeypatch)
     assert calls == [LIGHT] and litellm.acompletion is provider
 
 
-def test_three_fallen_tries_stop_everything_until_a_person_decides(tmp_path):
+def test_three_fallen_tries_stop_everything_until_a_person_decides(tmp_path, helium):
     world = World(tmp_path)
     world.fail = lambda model, _s, _n: busy() if model == STRONG else None
     for number in (1, 2, 3):
@@ -292,7 +292,7 @@ def test_three_fallen_tries_stop_everything_until_a_person_decides(tmp_path):
 
 
 
-def test_a_run_the_app_would_fail_counts_as_unfinished_and_is_not_repeated(tmp_path):
+def test_a_run_the_app_would_fail_counts_as_unfinished_and_is_not_repeated(tmp_path, helium):
     world = World(tmp_path)
     world.fail = lambda _m, step, _n: busy() if step == "ModuleDetails" else None
     assert world.next() == core.UNFINISHED
@@ -301,7 +301,7 @@ def test_a_run_the_app_would_fail_counts_as_unfinished_and_is_not_repeated(tmp_p
     assert [t["status"] for t in world.state["runs"]["os-old-1"]["tries"]] == [core.UNFINISHED]
 
 
-def test_the_time_limit_is_counted_over_all_sittings(tmp_path):
+def test_the_time_limit_is_counted_over_all_sittings(tmp_path, helium):
     world = World(tmp_path)
     world.state["runs"]["os-old-1"] = {"tries": [{"n": 1, "seconds": run.DEADLINES["old"], "sittings": 1, "status": core.PAUSED,
                                                   "reason": "daily_limit"}]}
@@ -390,7 +390,7 @@ def frozen(tmp_path, monkeypatch):
     return main, copy, out, lambda: tool.guard(out, root=copy, gold_dir=gold)
 
 
-def test_the_record_is_made_only_in_a_proper_copy(tmp_path, monkeypatch):
+def test_the_record_is_made_only_in_a_proper_copy(tmp_path, monkeypatch, helium):
     main, copy = repository(tmp_path, monkeypatch)
     out, gold = tmp_path / "out", copy / "evals" / "gold"
 
@@ -480,7 +480,7 @@ def test_work_in_the_main_folder_is_not_seen_and_every_change_in_the_copy_is(tmp
     assert check() == ["the copy cannot be checked (Refused)"]
 
 
-def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_in_the_copy_does(tmp_path, monkeypatch):
+def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_in_the_copy_does(tmp_path, monkeypatch, helium):
     main, copy, out, check = frozen(tmp_path, monkeypatch)
     for name in ("DATABASE_URL", "SUPABASE_URL"):
         monkeypatch.delenv(name, raising=False)
@@ -518,7 +518,7 @@ def test_a_commit_in_the_main_folder_does_not_stop_a_running_test_and_a_change_i
     assert [step for _, step in world.sent].count("LearnerProfile") == 1
 
 
-def test_a_change_during_the_last_request_or_before_a_search_is_not_accepted(tmp_path):
+def test_a_change_during_the_last_request_or_before_a_search_is_not_accepted(tmp_path, helium):
     whole = World(tmp_path / "whole")
     whole.sit("os-old-1")
     last = len(whole.tried)
@@ -654,7 +654,7 @@ def reply(packet_text: str, key: dict, *, off: str = "NONE", first: str | None =
     return "\n".join(lines + ["PART 2", off, "PART 3", "A1,A2"])
 
 
-def test_a_whole_rehearsal_from_the_first_run_to_the_report(tmp_path):
+def test_a_whole_rehearsal_from_the_first_run_to_the_report(tmp_path, helium):
     world = World(tmp_path / "out")
     gold = gold_folder(tmp_path / "gold")
     with pytest.raises(SystemExit, match="Not all 12"):

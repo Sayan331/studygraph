@@ -148,7 +148,7 @@ class _Build:
                 ranked = rules.topic_priorities(order, {c.slug: c.market_weight for c in outline.concepts},
                                                 get_limits().planner.must_know_share)
                 priorities = {s: (p, None) for s, p in ranked.items()}
-                basic = area_planner.is_light(self.provider, calls[-1].model)
+                basic = area_planner.is_basic(self.provider, calls[-1].model)
             found = {"outline": outline.model_dump(mode="json"), "order": order, "priorities": priorities}
             await self.write(stages_repo.set_stage, self.roadmap_id, slug, patch=found, basic=basic)
             plan = plan | found
@@ -160,7 +160,7 @@ class _Build:
         if strong_models == {gateway.GEMINI_HELIUM}:
             strong_models.add(gateway.GEMINI_HELIUM_BACKUP)
         quota_models = {r.model for r in self.records[first_record:] if r.error_kind == "quota_exhausted"}
-        self.strong_spent = not self.light and strong_models <= quota_models
+        self.strong_spent = not self.light and not gateway.same_model(self.provider) and strong_models <= quota_models
 
         shared = plan.get("shared")
         if shared is None:
