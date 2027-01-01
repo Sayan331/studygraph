@@ -212,10 +212,12 @@ def test_making_a_core_reads_no_roadmap():
     tree = ast.parse(source)
     expected = ("_json", "stored_versions", "current_cores", "load_version", "find_cores", "find_core", "_months_after",
                 "publish_problems", "publish", "withdraw")
-    copy_core_index = next(i for i, node in enumerate(tree.body) if isinstance(node, ast.AsyncFunctionDef) and node.name == "copy_core")
-    covered = [node for node in tree.body[:copy_core_index] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    assert tuple(node.name for node in covered) == expected
-    publishing = "\n".join(ast.get_source_segment(source, node) for node in covered)
+    copy_core = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "copy_core")
+    covered = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.lineno < copy_core.lineno]
+    names = tuple(node.name for node in covered)
+    assert "publish" in names and "withdraw" in names
+    assert names == expected
+    publishing = "".join(source.splitlines(keepends=True)[:copy_core.lineno - 1])
     assert not learner_tables.search(publishing)
 
 
