@@ -9,6 +9,7 @@ from app.agents import area_planner
 from app.agents.planner_prompts import system_prompt
 from app.api import roadmaps
 from app.llm import gateway
+from app.settings import get_settings
 from app.llm.prompts import load_prompt
 from app.limits import get_limits
 from app.pipeline import runner
@@ -311,7 +312,8 @@ def test_each_step_uses_its_model_and_thinks_only_where_it_should(monkeypatch, p
     assert db.plan["result"]["basic"] is False
 
 
-def test_gemini_defaults_use_only_the_light_path_for_areas_and_editor(monkeypatch, caplog):
+def test_gemini_defaults_with_the_new_planner_use_only_the_light_path(monkeypatch, caplog):
+    monkeypatch.setattr(get_settings(), "new_planner", True)
     db, model = make(monkeypatch)
     caplog.set_level("INFO", logger="studygraph.planner")
     db.run()

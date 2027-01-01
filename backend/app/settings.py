@@ -2,7 +2,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -89,3 +89,11 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def new_planner_on() -> bool:
+    """Read the planner switch. Off where the app's settings are absent, as in an offline tool."""
+    try:
+        return get_settings().new_planner
+    except ValidationError:
+        return False

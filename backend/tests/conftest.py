@@ -24,7 +24,18 @@ def quota_admits_everyone(monkeypatch):
 
 @pytest.fixture
 def helium(monkeypatch):
-    monkeypatch.setitem(gateway.load_models()["gemini"], "strong", gateway.GEMINI_HELIUM)
+    _gemini_strong(monkeypatch, gateway.GEMINI_HELIUM)
+
+
+@pytest.fixture
+def same_tiers(monkeypatch):
+    _gemini_strong(monkeypatch, gateway.load_models()["gemini"]["cheap"])
+
+
+def _gemini_strong(monkeypatch, model):
+    """Name one strong model for Gemini, whatever the planner switch says."""
+    config = {k: v for k, v in gateway.load_models()["gemini"].items() if k != "strong_new_planner"}
+    monkeypatch.setitem(gateway.load_models(), "gemini", config | {"strong": model})
 
 
 @pytest.fixture

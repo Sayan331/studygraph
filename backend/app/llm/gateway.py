@@ -13,6 +13,8 @@ import httpx
 import litellm
 import yaml
 
+from app.settings import new_planner_on
+
 Tier = Literal["cheap", "strong"]
 Thinking = Literal["low", "medium", "high"]
 Patience = Literal["interactive", "background", "once", "strong_step"]
@@ -193,9 +195,16 @@ def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str
     chosen = llm_overrides.get()
     if chosen is not None and (chosen.cheap_model if tier == "cheap" else chosen.strong_model):
         return (chosen.cheap_model if tier == "cheap" else chosen.strong_model)  # type: ignore[return-value]
+    return default_model(provider, tier)
+
+
+def default_model(provider: str, tier: Tier) -> str:
+    """Return the configured default. The area-by-area planner may name its own strong model."""
     models = load_models()
     if provider not in models:
         raise LLMError(f"Provider '{provider}' is not configured yet.", "not_found")
+    if tier == "strong" and new_planner_on():
+        return models[provider].get("strong_new_planner", models[provider]["strong"])
     return models[provider][tier]
 
 

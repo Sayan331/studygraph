@@ -1,7 +1,7 @@
 gemini:
   cheap: gemini/gemini-3.5-flash-lite
-  strong: gemini/gemini-3.5-flash-lite
-  # Both tiers default to Flash-Lite.
+  strong: gemini/gemini-3.6-flash
+  strong_new_planner: gemini/gemini-3.5-flash-lite
   details_tier: cheap
   planner_tier: cheap
   educator_tier: cheap

@@ -499,7 +499,7 @@ def test_both_strong_models_daily_limits_pause_before_the_next_subject(store, mo
     assert [s["basic"] for s in plan_of(store)["subjects"]] == [True, True, True]
 
 
-def test_gemini_default_daily_limit_pauses_for_quota(store, model):  # noqa: F811
+def test_matching_tiers_daily_limit_pauses_for_quota(store, model, same_tiers):  # noqa: F811
     fail_when(model, '<topics>["Databases"]', "quota_exhausted")
     plain(store, model, "Python", "Databases", "Git")
     assert store.states() == {"python": "ready", "databases": "paused", "git": "paused"}
@@ -507,7 +507,7 @@ def test_gemini_default_daily_limit_pauses_for_quota(store, model):  # noqa: F81
     assert [r["model"] for r in model.requests if r["step"] == "ConceptOutline"] == [resolve_model("gemini", "cheap")] * 2
 
 
-def test_one_quota_error_in_a_finished_subject_does_not_pause_the_next(store, model):  # noqa: F811
+def test_one_quota_error_in_a_finished_subject_does_not_pause_the_next(store, model, same_tiers):  # noqa: F811
     def record_limit(_number):
         request = model.requests[-1]
         if request["step"] == "ConceptOutline" and '<topics>["Python"]' in request["user"]:

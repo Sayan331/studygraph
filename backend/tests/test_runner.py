@@ -145,7 +145,7 @@ def test_gemini_3_6_backup_counts_as_strong(helium):
 
 
 @pytest.mark.parametrize("choice", [None, gateway.GEMINI_HELIUM])
-def test_matching_tiers_count_every_call_as_cheap(choice):
+def test_matching_tiers_count_every_call_as_cheap(choice, same_tiers):
     token = gateway.llm_overrides.set(gateway.LLMOverrides(cheap_model=choice, strong_model=choice))
     try:
         model = resolve_model("gemini", "strong")

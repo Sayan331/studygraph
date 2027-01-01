@@ -80,7 +80,7 @@ def test_quota_exhausted_triggers_cheap_fallback(monkeypatch):
     assert result.fallback_used and seen == [gateway.GEMINI_HELIUM_BACKUP, gateway.load_models()["gemini"]["cheap"]]
 
 
-def test_matching_tiers_stop_after_the_normal_retries(monkeypatch):
+def test_matching_tiers_stop_after_the_normal_retries(monkeypatch, same_tiers):
     seen = []
 
     async def request(**call):

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.api import models as models_api
 from app.llm import gateway
+from app.settings import get_settings
 
 HINTS = {"cheapest", "low cost", "balanced", "high cost", "most expensive"}
 PROVIDERS = ["gemini", "anthropic", "openai"]
@@ -22,13 +23,33 @@ def test_all_three_providers_are_configured_with_a_cheap_and_a_strong_default():
         assert cfg(p)["cheap"].startswith(p + "/") and cfg(p)["strong"].startswith(p + "/")
     for p in ("anthropic", "openai"):
         assert cfg(p)["cheap"] != cfg(p)["strong"]
-    assert cfg("gemini")["strong"] == "gemini/gemini-3.5-flash-lite"
+    assert cfg("gemini")["strong"] == "gemini/gemini-3.6-flash"
+    assert cfg("gemini")["strong_new_planner"] == "gemini/gemini-3.5-flash-lite"
     assert cfg("gemini")["cheap"] == "gemini/gemini-3.5-flash-lite"
 
 
 def test_gemini_helium_is_listed_and_gemini_3_6_flash_stays_selectable():
     allowed = {entry["model"] for entry in cfg("gemini")["allowed"]}
     assert "gemini/gemini-helium" in allowed and "gemini/gemini-3.6-flash" in allowed
+
+
+@pytest.mark.parametrize("new_planner,strong", [(False, "gemini/gemini-3.6-flash"), (True, "gemini/gemini-3.5-flash-lite")])
+def test_the_gemini_strong_default_follows_the_planner_switch(monkeypatch, client, new_planner, strong):
+    monkeypatch.setattr(get_settings(), "new_planner", new_planner)
+    seen = []
+
+    async def fake(**kw):
+        seen.append(kw["model"])
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"), finish_reason="stop")],
+                               usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, completion_tokens_details=None))
+    monkeypatch.setattr(gateway.litellm, "acompletion", fake)
+    asyncio.run(gateway.complete(provider="gemini", api_key="k", tier="strong", messages=[{"role": "user", "content": "hi"}]))
+    assert seen == [strong]
+    assert client.get("/models").json()["providers"]["gemini"]["default_strong"] == strong
+    assert gateway.same_model("gemini") is new_planner
+    assert gateway.resolve_model("gemini", "cheap") == "gemini/gemini-3.5-flash-lite"
+    for other in ("anthropic", "openai"):
+        assert gateway.resolve_model(other, "strong") == cfg(other)["strong"]
 
 
 def test_every_allowed_model_has_a_known_cost_hint_and_the_defaults_are_allowed():
@@ -44,10 +65,7 @@ def test_the_cheapest_hint_is_on_the_cheap_default_and_the_expensive_one_is_neve
     for p in PROVIDERS:
         by = {e["model"]: e["cost_hint"] for e in cfg(p)["allowed"]}
         assert by[cfg(p)["cheap"]] == "cheapest"
-        if p == "gemini":
-            assert by[cfg(p)["strong"]] == "cheapest"
-        else:
-            assert by[cfg(p)["strong"]] in {"balanced", "high cost"}
+        assert by[cfg(p)["strong"]] in {"balanced", "high cost"}
         assert "most expensive" in by.values() or p == "gemini"
 
 

@@ -47,7 +47,7 @@ def _options(provider: str) -> list[ModelOption]:
 @router.get("", response_model=ModelsView, dependencies=[Depends(rate_limit("public"))])
 async def list_models() -> ModelsView:
     """Every configured provider with its default models and the models a learner may pick instead."""
-    providers = {name: ProviderModels(default_cheap=cfg["cheap"], default_strong=cfg["strong"], live_verified=cfg.get("live_verified", True) is not False, models=_options(name))
+    providers = {name: ProviderModels(default_cheap=cfg["cheap"], default_strong=gateway.default_model(name, "strong"), live_verified=cfg.get("live_verified", True) is not False, models=_options(name))
                  for name, cfg in load_models().items() if isinstance(cfg, dict) and "cheap" in cfg and "strong" in cfg}
     return ModelsView(providers=providers, thinking_levels=THINKING_LEVELS)
 
