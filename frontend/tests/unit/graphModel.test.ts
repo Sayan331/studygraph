@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import roadmapJson from "../../lib/sample/roadmap.json";
-import pathJson from "../../lib/sample/path.json";
+import { publicPath } from "../samplePath";
 import { chainOf, conceptStatus, drawnEdges, layoutGraph, neighbours, wrapTitle } from "@/lib/graphModel";
 import { pathView, roadmapView } from "@/lib/schemas";
 
 const roadmap = roadmapView.parse(roadmapJson);
-const path = pathView.parse(pathJson);
+const path = pathView.parse(publicPath);
 const layout = layoutGraph(roadmap);
 
 describe("layoutGraph", () => {
@@ -95,15 +95,12 @@ describe("chainOf", () => {
 });
 
 describe("conceptStatus", () => {
-  const byStatus = (s: string) => path.steps.filter((p) => conceptStatus(p) === s).length;
-  it("tells video, article, note apart on real data", () => {
-    expect(byStatus("video")).toBe(19);
-    expect(byStatus("article")).toBe(7);
-    expect(byStatus("note")).toBe(0);
-  });
-  it("calls a step with only a written note a note (the sample has none, so one is made here)", () => {
-    const step = path.steps.find((s) => s.segments.length === 0)!;
-    expect(conceptStatus({ segments: [], fallback: [{ ...step.fallback[0]!, kind: "note" }] })).toBe("note");
+  it("distinguishes videos, articles and notes", () => {
+    const step = path.steps.find((s) => s.segments.length > 0)!;
+    const article = { kind: "article" as const, title: "Example", url: "", domain: "", section: "", summary: "" };
+    expect(conceptStatus(step)).toBe("video");
+    expect(conceptStatus({ segments: [], fallback: [article] })).toBe("article");
+    expect(conceptStatus({ segments: [], fallback: [{ ...article, kind: "note" }] })).toBe("note");
   });
   it("is pending when there is no step for the concept yet", () => {
     expect(conceptStatus(undefined)).toBe("pending");

@@ -7,7 +7,8 @@ import { GraphView } from "../graph/GraphView";
 import { Reveal } from "./Reveal";
 import { useAuth } from "@/lib/authStore";
 import { shortTitle } from "@/lib/curated";
-import { heroPicture, sampleRoadmap, samplePath } from "@/lib/landing";
+import { heroPicture, sampleRoadmap } from "@/lib/landing";
+import { useSamplePath } from "@/lib/useSamplePath";
 import { useMounted } from "@/lib/useMounted";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
@@ -15,6 +16,7 @@ import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
 const noop = () => {};
 
 export function Hero() {
+  const path = useSamplePath();
   const ready = useMounted();
   const phone = useMediaQuery(PHONE_QUERY);
   const pic = heroPicture(phone === true);
@@ -55,7 +57,7 @@ export function Hero() {
                 <span className="ml-2 truncate">Sample roadmap · <span className="capitalize">{sampleRoadmap.title}</span></span>
               </div>
               <div className="h-[250px] overflow-hidden rounded-[22px] bg-bg sm:h-[380px] lg:h-[420px]">
-                {ready && phone !== null ? <ReactFlowProvider><GraphView roadmap={pic.roadmap} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
+                {ready && phone !== null ? <ReactFlowProvider><GraphView roadmap={pic.roadmap} steps={path.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
                   readOnly={{ highlight: pic.highlight, fitSlugs: pic.fit, padding: 0.04, shrink: 0.94, maxZoom: 1.4 }} /></ReactFlowProvider>
                   : <div className="grid h-full place-items-center text-sm text-muted" role="status">Loading the sample graph…</div>}
               </div>

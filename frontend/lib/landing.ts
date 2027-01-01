@@ -61,7 +61,8 @@ export function segmentStats(steps: PathStep[]): SegmentStats {
     for (const g of s.segments) ranges.set(g.youtube_id, [...(ranges.get(g.youtube_id) ?? []), [g.start_s, g.end_s]]);
   }
   const segment = [...ranges.values()].reduce((sum, r) => sum + coveredSeconds(r), 0);
-  const full = [...ranges.keys()].reduce((sum, id) => sum + (videos.get(id) ?? 0), 0);
+  const durations = [...ranges.keys()].map((id) => videos.get(id) ?? 0);
+  const full = durations.every((duration) => duration > 0) ? durations.reduce((sum, duration) => sum + duration, 0) : 0;
   return { concepts, videos: ranges.size, segmentMinutes: Math.round(segment / 60), videoMinutes: Math.round(full / 60), percent: full > 0 ? Math.round((segment / full) * 100) : 0 };
 }
 

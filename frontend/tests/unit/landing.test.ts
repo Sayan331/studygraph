@@ -1,16 +1,26 @@
 import { describe, expect, it } from "vitest";
+import { publicPath } from "../samplePath";
+import { pathView } from "@/lib/schemas";
 import { chainOf } from "@/lib/graphModel";
 import { featuredModule, featuredSlugs, HERO_CONCEPT, hoursMinutes, orderCheck, sampleRoadmap, samplePath, segmentStats, subRoadmap } from "@/lib/landing";
 
 describe("landing numbers", () => {
   it("derives the segment-versus-video figures from the sample and they are sane", () => {
-    const s = segmentStats(samplePath.steps);
-    expect(s.concepts).toBe(19);
-    expect([s.videos, s.segmentMinutes, s.videoMinutes, s.percent]).toEqual([10, 81, 657, 12]);
+    const s = segmentStats(pathView.parse(publicPath).steps);
+    expect(s.concepts).toBe(1);
+    expect([s.videos, s.segmentMinutes, s.videoMinutes, s.percent]).toEqual([1, 1, 5, 20]);
     expect(s.segmentMinutes).toBeGreaterThan(0);
     expect(s.segmentMinutes).toBeLessThan(s.videoMinutes);
     expect(s.percent).toBeGreaterThan(0);
     expect(s.percent).toBeLessThan(100);
+  });
+  it("omits the percentage when a video duration is missing", () => {
+    const path = pathView.parse(publicPath);
+    const step = path.steps.find((s) => s.segments.length > 0)!;
+    expect(segmentStats([{ ...step, videos: {} }]).percent).toBe(0);
+  });
+  it("has no video measurements in the bundled path", () => {
+    expect(segmentStats(samplePath.steps)).toEqual({ concepts: 0, videos: 0, segmentMinutes: 0, videoMinutes: 0, percent: 0 });
   });
   it("checks every prerequisite link against the study order, and notices a wrong one", () => {
     expect(orderCheck()).toEqual({ links: 31, broken: 0 });

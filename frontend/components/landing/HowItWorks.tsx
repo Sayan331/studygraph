@@ -6,6 +6,7 @@ import { GraphView } from "../graph/GraphView";
 import { Reveal } from "./Reveal";
 import { clock } from "@/lib/format";
 import { featuredModule, sampleRoadmap, samplePath, subRoadmap } from "@/lib/landing";
+import { useSamplePath } from "@/lib/useSamplePath";
 import { useMounted } from "@/lib/useMounted";
 
 const noop = () => {};
@@ -26,11 +27,13 @@ export function HowItWorks() {
   const [done, setDone] = useState(true);
   const sub = subRoadmap(sampleRoadmap, [featuredModule().id]);
   const tokens = samplePath.steps.find((s) => s.concept_slug === "nlp-llm-foundations.text-preprocessing")!;
-  const primary = tokens.segments.find((g) => g.role === "primary")!;
-  const video = tokens.videos[primary.youtube_id]!;
-  const duration = video.duration_s ?? primary.end_s;
-  const pct = ((primary.end_s - primary.start_s) / duration) * 100;
+  const path = useSamplePath();
+  const live = path.steps.find((s) => s.concept_slug === tokens.concept_slug);
+  const primary = live?.segments.find((g) => g.role === "primary");
+  const video = primary && live?.videos[primary.youtube_id];
+  const duration = video?.duration_s ?? 0;
   const second = samplePath.steps.find((s) => s.position === tokens.position + 1)!;
+  const timing = path.steps.find((s) => s.concept_slug === second.concept_slug);
   const field = "rounded-xl border-[0.8px] border-black/10 bg-white px-3.5 py-2.5 text-ink";
 
   return (
@@ -54,27 +57,44 @@ export function HowItWorks() {
           </Card>
           <Card n={2} title="We map the concepts" text="An interview-ready graph of what to learn, with prerequisites, so nothing comes too early." className="lg:col-span-7" delay={0.06}>
             <div className="h-56 overflow-hidden rounded-[18px] bg-bg sm:h-60">
-              {mounted ? <ReactFlowProvider><GraphView roadmap={sub} steps={samplePath.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
+              {mounted ? <ReactFlowProvider><GraphView roadmap={sub} steps={path.steps} selected={null} onSelect={noop} onPrepareModule={noop} phone={false}
                 readOnly={{ highlight: "nlp-llm-foundations.word-embeddings", fitSlugs: [`lane-${featuredModule().id}`], padding: 0.04, maxZoom: 1 }} /></ReactFlowProvider> : null}
             </div>
           </Card>
           <Card n={3} title="We find the exact minutes" text="Not the whole video: the part that teaches this concept, linked to the second it starts." className="lg:col-span-7">
-            <div className="rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
-              <div className="flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-white"><Play size={16} aria-hidden /></span>
-                <div className="min-w-0"><p className="font-medium leading-snug">{video.title}</p><p className="text-sm text-[#6b6e7d]">{video.channel_title} · {clock(primary.start_s)}–{clock(primary.end_s)}</p></div>
+            <div className="grid rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
+              <div className={`col-start-1 row-start-1 min-h-36 ${video ? "invisible" : ""}`}>
+                <p className="font-medium">{tokens.concept_title}</p>
+                <p className="mt-2 text-sm text-[#6b6e7d]">{tokens.why_next}</p>
               </div>
-              <div className="mt-5" role="img" aria-label={`The segment is ${clock(primary.end_s - primary.start_s)} of a ${clock(duration)} video`}>
-                <div className="relative h-2 rounded-full bg-[#ebe9f2]"><div className="absolute left-0 top-0 h-full rounded-full bg-accent" style={{ width: `${Math.max(pct, 1.5)}%` }} /></div>
-                <div className="mt-2 flex justify-between text-xs text-[#6b6e7d]"><span>{clock(primary.start_s)}</span><span>{clock(duration)}</span></div>
-              </div>
+              {primary && video ? (
+                <div className="col-start-1 row-start-1 min-w-0">
+                  <div className="flex items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-white"><Play size={16} aria-hidden /></span>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 font-medium leading-snug wrap-anywhere" title={video.title}>{video.title}</p>
+                      <p className="text-sm text-[#6b6e7d]">
+                        <span className="block truncate sm:inline-block sm:max-w-[60%] sm:align-bottom" title={video.channel_title}>{video.channel_title}</span>
+                        <span className="hidden sm:inline"> · </span>{clock(primary.start_s)}–{clock(primary.end_s)}
+                      </p>
+                    </div>
+                  </div>
+                  {duration > 0 && <div className="mt-5" role="img" aria-label={`The segment is ${clock(primary.end_s - primary.start_s)} of a ${clock(duration)} video`}>
+                    <div className="relative h-2 rounded-full bg-[#ebe9f2]"><div className="absolute left-0 top-0 h-full rounded-full bg-accent" style={{ width: `${Math.max((primary.end_s - primary.start_s) / duration * 100, 1.5)}%` }} /></div>
+                    <div className="mt-2 flex justify-between text-xs text-[#6b6e7d]"><span>{clock(primary.start_s)}</span><span>{clock(duration)}</span></div>
+                  </div>}
+                </div>
+              ) : null}
             </div>
           </Card>
           <Card n={4} title="You follow the path" text="Concepts in study order with the time each needs. Tick them off as you go." className="lg:col-span-5" delay={0.06}>
             <div className="rounded-[18px] border-[0.8px] border-black/10 bg-white p-5">
               <div className="flex items-center gap-3">
                 <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/70 text-sm font-medium">{second.position}</span>
-                <div className="min-w-0 flex-1"><p className="font-medium leading-tight">{second.concept_title}</p><p className="text-xs text-[#6b6e7d]">{second.time_label} · {Math.round(second.watch_minutes)} min of video</p></div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium leading-tight">{second.concept_title}</p>
+                  <p className="min-h-12 text-xs text-[#6b6e7d] sm:min-h-8">{timing?.time_label || second.level}{timing && timing.watch_minutes > 0 && ` · ${Math.round(timing.watch_minutes)} min of video`}</p>
+                </div>
                 <button type="button" role="checkbox" aria-checked={done} onClick={() => setDone(!done)} aria-label={`Mark ${second.concept_title} as done (demo)`}
                   className={`grid size-7 place-items-center rounded-lg border-[1.5px] transition-colors ${done ? "border-accent bg-accent text-white" : "border-ink/30 bg-white"}`}>{done && <Check size={16} aria-hidden />}</button>
               </div>

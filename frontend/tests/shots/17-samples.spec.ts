@@ -36,6 +36,8 @@ const shot = async (page: Page, name: string, fullPage = false) => { await page.
 const title = (page: Page) => page.getByRole("heading", { level: 1, name: "Sample roadmaps" });
 const curatedCard = (page: Page) => page.getByRole("article", { name: NAME });
 const ragCard = (page: Page) => page.getByRole("article", { name: "RAG" });
+const moduleNames = [...sample.modules].sort((a, b) => a.position - b.position).map((m) => m.title);
+const ragModules = (page: Page) => ragCard(page).locator('ol[aria-label="Modules"]');
 const back = (page: Page, size: string) => page.getByRole("link", { name: size === "phone" ? "Samples" : "Sample roadmaps", exact: true }).last();
 
 async function byAppMenu(page: Page, size: string) {
@@ -85,13 +87,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(ragCard(page)).toContainText(`${sample.concepts.length} concepts in ${sample.modules.length} modules`);
       const [a, b] = [(await curatedCard(page).boundingBox())!, (await ragCard(page).boundingBox())!];
       expect(a.y).toBeLessThan(b.y);
-      expect(a.height).toBeGreaterThan(b.height);
-      const names = [...sample.modules].sort((x: { position: number }, y: { position: number }) => x.position - y.position).map((m: { title: string }) => m.title);
-      const modules = ragCard(page).locator('ol[aria-label="Modules"]');
-      await expect(modules.locator("li > span:first-child")).toHaveText(names.map((_: string, i: number) => String(i + 1)));
-      await expect(modules.locator("li > span:last-child")).toHaveText(names);
-      await expect(modules).toBeVisible({ visible: size === "laptop" });
-      for (const part of ["h2", "h2 + p", "ol", "li > span:first-child", "a", "a > span"]) {
+      if (size === "laptop") expect(a.height).toBeGreaterThan(b.height);
+      await expect(curatedCard(page).locator('ol[aria-label="Stages"]')).toBeVisible({ visible: size === "laptop" });
+      const modules = ragModules(page);
+      await expect(modules.locator("li > span:first-child")).toHaveText(moduleNames.map((_, i) => String(i + 1)));
+      await expect(modules.locator("li > span:last-child")).toHaveText(moduleNames);
+      await expect(modules).toBeVisible();
+      for (const part of ["h2", "h2 + p", "li > span:first-child", "a", "a > span"]) {
         const classes = async (card: ReturnType<typeof ragCard>) => card.locator(part).first().getAttribute("class");
         expect(await classes(ragCard(page)), part).toBe(await classes(curatedCard(page)));
       }
@@ -294,6 +296,19 @@ test("keyboard focus outlines each card's button and Enter opens the roadmap", a
   }
 });
 
+test("the six RAG modules stay visible while the curated roadmap is slow", async ({ page }) => {
+  await open(page, SIZES.phone, { overview: async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    await route.fulfill({ json: DATA.overview });
+  } });
+  await page.goto("/samples");
+  await expect(page.getByRole("status")).toBeVisible();
+  await expect(ragModules(page)).toBeVisible();
+  await expect(ragModules(page).locator("li > span:last-child")).toHaveText(moduleNames);
+  await expect(page.getByRole("status")).toHaveCount(0, { timeout: 9000 });
+  await expect(ragModules(page)).toBeVisible();
+});
+
 const PRIVATE: Record<string, (route: Route) => Promise<void>> = {
   "private (401)": (route) => route.fulfill({ status: 401, json: { detail: "Please sign in to open this roadmap." } }),
   "not found (404)": (route) => route.fulfill({ status: 404, json: { detail: "Roadmap not found." } }),
@@ -308,6 +323,8 @@ for (const [why, answer] of Object.entries(PRIVATE)) {
       await page.goto("/samples");
       await expect(ragCard(page)).toBeVisible();
       await expect(page.getByRole("status")).toHaveCount(0);
+      await expect(ragModules(page)).toBeVisible();
+      await expect(ragModules(page).locator("li > span:last-child")).toHaveText(moduleNames);
       const cards = page.getByRole("main").getByRole("article");
       await expect(cards).toHaveCount(1);
       await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);

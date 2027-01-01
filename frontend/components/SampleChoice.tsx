@@ -16,7 +16,7 @@ function ChoiceCard({ id, label, title, counts, listName, items, href, action }:
       <span className="pill">{label}</span>
       <h2 id={id} className="mt-6 break-words text-4xl leading-[1.1] tracking-[-0.04em] sm:text-6xl">{title}</h2>
       <p className="mt-4 text-lg text-muted sm:text-xl">{counts}</p>
-      <ol className="mt-8 hidden gap-x-8 gap-y-2 sm:grid sm:grid-cols-2" aria-label={listName}>
+      <ol className={`mt-8 gap-x-8 gap-y-2 sm:grid-cols-2 ${listName === "Modules" ? "grid" : "hidden sm:grid"}`} aria-label={listName}>
         {items.map((item, i) => (
           <li key={item.id} className="flex items-center gap-3 text-[15px]">
             <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border-2 text-[11px] font-bold" style={{ borderColor: moduleColor(i, 70) }}>{i + 1}</span>

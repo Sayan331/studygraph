@@ -9,19 +9,15 @@ describe("real API data", () => {
     expect(r.concepts).toHaveLength(26);
     expect(r.modules).toHaveLength(6);
   });
-  it("parses the sample path with video and article steps", () => {
+  it("keeps the local study order and concept names without video data", () => {
+    const r = roadmapView.parse(roadmapJson);
     const p = pathView.parse(pathJson);
-    expect(p.steps).toHaveLength(26);
-    expect(new Set(p.steps.flatMap((s) => s.fallback.map((f) => f.kind)))).toEqual(new Set(["article"]));
-    expect(p.steps.some((s) => s.segments.length > 0)).toBe(true);
-  });
-});
-
-describe("fixture freshness (22 Dec 2026 sample)", () => {
-  it("text cleaning and tokenization has Karpathy's tokenizer video as primary, as the live path does", () => {
-    const step = pathView.parse(pathJson).steps.find((s) => s.concept_slug === "nlp-llm-foundations.text-preprocessing")!;
-    const primary = step.segments.find((s) => s.role === "primary")!;
-    expect(step.concept_title).toBe("Text Cleaning and Tokenization Basics");
-    expect(step.videos[primary.youtube_id]?.channel_title).toBe("Andrej Karpathy");
+    expect(p.roadmap_id).toBe(r.id);
+    expect(p.steps.map((s) => s.concept_slug)).toEqual(r.study_order);
+    for (const step of p.steps) {
+      expect(step.concept_title).toBe(r.concepts.find((c) => c.slug === step.concept_slug)?.title);
+      expect(step).toMatchObject({ segments: [], videos: {}, watch_minutes: 0, time_note: "", time_label: "" });
+    }
+    expect(JSON.stringify(pathJson)).not.toMatch(/youtube|channel_title|duration_s|vetoed_segments/i);
   });
 });

@@ -66,6 +66,17 @@ export const getRoadmap = (id: string): Promise<RoadmapView> => request(`/roadma
 
 export const getPath = (id: string): Promise<PathView> => request(`/roadmaps/${id}/path`, pathView);
 
+export async function getPublicPath(id: string): Promise<PathView | null> {
+  try {
+    const response = await fetch(`${API_URL}/roadmaps/${id}/path`, { signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return null;
+    const path = pathView.parse(await response.json());
+    return path.roadmap_id === id ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getPublicRoadmap(id: string): Promise<CuratedOverview | null> {
   try {
     const response = await fetch(`${API_URL}/roadmaps/${id}/stages`, { signal: AbortSignal.timeout(6000) });

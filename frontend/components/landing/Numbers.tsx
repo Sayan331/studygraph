@@ -1,11 +1,17 @@
+"use client";
 import { Reveal } from "./Reveal";
-import { hoursMinutes, MEASURED, orderCheck, samplePath, segmentStats } from "@/lib/landing";
+import { hoursMinutes, MEASURED, orderCheck, sampleRoadmap, segmentStats } from "@/lib/landing";
+import { useSamplePath } from "@/lib/useSamplePath";
 
 export function Numbers() {
-  const s = segmentStats(samplePath.steps);
+  const s = segmentStats(useSamplePath().steps);
   const order = orderCheck();
+  const minutes = s.segmentMinutes === 1 ? "1 minute" : `${s.segmentMinutes} minutes`;
+  const concepts = s.concepts === 1 ? "1 concept" : `${s.concepts} concepts`;
+  const videos = s.videos === 1 ? "1 video" : `${s.videos} videos`;
   const cards = [
-    { big: `${s.percent}%`, label: "of the video is all you need to watch", text: `${s.segmentMinutes} minutes of video for ${s.concepts} concepts, cut from ${s.videos} videos that run ${hoursMinutes(s.videoMinutes)}.`, source: "Computed from the sample roadmap on this page." },
+    s.videoMinutes > 0 ? { big: `${s.percent}%`, label: "of the video is all you need to watch", text: `${minutes} of video for ${concepts}, cut from ${videos} totaling ${hoursMinutes(s.videoMinutes)}.`, source: "Computed from the sample roadmap on this page." }
+      : { big: `${sampleRoadmap.concepts.length}`, label: "concepts in the sample roadmap", text: `The study path covers ${sampleRoadmap.modules.length} modules from Python fundamentals to RAG evaluation.`, source: "Computed from the sample roadmap on this page." },
     { big: `${order.broken}`, label: `of ${order.links} prerequisite links out of order`, text: "So you never meet a topic before the ones it builds on. Code works out the study order, not a model.", source: "Checked on the sample roadmap on this page." },
     { big: `${MEASURED.agents.value}`, label: "specialist agents", text: "Each does one job, from profiling you to reviewing the finished path.", source: MEASURED.agents.source },
     { big: `${MEASURED.repeatCredits.value}`, label: "credits on a repeat run", text: "Transcripts are cached and shared, so rebuilding a path costs no transcript credits.", source: MEASURED.repeatCredits.source },
@@ -18,10 +24,10 @@ export function Numbers() {
       </Reveal>
       <div className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c, i) => (
-          <Reveal key={c.label} delay={i * 0.07} className="card flex flex-col p-7">
+          <Reveal key={i} delay={i * 0.07} className="card flex flex-col p-7">
             <p className="text-6xl font-normal tracking-[-0.05em]">{c.big}</p>
-            <h3 className="mt-10 text-xl tracking-[-0.02em]">{c.label}</h3>
-            <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted">{c.text}</p>
+            <h3 className="mt-10 min-h-14 text-xl tracking-[-0.02em] lg:min-h-21">{c.label}</h3>
+            <p className="mt-2 min-h-[5lh] flex-1 text-[15px] leading-relaxed text-muted sm:min-h-[4lh] lg:min-h-[5lh]">{c.text}</p>
             <p className="mt-6 border-t-[0.8px] border-line pt-4 text-xs leading-relaxed text-muted">Source: {c.source}</p>
           </Reveal>
         ))}
