@@ -9,6 +9,7 @@ from app.schemas.mapping import Segment
 from app.schemas.progress import ProgressSummary
 
 Role = Literal["primary", "follow_up"]
+GONE_KIND = "unavailable_video"
 
 
 class PathSegment(Segment):
@@ -57,6 +58,7 @@ class PathStepView(BaseModel):
     fallback: list[FallbackItem] = Field(default_factory=list)
     vetoed_segments: list[PathSegment] = Field(default_factory=list)
     videos: dict[str, VideoInfo] = Field(default_factory=dict)
+    unavailable_videos: int = 0
 
 
 class PathView(BaseModel):

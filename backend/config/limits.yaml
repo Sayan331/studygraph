@@ -2,6 +2,7 @@ youtube:
   daily_unit_cap: 8000
   channel_upload_cap: 150
   channel_refresh_days: 7
+  refresh_after_days: 20
   search_fallback_per_roadmap: 3
   search_daily_cap: 30
 

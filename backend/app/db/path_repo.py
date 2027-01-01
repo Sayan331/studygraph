@@ -12,7 +12,7 @@ from app.db.repo import prepared_sql
 from app.schemas.fallback import FallbackItem
 from app.schemas.graph import Depth
 from app.schemas.mapping import Segment
-from app.schemas.path import CuratedSegment, PathSegment, PathStepView, PathView, VideoInfo
+from app.schemas.path import GONE_KIND, CuratedSegment, PathSegment, PathStepView, PathView, VideoInfo
 from app.schemas.profile import LearnerProfile
 
 
@@ -90,9 +90,13 @@ async def load_videos(session: AsyncSession, youtube_ids: list[str]) -> dict[str
 async def save_steps(session: AsyncSession, roadmap_id: str, steps: list[SavedStep]) -> None:
     for step in steps:
         await session.execute(
-            text("""update path_steps set chosen_segments = cast(:s as jsonb), gap = :gap, why_next = :why, built_at = now()
+            text("""update path_steps set gap = :gap, why_next = :why, built_at = now(),
+                           chosen_segments = cast(:s as jsonb) || case when cast(:gap as boolean) then coalesce(
+                               (select jsonb_agg(e) from jsonb_array_elements(chosen_segments) e where e->>'kind' = :gone), cast('[]' as jsonb))
+                               else cast('[]' as jsonb) end
                     where roadmap_id = cast(:r as uuid) and concept_id = cast(:c as uuid)"""),
-            {"s": json.dumps([s.model_dump() for s in step.chosen] + [f.model_dump() for f in step.fallback]), "gap": step.gap, "why": step.why_next, "r": roadmap_id, "c": step.concept_id})
+            {"s": json.dumps([s.model_dump() for s in step.chosen] + [f.model_dump() for f in step.fallback]), "gap": step.gap,
+             "why": step.why_next, "r": roadmap_id, "c": step.concept_id, "gone": GONE_KIND})
 
 
 async def show_found(session: AsyncSession, roadmap_id: str, concept_ids: set[str]) -> None:
@@ -156,5 +160,6 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None
             est_minutes=row["est_minutes"], gap=row["gap"], built=row["built"], done=row["done"], why_next=row["why_next"],
             watch_minutes=watch, study_minutes=time.minutes, time_is_estimate=time.estimate, time_label=time.label, time_note=time.detail,
             segments=shown, vetoed_segments=vetoed, fallback=fallback,
+            unavailable_videos=sum(i.get("kind") == GONE_KIND for i in _json(row["chosen_segments"])),
             videos={s.youtube_id: videos[s.youtube_id] for s in segs if s.youtube_id in videos}))
     return PathView(roadmap_id=roadmap_id, steps=steps, progress=await progress_repo.load_summary(session, roadmap_id, user_id))

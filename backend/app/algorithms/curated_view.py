@@ -1,5 +1,5 @@
 from app.schemas.curated_view import CuratedExtra, CuratedSegment, CuratedStep, OverviewModule, OverviewStage, StudyTime
-from app.schemas.path import VideoInfo
+from app.schemas.path import GONE_KIND, VideoInfo
 
 
 def study_time(concepts: list[dict], project_minutes: int = 0) -> StudyTime:
@@ -67,4 +67,5 @@ def curated_step(row: dict, items: list[dict], done: bool) -> CuratedStep:
         fallback=[CuratedExtra(kind=e["kind"], title=e["title"], url=e.get("url", ""), domain=e.get("domain", ""),
                                section=e.get("section", ""), summary=e.get("summary", "")) for e in extras],
         videos={v["youtube_id"]: VideoInfo(youtube_id=v["youtube_id"], title=v["title"], channel_title=v.get("channel", ""),
-                                           duration_s=v.get("duration_s")) for v in videos})
+                                           duration_s=v.get("duration_s")) for v in videos},
+        unavailable_videos=sum(i["kind"] == GONE_KIND for i in items))

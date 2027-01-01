@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from app.limits import PathLimits, get_limits
 from app.schemas.mapping import Segment
-from app.schemas.path import PathSegment
+from app.schemas.path import GONE_KIND, PathSegment
 
 MIN_MINUTES = 0.5
 
@@ -130,7 +130,8 @@ def shown_after_search(slug: str, stored: list[dict], chosen: list[dict], limits
     fallback = [] if shown else [i for i in stored if i.get("kind") in ("article", "note")]
     if not shown and not fallback:
         return None
-    return [s.model_dump() for s in [*shown, *vetoed]] + fallback
+    gone = [] if shown else [i for i in chosen if i.get("kind") == GONE_KIND]
+    return [s.model_dump() for s in [*shown, *vetoed]] + fallback + gone
 
 
 def refresh_sharing(chosen: dict[str, list[PathSegment]]) -> dict[str, list[PathSegment]]:

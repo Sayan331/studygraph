@@ -56,10 +56,10 @@ async def apply_migrations(port: int, database: str, skip: tuple[str, ...] = ())
         await conn.close()
 
 
-async def _create(port: int, database: str) -> None:
+async def _create(port: int, database: str, template: str = "template1") -> None:
     conn = await asyncpg.connect(host="127.0.0.1", port=port, user="postgres", database="postgres", ssl=False)
     try:
-        await conn.execute(f'create database "{database}"')
+        await conn.execute(f'create database "{database}" template "{template}"')
     finally:
         await conn.close()
 
@@ -68,12 +68,17 @@ class Cluster:
     def __init__(self, port: int) -> None:
         self.port = port
         self.made = 0
+        self.templates: dict[tuple[str, ...], str] = {}
 
     def database(self, skip: tuple[str, ...] = ()) -> str:
+        if skip not in self.templates:
+            template = f"migrated_{len(self.templates)}"
+            asyncio.run(_create(self.port, template))
+            asyncio.run(apply_migrations(self.port, template, skip))
+            self.templates[skip] = template
         self.made += 1
         name = f"test_{self.made}"
-        asyncio.run(_create(self.port, name))
-        asyncio.run(apply_migrations(self.port, name, skip))
+        asyncio.run(_create(self.port, name, self.templates[skip]))
         return f"postgresql+asyncpg://postgres@127.0.0.1:{self.port}/{name}"
 
 

@@ -174,6 +174,20 @@ class YouTubeClient:
             out += data.get("items", [])
         return out
 
+    async def lookup(self, resource: str, ids: list[str], parts: str) -> list[dict]:
+        try:
+            data = await self._get(f"{resource}s", 1, {"part": parts, "id": ",".join(ids), "maxResults": 50})
+        except ValueError:
+            raise YouTubeError(f"YouTube request '{resource}s' answered with something that is not JSON") from None
+        if not isinstance(data, dict) or data.get("kind") != f"youtube#{resource}ListResponse":
+            raise YouTubeError(f"YouTube request '{resource}s' answered with an unexpected body")
+        items = data.get("items")
+        if items is None and data.get("pageInfo", {}).get("totalResults") == 0:
+            items = []
+        if not isinstance(items, list):
+            raise YouTubeError(f"YouTube request '{resource}s' answered without a list of items")
+        return items
+
     async def search_video_ids(self, query: str, max_results: int = 10) -> list[str]:
         data = await self._get("search", 100, {"part": "id", "q": query, "type": "video", "maxResults": max_results,
                                                "videoCaption": "closedCaption"})

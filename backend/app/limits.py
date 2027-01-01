@@ -12,6 +12,7 @@ class YouTubeLimits(BaseModel):
     daily_unit_cap: int = Field(gt=0, le=10_000)
     channel_upload_cap: int = Field(gt=0, le=1_000)
     channel_refresh_days: int = Field(gt=0)
+    refresh_after_days: int = Field(gt=0, le=29)
     search_fallback_per_roadmap: int = Field(ge=0, le=5)
     search_daily_cap: int = Field(ge=0, le=80)
 

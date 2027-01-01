@@ -92,6 +92,7 @@ class CuratedStep(BaseModel):
     segments: list[CuratedSegment] = Field(default_factory=list)
     fallback: list[CuratedExtra] = Field(default_factory=list)
     videos: dict[str, VideoInfo] = Field(default_factory=dict)
+    unavailable_videos: int = 0
 
 
 class OutsideLink(BaseModel):
