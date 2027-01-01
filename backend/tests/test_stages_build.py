@@ -207,10 +207,15 @@ def test_a_topic_of_an_earlier_stage_is_not_planned_twice(store, model):  # noqa
 
 
 def test_the_second_candidate_supplies_the_prerequisite(store, model, monkeypatch):  # noqa: F811
-    scores = {"Folding": 1.0, "Pleating": 0.9, "Quorble": 0.8, "Making pleats": 1.0}
+    vectors = {
+        "Making pleats": [1.0, 0.0],
+        "Folding": [0.95, 0.3],
+        "Pleating": [0.9, 0.2],
+        "Quorble": [0.8, -0.5],
+    }
 
     async def embed(_self, texts):
-        return [[scores.get(t, 0.0)] for t in texts]
+        return [vectors.get(t, [0.0, 0.0]) for t in texts]
 
     def change_saved_outline(_number):
         if store.states()["python"] == "ready":
