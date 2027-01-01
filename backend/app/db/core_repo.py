@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID, uuid4
@@ -204,3 +205,19 @@ async def _write(session: AsyncSession, rid: str, core: CoreFile, version: int, 
         [{**r, "pos": start + i, "c": ids[s["slug"]], "segments": json.dumps(s["segments"]),
           "chosen": json.dumps(s["chosen"], ensure_ascii=False), "gap": s["gap"], "why": s["why_next"], "built": s["built"]}
          for i, s in enumerate(copy.steps, 1)])
+
+
+async def rewrite_videos(session: AsyncSession, video_ids: list[str], change: Callable[[dict], dict | None]) -> int:
+    rows = (await session.execute(
+        text("""select topic_key, map from field_maps
+                where map->>'kind' = 'core' and jsonb_exists_any(map->'core'->'videos', cast(:ids as text[]))
+                order by topic_key for update"""), {"ids": video_ids})).mappings().all()
+    changed = 0
+    for row in rows:
+        new = change(_json(row["map"]))
+        if new is None:
+            continue
+        await session.execute(text("update field_maps set map = cast(:m as jsonb) where topic_key = :k"),
+                              {"m": json.dumps(new, ensure_ascii=False), "k": row["topic_key"]})
+        changed += 1
+    return changed

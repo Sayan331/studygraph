@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.channel_scout import catalog_text
 from app.algorithms import yt_refresh as rules
+from app.db import core_repo
 from app.schemas.resources import ChannelInfo, VideoMeta
 
 Key = tuple[str, str]
@@ -179,17 +180,9 @@ async def _apply_versions(session: AsyncSession, fresh: Mapping[str, VideoMeta],
 
 async def _apply_cores(session: AsyncSession, fresh: Mapping[str, VideoMeta], gone: Collection[str], ids: list[str],
                        out: Counter) -> None:
-    rows = (await session.execute(
-        text("""select topic_key, map from field_maps
-                where map->>'kind' = 'core' and jsonb_exists_any(map->'core'->'videos', cast(:ids as text[]))
-                order by topic_key for update"""), {"ids": ids})).mappings().all()
-    for row in rows:
-        new = rules.rewrite_core(_json(row["map"]), fresh, gone)
-        if new is None:
-            continue
-        await session.execute(text("update field_maps set map = cast(:m as jsonb) where topic_key = :k"),
-                              {"m": _dump(new), "k": row["topic_key"]})
-        out["cores_changed"] += 1
+    changed = await core_repo.rewrite_videos(session, ids, lambda stored: rules.rewrite_core(stored, fresh, gone))
+    if changed:
+        out["cores_changed"] += changed
 
 
 async def _apply_ratings(session: AsyncSession, gone: list[str], out: Counter) -> None:
