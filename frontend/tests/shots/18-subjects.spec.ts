@@ -54,7 +54,7 @@ const step = (position: number, t: Topic) => ({
   position, concept_id: t.id, concept_slug: t.slug, concept_title: t.title, module_id: t.module, level: "core", est_minutes: 30, gap: t.built,
   built: t.built, done: false, why_next: "", watch_minutes: 0, study_minutes: 30, time_is_estimate: !t.built,
   time_label: t.built ? "10 min" : "about 30 min (estimate)", time_note: "", segments: [], videos: {},
-  fallback: t.built ? [{ kind: "note" as const, title: "In short", url: "", domain: "", section: "", summary: `A short note on ${t.title}.`, source: "prepared" }] : [],
+  unavailable_videos: 0, fallback: t.built ? [{ kind: "note" as const, title: "In short", url: "", domain: "", section: "", summary: `A short note on ${t.title}.`, source: "prepared" }] : [],
 });
 
 function overview(s: Server): CuratedOverview {

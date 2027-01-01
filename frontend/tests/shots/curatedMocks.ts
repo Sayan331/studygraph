@@ -87,7 +87,7 @@ function madeUpStep(n: number, id: string, slug: string, title: string, moduleId
     position: n, concept_id: id, concept_slug: slug, concept_title: title, module_id: moduleId, level: (["foundation", "core", "advanced"] as const)[n % 3]!, est_minutes: null, gap: kind !== "video", built: true, done: false,
     why_next: n % 4 === 0 ? "It builds on the concept before it." : "", watch_minutes: kind === "video" ? 9 : 0, time_note: kind === "video" ? "Video running time." : "", study_minutes: kind === "video" ? 9 : 0, time_is_estimate: false, time_label: kind === "video" ? "9 min of video" : "",
     segments: kind === "video" ? [{ youtube_id: video, start_s: 60, end_s: 600, role: "primary", ref: `${video}:60-600`, summary: "A made-up stretch.", whole: false }] : [],
-    fallback: kind === "article" ? [article] : kind === "note" ? [note] : kind === "video" && n % 5 === 0 ? [article, note] : [],
+    unavailable_videos: 0, fallback: kind === "article" ? [article] : kind === "note" ? [note] : kind === "video" && n % 5 === 0 ? [article, note] : [],
     videos: kind === "video" ? { [video]: { youtube_id: video, title: "A made-up video", channel_title: "Made-up channel", duration_s: 900 } } : {},
   };
 }

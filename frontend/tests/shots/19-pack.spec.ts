@@ -42,7 +42,7 @@ const step = (position: number, t: (typeof topics)[number], done: boolean): Path
   time_label: done ? "25 min" : "about 30 min (estimate)", time_note: "",
   segments: done ? [{ youtube_id: VIDEO, start_s: 0, end_s: 600, summary: "The idea, with examples.", whole: true, role: "primary", ref: `${VIDEO}:0-600` }] : [],
   videos: done ? { [VIDEO]: { youtube_id: VIDEO, title: "Decorators explained", channel_title: "A real channel", duration_s: 600 } } : {},
-  fallback: done ? [{ kind: "article" as const, title: "Decorators - Python documentation", url: "https://docs.python.org/3/glossary.html", domain: "docs.python.org", section: "", summary: "The definition, in two paragraphs.", source: "chat" }] : [],
+  unavailable_videos: 0, fallback: done ? [{ kind: "article" as const, title: "Decorators - Python documentation", url: "https://docs.python.org/3/glossary.html", domain: "docs.python.org", section: "", summary: "The definition, in two paragraphs.", source: "chat" }] : [],
 });
 
 type Server = { posts: { path: string; body: string; type: string | undefined; key: string | undefined }[]; errors: string[]; plan: SubjectPlan; answered: boolean; result: PackResult; refuse: { status: number; detail: string } | null };

@@ -34,6 +34,12 @@ export function Resources({ step, compact = false, curated = false }: { step: Pa
           </li>
         );
       })}
+      {Array.from({ length: step.unavailable_videos }, (_, n) => (
+        <li key={`gone-${n}`} className="flex items-start gap-3 rounded-xl border border-line p-3">
+          <span className={`${chip} border border-line-strong text-muted`}><Play size={12} aria-hidden />Video</span>
+          <span className="min-w-0 text-sm leading-snug text-muted">Video no longer available</span>
+        </li>
+      ))}
       {step.fallback.map((f) => {
         const href = safeHref(f.url);
         return f.kind === "article" ? (
@@ -55,7 +61,7 @@ export function Resources({ step, compact = false, curated = false }: { step: Pa
           </li>
         );
       })}
-      {step.segments.length === 0 && step.fallback.length === 0 && <li className="rounded-xl border border-line p-3 text-sm text-muted">{curated ? "No video or article chosen for this one." : "Nothing prepared for this concept yet."}</li>}
+      {step.segments.length === 0 && step.fallback.length === 0 && step.unavailable_videos === 0 && <li className="rounded-xl border border-line p-3 text-sm text-muted">{curated ? "No video or article chosen for this one." : "Nothing prepared for this concept yet."}</li>}
     </ul>
   );
 }
