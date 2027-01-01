@@ -1,4 +1,3 @@
-"""Inject switchable failures for tests."""
 import logging
 import os
 

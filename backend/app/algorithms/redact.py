@@ -1,4 +1,3 @@
-"""Remove secrets and contact details from project text."""
 import math
 import re
 
@@ -8,7 +7,6 @@ PHONE_MARK = "[phone removed]"
 LINK_MARK = "[link removed]"
 ADDRESS_MARK = "[address removed]"
 
-# Keys that are recognisable by their shape alone.
 _SHAPES = [re.compile(p) for p in (
     r"(?:AKIA|ASIA)[0-9A-Z]{16}",
     r"gh[pousr]_[A-Za-z0-9]{30,}", r"github_pat_[A-Za-z0-9_]{22,}",
@@ -76,7 +74,6 @@ def _replace_value(match: re.Match) -> str:
 
 
 
-# Zero-width and direction-changing characters, and the "tag" characters: all invisible on screen, and a way to hide words from the person.
 _INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
 _COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 

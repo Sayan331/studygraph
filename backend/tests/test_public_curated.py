@@ -24,7 +24,6 @@ NOW = datetime(2026, 12, 27, tzinfo=timezone.utc)
 
 @pytest.fixture
 def site(monkeypatch):
-    """The app with one curated roadmap. `state.public` is the flag, `state.who` is signed in (None = signed out)."""
     app = FastAPI()
     app.include_router(roadmaps.router)
     state = type("S", (), {"public": True, "who": None, "ticks": {}})()
@@ -112,7 +111,6 @@ def test_unpublishing_shuts_others_out_and_keeps_their_ticks(site):
 
 
 def field_names(model: type[BaseModel], seen: set | None = None) -> set[str]:
-    """Every field name a response model can put into its JSON, nested ones included."""
     seen = set() if seen is None else seen
     if model in seen:
         return set()
@@ -177,7 +175,6 @@ class NoDatabase:
 
 
 def command(monkeypatch, *, public: bool, answer: bool):
-    """publish_step with the database replaced; returns what was asked and what would have been written."""
     asked, written = [], []
 
     async def value(x):

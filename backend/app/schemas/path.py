@@ -1,4 +1,3 @@
-"""Data models for path."""
 from typing import Literal
 from uuid import UUID
 

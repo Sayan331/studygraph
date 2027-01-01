@@ -1,4 +1,3 @@
-"""API helpers for keys."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -26,7 +25,7 @@ async def test_key(
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
     tier: Tier = "cheap",
-    _user_id: str = Depends(invited_user_id),            # Require sign-in so this endpoint cannot become a public LLM proxy.
+    _user_id: str = Depends(invited_user_id),
 ) -> KeyTestResult:
     """Make one tiny LLM call with the user's key and report whether it worked."""
     provider = x_llm_provider.strip().lower()
@@ -39,7 +38,6 @@ async def test_key(
             max_tokens=256,
         )
     except LLMError as exc:
-        # Return a safe client error for invalid keys or providers.
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
     return KeyTestResult(

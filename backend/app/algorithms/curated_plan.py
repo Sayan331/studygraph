@@ -1,4 +1,3 @@
-"""Prepare database rows for curated roadmap imports."""
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
@@ -11,7 +10,6 @@ NOTE_TITLE = "Written for this roadmap"
 
 @dataclass(frozen=True)
 class Desired:
-    """Expected database rows for a curated roadmap."""
     title: str
     topics: list[str]
     plan: dict
@@ -73,7 +71,6 @@ def build_desired(data: dict, videos: dict[str, dict]) -> Desired:
             "priority": item.priority, "interview_first": item.interview_first, "rank": item.rank, "practice": item.practice,
             "why_next": item.why_next or "", "resources": _resources(item, videos),
         })
-        # A prerequisite from a stage that is not in these files has no edge yet; it gets one when that stage is imported with them.
         for before in item.prerequisites:
             if before in known:
                 edges[(before, item.id, "prerequisite")] = None
@@ -103,7 +100,6 @@ def _links(desired: Desired) -> dict[str, dict[str, set]]:
 
 
 def compare(old: Desired | None, new: Desired, visible: Collection[str], removed: Collection[str], modules: Collection[str]) -> Changes:
-    """Compare imported rows with the current roadmap."""
     changes = Changes()
     new_concepts = {c["slug"]: c for c in new.concepts}
     changes.added = [s for s in new_concepts if s not in visible and s not in removed]

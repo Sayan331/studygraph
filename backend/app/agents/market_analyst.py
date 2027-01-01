@@ -1,4 +1,3 @@
-"""Summarize market demand for one learning domain."""
 import logging
 from urllib.parse import urlparse
 
@@ -47,7 +46,6 @@ async def analyse(
     domain: str, target_role: str, *, provider: str, api_key: str, search: WebSearchProvider | None = None,
     patience: Patience = "interactive", attempts: int = 1,
 ) -> StructuredResult[MarketSnapshot]:
-    """Summarize skill demand using web sources or model knowledge."""
     results = await _find_sources(domain, target_role, search) if search is not None else []
     user = f"<domain>{domain}</domain>\n<role>{target_role or 'not specified'}</role>" + (sources_block(results) if results else "")
     result = await generate_structured(
@@ -59,10 +57,9 @@ async def analyse(
         tier="cheap",
         max_tokens=3072,
         patience=patience,
-        attempts=attempts,          # Retry the model call without repeating web searches.
+        attempts=attempts,
     )
 
-    # Code determines which fields count as verified.
     snapshot = result.value
     snapshot.domain = domain
     snapshot.sources = cited_urls(snapshot.sources, results)

@@ -14,7 +14,6 @@ def seg(text, start, dur=4.0):
 
 
 def lecture(minutes=10, punctuated=True, step=4.0):
-    """Caption lines of `step` seconds; every 4th line ends a sentence if punctuated."""
     out, t, i = [], 0.0, 0
     while t < minutes * 60:
         end = punctuated and i % 4 == 3

@@ -47,7 +47,7 @@ class Rows:
         if not self.rows:
             return None
         row = self.rows[0]
-        return row[0] if isinstance(row, tuple) else row                # like SQLAlchemy: the first column of the first row
+        return row[0] if isinstance(row, tuple) else row
 
     def all(self):
         return self.rows
@@ -57,8 +57,6 @@ class Rows:
 
 
 class RecordingSession:
-    """Answers each execute() with the next scripted result and remembers (sql, params)."""
-
     def __init__(self, *results):
         self.results = list(results)
         self.calls: list[tuple[str, dict]] = []

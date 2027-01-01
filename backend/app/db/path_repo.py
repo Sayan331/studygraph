@@ -1,4 +1,3 @@
-"""Database operations for path repo."""
 import json
 from dataclasses import dataclass, field
 from uuid import UUID
@@ -141,7 +140,7 @@ async def load_path(session: AsyncSession, roadmap_id: UUID, user_id: str | None
     split = [split_stored(_json(row["chosen_segments"])) for row in rows]
     parsed = [[_shown_segment(item) for item in vids] for vids, _ in split]
     videos = await load_videos(session, sorted({s.youtube_id for segs in parsed for s in segs if isinstance(s, PathSegment)}))
-    for vids, _ in split:                    # Core videos keep their own metadata outside the shared video table.
+    for vids, _ in split:
         videos.update({i["youtube_id"]: VideoInfo(youtube_id=i["youtube_id"], title=i["title"], channel_title=i.get("channel", ""),
                                                   duration_s=i.get("duration_s")) for i in vids if i.get("kind") == "curated_video"})
     steps = []

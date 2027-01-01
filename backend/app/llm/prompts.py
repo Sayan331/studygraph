@@ -1,4 +1,3 @@
-"""Load and render agent prompts."""
 from functools import lru_cache
 from pathlib import Path
 

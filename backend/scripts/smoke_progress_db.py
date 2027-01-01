@@ -1,4 +1,3 @@
-"""Check progress SQL inside a rolled-back transaction."""
 import asyncio
 from uuid import UUID
 
@@ -20,7 +19,6 @@ async def main() -> None:
     user = get_settings().dev_user_id
     async with SessionLocal() as session:
         before = await count_rows(session)
-        # Mark the sample private to test ownership rules; rollback restores it.
         await session.execute(text("update roadmaps set is_sample = false where id = cast(:r as uuid)"), {"r": str(ROADMAP)})
         c1, c2 = [UUID(str(r[0])) for r in (await session.execute(
             text("select id from concepts where roadmap_id = cast(:r as uuid) order by slug limit 2"), {"r": str(ROADMAP)})).all()]

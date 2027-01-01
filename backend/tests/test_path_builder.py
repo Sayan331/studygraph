@@ -28,8 +28,6 @@ def module(steps=None):
 
 
 class Scripted:
-    """An educator that answers from a fixed script and remembers what it was asked."""
-
     def __init__(self, why=None, vetoes=None, fail=None, rejected=0):
         self.why, self.vetoes, self.fail, self.rejected, self.seen = why or {}, vetoes or {}, fail, rejected, []
 
@@ -175,7 +173,6 @@ import re
 
 
 class OverlapEmbedder:
-    """Bag-of-words vectors: cosine = shared words / sqrt(len a * len b). Predictable, unlike the random FakeEmbedder."""
     dimensions = 0
 
     async def embed(self, texts):

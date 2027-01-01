@@ -1,4 +1,3 @@
-"""In-memory roadmap stages and planner model for tests."""
 import copy
 import json
 import re
@@ -27,8 +26,6 @@ def core_published() -> PublishedCore:
 
 
 class FakeModel(FakeSubjectModel):
-    """Fake model for subject and planner steps."""
-
     def __init__(self) -> None:
         super().__init__()
         self.planner = fakes_planner.FakeModel()
@@ -37,7 +34,7 @@ class FakeModel(FakeSubjectModel):
             "pairs": [{"n": json.loads(line)["n"], "same": 1} for line in user.splitlines()[1:-1]]}
         self.answers["MissingAnswer"] = lambda user: {
             "items": [{"n": json.loads(line)["n"], "closest": 1, "missing": []} for line in user.splitlines()[1:-1]]}
-        self.after = lambda _number: None          # Called before each request is answered.
+        self.after = lambda _number: None
 
     async def request(self, **kwargs) -> gateway.LLMResult:
         system, user = kwargs["messages"][0]["content"], kwargs["messages"][1]["content"]
@@ -85,8 +82,6 @@ class FakeSession:
 
 
 class Store:
-    """One learner's roadmap made with the subject form, as the database would hold it."""
-
     def __init__(self) -> None:
         self.roadmap = None
         self.analysis: dict = {}
@@ -128,7 +123,6 @@ class Store:
         return stopped
 
     def shape(self) -> dict:
-        """Everything a finished build leaves, without ids: two builds of the same form must give the same."""
         title = {c["id"]: c["slug"] for c in self.concepts}
         return {"stages": [(s["slug"], s["state"], s["position"]) for s in sorted(self.stages, key=lambda s: s["position"])],
                 "modules": [(m["slug"], m["stage"]) for m in sorted(self.modules, key=lambda m: m["position"])],
@@ -145,7 +139,6 @@ class Store:
 
 
 def install(monkeypatch, store: Store, settings) -> None:
-    """Replace every repo function the subject routes and jobs use."""
     s = store
 
     def fake(module, name):
@@ -274,7 +267,7 @@ def install(monkeypatch, store: Store, settings) -> None:
             m["position"] = n
         stage_of = {m["slug"]: m["stage"] for m in s.modules}
         where = {c["id"]: place[stage_of[c["module"]]] for c in s.concepts}
-        s.steps = sorted(s.steps, key=lambda i: where[i])          # Keep order within each stage.
+        s.steps = sorted(s.steps, key=lambda i: where[i])
 
     @fake(stages_repo, "stop_jobs")
     async def stop_jobs(_s, _rid):

@@ -71,7 +71,6 @@ export function NewRoadmap() {
 
   const error = ask.error ?? start.error;
   const busy = ask.isPending || start.isPending;
-  // Revalidate on edit after errors so fixed fields clear immediately.
   const set = (patch: Partial<IntakeForm>) => { const next = { ...form, ...patch }; setForm(next); if (Object.keys(errors).length) setErrors(validate(next)); };
 
   if (questions) {

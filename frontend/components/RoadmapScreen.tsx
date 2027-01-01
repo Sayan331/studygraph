@@ -78,7 +78,6 @@ export function RoadmapScreen({ id }: { id: string }) {
         <p className="border-b border-line bg-panel2 px-4 py-1.5 text-sm text-muted">{waiting} module{waiting === 1 ? " is" : "s are"} not prepared yet. Use <b className="text-white">Prepare this module</b> on a module title (zoom in to see it), or open the <button type="button" onClick={() => setTab("path")} className="underline">Path</button> view.</p>
       )}
       <div className="flex min-h-0 flex-1">
-        {/* The list needs a relative container for its absolutely positioned rows. */}
         <div className="relative min-w-0 flex-1" role="tabpanel">
           {shown === "graph"
             ? <GraphView roadmap={r} steps={steps} selected={selected} onSelect={select} onPrepareModule={prepareModule} phone={phone} />

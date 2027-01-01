@@ -1,4 +1,3 @@
-"""Ingestion helpers for youtube."""
 import re
 from collections.abc import Iterable
 
@@ -10,13 +9,11 @@ from app.schemas.resources import Chapter, ChannelInfo, VideoMeta
 
 BASE = "https://www.googleapis.com/youtube/v3"
 _DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
-# Use one character class to avoid exponential regex backtracking.
 _CHAPTER_LINE = re.compile(r"^[^\w()\[\]]*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]?\s*(.+?)\s*$")
 
 
-# Require a separator before a chapter time so URL query times do not match.
 _END_TIME = re.compile(r"(?<![^\s(\[\-–—:|])((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?$")
-MAX_END_TITLE = 100                                  # Ignore long lines as chapter titles.
+MAX_END_TITLE = 100
 
 
 class YouTubeError(Exception):
@@ -130,7 +127,7 @@ class YouTubeClient:
         self._http = http or httpx.AsyncClient(timeout=20)
 
     async def _get(self, path: str, units: int, params: dict) -> dict:
-        await self._ledger.spend("youtube_units", units)          # Check YouTube quota before requesting data.
+        await self._ledger.spend("youtube_units", units)
         try:
             response = await self._http.get(f"{BASE}/{path}", params={**params, "key": self._key})
         except httpx.HTTPError as exc:

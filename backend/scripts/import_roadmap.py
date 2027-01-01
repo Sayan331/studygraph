@@ -52,7 +52,6 @@ def private_terms(folder: Path) -> list[str]:
 
 
 def read_confirmed(folder: Path) -> tuple[set[str], list[str]]:
-    """The confirmed keys, and any line that is not one (so a typing mistake does not pass unnoticed)."""
     path = folder / CHECKED_NAME
     lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
     entries = [" ".join(line.split()) for line in lines if line.strip() and not line.lstrip().startswith("#")]
@@ -60,7 +59,6 @@ def read_confirmed(folder: Path) -> tuple[set[str], list[str]]:
 
 
 def add_confirmed(folder: Path, keys: list[str]) -> int:
-    """Appends the keys that are not there yet and says how many were new. Existing lines are never rewritten."""
     path = folder / CHECKED_NAME
     known, _ = read_confirmed(folder)
     new = [key for key in dict.fromkeys(keys) if key not in known]
@@ -80,7 +78,6 @@ def _seconds(text: str) -> str:
 
 
 def confirm_key(args: list[str]) -> str:
-    """One line of hand-checked.txt from what was typed after --confirm."""
     if len(args) == 2 and args[1] == "whole":
         key = f"video {args[0]} whole"
     elif len(args) == 2 and args[1] == "views":
@@ -128,7 +125,6 @@ class Result:
 
 
 def _read(source: str | list[tuple[str, str]], report: checks.Report) -> tuple[dict | None, dict[str, str]]:
-    """One file's text, or several (name, text) pairs that together are one roadmap."""
     if isinstance(source, str):
         return checks.load_json(source, report), {}
     parts = []
@@ -189,14 +185,12 @@ def fine_concepts(result: Result) -> list[tuple[str, str]]:
 
 
 def _grouped(findings: list[checks.Finding], result: Result) -> list[checks.Finding]:
-    """Findings in the order of the file: the file itself, stages, modules, then concept by concept."""
     order = {c.id: i for i, c in enumerate(result.roadmap.concepts)} if result.roadmap else {}
     rank = {checks.FILE: 0, "stage": 1, "module": 2}
     return sorted(findings, key=lambda f: (rank.get(f.where.split(" ")[0], 3), order.get(f.where, 0)))
 
 
 def _blocked_lines(result: Result) -> list[str]:
-    """One line per address, with everywhere it is used."""
     used: dict[str, list[str]] = {}
     for f in _grouped(result.report.blocked, result):
         used.setdefault(f.problem, []).append(f.where)
@@ -246,7 +240,6 @@ def render_must_fix(result: Result) -> str:
 
 
 def render_low_views(result: Result) -> str:
-    """Each video under the view limit once: fewest views first, with every concept that uses it."""
     lines = [f"Videos under {checks.LOW_VIEWS:,} views: {len(result.low_views)}. Watch each, then confirm with --confirm VIDEO_ID views.", ""]
     lines += [f"- {v.views:,} views | {v.title} | {v.channel} | used for: {'; '.join(v.topics)} | https://youtu.be/{v.youtube_id} "
               f"| confirm: views {v.youtube_id}" for v in result.low_views]
@@ -304,7 +297,6 @@ def render_preview(desired: Desired, changes: Changes, state: curated_repo.State
 
 
 def version_file(result: Result, names: list[str]) -> dict:
-    """What is saved with the roadmap: the file, and what YouTube said about its videos (so going back needs no network)."""
     missing = sorted(set(checks.video_ids(result.roadmap)) - set(result.facts or {}))
     if missing:
         raise Refused(f"{len(missing)} videos could not be read from YouTube, so their titles and lengths are unknown. Run it again.")
@@ -314,7 +306,6 @@ def version_file(result: Result, names: list[str]) -> dict:
 
 
 async def choose_target(session, title: str, roadmap_id: str | None, new: bool) -> str | None:
-    """Which stored roadmap the files are for (None = a new one). It never guesses between different titles."""
     if roadmap_id:
         return roadmap_id
     stored = await curated_repo.curated_roadmaps(session)
@@ -336,7 +327,6 @@ def _agreed(question: str) -> bool:
 
 async def import_step(sessions, desired: Desired, file: dict, *, write: bool, roadmap_id: str | None, new: bool, owner: str | None,
                       preview_path: Path) -> int:
-    """Shows the preview; with `write`, asks and then imports in one transaction. `sessions` makes database sessions."""
     async with sessions() as session:
         if not await curated_repo.is_ready(session):
             state, changes = curated_repo.State(), compare(None, desired, (), (), ())
@@ -404,7 +394,6 @@ async def back_step(sessions, roadmap_id: str | None) -> int:
 
 
 def render_audience(now: "curated_repo.Audience", public: bool) -> str:
-    """What publishing or unpublishing would do, shown before the question."""
     head = f"{now.title}\nRoadmap {now.roadmap_id}: {now.modules} modules, {now.concepts} concepts. Now: {'PUBLIC' if now.public else 'private'}."
     if public:
         what = ["Making it PUBLIC:",
@@ -463,7 +452,6 @@ async def _check(folder: Path, source: str | list[tuple[str, str]], terms: list[
 
 
 async def _closing(work):
-    """Runs one step and then closes the database connections (each asyncio.run needs fresh ones)."""
     from app.db.session import engine
     try:
         return await work
@@ -486,7 +474,6 @@ USAGE = """Usage (FILE is in the private roadmap folder; several files are ONE r
 
 
 def parse(argv: list[str]) -> tuple[dict | None, list[str]]:
-    """(options, file names); options is None for a command line that is not understood."""
     options: dict = {"import": False, "back": False, "new": False, "publish": False, "unpublish": False, "owner": None, "roadmap": None}
     names, rest = [], list(argv)
     while rest:
@@ -503,12 +490,10 @@ def parse(argv: list[str]) -> tuple[dict | None, list[str]]:
 
 
 def by_number(path: Path) -> list:
-    """Sort key: the numbers in a file name count as numbers, so stage-9 comes before stage-10 with or without leading zeros."""
     return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", path.name)]
 
 
 def locate_all(names: list[str], folder: Path | None = None) -> list[Path]:
-    """Every file named, `*` expanded in the private folder (cmd does not do it), in the order of the number in their names."""
     folder = folder or ROADMAP_DIR
     found: list[Path] = []
     for name in names:

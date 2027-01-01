@@ -1,4 +1,3 @@
-"""Fakes for project job and route tests."""
 import base64
 import hashlib
 import json
@@ -16,7 +15,7 @@ from app.schemas.projects import ProjectFindings
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "project_repo.json").read_text(encoding="utf-8"))
 OWNER, NAME, COMMIT = FIXTURE["owner"], FIXTURE["name"], FIXTURE["commit"]
-FAKE_KEY = "AKIA" + "QZ7F" * 4          # put together here, so no file holds a key-shaped text
+FAKE_KEY = "AKIA" + "QZ7F" * 4
 FILES = {path: text.replace("__FAKE_KEY__", FAKE_KEY) for path, text in FIXTURE["files"].items()}
 
 
@@ -143,7 +142,6 @@ class FakeModel:
         return [r for r in self.requests if r["step"] == step]
 
     def sent(self) -> str:
-        """Everything that was ever sent to the model."""
         return "\n".join(r["system"] + "\n" + r["user"] for r in self.requests)
 
     async def request(self, **kwargs) -> gateway.LLMResult:
@@ -182,8 +180,6 @@ class FakeSession:
 
 
 class FakeStore:
-    """One project, its questions and its job rows, in place of the database."""
-
     def __init__(self, *, kind: str = "repo", note: str = "", answers: dict | None = None) -> None:
         self.id, self.roadmap_id, self.user_id = uuid4(), uuid4(), "u1"
         self.project = {"id": self.id, "roadmap_id": self.roadmap_id, "kind": kind, "name": f"{OWNER}/{NAME}" if kind == "repo" else "Notes app",
@@ -221,5 +217,4 @@ class FakeStore:
         monkeypatch.setattr(gateway, "_request", model.request)
 
     def stored_text(self) -> str:
-        """Everything that would be in the database."""
         return json.dumps([self.project | {"findings": self.project["findings"].model_dump()}, self.rows, self.job], default=str)

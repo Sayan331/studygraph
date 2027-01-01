@@ -1,4 +1,3 @@
-"""API helpers for pack."""
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from uuid import UUID
@@ -113,7 +112,7 @@ async def get_pack(
     topics = await pack_repo.load_topics(session, roadmap_id)
     stages = []
     for stage in built["stages"]:
-        if "core" in stage["plan"]:                        # Prepared subjects already have notes.
+        if "core" in stage["plan"]:
             continue
         state = stage_rules.shown_state(stage["state"], building)
         mine = topics.get(stage["slug"], []) if state == "ready" else []
@@ -180,7 +179,7 @@ async def upload(
     """Take one answer: the good topics are saved at once; for the rest there is a message to paste back into the chat."""
     await require_writable(session, roadmap_id, user_id)
     await _chat(session, roadmap_id, user_id)
-    await session.commit()                              # Read uploads without holding a database connection.
+    await session.commit()
     limits = get_limits().pack
     text = await _body(request, limits.max_upload_bytes)
     topics = await pack_repo.load_topics(session, roadmap_id)
@@ -197,7 +196,7 @@ async def upload(
             ready[topic_id] = topic
     ids = pack.video_ids(ready.values())
     await _count(session, roadmap_id, user_id, asks_youtube=bool(ids))
-    await session.commit()                              # Release the connection before external requests.
+    await session.commit()
 
     facts = await videos(ids) if ids else {}
     urls = list(dict.fromkeys(t.page.url for t in ready.values()))

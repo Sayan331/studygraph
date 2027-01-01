@@ -1,4 +1,3 @@
-"""Check path repository SQL inside a rolled-back transaction."""
 import asyncio
 import sys
 from uuid import UUID
@@ -14,7 +13,7 @@ ROADMAP = "b03300fa-df93-4e8b-ae31-86a673012a23"
 
 
 async def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")       # Titles may contain any character.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     user = get_settings().dev_user_id
     async with SessionLocal() as session:
         module_id = (await session.execute(text("select id::text from modules where roadmap_id = cast(:r as uuid) order by position limit 1"),

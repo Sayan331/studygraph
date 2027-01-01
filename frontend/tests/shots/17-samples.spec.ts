@@ -152,7 +152,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await page.goto("/");
       const banner = page.locator("header").first();
       const account = banner.getByLabel(/^Account menu for /);
-      // Wait for auth hydration so a missing link cannot pass before render.
       if (who === "signed in") await expect(account).toBeVisible();
       else await expect(page.getByTestId("hero-actions").locator("..").getByRole("link", { name: "Sign in" })).toBeVisible();
       if (size === "phone") {

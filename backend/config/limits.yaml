@@ -1,9 +1,5 @@
-
-
-
-
 youtube:
-  daily_unit_cap: 8000            # Stops before the free daily quota.
+  daily_unit_cap: 8000
   channel_upload_cap: 150
   channel_refresh_days: 7
   search_fallback_per_roadmap: 3
@@ -11,7 +7,7 @@ youtube:
 
 web_search:
   provider: tavily
-  search_depth: basic             # Advanced searches cost 2 credits.
+  search_depth: basic
   monthly_cap: 800
   per_roadmap: 30
   results_per_search: 5
@@ -71,9 +67,9 @@ gap_fill:
 supadata:
 
 
-  credit_cap: 90                  # Keeps 10 credits in reserve.
+  credit_cap: 90
   credit_cap_period: monthly
-  credit_reset_day: 17            # Resets on this day of each month.
+  credit_reset_day: 17
   transcripts_per_roadmap: 6
   credits_per_roadmap: 12
   transcripts_per_user_per_day: 10
@@ -96,7 +92,7 @@ chunking:
   max_seconds: 90
   overlap_seconds: 15
 
-embedding:                        # The database uses 384-dimensional vectors.
+embedding:
   model: BAAI/bge-small-en-v1.5
   dimensions: 384
   batch_size: 32
@@ -108,7 +104,7 @@ mapper:
   max_chunks_to_judge: 8
   min_coverage_for_segment: 2
 
-scoring:                          # Scoring weights sum to 1.
+scoring:
   coverage: 0.5
   depth_match: 0.2
   clarity: 0.2
@@ -136,9 +132,9 @@ study_time:
     core: 42
     advanced: 54
 
-planner:                          # Used only when NEW_PLANNER is enabled.
+planner:
   interview_ready_hours: 80
-  must_know_share: 0.4            # Must-know topics are capped at this share.
+  must_know_share: 0.4
   starter_areas: 1
   starter_topics: 5
   beginner_starter_areas: 2
@@ -152,7 +148,7 @@ planner:                          # Used only when NEW_PLANNER is enabled.
   editor_area_keep_topics: 3
   editor_max_missing: 20
   editor_unlink_share: 0.25
-  same_lesson_nearest: 2          # Each topic is asked about with this many of the closest topics of its area (0 = not asked).
+  same_lesson_nearest: 2
   priority_rounds: 6
   priority_group_size: 6
   priority_groups_per_call: 40
@@ -177,7 +173,7 @@ projects:
   max_questions_per_chain: 15
   similar_question: 0.92
 
-cores:                            # Copying prepared subjects requires SUBJECT_CORES.
+cores:
   unsure_similarity: 0.83
   overlap_similarity: 0.79
   overlap_candidates: 3

@@ -1,4 +1,3 @@
-"""Database operations for core repo."""
 import json
 from dataclasses import dataclass
 from datetime import date
@@ -47,7 +46,7 @@ async def find_cores(session: AsyncSession, subjects: list[str], embedder: Embed
     names = [name for _, accepted in cores for name in accepted]
     if not names:
         return nothing
-    vectors = await embedder.embed([*subjects, *names])          # Normalized vectors make the dot product cosine similarity.
+    vectors = await embedder.embed([*subjects, *names])
     out = []
     for subject, vector in zip(subjects, vectors):
         closeness = {name: sum(a * b for a, b in zip(vector, other)) for name, other in zip(names, vectors[len(subjects):])}

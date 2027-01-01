@@ -23,7 +23,6 @@ def topic(name: str, level: str = "core", needs: list[str] | None = None) -> Top
 
 
 def named(topic_id: str) -> str:
-    """A name without digits, because topics whose names carry different numbers are never merged: t012 -> "Part bc"."""
     return "Part " + "".join("abcdefghij"[int(d)] for d in str(int(topic_id[1:])))
 
 
@@ -32,7 +31,6 @@ def area_of(name: str, kind: str = "subject", covers: list[int] | None = None) -
 
 
 def plan(*areas: list[tuple]) -> list[PlanArea]:
-    """plan([("t001", "core", [])], [...]) -> areas a1, a2 with those topics."""
     return [PlanArea(id=f"a{n}", name=f"Area {n}", line="Some parts of a bicycle.",
                      topics=[PlanTopic(id=i, name=named(i), line=LINE, level=level, type="concept", needs=needs) for i, level, needs in rows])
             for n, rows in enumerate(areas, start=1)]

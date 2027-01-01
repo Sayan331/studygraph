@@ -1,4 +1,3 @@
-"""Data models for graph."""
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator

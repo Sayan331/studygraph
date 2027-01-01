@@ -15,6 +15,5 @@ export async function setDone(request: APIRequestContext, conceptId: string, don
 }
 
 export async function resetProgress(request: APIRequestContext): Promise<void> {
-  // Clear persisted sample progress so browser tests run independently.
   for (const id of (await getSample(request)).progress.done_concept_ids) await setDone(request, id, false);
 }

@@ -101,7 +101,6 @@ ROUTES = {
 
 
 def real_routes() -> set[tuple[str, str]]:
-    """Collect every route served by the app."""
     found: set[tuple[str, str]] = set()
 
     def walk(routes, prefix: str) -> None:
@@ -168,7 +167,6 @@ def world(monkeypatch):
         yield FakeSession()
 
     async def optional_auth_user():
-        """Who the 'token' says is calling: a verified email (mixed case) and nothing else."""
         return None if w.identity is None else AuthUser(id=w.identity, email=EMAIL[w.identity], email_verified=True)
 
     app.dependency_overrides[get_session] = session

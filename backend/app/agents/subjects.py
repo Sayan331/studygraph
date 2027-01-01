@@ -1,4 +1,3 @@
-"""Plan subjects, personal adaptations, and added topic notes."""
 import json
 import re
 from dataclasses import dataclass
@@ -62,7 +61,6 @@ def notes_message(subject: str, wanted: list[tuple[str, str]]) -> str:
 
 
 def shared_message(topics: list[dict]) -> str:
-    """Build the prompt for topics shared with earlier subjects."""
     lines = []
     for n, topic in enumerate(topics, 1):
         candidates = [{"number": i, **candidate} for i, candidate in enumerate(topic["candidates"], 1)]

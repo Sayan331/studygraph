@@ -1,4 +1,3 @@
-"""Ingestion helpers for channels."""
 import re
 from pathlib import Path
 

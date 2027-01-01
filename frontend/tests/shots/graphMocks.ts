@@ -28,7 +28,6 @@ export function mockRoadmap(concepts: number, modules: number) {
 
 export async function openGraph(page: Page, roadmap: { id: string; modules: { id: string; position: number }[] }, viewport: { width: number; height: number }) {
   await signedIn(page);
-  // Keep the sample's first two modules prepared so later modules show prepare controls.
   const firstTwo = new Set([...roadmap.modules].sort((a, b) => a.position - b.position).slice(0, 2).map((m) => m.id));
   const steps = samplePath.steps.filter((s: { module_id: string }) => firstTwo.has(s.module_id));
   await page.route((url) => url.port === "8000", (route) => {

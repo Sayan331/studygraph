@@ -18,7 +18,7 @@ export function useListChoice(): [ListChoice, (next: ListChoice) => void] {
   const value = useSyncExternalStore(subscribe, read, () => "interview" as const);
   const choose = useCallback((next: ListChoice) => {
     chosen = next;
-    try { window.localStorage.setItem(LIST_KEY, next); } catch { /* Storage can be blocked; retain the in-memory choice. */ }
+    try { window.localStorage.setItem(LIST_KEY, next); } catch {  }
     listeners.forEach((l) => l());
   }, []);
   return [value, choose];

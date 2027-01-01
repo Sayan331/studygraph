@@ -1,4 +1,3 @@
-"""Validate curated roadmap core files."""
 import json
 import re
 
@@ -10,15 +9,13 @@ from app.algorithms.toposort import find_cycle
 from app.schemas.cores import CoreFile
 
 CONCEPT_ID_MAX, MODULE_ID_MAX = 80, 60
-# Wording that only made sense in the roadmap a core was cut from: a role, job postings, or that roadmap's stages.
 ROLE_WORDING = re.compile(r"\bjob[ -]?postings?\b|\b\d+ (of \d+ )?postings\b|\broadmap\b|\broadmap\.sh\b|\bthis stage\b|\bstage \d+\b|"
                           r"\bjob description\b", re.IGNORECASE)
-RESEARCH_WORDING = re.compile(r"\binterview (report|guide)s?\b|\bpostings?\b", re.IGNORECASE)     # often fine: looked at by a person
+RESEARCH_WORDING = re.compile(r"\binterview (report|guide)s?\b|\bpostings?\b", re.IGNORECASE)
 _SHOWN_FIELDS = ("title", "description", "why_it_matters", "relates_to", "why_next", "note", "key_terms", "questions", "practice", "helps_first")
 
 
 def read(text: str) -> tuple[CoreFile | None, list[str]]:
-    """Read and validate a core file."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -127,7 +124,6 @@ def _video_problems(core: CoreFile, concept) -> list[str]:
 
 
 def shown_texts(core: CoreFile):
-    """Collect the text a learner sees in a core."""
     for name in ("title", "covers", "not_covered", "outcome"):
         yield f"the core's {name}", getattr(core, name)
     if core.project:

@@ -1,4 +1,3 @@
-"""Adapt roadmap stages to a learner."""
 from collections.abc import Awaitable, Callable
 from uuid import UUID
 
@@ -13,14 +12,13 @@ from app.ingestion.embedder import Embedder
 from app.limits import get_limits
 from app.llm.gateway import LLMError
 
-Guard = Callable[[AsyncSession], Awaitable[None]]      # Propagate cancellation from inside the write transaction.
+Guard = Callable[[AsyncSession], Awaitable[None]]
 
 
 async def _not_listed(extras: list[personal.Extra], titles: list[str], embedder: Embedder) -> list[personal.Extra]:
-    """Drop added topics already represented in the roadmap."""
     if not extras or not titles:
         return extras
-    vectors = await embedder.embed([e.title for e in extras] + titles)          # Normalized vectors make the dot product cosine similarity.
+    vectors = await embedder.embed([e.title for e in extras] + titles)
     listed, at = vectors[len(extras):], get_limits().cores.overlap_similarity
     return [e for e, v in zip(extras, vectors) if max(sum(a * b for a, b in zip(v, other)) for other in listed) < at]
 
@@ -29,7 +27,6 @@ async def fit_stage(
     *, factory, roadmap_id: UUID, user_id: str, stage: str, title: str, sources: list[Source], model: agent.Model, embedder: Embedder,
     notes_now: bool, guard: Guard,
 ) -> dict[str, int]:
-    """Ask for, validate, and save a personal stage."""
     limits = get_limits().subjects
     async with factory() as session:
         topics = await subjects_repo.topics(session, roadmap_id, stage)
@@ -57,5 +54,5 @@ async def fit_stage(
             return counts
         raised, added = await subjects_repo.apply_personal(session, roadmap_id, stage, checked, notes)
         await subjects_repo.set_personal(session, roadmap_id, stage, {"state": "done", "raised": raised, "added": added})
-        await stages_repo.reorder(session, roadmap_id, [s["slug"] for s in now["stages"]])      # Keep moved topics with their original stage.
+        await stages_repo.reorder(session, roadmap_id, [s["slug"] for s in now["stages"]])
     return counts | {"raised": raised, "added": added}

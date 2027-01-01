@@ -1,4 +1,3 @@
-"""Choose videos worth spending transcript credits on."""
 from dataclasses import dataclass, field
 
 
@@ -27,7 +26,6 @@ def select_videos(scores: dict[str, dict[str, float]], cached: set[str], budget:
     chapters: list[str] = []
     pool = candidates - cached
     while pool:
-        # a video may only be chosen while its own kind of slot is free
         pool = {v for v in pool if (len(chapters) < chapter_budget if v in chapter_only else len(fetch) < budget)}
         if not pool:
             break

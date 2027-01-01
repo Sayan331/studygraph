@@ -1,4 +1,3 @@
-"""Database operations for curated repo."""
 import json
 from dataclasses import dataclass, field
 from uuid import uuid4
@@ -17,7 +16,6 @@ class ImportRefused(Exception):
 
 @dataclass
 class State:
-    """A curated roadmap as it is stored now."""
     roadmap_id: str | None = None
     title: str = ""
     version: int = 0
@@ -103,7 +101,6 @@ async def write_roadmap(session: AsyncSession, roadmap_id: str, desired: Desired
     if updated.rowcount != 1:
         raise ImportRefused("Only a curated roadmap can be written.")
 
-    # Move existing positions aside before inserting imported rows.
     await session.execute(text("update modules set position = -position where roadmap_id = cast(:r as uuid)"), r)
     await session.execute(
         text("""insert into modules (roadmap_id, slug, title, stage_slug, position, resolved)
@@ -156,8 +153,6 @@ async def write_roadmap(session: AsyncSession, roadmap_id: str, desired: Desired
           "gap": not any(x["kind"] == "curated_video" for x in by_slug[slug]["resources"]), "why": by_slug[slug]["why_next"]}
          for i, slug in enumerate(desired.order, 1)])
 
-
-# Public curated roadmaps are readable but not writable; each learner tracks progress separately.
 
 @dataclass
 class Audience:

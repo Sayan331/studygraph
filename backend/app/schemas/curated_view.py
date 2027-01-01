@@ -1,4 +1,3 @@
-"""Data models for curated view."""
 from typing import Literal
 from uuid import UUID
 

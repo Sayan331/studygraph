@@ -1,4 +1,3 @@
-"""Run roadmap preparation jobs."""
 import asyncio
 import logging
 from uuid import UUID

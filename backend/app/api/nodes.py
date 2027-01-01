@@ -1,4 +1,3 @@
-"""API helpers for nodes."""
 from typing import Annotated
 from uuid import UUID
 

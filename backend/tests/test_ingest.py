@@ -108,10 +108,7 @@ def test_chapters_as_segments_cover_the_video():
     assert [(s.text, s.start_s, s.end_s) for s in segs] == [("part 0", 0, 100), ("part 1", 100, 200), ("part 2", 200, 450)]
 
 
-# ---------------------------------------------------------------- a paid-for transcript is never lost or bought twice
-
 class ExplodingEmbedder:
-    """Fails like a crashed model or an out-of-memory error, AFTER the transcript has been fetched."""
     dimensions = 384
 
     async def embed(self, texts):

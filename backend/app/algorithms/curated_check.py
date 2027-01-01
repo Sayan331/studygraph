@@ -1,4 +1,3 @@
-"""Validate curated roadmap files."""
 import json
 import re
 from dataclasses import dataclass, field
@@ -76,7 +75,6 @@ class Module:
 
 @dataclass
 class Concept:
-    """A concept parsed from a curated roadmap."""
     id: str
     title: str
     module: str | None
@@ -103,7 +101,6 @@ class Roadmap:
 
 @dataclass(frozen=True)
 class VideoFacts:
-    """YouTube video metadata."""
     title: str
     channel: str
     duration_s: int
@@ -318,7 +315,7 @@ def check_structure(roadmap: Roadmap, report: Report) -> None:
                                     "move one of them so the prerequisite comes first, or drop the prerequisite")
 
     nodes = list(by_id)
-    for _ in range(20):                                        # each pass reports one loop, then breaks it to look for the next
+    for _ in range(20):
         cycle = find_cycle(nodes, edges)
         if not cycle:
             break
@@ -358,7 +355,6 @@ def _check_repeats(roadmap: Roadmap, report: Report) -> None:
 
 
 def _span(video: VideoResource) -> tuple[int, float]:
-    """Return the watched range of a video."""
     if video.start_s is None or video.end_s is None:
         return 0, float("inf")
     return video.start_s, video.end_s
@@ -626,7 +622,6 @@ def check_links(roadmap: Roadmap, results: dict[str, LinkResult], course_sites: 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*[A-Za-z]")
 _URL = re.compile(r"https?://\S+")
-# +country numbers, 10-digit Indian mobile numbers, and 3-3-4 numbers. Long plain numbers (4294967296) do not match.
 _PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}[\s-]?\d(?:[\s-]?\d){7,11}|[6-9]\d{4}[\s-]?\d{5}|\(?\d{3}\)?[\s-]\d{3}[\s-]\d{4})(?!\w|\.\d)")
 
 

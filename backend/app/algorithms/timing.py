@@ -1,4 +1,3 @@
-"""Estimate study time for roadmap concepts."""
 from dataclasses import dataclass
 
 from app.limits import StudyTimeLimits, get_limits
@@ -17,7 +16,6 @@ def _fmt(minutes: float) -> str:
 
 
 def _whole(minutes: float) -> int:
-    """Round minutes to a whole number, with a minimum of one."""
     return max(1, int(minutes + 0.5)) if minutes > 0 else 0
 
 
@@ -42,7 +40,7 @@ def study_time(*, level: str, built: bool, watch_minutes: float, note_words: int
         answering = _whole(questions * limits.minutes_per_question)
         total += answering
         parts.append(f"{answering} min on interview questions")
-    unmeasured = has_article and watch_minutes <= 0             # articles are only shown on a concept with no video
+    unmeasured = has_article and watch_minutes <= 0
     detail = ", ".join(parts)
     if unmeasured:
         left_out = "Not in the total: reading the linked article."

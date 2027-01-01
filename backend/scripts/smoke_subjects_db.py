@@ -98,7 +98,6 @@ def outline(key: str) -> ConceptOutline:
 
 
 async def staged(factory) -> None:
-    """A roadmap of two planned subjects, written, read, counted, stopped and deleted."""
     user = str((await rows(factory, "select user_id from roadmaps order by created_at limit 1"))[0][0])
     since = datetime(2000, 1, 1, tzinfo=timezone.utc)
     async with factory() as session:
@@ -206,7 +205,6 @@ async def staged(factory) -> None:
 
 
 def answered(note: str, video: bool = True) -> pack.Content:
-    """What the pack stores for one good topic (a made-up video and page)."""
     topic = PackTopic.model_validate({
         "id": "alpha.alpha-1", "note": note, "why_it_matters": "Why.",
         "questions": [{"question": "One?", "strong_answer_includes": ["a"]}, {"question": "Two?", "strong_answer_includes": ["b"]}],
@@ -316,7 +314,6 @@ async def packed(factory) -> None:
 
 
 async def limited(factory, user: str, roadmap: UUID, written: str) -> None:
-    """The prompt pack's daily limits: counted on the roadmap's job row, kept when the job rewrites its numbers."""
     other = "00000000-0000-4000-8000-000000000000"
     async with factory() as session, session.begin():
         job = await subjects_repo.create_job(session, roadmap, user)

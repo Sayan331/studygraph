@@ -12,7 +12,6 @@ BACKEND = ROOT / "backend"
 
 
 def pins(path: Path) -> dict[str, str]:
-    """{normalised package name: version} for every 'name==version' line (extras like uvicorn[standard] are dropped)."""
     found = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.split("#")[0].strip()

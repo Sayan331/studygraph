@@ -24,7 +24,6 @@ SUBJECT = [name for name, _line, kind in AREAS if kind == "subject"]
 
 @pytest.fixture(autouse=True)
 def small_requests(monkeypatch):
-    """Small batches, so that ranking and the module text each take several requests and can be stopped between them."""
     limits = get_limits()
     planner = limits.planner.model_copy(update={"priority_groups_per_call": 6, "details_batch": 5})
     monkeypatch.setattr(area_planner, "get_limits", lambda: limits.model_copy(update={"planner": planner}))
@@ -37,17 +36,14 @@ def make(monkeypatch, *, new_planner: bool = True, intake: Intake | None = None)
 
 
 def asked(model: FakeModel) -> Counter:
-    """How often each question got a usable answer. A question = the step and exactly what was sent."""
     return Counter((r["step"], r["user"]) for r in model.requests if r["ok"])
 
 
 def shape(db: FakeDB) -> str:
-    """Everything the learner would see of a finished plan."""
     return json.dumps([db.graph.model_dump(mode="json"), db.order, db.priorities, db.plan["result"]], sort_keys=True)
 
 
 def reference(monkeypatch) -> tuple[Counter, str, int]:
-    """One job with nothing going wrong: (questions asked, the finished plan, number of steps saved along the way)."""
     db, model = make(monkeypatch)
     db.run()
     assert db.job["status"] == "done", db.job
@@ -171,7 +167,6 @@ def _strong_and_light() -> tuple[str, str]:
 
 
 def _script(model: FakeModel, step: str, outcomes: list, backup_outcomes: list):
-    """The strong model and its backup get the given outcomes for `step`; everything else answers normally."""
     strong, _cheap = _strong_and_light()
     backup = gateway.GEMINI_HELIUM_BACKUP
     real = model.request
@@ -403,7 +398,7 @@ def test_a_failure_at_any_request_then_a_retry_asks_only_what_was_missing(monkey
         db, model = make(monkeypatch)
         model.script = lambda step, user, t=target: "quota_exhausted" if (step, user) == t else None
         db.run()
-        if target[0] == "same":                           # joining repeated topics may fail: the plan is finished without it
+        if target[0] == "same":
             assert db.job["status"] == "done" and db.plan["result"]["same_lesson"]["failed"] == "quota_exhausted"
             continue
         assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan, target[0]
@@ -484,7 +479,7 @@ def test_a_step_that_stays_bad_fails_by_name_within_the_limit(monkeypatch, step,
         requests += 2 if how == "wrong" else 1
     assert len(bad) == requests, [r["step"] for r in bad]
     kind = "bad_output" if how == "wrong" else "truncated"
-    if step == "same":                                    # joining repeated topics may fail: the plan is finished without it
+    if step == "same":
         assert db.job["status"] == "done" and db.plan["result"]["same_lesson"]["failed"] == kind
         return
     assert db.job["status"] == "failed" and db.status == "failed" and "result" not in db.plan

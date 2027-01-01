@@ -1,4 +1,3 @@
-"""Score video segments."""
 from app.limits import ScoringLimits, get_limits
 from app.schemas.graph import Depth
 from app.schemas.mapping import JudgedDepth

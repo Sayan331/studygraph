@@ -33,7 +33,6 @@ OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
 def parse_cpu_times(proc_stat: str) -> dict[str, int]:
-    """The first line of /proc/stat ('cpu  user nice system idle iowait irq softirq steal ...') as a dict of tick counts."""
     first = proc_stat.splitlines()[0].split()
     if first[0] != "cpu":
         raise ValueError("not a /proc/stat text")
@@ -42,7 +41,6 @@ def parse_cpu_times(proc_stat: str) -> dict[str, int]:
 
 
 def steal_percent(before: dict[str, int], after: dict[str, int]) -> float:
-    """Share of all CPU time, between two readings, that the hypervisor gave to other virtual machines (0 to 100)."""
     total = sum(after.values()) - sum(before.values())
     if total <= 0:
         return 0.0
@@ -50,24 +48,21 @@ def steal_percent(before: dict[str, int], after: dict[str, int]) -> float:
 
 
 def video_hours(end_times_s: list[float]) -> float:
-    """Length of a video in hours = the end of its last caption line."""
     return max(end_times_s, default=0.0) / 3600
 
 
 def peak_memory_mb() -> float:
-    """Highest memory this process has used (Linux VmHWM, falling back to getrusage), in MB."""
     try:
         for line in Path("/proc/self/status").read_text().splitlines():
             if line.startswith("VmHWM:"):
                 return round(int(line.split()[1]) / 1024, 1)
     except OSError:
         pass
-    import resource                         # Unix only, so imported here: the module must still import on a Windows PC (the tests run there)
+    import resource
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
 
 
 def evaluate(runs: list[dict]) -> dict:
-    """Judge one or more runs by the SLOWER / HEAVIER of them. Each run has seconds_per_video_hour and peak_memory_mb."""
     worst_speed = max(r["seconds_per_video_hour"] for r in runs)
     worst_memory = max(r["peak_memory_mb"] for r in runs)
     return {
@@ -85,8 +80,7 @@ def read_cpu_times() -> dict[str, int]:
 
 
 async def load_saved_transcripts(videos: int) -> dict:
-    """The `videos` longest saved transcripts as {youtube_id: [TranscriptSegment]}. Read-only; exits if the database has none."""
-    import app.main  # noqa: F401  - load what the real server holds (FastAPI, litellm, the database engine), so the memory number is honest
+    import app.main  # noqa: F401
     from sqlalchemy import text
 
     from app.db import resources_repo

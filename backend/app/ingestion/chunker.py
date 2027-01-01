@@ -1,11 +1,10 @@
-"""Ingestion helpers for chunker."""
 import re
 
 from app.limits import ChunkingLimits, get_limits
 from app.schemas.resources import Chunk, TranscriptSegment
 
 _SENTENCE_END = re.compile(r"""[.?!…]["')\]]*\s*$""")
-_SOUND_TAG = re.compile(r"^\s*[\[(][^\])]{1,40}[\])]\s*$")     # Match transcript stage directions such as “[Music]”.
+_SOUND_TAG = re.compile(r"^\s*[\[(][^\])]{1,40}[\])]\s*$")
 _SPACES = re.compile(r"\s+")
 
 
@@ -31,7 +30,7 @@ def chunk_transcript(segments: list[TranscriptSegment], limits: ChunkingLimits |
             if segs[k].end_s - start >= lim.min_seconds and _SENTENCE_END.search(segs[k].text):
                 last_sentence = k
             k += 1
-        if k == i:                                      # Keep a long caption line intact.
+        if k == i:
             j = i
         elif k == n:
             j = n - 1
@@ -40,9 +39,8 @@ def chunk_transcript(segments: list[TranscriptSegment], limits: ChunkingLimits |
         chunks.append(Chunk(start_s=start, end_s=segs[j].end_s, text=" ".join(s.text for s in segs[i:j + 1])))
         if j == n - 1:
             break
-        # Preserve overlap by backing up to the window boundary.
         nxt = j + 1
         while nxt - 1 > i and segs[nxt - 1].start_s >= segs[j].end_s - lim.overlap_seconds:
             nxt -= 1
-        i = max(nxt, i + 1)                             # Ensure the next chunk starts after the current one.
+        i = max(nxt, i + 1)
     return chunks

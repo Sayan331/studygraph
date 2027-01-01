@@ -18,7 +18,6 @@ def _detail(slug: str) -> ConceptDetail:
 
 
 async def _area_planner_checks(session, user_id: str) -> bool:
-    """The new planner's writes: saved steps, a partial save in its own order, then the whole (larger) graph over it."""
     roadmap_id, _job = await repo.create_roadmap_and_job(session, user_id, Intake(topics=["smoke test"]))
     await repo.merge_plan(session, roadmap_id, {"planner": "areas"})
     await repo.merge_plan(session, roadmap_id, {"topics.a1": {"reply": "first", "note": "é"}})

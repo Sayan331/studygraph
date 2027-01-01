@@ -1,4 +1,3 @@
-"""Fetch one transcript for inspection."""
 import asyncio
 import sys
 
@@ -20,7 +19,6 @@ async def main(video_id: str) -> None:
         segments = await provider.fetch(video_id)
         print(f"TRANSCRIPT CAME BACK: {len(segments)} segments, {segments[-1].end_s / 60:.1f} minutes, words={sum(len(s.text.split()) for s in segments)}")
         print("labels from Supadata:", provider.last_meta)
-        # Save the paid transcript with its real metadata so the upsert cannot overwrite it.
         async with SessionLocal() as session:
             row = (await session.execute(text("select title, coalesce(channel_id, ''), coalesce(duration_s, 0), has_captions from resources where youtube_id = :y"),
                                          {"y": video_id})).first()

@@ -1,4 +1,3 @@
-"""Load and validate application limits."""
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -14,7 +13,7 @@ class YouTubeLimits(BaseModel):
     channel_upload_cap: int = Field(gt=0, le=1_000)
     channel_refresh_days: int = Field(gt=0)
     search_fallback_per_roadmap: int = Field(ge=0, le=5)
-    search_daily_cap: int = Field(ge=0, le=80)          # 80 segments at 100 units each make the full cap.
+    search_daily_cap: int = Field(ge=0, le=80)
 
 
 class WebSearchLimits(BaseModel):
@@ -46,8 +45,8 @@ class GapFillLimits(BaseModel):
 
 class SupadataLimits(BaseModel):
     credit_cap: int = Field(ge=0)
-    credit_cap_period: Literal["total", "monthly"]      # Monthly limits reset on the configured billing day.
-    credit_reset_day: int = Field(default=1, ge=1, le=28)  # Use a reset day present in every month.
+    credit_cap_period: Literal["total", "monthly"]
+    credit_reset_day: int = Field(default=1, ge=1, le=28)
     transcripts_per_roadmap: int = Field(ge=0)
     credits_per_roadmap: int = Field(ge=0)
     transcripts_per_user_per_day: int = Field(ge=0)
@@ -91,7 +90,7 @@ class ChunkingLimits(BaseModel):
 
 class EmbeddingLimits(BaseModel):
     model: str = Field(min_length=1)
-    dimensions: Literal[384]   # Keep vector dimensions aligned with the database schema.
+    dimensions: Literal[384]
     batch_size: int = Field(gt=0, le=256)
 
 
@@ -131,7 +130,6 @@ class PathLimits(BaseModel):
 
 
 class StudyTimeLimits(BaseModel):
-    """How the study time of a concept is worked out. See app/algorithms/timing.py."""
     video_factor: float = Field(ge=1, le=5)
     reading_words_per_minute: int = Field(gt=0, le=1_000)
     technical_reading_factor: float = Field(ge=1, le=5)
@@ -140,7 +138,6 @@ class StudyTimeLimits(BaseModel):
 
 
 class PlannerLimits(BaseModel):
-    """The area-by-area planner (the longer one). See app/algorithms/planner.py."""
     interview_ready_hours: float = Field(gt=0, le=500)
     must_know_share: float = Field(gt=0, le=1)
     starter_areas: int = Field(ge=0, le=3)
@@ -167,7 +164,6 @@ class PlannerLimits(BaseModel):
 
 
 class ProjectLimits(BaseModel):
-    """Reading a learner's project and writing questions about it. See app/pipeline/project_runner.py."""
     max_projects: int = Field(ge=0, le=100)
     max_files: int = Field(ge=1, le=55)
     max_file_bytes: int = Field(gt=0, le=1_000_000)
@@ -184,7 +180,6 @@ class ProjectLimits(BaseModel):
 
 
 class CoreLimits(BaseModel):
-    """Subject cores: prepared subjects that are copied into roadmaps. See app/db/core_repo.py."""
     unsure_similarity: float = Field(gt=0, le=1)
     overlap_similarity: float = Field(gt=0, le=1)
     overlap_candidates: int = Field(ge=1)
@@ -204,7 +199,6 @@ class CallEstimates(BaseModel):
 
 
 class SubjectLimits(BaseModel):
-    """The subject form. See app/algorithms/subjects.py, app/algorithms/stages.py and app/algorithms/personal.py."""
     max_subjects: int = Field(ge=1, le=30)
     max_raised: int = Field(ge=0, le=30)
     max_added: int = Field(ge=0, le=30)
@@ -213,7 +207,6 @@ class SubjectLimits(BaseModel):
 
 
 class PackLimits(BaseModel):
-    """The prompt pack: notes written in the learner's own chat and pasted back. See app/algorithms/pack.py."""
     topics_per_part: int = Field(ge=1, le=20)
     max_upload_bytes: int = Field(ge=1_000, le=2_000_000)
     max_topics_per_upload: int = Field(ge=1, le=100)
@@ -225,14 +218,12 @@ class PackLimits(BaseModel):
 
 
 class RateLimits(BaseModel):
-    """Requests per minute (in memory). See app/ratelimit.py and app/api/throttle.py."""
     public_per_ip: int = Field(gt=0, le=10_000)
     read_per_user: int = Field(gt=0, le=10_000)
     job_per_user: int = Field(gt=0, le=1_000)
 
 
 class PerUserLimits(BaseModel):
-    """What one learner may spend of the shared quotas. Enforced when a job is admitted: app/quota.py."""
     roadmaps_per_day: int = Field(ge=0, le=1_000)
     generate_jobs_per_day: int = Field(ge=0, le=10_000)
     jobs_per_day: int = Field(ge=0, le=10_000)

@@ -1,4 +1,3 @@
-"""Run path-building jobs and save their outcomes."""
 import asyncio
 import logging
 from uuid import UUID

@@ -39,7 +39,6 @@ async def add_job(session, roadmap_id, uid, kind, status="done", counts=None, da
 
 
 async def add_failed_roadmap(session, uid, with_module: bool):
-    """A roadmap whose generate job failed (provider overloaded). With a module = partial work was kept."""
     rid, job_id = await repo.create_roadmap_and_job(session, uid, Intake(topics=["failed smoke"]))
     await session.execute(text("update jobs set status = 'failed', counts = cast(:c as jsonb) where id = cast(:j as uuid)"),
                           {"j": str(job_id), "c": json.dumps({"web_credits_used": 2})})

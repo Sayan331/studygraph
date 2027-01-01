@@ -30,7 +30,7 @@ export function JobBanner() {
     refetchInterval: (query) => (query.state.data?.roadmaps.some((r) => r.latest_job && isRunning(r.latest_job)) ? 5000 : false),
   });
   const { refetch } = q;
-  useEffect(() => { if (signedIn) void refetch(); }, [pathname, signedIn, refetch]);      // Refresh the roadmap list when the page changes.
+  useEffect(() => { if (signedIn) void refetch(); }, [pathname, signedIn, refetch]);
 
   if (!signedIn || !q.data) return null;
   const hidden = dismissed ?? readDismissed();

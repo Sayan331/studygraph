@@ -1,4 +1,3 @@
-"""Database operations for subjects repo."""
 import json
 from uuid import UUID, uuid4
 

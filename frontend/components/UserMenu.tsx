@@ -31,7 +31,7 @@ export function UserMenu({ signInClass = "" }: { signInClass?: string }) {
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
   }, []);
 
-  if (status === "loading") return <span aria-hidden className="inline-block size-9" />;           // Prevent layout shift when the avatar appears.
+  if (status === "loading") return <span aria-hidden className="inline-block size-9" />;
   if (status === "signedOut" || !user) return <Link href={pathname === "/" ? "/sign-in" : signInPath(pathname)} className={`btn-secondary btn-sm shrink-0 whitespace-nowrap !px-3 sm:!px-[17px] ${signInClass}`}>Sign in</Link>;
 
   async function leave() {
@@ -46,7 +46,7 @@ export function UserMenu({ signInClass = "" }: { signInClass?: string }) {
     <details ref={menu} className="relative">
       <summary aria-label={`Account menu for ${user.name}`} className="grid size-9 cursor-pointer list-none place-items-center overflow-hidden rounded-full border-[0.8px] border-line-strong bg-panel2 text-sm font-medium">
         {user.avatar
-          // eslint-disable-next-line @next/next/no-img-element -- a tiny remote GitHub picture; next/image would need the host configured for nothing
+          // eslint-disable-next-line @next/next/no-img-element
           ? <img src={user.avatar} alt="" width={36} height={36} className="size-full object-cover" referrerPolicy="no-referrer" />
           : <span aria-hidden>{initials(user.name)}</span>}
       </summary>

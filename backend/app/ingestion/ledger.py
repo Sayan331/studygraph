@@ -1,4 +1,3 @@
-"""Ingestion helpers for ledger."""
 import os
 from collections.abc import Callable, Iterator
 from contextlib import AbstractAsyncContextManager, contextmanager
@@ -17,8 +16,6 @@ Service = Literal["youtube_units", "supadata_credits", "youtube_searches", "web_
 
 
 class BudgetExceeded(Exception):
-    """A quota cap would be crossed; nothing was spent."""
-
     def __init__(self, service: str, used: int, wanted: int, cap: int) -> None:
         super().__init__(f"The {service} budget is used up ({used} of {cap} spent, {wanted} more needed).")
         self.service, self.used, self.wanted, self.cap = service, used, wanted, cap
@@ -87,8 +84,6 @@ def cap_for(service: Service, limits: Limits) -> tuple[int, str]:
 
 
 class MemoryLedger:
-    """Same rules, kept in a dict (one pretend day/month), for tests."""
-
     def __init__(self, limits: Limits | None = None) -> None:
         self.limits = limits or get_limits()
         self.amounts: dict[str, int] = {}
@@ -123,7 +118,7 @@ class CountingLedger:
     async def spend(self, service: Service, amount: int) -> None:
         cap = self._caps.get(service)
         if cap is not None and self._net.get(service, 0) + amount > cap:
-            raise BudgetExceeded(f"{service}_for_this_learner", self._net.get(service, 0), amount, cap)     # Check the budget before making a provider request.
+            raise BudgetExceeded(f"{service}_for_this_learner", self._net.get(service, 0), amount, cap)
         await self._inner.spend(service, amount)
         self._net[service] = self._net.get(service, 0) + amount
 
@@ -151,7 +146,7 @@ class DbLedger:
         _, period = cap_for(service, self.limits)
         params: dict = {"s": service}
         if period == "cycle":
-            today = (await session.execute(text("select current_date"))).scalar()     # Use the database date for quota windows.
+            today = (await session.execute(text("select current_date"))).scalar()
             params["cycle_start"] = cycle_start(today, self.limits.supadata.credit_reset_day)
         row = await session.execute(
             text(f"select coalesce(sum(amount), 0) from api_usage where service = :s and {self._SUM[period]}"), params)
@@ -169,7 +164,6 @@ class DbLedger:
             if used + amount > cap:
                 raise BudgetExceeded(service, used, amount, cap)
             if service == "supadata_credits" and self.job_id:
-                # Keep the check and spend under the same lock.
                 start = cycle_start(datetime.now(timezone.utc).date(), self.limits.supadata.credit_reset_day)
                 roadmap, cycle, today = await quota_repo.recorded_credits(session, self.job_id, datetime(start.year, start.month, start.day, tzinfo=timezone.utc))
                 check_purchase(amount=amount, roadmap=roadmap, cycle=cycle, today=today, limits=self.limits)

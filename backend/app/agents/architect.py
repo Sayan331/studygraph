@@ -1,4 +1,3 @@
-"""Build a validated roadmap outline and concept graph."""
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
@@ -32,8 +31,6 @@ class ArchitectProgress(BaseModel):
 
 
 class PartialGraphError(LLMError):
-    """Raised when a complete graph cannot be built."""
-
     def __init__(self, message: str, kind: str, progress: ArchitectProgress, missing_modules: list[str]) -> None:
         super().__init__(message, kind)
         self.progress = progress
@@ -41,7 +38,6 @@ class PartialGraphError(LLMError):
 
 
 def concept_range(profile: LearnerProfile) -> tuple[int, int]:
-    """Choose how many concepts to request within the time budget."""
     low, high = DEPTH_RANGES[profile.target_depth]
     if profile.total_hours:
         high = max(8, min(high, profile.total_hours * 60 // MINUTES_PER_CONCEPT))
@@ -85,14 +81,12 @@ def _outline_problems(outline: ConceptOutline, low: int, high: int) -> list[str]
     return problems
 
 
-# Include hidden reasoning tokens in the output budget.
 OUTLINE_MAX_TOKENS = 14000
-DETAILS_MAX_TOKENS = 12000  # Reserve output space for several concept details.
-OUTLINE_TIMEOUT = 240  # Allow for provider queueing as well as generation time.
+DETAILS_MAX_TOKENS = 12000
+OUTLINE_TIMEOUT = 240
 
 
 async def _outline(context: str, low: int, high: int, settings: dict) -> tuple[ConceptOutline, list[LLMResult]]:
-    """Request and validate the concept outline."""
     settings = {**settings, "timeout": OUTLINE_TIMEOUT}
     system = render("architect_outline", min_concepts=str(low), max_concepts=str(high))
     result = await generate_structured(ConceptOutline, system=system, user=context, max_tokens=OUTLINE_MAX_TOKENS, **settings)
@@ -118,10 +112,8 @@ async def _outline(context: str, low: int, high: int, settings: dict) -> tuple[C
 async def _module_details(
     module: Module, outline: ConceptOutline, context: str, settings: dict, only: list[str] | None = None
 ) -> tuple[dict[str, ConceptDetail], list[LLMResult]]:
-    """Generate and validate the details for one module."""
-    testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)   # Test-only failure injection.
+    testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)
     wanted = only or [c.slug for c in outline.concepts if c.module == module.slug]
-    # Match prompt order to the learner’s study order.
     titles = {c.slug: c.title for c in outline.concepts}
     ordered = "\n".join(f"{n}. {titles[slug]}" for n, slug in enumerate(study_order(outline), start=1))
     base = (
@@ -152,7 +144,7 @@ def _settings(
         "tier": tier,
         "model_override": model_override,
         "thinking": thinking,
-        "timeout": 300,             # Large outputs use the longer patience setting.
+        "timeout": 300,
         "fallback_to_cheap": allow_fallback,
         "patience": "background",
     }
@@ -180,7 +172,6 @@ async def build_outline(
     thinking: Thinking | None = "medium",
     allow_fallback: bool = True,
 ) -> tuple[ConceptOutline, list[LLMResult]]:
-    """Build the outline without generating module details."""
     low, high = concept_range(profile)
     settings = _settings(provider, api_key, tier, model_override, thinking, allow_fallback)
     return await _outline(_context(intake, profile, market), low, high, settings)
@@ -203,7 +194,6 @@ async def build_graph(
     checkpoint: Checkpoint | None = None,
     free_slot_while_waiting: bool = False,
 ) -> StructuredResult[ConceptGraph]:
-    """Build a graph from the outline and module details."""
     say = on_progress or (lambda _message: None)
     settings = _settings(provider, api_key, tier, model_override, thinking, allow_fallback)
     context = _context(intake, profile, market)
@@ -245,7 +235,6 @@ async def build_graph(
 
     todo = [m for m in outline.modules if not finished(m)]
 
-    # Let all modules finish before inspecting failures.
     outcomes = await asyncio.gather(*(one_module(m) for m in todo), return_exceptions=True)
 
     failed: list[Module] = []
@@ -255,14 +244,12 @@ async def build_graph(
             failed.append(module)
             last_error = outcome
         elif isinstance(outcome, BaseException):
-            raise outcome  # Propagate programming errors instead of treating them as provider failures.
+            raise outcome
         else:
             found, module_calls = outcome
             details.update(found)
             calls += module_calls
 
-    # Retry failed modules individually after the parallel pass.
-    # Do not retry quota exhaustion; keep completed modules.
     still_failed: list[Module] = []
     for i, module in enumerate(failed):
         if last_error is not None and last_error.kind == "quota_exhausted":

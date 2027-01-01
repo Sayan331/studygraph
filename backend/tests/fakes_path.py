@@ -1,4 +1,3 @@
-"""In-memory path builder store for tests."""
 from app.db.path_repo import ModuleInput, SavedStep
 from app.schemas.path import VideoInfo
 

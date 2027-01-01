@@ -1,4 +1,3 @@
-"""Clean subject forms and check their evidence."""
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -11,7 +10,6 @@ from app.schemas.subjects import Calls, FoundSubject, PlanForm, SubjectCalls, Su
 LEVELS = ("none", "beginner", "intermediate", "advanced")
 NAME_MAX, NAME_WORDS = 60, 8
 
-# Sentences addressed to the reader-as-machine. Deliberately narrow: a job description may rightly say "you are a developer who ...".
 _ORDERS = [re.compile(p, re.IGNORECASE) for p in (
     r"\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules?|prompt|above|previous|everything)\b",
     r"\byou are (?:now )?(?:an? )?(?:ai\b|a\.i\.|assistant|language model|chat ?bot)",
@@ -86,7 +84,6 @@ def _plain(text: str) -> str:
 
 
 def find_quote(quote: str, texts: list[Source]) -> Source | None:
-    """Find a quoted phrase in the supplied form text."""
     wanted = _plain(quote).strip(" \"'.,;:!?-•*")
     if len(wanted) < 2 or "removed]" in wanted or not set(re.findall(r"[a-z0-9+#]+", wanted)) - _EMPTY_WORDS:
         return None
@@ -100,7 +97,6 @@ _BAD = re.compile(r"[<>{}\[\]|`\\]")
 
 
 def valid_name(name: str, *, words: int = NAME_WORDS, length: int = NAME_MAX) -> str | None:
-    """Return a cleaned subject name, or None."""
     cleaned = " ".join(name.split()).strip(" \"'.,;:-•*")
     if not 2 <= len(cleaned) <= length or len(cleaned.split()) > words or not any(c.isalpha() for c in cleaned):
         return None
@@ -119,7 +115,6 @@ def _parts(name: str) -> list[str]:
 
 
 def same_name(a: str, b: str) -> bool:
-    """Check whether two subject names refer to the same topic."""
     x, y = _parts(a), _parts(b)
     if not x or not y:
         return False
@@ -147,7 +142,6 @@ def _only_the_role(quote: str, role: str, name: str) -> bool:
 
 
 def reason_for(name: str, quote: str, usual_for: str, target_role: str, texts: list[Source]) -> tuple[Source | None, str]:
-    """Find verifiable text supporting a subject."""
     role = role_named(usual_for, texts)
     where = find_quote(quote, texts)
     if where is None:
@@ -195,7 +189,6 @@ def mentioned(names: list[str], texts: list[Source]) -> tuple[Source, str] | Non
 
 
 def usable(suggested: list[FoundSubject], form: PlanForm, texts: list[Source]) -> bool:
-    """Check whether at least one subject has a provable reason."""
     return any(valid_name(e.name) and any(reason_for(e.name, e.quote, e.usual_for, form.target_role, texts)) for e in suggested)
 
 
@@ -233,7 +226,7 @@ def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], 
             out[at] = new.model_copy(update={"level": level or out[at].level})
         elif out[at].level is None and level:
             out[at] = out[at].model_copy(update={"level": level})
-    sure: set[str] = set()                                   # prepared subjects found by code: the limit never drops them
+    sure: set[str] = set()
     for names in cores:
         hit = mentioned(names, texts)
         if hit is None:
@@ -250,7 +243,7 @@ def collect(form: PlanForm, suggested: list[FoundSubject], texts: list[Source], 
         sure.add(out[at].name)
     out.sort(key=lambda s: _ORDER.get(s.reason_from, 1))
     over = max(0, len(out) - most)
-    for i in range(len(out) - 1, -1, -1):                    # too many: the last ones go, but not a prepared subject the text names
+    for i in range(len(out) - 1, -1, -1):
         if len(out) <= most:
             break
         if out[i].name not in sure:

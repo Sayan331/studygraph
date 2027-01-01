@@ -8,7 +8,7 @@ from uuid import UUID
 from tests import fakes_stages
 from app.ingestion.embedder import FakeEmbedder
 from app.pipeline import stages_runner
-from tests.test_pack_routes import GOOD_VIDEO, KEY, answer, build, client, model, outside, send, store, topic, url  # noqa: F401  (pytest fixtures)
+from tests.test_pack_routes import GOOD_VIDEO, KEY, answer, build, client, model, outside, send, store, topic, url  # noqa: F401
 
 FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures" / "pack.json"
 

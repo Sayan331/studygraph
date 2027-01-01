@@ -44,7 +44,6 @@ def build(rows: list[dict], form: dict | None = None, headers: dict = KEY, scope
 
 
 def run_job(store, **more):
-    """Run the build job the route asked for (the last one)."""
     kind, asked = store.runs[-1]
     assert kind == "build"
     asyncio.run(stages_runner.run_build_job(**asked, session_factory=FakeSession, embedder=FakeEmbedder(), **more))

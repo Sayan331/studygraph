@@ -1,4 +1,3 @@
-"""Build a learning path from resolved concepts."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -41,13 +40,12 @@ class PathDeps:
 
 async def _title_similarity(embedder: Embedder | None, module: ModuleInput, videos: dict[str, VideoInfo],
                             counts: dict[str, int]) -> dict[str, dict[str, float]]:
-    """Build title similarities for tie-breaking."""
     if embedder is None or not videos:
         return {}
     try:
         ids = sorted(videos)
         vectors = await embedder.embed([f"{s.title}. {s.description}" for s in module.steps] + [videos[v].title for v in ids])
-    except Exception as err:                                   # An embedding failure must not block path building.
+    except Exception as err:
         counts["title_similarity_failed"] = 1
         log.warning("title similarity skipped: %s", err)
         return {}
@@ -75,14 +73,14 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
     all_videos = await deps.store.load_videos(all_ids)
     title_sim = await _title_similarity(deps.embedder, module, all_videos, counts)
     chosen = choose_segments(candidates, limits, title_sim)
-    merged = merged_candidates(candidates, limits)          # Promote a vetoed segment from merged ranges only.
+    merged = merged_candidates(candidates, limits)
     shown_ids = {seg.youtube_id for segs in chosen.values() for seg in segs}
     videos = {v: info for v, info in all_videos.items() if v in shown_ids}
 
     await stage("educating")
     result = EducatorResult()
     inputs = [EducatorInput(s.slug, s.title, s.level, s.description, s.est_minutes, chosen[s.slug], not chosen[s.slug]) for s in module.steps]
-    if zero_budget():                                           # Refuse LLM calls in no-spend runs.
+    if zero_budget():
         raise BudgetExceeded("llm_educator_calls", 0, 1, 0)
     try:
         counts["educator_called"] = 1
@@ -97,7 +95,7 @@ async def build_path(deps: PathDeps, *, roadmap_id: str, user_id: str, module_id
         new, gone = apply_veto(slug, chosen[slug], merged[slug], ref, reason, limits)
         if gone is not None:
             chosen[slug], vetoed[slug] = new, gone
-        else:                                                   # Validate the segment reference again before use.
+        else:
             result.vetoes_rejected += 1
     chosen = refresh_sharing(chosen)
     saved = [SavedStep(s.concept_id, chosen[s.slug] + ([vetoed[s.slug]] if s.slug in vetoed else []), gap=not chosen[s.slug],

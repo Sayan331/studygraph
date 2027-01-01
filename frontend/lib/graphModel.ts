@@ -12,7 +12,6 @@ export type GraphLayout = { nodes: LayoutNode[]; lanes: Lane[]; width: number; h
 
 export const radiusFor = (level: string): number => (level === "advanced" ? 24 : level === "foundation" ? 18 : 21);
 
-/** Alternative links do not impose study order. */
 export const saysOrder = (e: RoadmapView["edges"][number]): boolean => e.kind !== "alternative_to";
 
 export function layoutGraph(roadmap: RoadmapView): GraphLayout {
@@ -27,7 +26,7 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   const depth = (slug: string): number => {
     const known = column.get(slug);
     if (known !== undefined) return known;
-    if (visiting.has(slug)) return 0;                      // Break a cycle instead of recursing forever.
+    if (visiting.has(slug)) return 0;
     visiting.add(slug);
     const d = 1 + Math.max(-1, ...(parents.get(slug) ?? []).map(depth));
     visiting.delete(slug);
@@ -55,7 +54,7 @@ export function layoutGraph(roadmap: RoadmapView): GraphLayout {
   const lanes: Lane[] = [];
   let y = 16;
   modules.forEach((m, i) => {
-    const height = LANE_TITLE_H + rowsInLane[i]! * ROW_H + 18;      // Leave room for two-line labels below the last row.
+    const height = LANE_TITLE_H + rowsInLane[i]! * ROW_H + 18;
     lanes.push({ moduleId: m.id, title: m.title, index: i, x: 6, y, width: width - 12, height });
     y += height + LANE_PAD;
   });
@@ -103,7 +102,6 @@ export function wrapTitle(title: string): string[] {
   return best;
 }
 
-/** Keep one edge per pair to avoid overlapping lines and keys. */
 export function drawnEdges(roadmap: Pick<RoadmapView, "edges">): RoadmapView["edges"] {
   const ordered = [...roadmap.edges].sort((a, b) => Number(saysOrder(a)) - Number(saysOrder(b)));
   return [...new Map(ordered.map((e) => [`${e.source}->${e.target}`, e])).values()];

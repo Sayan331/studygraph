@@ -1,4 +1,3 @@
-"""Check whether a module may spend transcript credits."""
 from dataclasses import dataclass
 from typing import Protocol
 

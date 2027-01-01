@@ -49,17 +49,14 @@ def git(root: Path, *args: str) -> str:
 
 
 def main_folder_of(root: Path) -> Path:
-    """The folder a copy was made from: it holds the Git data both share. For the main folder, the folder itself."""
     return Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve().parent
 
 
 def interpreter_folder() -> Path:
-    """Where the running Python and its packages live."""
     return Path(sys.prefix).resolve()
 
 
 def copy_problems(root: Path) -> list[str]:
-    """Why `root` is not a proper frozen copy. Empty = it is."""
     problems = []
     if main_folder_of(root) == root.resolve():
         problems.append("this is the main folder; the test runs from its own copy (git worktree add --detach ...)")
@@ -73,7 +70,6 @@ def copy_problems(root: Path) -> list[str]:
 
 
 def read_keys(main: Path) -> tuple[str, str]:
-    """(model key, web-search key), read where they already are. Nothing else in those files is used, and nothing is copied."""
     values = []
     for file, name in (("backend/.env.dev", "GEMINI_API_KEY"), ("backend/.env", "TAVILY_API_KEY")):
         value = (dotenv_values(main / file, interpolate=False, encoding="utf-8-sig").get(name) or "").strip()
@@ -116,7 +112,6 @@ def digest(path: Path) -> str:
 
 
 def installed_packages() -> dict[str, str]:
-    """Every package this Python can see, with its version, and Python's own version."""
     found = {re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower(): d.version for d in distributions()}
     return dict(sorted(found.items())) | {"python": platform.python_version()}
 
@@ -141,7 +136,6 @@ def fingerprint(root: Path, commit: str, sites: set[str]) -> dict:
 
 
 def changes(frozen: dict, now: dict) -> list[str]:
-    """What differs from the record, in words. Empty = nothing."""
     out = [] if frozen["commit"] == now["commit"] else [f"commit {now['commit'][:7]}, recorded {frozen['commit'][:7]}"]
     for name in sorted(set(frozen["files"]) | set(now["files"])):
         if frozen["files"].get(name) != now["files"].get(name):
@@ -175,7 +169,6 @@ def freeze(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> dic
 
 
 def differences(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> list[str]:
-    """Everything about the copy that is not as recorded, in words. Empty = nothing."""
     frozen = read_json(folder / "frozen.json")
     if frozen is None:
         raise Refused("Nothing is frozen yet: run 'freeze' first.")
@@ -190,7 +183,6 @@ def check_frozen(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) 
 
 
 def guard(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> list[str]:
-    """`differences` for a run that is under way: a copy that cannot be checked counts as changed, and nothing is raised."""
     try:
         return differences(folder, root=root, gold_dir=gold_dir)
     except (Exception, Refused) as error:
@@ -199,7 +191,6 @@ def guard(folder: Path, *, root: Path = ROOT, gold_dir: Path = GOLD_DIR) -> list
 
 
 def settled(folder: Path) -> dict[str, dict]:
-    """The last try of every run, only when all 12 are settled. A counted run is checked against its own request log first."""
     runs = read_json(folder / "state.json", {"runs": {}})["runs"]
     if core.next_try(runs) is not None:
         raise Refused("Not all 12 runs are settled yet: see 'status'.")
@@ -217,7 +208,6 @@ def plan_of(folder: Path, run_id: str, record: dict) -> dict:
 
 
 def packets(folder: Path, *, gold_dir: Path = GOLD_DIR, seed: int | None = None) -> int:
-    """One blind text for every finished run, in random order. The key that says which is which is kept apart."""
     judging = folder / "judging"
     if (judging / "key.json").exists():
         raise Refused(f"The packets exist already in {judging}. They are never rebuilt over.")

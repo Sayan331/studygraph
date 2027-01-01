@@ -1,5 +1,4 @@
 "use client";
-// React development mode can run this effect twice, so process the callback once.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";

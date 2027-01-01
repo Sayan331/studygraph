@@ -1,4 +1,3 @@
-"""Ingestion helpers for ingest."""
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
@@ -38,7 +37,7 @@ class DbStore:
             await rr.save_transcript(session, resource_id, segments, chunks, vectors, source)
 
     async def save_raw(self, video, segments, source) -> None:
-        async with self.session_factory() as session, session.begin():          # Commit raw transcript data before later processing.
+        async with self.session_factory() as session, session.begin():
             await rr.save_raw(session, await rr.upsert_video(session, video), segments, source)
 
     async def load_raw(self, youtube_id):
@@ -51,8 +50,6 @@ class DbStore:
 
 
 class MemoryStore:
-    """Same behaviour in a dict, for tests."""
-
     def __init__(self, states: dict[str, rr.State] | None = None) -> None:
         self.state = dict(states or {})
         self.saved: dict[str, dict] = {}
@@ -111,21 +108,20 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
             stats.cache_hits += 1
             stats.ready.append(video.youtube_id)
             continue
-        if state == "raw":                                                # Reuse a paid transcript when processing was interrupted.
+        if state == "raw":
             raw = await store.load_raw(video.youtube_id)
             if raw:
                 await _store_segments(video, raw, "supadata", store, embedder)
                 stats.raw_recovered += 1
                 stats.ready.append(video.youtube_id)
                 continue
-            state = "unfetched"                                            # Retry when the cache says unfetched but has no data.
-        if state == "none":                                               # Remember videos that have no transcript.
+            state = "unfetched"
+        if state == "none":
             if not video.chapters:
                 stats.known_without_transcript += 1
                 continue
             await _chapter_fallback(video, store, embedder, stats)
             continue
-        # Try the provider even when YouTube’s caption flag is absent.
         stats.provider_calls += 1
         try:
             segments = await provider.fetch(video.youtube_id)
@@ -152,7 +148,7 @@ async def ingest_videos(videos: list[VideoMeta], store: VideoStore, provider: Tr
                 break
             continue
         failures_in_a_row = 0
-        await store.save_raw(video, segments, "supadata")                 # Save the transcript immediately after spending the credit.
+        await store.save_raw(video, segments, "supadata")
         await _store_segments(video, segments, "supadata", store, embedder)
         stats.transcripts_fetched += 1
         stats.ready.append(video.youtube_id)

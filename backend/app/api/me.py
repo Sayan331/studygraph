@@ -1,4 +1,3 @@
-"""API helpers for me."""
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 

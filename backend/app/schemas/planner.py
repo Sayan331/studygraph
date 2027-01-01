@@ -1,4 +1,3 @@
-"""Data models for planner."""
 import re
 from typing import Literal
 
@@ -127,8 +126,8 @@ class Editor(BaseModel):
 
 class SameLesson(BaseModel):
     n: StrictInt
-    keep: str                   # the id of the topic that stays, or "" if the two are not the same lesson
-    add: str                    # what the removed one teaches that the kept sentence does not say
+    keep: str
+    add: str
 
 
 class SameLessons(BaseModel):

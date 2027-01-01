@@ -24,8 +24,6 @@ BAD_VIDEO = "ZZZZZZZZZZZ"
 
 
 class Outside:
-    """YouTube and the web, made up. `during` runs while they are being asked (to delete or upload in between)."""
-
     def __init__(self) -> None:
         self.videos = {GOOD_VIDEO: VideoFacts(title="Embeddings explained", channel="Real channel", duration_s=600, views=100_000)}
         self.pages: dict[str, LinkResult] = {}
@@ -127,7 +125,6 @@ def build(rows, writer="chat", form=None):
 
 @pytest.fixture
 def chat(store, model, outside):
-    """A roadmap of one planned subject whose notes come from the learner's chat."""
     assert build([{"name": "Databases", "ticked": True, "level": "beginner"}]).status_code == 202
     kind, asked = store.runs[-1]
     asyncio.run(stages_runner.run_build_job(**asked, session_factory=FakeSession, embedder=FakeEmbedder()))
@@ -390,7 +387,6 @@ def test_uploads_are_limited_per_user(chat, outside):
 
 @pytest.fixture
 def writes(monkeypatch):
-    """What happens to the database, in order: "save" for a topic written, "commit" for a transaction closed."""
     events: list[str] = []
     real_save = pack_repo.save_topic
 

@@ -43,7 +43,6 @@ test("ticks are saved on the server: they survive a reload, the totals update, a
   await expect(page.getByLabel("Legend").getByText("Done")).toBeVisible();
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${SHOTS}/07-graph-done-desktop.png` });
-  // Keyboard focus avoids flaky canvas hit testing.
   await page.getByRole("button", { name: /^Text Embeddings and Dense Representations/ }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("complementary", { name: /Details: Text Embeddings and Dense Representations/ }).getByText("· Done")).toBeVisible();

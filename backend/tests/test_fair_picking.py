@@ -33,8 +33,6 @@ class PaidProvider(FixtureProvider):
 
 
 class Roadmap:
-    """`sizes` modules; concept i has its own video v<i> (and nothing else teaches it)."""
-
     def __init__(self, sizes):
         topics = iter(TOPICS)
         self.modules = {}

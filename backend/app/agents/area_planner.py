@@ -1,4 +1,3 @@
-"""Plans a subject as areas, topics, links, and study text."""
 import asyncio
 import json
 import logging
@@ -30,7 +29,7 @@ log = logging.getLogger("studygraph.planner")
 
 NAME = "areas"
 SOURCE = "model only"
-ALONE_KINDS = {"unavailable", "rate_limit", "connection", "other"}     # Retry eligible failures once outside the parallel batch.
+ALONE_KINDS = {"unavailable", "rate_limit", "connection", "other"}
 LIGHT_HINTS = {"cheapest", "low cost"}
 THINKING_MAX_TOKENS = 16000
 EDITOR_MAX_TOKENS = 24000
@@ -41,7 +40,7 @@ Checkpoint = Callable[[architect.ArchitectProgress, list[str], dict[str, tuple[s
 
 @dataclass
 class Plan:
-    graph: PlannedGraph | None                         # None when notes are skipped.
+    graph: PlannedGraph | None
     order: list[str]
     priorities: dict[str, tuple[str, int]]
     record: dict[str, Any]
@@ -50,7 +49,6 @@ class Plan:
 
 @contextmanager
 def step(label: str) -> Iterator[None]:
-    """Add the step label to planner errors."""
     try:
         yield
     except LLMError as err:
@@ -59,7 +57,6 @@ def step(label: str) -> Iterator[None]:
 
 
 def is_light(provider: str, model: str) -> bool:
-    """Check the model's cost hint."""
     entry = next((e for e in load_models().get(provider, {}).get("allowed", []) if e["model"] == model), None)
     return entry is None or entry.get("cost_hint") in LIGHT_HINTS
 
@@ -127,7 +124,7 @@ class _Planner:
                 try:
                     value = await self.ask(schema, system=system, user=user, max_tokens=max_tokens, tier="strong", thinking="medium",
                                            patience="strong_step", attempts=1, timeout=self.limits.strong_try_seconds,
-                                           retry_waits=list(gateway.BACKOFF_SECONDS["strong_step"]))     # Share the retry budget with JSON repair.
+                                           retry_waits=list(gateway.BACKOFF_SECONDS["strong_step"]))
                 except LLMError as err:
                     if err.kind == "auth":
                         raise
@@ -146,14 +143,13 @@ class _Planner:
 
 
 async def _each(items: list, work: Callable[[Any], Awaitable[None]]) -> None:
-    """Run items concurrently and retry selected provider failures alone."""
     gate = asyncio.Semaphore(architect.DETAIL_CONCURRENCY)
     halted: list[Exception] = []
 
     async def one(item) -> None:
-        async with RetrySlot(gate):             # Retry waits release the slot for another call.
+        async with RetrySlot(gate):
             if halted:
-                raise halted[0]                 # Stop after a non-provider failure.
+                raise halted[0]
             try:
                 await work(item)
             except LLMError:
@@ -168,7 +164,7 @@ async def _each(items: list, work: Callable[[Any], Awaitable[None]]) -> None:
         if outcome is None:
             continue
         if not isinstance(outcome, LLMError):
-            raise outcome                       # Propagate non-provider failures.
+            raise outcome
         if outcome.kind in ALONE_KINDS:
             try:
                 await work(item)
@@ -196,7 +192,6 @@ def text_context(intake: Intake, profile: LearnerProfile, market: MarketSnapshot
 
 
 async def text_batch(p: "_Planner", base: str, module: Module, slugs: list[str]) -> dict[str, dict[str, Any]]:
-    """Write study text for a batch of concepts."""
     user = f"{base}\n<module>{module.slug}: {module.title}</module>\n<module_concepts>{json.dumps(slugs)}</module_concepts>"
     with step(f"the study text of {module.title}"):
         value = await p.ask(details_for(slugs), system=system_prompt("details"), user=user, max_tokens=architect.DETAILS_MAX_TOKENS,
@@ -206,7 +201,6 @@ async def text_batch(p: "_Planner", base: str, module: Module, slugs: list[str])
 
 
 def writer(provider: str, api_key: str) -> "_Planner":
-    """Create a study text writer without progress persistence."""
     async def nothing(_patch: dict[str, Any], _numbers: dict[str, int]) -> None:
         return None
 
@@ -235,7 +229,7 @@ async def _study_text(p: _Planner, intake: Intake, profile: LearnerProfile, mark
 
     async def text_of(batch: tuple[Module, list[str]]) -> None:
         module, slugs = batch
-        testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)      # Test-only failure injection.
+        testing_hooks.maybe_fail_module(outline.modules.index(module) + 1)
         written = await text_batch(p, base, module, slugs)
         details.update({slug: ConceptDetail.model_validate(d) for slug, d in written.items()})
         p.counts = numbers()
@@ -247,7 +241,6 @@ async def _study_text(p: _Planner, intake: Intake, profile: LearnerProfile, mark
 
 
 async def join_repeats(p: _Planner, intake_text: str, areas: list[PlanArea], embedder: Embedder) -> plan_editor.Joined:
-    """One question about topics of one area that may be the same lesson. If it fails, the plan stays as it is."""
     topics = planner.topics_of(areas)
     vectors = dict(zip((t.id for t in topics), await embedder.embed(planner.topic_texts(areas)), strict=True))
     pairs = plan_editor.nearest_pairs(areas, vectors, nearest=p.limits.same_lesson_nearest, at_least=p.limits.editor_repeat_similarity)
@@ -306,7 +299,6 @@ async def build_plan(
     writing = p.thinking(planner_tier_for(provider))
 
     async def area_lists(wanted: list[PlanArea], step_key: str, label: str, request: Callable, counter: str) -> dict[str, list]:
-        """Ask for a list for each area."""
         async def one(area) -> None:
             schema, system, user = request(area)
             with step(label.format(area.name)):
@@ -332,7 +324,6 @@ async def build_plan(
         return StarterTopicList if starter else TopicList, system_prompt("topics", starter=starter, beginner=beginner), user
 
     def course_request(area):
-        # The second list sees only the area name to avoid copying its first list.
         others = "\n".join(f"- {a.name}: {a.line}" for a in areas if a.id != area.id)
         user = f"{intake_text}\n<other_areas>\n{others}\n</other_areas>\n<area>\n{area.name}\n</area>"
         return CourseList, system_prompt("course_list"), user
@@ -374,7 +365,7 @@ async def build_plan(
                                user=f"{intake_text}\n{planner.groups_block(areas, batch)}", max_tokens=8000)
         picks += PriorityPicks.model_validate(value).groups
     planner.set_priority(areas, picks, must_share=limits.must_know_share)
-    joined = await join_repeats(p, intake_text, areas, embedder)          # after ranking: the kept topic takes the higher mark
+    joined = await join_repeats(p, intake_text, areas, embedder)
     changes.covered = {n: list(dict.fromkeys(joined.now(i) for i in ids)) for n, ids in changes.covered.items()}
 
     fitted, left_out = planner.fit_to_hours(areas, max_hours=limits.interview_ready_hours, minutes_by_level=minutes,

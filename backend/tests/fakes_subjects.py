@@ -1,4 +1,3 @@
-"""Fake subject form model for tests and screenshots."""
 import json
 
 from app.llm import gateway
@@ -12,7 +11,6 @@ def found(name: str, quote: str, **more) -> dict:
 
 
 def data_of(user: str, tag: str) -> str:
-    """What the message holds inside <tag>."""
     if f"<{tag}" not in user:
         return ""
     return user.split(f"<{tag}", 1)[1].split(">\n", 1)[1].split(f"\n</{tag}>", 1)[0]

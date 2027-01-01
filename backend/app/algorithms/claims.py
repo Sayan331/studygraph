@@ -1,4 +1,3 @@
-"""Check project claims against the available evidence."""
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -6,7 +5,6 @@ from difflib import SequenceMatcher
 _NUMBER = re.compile(r"(?<![A-Za-z0-9_.\-/])\$?(\d+(?:[,_]\d{3})*(?:\.\d+)?)\s*(%|percent\b|x\b|times\b|ms\b|milliseconds\b|k\b|million\b|billion\b)?", re.IGNORECASE)
 _UNITS = {"percent": "%", "times": "x", "milliseconds": "ms"}
 _NOT_A_CLAIM = re.compile(r"\bO\([^()]*(?:\([^()]*\))?[^()]*\)|\b(?:HTTP|status(?: code)?|port)\s+\d+"
-                          # "ten times more data" asks about a bigger load; it is not a result
                           r"|\b(?:\d+|two|three|five|ten|twenty|fifty|a hundred|a thousand)\s*(?:x|times)\s+(?:more|as many|as much|the)\s+"
                           r"(?:data|notes|users|requests|traffic|load|files|documents|rows|questions|records)\b", re.IGNORECASE)
 _SUPPOSING = re.compile(r"\b(?:if|would|could|suppose|imagine|what happens|what breaks)\b", re.IGNORECASE)
@@ -22,7 +20,6 @@ _EVENT = re.compile(_WE + r"(?:measured|benchmarked|observed|noticed|saw|found|p
 _TESTED = re.compile(_WE + r"(?:tested|wrote (?:unit |integration )?tests?|covered)\b|\bour (?:unit |integration )?tests?\b|\bthe test suite\b", re.IGNORECASE)
 _REASONED = re.compile(_WE + r"(?:chose|picked|decided|went with|selected|opted|preferred)\b|\bthe reason (?:was|we|i|for (?:this|that) choice)\b"
                        r"|\bour reason\b|\b(?:was|were) (?:chosen|picked|selected) (?:because|for|to)\b|"
-                       # "I used a list because ..." gives a reason as much as "I chose a list" does
                        + _WE + r"(?:used|use|made|kept|keep|built|wrote|added|stored|put|avoided|skipped)\b[^.!?\n]*?"
                        r"\b(?:because|since|so that|in order to|to avoid|to keep)\b", re.IGNORECASE)
 _BECAUSE = re.compile(r"\b(?:because|since|so that|in order to)\b", re.IGNORECASE)
@@ -30,7 +27,6 @@ _STOP = {"the", "and", "for", "was", "were", "its", "that", "this", "with", "not
          "could", "very", "more", "most", "than", "then", "also", "just", "being", "which", "what", "when", "into", "from", "over", "only"}
 _MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _URL = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+", re.IGNORECASE)
-# The end of a sentence. The private-use characters stand for a blank that was set aside: a blank ends its sentence too.
 _SENTENCE = re.compile(r"(?<=[.!?\ue000-\uf8ff])(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)\s+|\n+")
 
 
@@ -57,7 +53,6 @@ _NEGATION = re.compile(r"\b(?:not|never|no|nor|without|cannot)\b|n't\b", re.IGNO
 
 @dataclass
 class Known:
-    """Project evidence and learner wording."""
     numbers: set[str]
     phrases: set[str]
     has_tests: bool = False
@@ -83,7 +78,7 @@ def known_from(texts: list[str], has_tests: bool = False) -> Known:
             numbers.add(value)
             if unit:
                 numbers.add(value + unit)
-        for value in re.findall(r"\d+(?:\.\d+)?", text):      # also the 8000 of "port=8000" and the 384 of "vector(384)"
+        for value in re.findall(r"\d+(?:\.\d+)?", text):
             numbers.add(_number(value))
         for pattern in (_EVENT, _TESTED, _SPELLED):
             phrases.update(m.group().lower() for m in pattern.finditer(text))
@@ -92,7 +87,7 @@ def known_from(texts: list[str], has_tests: bool = False) -> Known:
 
 def _number_ok(value: str, unit: str, known: Known) -> bool:
     if unit in ("%", "x", "ms", "k", "million", "billion"):
-        return value + unit in known.numbers          # "40%" needs 40% written there, not just a 40 somewhere
+        return value + unit in known.numbers
     return value in ("0", "1", "2") or value in known.numbers
 
 
@@ -108,7 +103,7 @@ def _same_reason(sentence: str, claim: re.Match, reason: str) -> bool:
 
 def allowed(sentence: str, known: Known, *, reason: str = "", asking: bool = False) -> bool:
     plain = _NOT_A_CLAIM.sub(" ", sentence)
-    supposing = asking and bool(_SUPPOSING.search(plain))        # a question may suppose any load: "what if a million people asked?"
+    supposing = asking and bool(_SUPPOSING.search(plain))
     if not supposing and not all(_number_ok(value, unit, known) for value, unit in _numbers_in(plain)):
         return False
     for pattern in (_EVENT,) if supposing else (_SPELLED, _EVENT):
@@ -120,7 +115,6 @@ def allowed(sentence: str, known: Known, *, reason: str = "", asking: bool = Fal
 
 
 def clean(text: str, known: Known, *, reason: str = "", asking: bool = False) -> tuple[str, bool]:
-    """Remove claims unsupported by the project."""
     text = _MARKDOWN_LINK.sub(r"\1", text)
     sentences = [s.strip() for s in _SENTENCE.split(text) if s.strip()]
     kept = [s for s in sentences if not _URL.search(s) and allowed(s, known, reason=reason, asking=asking)]
@@ -162,7 +156,6 @@ def _claim_blank(sentence: str, known: Known, reason: str) -> str:
 
 
 def answer(text: str, known: Known, *, reason: str = "") -> tuple[str, bool]:
-    """Replace unsupported answer claims with blanks."""
     blanks: list[str] = []
 
     def aside(match: re.Match) -> str:
@@ -226,5 +219,4 @@ def only_edited(own: str, new: str) -> bool:
         return False
     said = [w for w in before if w not in _FREE and w not in _NEGATIVE]
     written = [w for w in after if w not in _FREE and w not in _NEGATIVE]
-    # looked up in every word of the other text, so that a misspelt small word ("becuase") may be put right
     return all(any(_same_word(w, o) for o in before) for w in written) and all(any(_same_word(o, w) for w in after) for o in said)

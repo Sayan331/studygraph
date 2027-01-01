@@ -1,4 +1,3 @@
-"""Helpers for signing test login tokens."""
 import json
 import time
 from uuid import uuid4
@@ -28,8 +27,6 @@ class Clock:
 
 
 class Server:
-    """A fake JWKS endpoint that counts how often it is asked."""
-
     def __init__(self, *jwks):
         self.keys = list(jwks)
         self.calls = 0
@@ -54,7 +51,6 @@ def sign(private, payload, *, kid=KID, alg="ES256"):
 
 
 def act_as_owner(app, monkeypatch, user_id: str = "user-1"):
-    """Build dependencies for a signed-in owner."""
     from app.api import deps
     from app.db import repo
 

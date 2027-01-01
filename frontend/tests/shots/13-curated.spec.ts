@@ -258,7 +258,6 @@ test("a concept that slides under a still mouse is not lit; moving onto it light
   await page.mouse.move(at.x, at.y);
   const under = () => page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest(".react-flow__node-concept")?.getAttribute("data-id") ?? null, at);
   expect(await under()).toBeNull();
-  // Fitting shifts nodes under the stationary pointer; refresh hover afterward.
   await press("Fit whole graph on screen");
   expect(await under()).not.toBeNull();
   expect(await dimmed()).toBe(0);

@@ -1,4 +1,3 @@
-"""Data models for jobs."""
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID

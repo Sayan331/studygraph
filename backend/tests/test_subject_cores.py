@@ -45,8 +45,6 @@ def problems(data: dict) -> str:
 
 
 class Store:
-    """Just enough of the database for core_repo's publish and withdraw: the field_maps table."""
-
     def __init__(self) -> None:
         self.rows: dict[str, dict] = {}
 
@@ -85,7 +83,6 @@ def test_a_file_that_is_not_a_core_is_refused(text):
 
 
 def _change(path: str, value):
-    """A copy of `alpha` with one thing wrong."""
     data = alpha()
     target = data
     *parts, last = path.split(".")
@@ -193,7 +190,7 @@ def test_only_the_script_can_publish_and_only_the_subject_form_copies():
             assert "core_repo" not in source and "subject_core" not in source, path
     assert not [p for p in whole_app.openapi()["paths"] if "core" in p]
     callers = sorted(p.name for p in _python_files("scripts") if "core_repo.publish(" in p.read_text(encoding="utf-8"))
-    assert callers == ["smoke_cores_db.py", "subject_core.py"]          # the proof script: it refuses any database but one on this PC
+    assert callers == ["smoke_cores_db.py", "subject_core.py"]
     subjects_proof = (BACKEND / "scripts/smoke_subjects_db.py").read_text(encoding="utf-8")
     assert "if url.host not in LOCAL:" in subjects_proof and "rollback_only(engine)" in subjects_proof
     proof = (BACKEND / "scripts/smoke_cores_db.py").read_text(encoding="utf-8")

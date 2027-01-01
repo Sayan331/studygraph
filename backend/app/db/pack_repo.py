@@ -1,4 +1,3 @@
-"""Database operations for pack repo."""
 import json
 from uuid import UUID
 
@@ -45,7 +44,6 @@ async def lock_day(session: AsyncSession, user_id: str) -> None:
     await session.execute(text("select pg_advisory_xact_lock(hashtext('pack:youtube'))"))
 
 
-# Use the database date for the daily counters.
 _TODAY = """with k as (select 'pack_uploads:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD') as up,
                           'pack_youtube:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD') as yt)"""
 

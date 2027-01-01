@@ -1,4 +1,3 @@
-"""Write next-step guidance and review segment choices."""
 import re
 from dataclasses import dataclass, field
 
@@ -9,9 +8,8 @@ from app.llm.structured import generate_structured
 from app.schemas.path import EducatorBatch, PathSegment, VideoInfo
 from app.schemas.profile import LearnerProfile
 
-# Treat punctuation followed by a capital or digit as a sentence boundary.
 SENTENCE_END = re.compile(r"""[.!?]["')\]]*(?=\s+["'(]?[A-Z0-9]|$)""")
-ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "etc.")   # A dot inside an abbreviation is not a sentence boundary.
+ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "etc.")
 
 
 @dataclass
@@ -46,7 +44,6 @@ def cut_at_word(text: str, limit: int) -> str:
 
 
 def keep_whole_sentences(text: str, limit: int) -> str:
-    """Trim text only at whole sentence boundaries."""
     text = " ".join(text.split())
     if len(text) <= limit:
         return text
@@ -84,7 +81,6 @@ def build_user_message(profile: LearnerProfile | None, module_title: str, steps:
 
 
 def reconcile(steps: list[EducatorInput], batch: EducatorBatch, limits: PathLimits | None = None) -> EducatorResult:
-    """Keep valid educator output within veto and text limits."""
     limits = limits or get_limits().path
     known = {s.slug: s for s in steps}
     result = EducatorResult(segments_reviewed=sum(len(s.segments) for s in steps))

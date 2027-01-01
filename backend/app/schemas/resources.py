@@ -1,4 +1,3 @@
-"""Data models for resources."""
 from pydantic import BaseModel, Field, model_validator
 
 

@@ -1,4 +1,3 @@
-"""Validate login tokens and identify their users."""
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -12,7 +11,7 @@ from jwt import PyJWK
 
 log = logging.getLogger("studygraph.auth")
 
-ALLOWED_ALGORITHMS = ("ES256", "RS256")     # Allow ES256 and RSA signing keys for rotation.
+ALLOWED_ALGORITHMS = ("ES256", "RS256")
 AUDIENCE = "authenticated"
 INVALID = "Invalid or expired login. Please sign in again."
 
@@ -63,9 +62,9 @@ class JwksCache:
         try:
             document = await self._fetch()
             keys = {k["kid"]: PyJWK.from_dict(k) for k in document.get("keys", []) if "kid" in k}
-        except Exception:                                               # noqa: BLE001 - any failure here means "cannot reach the keys"
+        except Exception:                                               # noqa: BLE001
             log.warning("could not fetch the login signing keys (JWKS)")
-            self._fetched_at = self._clock() if self._keys else None   # Reuse cached keys briefly during a provider outage.
+            self._fetched_at = self._clock() if self._keys else None
             if not self._keys:
                 raise AuthError(503, "Sign-in is temporarily unavailable. Please try again in a moment.") from None
             return
@@ -76,7 +75,7 @@ class JwksCache:
         if self._fetched_at is None or now - self._fetched_at > self._ttl:
             await self._refresh()
         if kid not in self._keys and self._fetched_at is not None and self._clock() - self._fetched_at >= self._min_refetch:
-            await self._refresh()                                       # Refresh once when a token uses a new signing key.
+            await self._refresh()
         key = self._keys.get(kid)
         if key is None:
             raise AuthError(401)
@@ -90,7 +89,7 @@ async def verify_token(token: str, *, keys: JwksCache, issuer: str, audience: st
         raise AuthError(401) from None
     alg, kid = header.get("alg"), header.get("kid")
     if alg not in ALLOWED_ALGORITHMS or not isinstance(kid, str) or not kid:
-        raise AuthError(401)                                            # Reject malformed headers before key lookup.
+        raise AuthError(401)
     key = await keys.key_for(kid)
     try:
         claims = jwt.decode(token, key.key, algorithms=[alg], audience=audience, issuer=issuer, leeway=10,
@@ -105,7 +104,6 @@ async def verify_token(token: str, *, keys: JwksCache, issuer: str, audience: st
         raise AuthError(401) from None
     email = claims.get("email")
     meta = claims.get("user_metadata")
-    # Require an actual boolean true for verified email.
     verified = (isinstance(meta, dict) and meta.get("email_verified") is True) or claims.get("email_verified") is True
     return AuthUser(id=user_id, email=email if isinstance(email, str) else None, email_verified=verified)
 

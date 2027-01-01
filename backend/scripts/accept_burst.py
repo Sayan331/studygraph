@@ -45,7 +45,6 @@ OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
 def seconds_per_video_hour(round_seconds: float, round_chunks: int, chunks_per_video_hour: float) -> float:
-    """Work seconds per hour of video, from the time one round took."""
     return (round_seconds / round_chunks) * chunks_per_video_hour
 
 

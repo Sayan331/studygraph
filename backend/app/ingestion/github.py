@@ -1,4 +1,3 @@
-"""Ingestion helpers for github."""
 import base64
 import json
 import re
@@ -16,7 +15,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,100}$")
 _URL = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([^/\s?#]+)/([^/\s?#]+?)(?:\.git)?/?(?:[/?#].*)?$", re.IGNORECASE)
 HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "StudyGraph (+https://studygraph.sayansadhukhan.dev)",
            "X-GitHub-Api-Version": "2022-11-28"}
-MAX_ANSWER_BYTES = 8_000_000          # Reject unexpectedly large file-list responses.
+MAX_ANSWER_BYTES = 8_000_000
 TIMEOUT_SECONDS = 20.0
 
 NOT_A_REPO = 'That is not a GitHub repository. Paste its address, like https://github.com/name/project, or write "name/project".'
@@ -48,7 +47,7 @@ def valid_user(name: str) -> str:
 
 
 def line_url(owner: str, name: str, sha: str, path: str, start: int, end: int) -> str:
-    plain = "?plain=1" if path.lower().endswith((".md", ".rst", ".ipynb")) else ""      # Request raw text so source line numbers are preserved.
+    plain = "?plain=1" if path.lower().endswith((".md", ".rst", ".ipynb")) else ""
     return f"https://github.com/{owner}/{name}/blob/{sha}/{quote(path)}{plain}#L{start}-L{end}"
 
 
@@ -99,7 +98,7 @@ class GitHubClient:
         status = response.status_code
         if status in (301, 302, 307) and not redirected:
             target = headers.get("location", "")
-            if target.startswith(API + "/"):                # Keep redirects within the GitHub API.
+            if target.startswith(API + "/"):
                 return await self._get(target, redirected=True)
             raise GitHubError("unavailable", "GitHub sent us somewhere else. Paste the repository's current address.")
         if status == 429 or (status == 403 and (self.remaining == 0 or "retry-after" in headers)):
@@ -133,7 +132,7 @@ class GitHubClient:
         if data.get("truncated"):
             raise GitHubError("too_big", "This repository has too many files: GitHub cut its file list short, so it cannot be read reliably.")
         return [TreeFile(path=e["path"], sha=e["sha"], size=int(e.get("size") or 0))
-                for e in data.get("tree", []) if e.get("type") == "blob" and e.get("mode") != "120000"]     # Skip symbolic links when reading repository files.
+                for e in data.get("tree", []) if e.get("type") == "blob" and e.get("mode") != "120000"]
 
     async def blob(self, owner: str, name: str, sha: str) -> str | None:
         data = await self._get(f"{API}/repos/{owner}/{name}/git/blobs/{sha}")

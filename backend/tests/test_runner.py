@@ -16,7 +16,6 @@ SECRET = "sk-super-secret-key"
 
 
 def _call(model="m", finish="stop", fallback=False, ok=True):
-    """What the gateway does for every provider request: add a record to the job's list."""
     gateway.call_recorder.get().append(CallRecord(
         model=model, ok=ok, seconds=0.1, finish_reason=finish if ok else None, tokens_in=1,
         tokens_out=10 if ok else 0, reasoning_tokens=3 if ok else 0, error_kind=None if ok else "timeout", fallback=fallback))
@@ -44,7 +43,6 @@ class Result:
 
 @pytest.fixture
 def world(monkeypatch):
-    """Fake agents + fake repo. `w.log` lists every repo call in order; `w.arch` decides what the architect does."""
     w = type("W", (), {})()
     w.log, w.arch, w.keys_seen = [], None, []
 
@@ -225,7 +223,6 @@ def test_key_goes_to_the_agents_but_never_into_a_write(world):
 
 @pytest.fixture
 def resumable(world, monkeypatch):
-    """`world` plus a fake saved state; `world.saved` is what the database 'holds'."""
     world.saved = ResumeState(
         intake=Intake(topics=["RAG"], target_role="ML engineer"), profile="SAVED-PROFILE",
         progress=ArchitectProgress(outline=_outline(), details={"a": _detail("a")}))
@@ -320,7 +317,6 @@ def test_no_answers_means_an_empty_dict(world):
 
 
 def _spending_market(monkeypatch, world, per_search=1, searches=2, then_fail=False):
-    """The market analyst makes `searches` real-looking searches through the ledger the runner gave the search provider."""
     from app.ingestion.ledger import MemoryLedger
     shared = MemoryLedger()
     world.shared_ledger = shared

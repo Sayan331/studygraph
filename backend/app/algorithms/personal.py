@@ -1,4 +1,3 @@
-"""Adapt a prepared subject to one learner."""
 from dataclasses import dataclass, field
 
 from app.algorithms.core_match import name_key

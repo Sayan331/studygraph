@@ -1,4 +1,3 @@
-"""Data models for roadmaps."""
 from uuid import UUID
 
 from pydantic import BaseModel, Field

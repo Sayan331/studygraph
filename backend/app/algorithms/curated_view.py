@@ -1,4 +1,3 @@
-"""Build screen data from curated roadmap rows."""
 from app.schemas.curated_view import CuratedExtra, CuratedSegment, CuratedStep, OverviewModule, OverviewStage, StudyTime
 from app.schemas.path import VideoInfo
 

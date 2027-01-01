@@ -1,4 +1,3 @@
-"""Database operations for stage view repo."""
 import json
 from uuid import UUID
 

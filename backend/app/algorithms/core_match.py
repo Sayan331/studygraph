@@ -1,11 +1,10 @@
-"""Match learner subjects to prepared cores."""
 import re
 from dataclasses import dataclass, field
 
 from app.schemas.cores import CoreFile, TopicPair
 
 _BRACKETS = re.compile(r"\([^)]*\)|\[[^\]]*\]")
-_OTHER = re.compile(r"[^a-z0-9+#]+")                   # + and # stay: C++ and C# are not C
+_OTHER = re.compile(r"[^a-z0-9+#]+")
 
 
 def _singular(word: str) -> str:
@@ -27,7 +26,6 @@ class Match:
 
 
 def match(subject: str, cores: list[tuple[str, list[str]]], closeness: dict[str, float] | None = None, *, unsure_at: float = 1.1) -> Match:
-    """Match a subject name against prepared cores."""
     asked = name_key(subject)
     words = set(asked.split())
     if not words:
@@ -45,7 +43,6 @@ def match(subject: str, cores: list[tuple[str, list[str]]], closeness: dict[str,
 
 @dataclass(frozen=True)
 class Candidate:
-    """A possible match between two topics."""
     subject: str
     topic: str
     their_topic: str

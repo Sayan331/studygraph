@@ -1,4 +1,3 @@
-"""Merge and score video segments."""
 from dataclasses import dataclass
 
 from app.algorithms.scoring import DEPTH_ORDER, score_segment
@@ -6,7 +5,7 @@ from app.limits import MapperLimits, ScoringLimits, get_limits
 from app.schemas.graph import Depth
 from app.schemas.mapping import ChunkVerdict, JudgedDepth, Segment
 
-MAX_GAP_SECONDS = 5.0           # chunks this close together (or overlapping) are one stretch
+MAX_GAP_SECONDS = 5.0
 
 
 @dataclass
@@ -21,7 +20,6 @@ class JudgedChunk:
 
 def merge_and_score(chunks: list[JudgedChunk], level: Depth, limits: MapperLimits | None = None,
                     weights: ScoringLimits | None = None, max_segments: int = 3) -> list[Segment]:
-    """Return the best segments, or an empty list for a gap."""
     min_cov = (limits or get_limits().mapper).min_coverage_for_segment
     good = sorted((c for c in chunks if c.verdict.coverage >= min_cov), key=lambda c: (c.youtube_id, c.start_s, c.end_s))
     groups: list[list[JudgedChunk]] = []

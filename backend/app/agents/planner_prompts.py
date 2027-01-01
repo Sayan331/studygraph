@@ -1,4 +1,3 @@
-"""Build system prompts for area-by-area planning."""
 from typing import Literal
 
 from app.llm.prompts import load_prompt, render
@@ -7,7 +6,6 @@ Step = Literal["areas", "topics", "course_list", "editor", "priority", "links", 
 
 
 def system_prompt(step: Step, *, beginner: bool = False, starter: bool = False) -> str:
-    """Build the system prompt for one planning step."""
     goal = load_prompt("planner_goal_placement").strip()
     learner = "beginner" if beginner else "usual"
     if step == "areas":

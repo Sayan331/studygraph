@@ -4,7 +4,7 @@ import type { PracticeItem } from "@/lib/curated";
 import type { Concept } from "@/lib/schemas";
 
 const heading = "mt-4 text-xs font-medium uppercase tracking-wider text-muted";
-type Tag = "h3" | "h4";                        // Keep heading levels consistent in the panel and step card.
+type Tag = "h3" | "h4";
 
 export function ConceptText({ concept, tag: H = "h4" }: { concept: Concept; tag?: Tag }) {
   return (

@@ -177,13 +177,13 @@ def test_ibm_clip_vs_the_dedicated_tokenizer_video_the_dedicated_video_wins_the_
     ibm, karpathy = seg("ibm", 76, 165, 0.90), seg("karpathy", 0, 243, 0.89)
     assert pick([("tokens", [ibm, karpathy])], LIM.model_copy(update={"score_tie_margin": 0.05}))["tokens"][0].youtube_id == "ibm"
     out = pick([("tokens", [ibm, karpathy])], LIM02, {"tokens": {"ibm": 0.41, "karpathy": 0.78}})
-    assert out["tokens"][0].youtube_id == "karpathy" and out["tokens"][1].youtube_id == "ibm"          # same coverage: the title closest to the concept wins
+    assert out["tokens"][0].youtube_id == "karpathy" and out["tokens"][1].youtube_id == "ibm"
 
 
 def test_coverage_decides_before_title_similarity():
     ibm, karpathy = seg("ibm", 76, 165, 0.90, coverage=3.0), seg("karpathy", 0, 243, 0.89, coverage=2.0)
     out = pick([("tokens", [ibm, karpathy])], LIM02, {"tokens": {"ibm": 0.41, "karpathy": 0.78}})
-    assert out["tokens"][0].youtube_id == "ibm"                                                         # clearly better coverage beats the better title
+    assert out["tokens"][0].youtube_id == "ibm"
 
 
 def test_coverage_within_a_quarter_point_counts_as_equal():

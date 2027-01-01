@@ -35,11 +35,9 @@ test("desktop landing page: sections, real graph in the hero, real content", asy
   expect(h1).toMatchObject({ size: "72px", weight: "400" });
   expect(h1.bgclip).not.toBe("text");
   await expect(page.getByRole("status").filter({ hasText: "Server online" })).toBeVisible();
-  // Let the hero animation finish before capturing it.
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${SHOTS}/07-landing-hero-desktop.png` });
   await page.locator("figure").first().scrollIntoViewIfNeeded();
-  // Let the graph reveal finish before capturing it.
   await page.waitForTimeout(1200);
   await page.locator("figure").first().screenshot({ path: `${SHOTS}/07-landing-hero-graph-desktop.png` });
   await scrollThrough(page);
@@ -52,7 +50,6 @@ test("phone landing page: nothing overflows sideways, menu works", async ({ page
   await expect(page.locator(".react-flow__node-concept").first()).toBeVisible({ timeout: 15000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  // Let the hero animation finish before capturing it.
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${SHOTS}/07-landing-hero-phone.png` });
   await page.getByText("Menu", { exact: true }).click();
@@ -60,11 +57,9 @@ test("phone landing page: nothing overflows sideways, menu works", async ({ page
   await page.screenshot({ path: `${SHOTS}/07-landing-menu-phone.png` });
   await page.keyboard.press("Escape");
   await page.locator("figure").first().scrollIntoViewIfNeeded();
-  // Let the graph reveal finish before capturing it.
   await page.waitForTimeout(900);
   await page.locator("figure").first().screenshot({ path: `${SHOTS}/07-landing-hero-graph-phone.png` });
   await page.locator("#how .react-flow").first().scrollIntoViewIfNeeded();
-  // Let the second graph reveal finish before capturing it.
   await page.waitForTimeout(900);
   await page.locator("#how .react-flow").first().screenshot({ path: `${SHOTS}/07-landing-step2-graph-phone.png` });
   await page.getByText("Menu", { exact: true }).click();

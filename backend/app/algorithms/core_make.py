@@ -1,4 +1,3 @@
-"""Build a prepared core from curated data or a plan."""
 from dataclasses import dataclass
 
 from app.schemas.cores import FORMAT, Recipe
@@ -30,7 +29,6 @@ def _header(recipe: Recipe) -> dict:
 
 
 def video_ids(data: dict, recipe: Recipe) -> list[str]:
-    """Collect video IDs and the metadata needed from YouTube."""
     wanted = set(recipe.modules)
     return list(dict.fromkeys(r["youtube_id"] for c in data["concepts"] if c["module"] in wanted
                               for r in c.get("resources", []) if r["type"] == "video"))

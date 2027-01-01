@@ -6,7 +6,6 @@ export function clock(seconds: number): string {
 
 export const youtubeUrl = (id: string, startSeconds: number): string => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&t=${Math.floor(startSeconds)}s`;
 
-/** Only link to http(s); stored URLs may use other schemes. */
 export const safeHref = (url: string): string | null => /^https?:\/\//i.test(url) ? url : null;
 
 export const hoursFigure = (hours: number): string => `${Math.round(hours).toLocaleString("en-US")} h`;

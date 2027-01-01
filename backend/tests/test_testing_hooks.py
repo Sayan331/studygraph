@@ -48,7 +48,6 @@ def test_failing_module_then_resume_builds_only_that_module(monkeypatch):
     original = architect._module_details
 
     async def spy_details(module, outline_, context, settings):
-        # the real _module_details calls the hook first; replace only the LLM part after it
         testing_hooks.maybe_fail_module(outline_.modules.index(module) + 1)
         asked.append(module.slug)
         return {f"c-{module.slug}": ConceptDetail(slug=f"c-{module.slug}", description="d", why_it_matters="w",

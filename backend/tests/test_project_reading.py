@@ -10,7 +10,6 @@ from app.algorithms.repo_files import TreeFile
 from app.ingestion import github
 from app.ingestion.github import GitHubClient, GitHubError
 
-# Made-up keys, put together here so that this file itself holds no key-shaped text.
 FAKE_AWS = "AKIA" + "QZ7F" * 4
 FAKE_GOOGLE = "AIza" + "Sy9kQ2mZ7pL4" * 3
 FAKE_GITHUB = "ghp_" + "a1B2c3D4e5" * 4

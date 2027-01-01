@@ -1,4 +1,3 @@
-"""Runs each roadmap module through its stages."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -18,7 +17,7 @@ SUMMED = ("credits_used", "units_used", "web_credits_used", "transcripts_fetched
 @dataclass
 class ModuleProgress:
     total: int
-    resolved: int       # Includes steps flagged as gaps.
+    resolved: int
     built: int
 
     @property
@@ -82,7 +81,7 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str, 
             raise LookupError("That module is not part of this roadmap.")
         modules = [only_module]
     else:
-        modules = everything[:eager]        # Remaining modules are prepared on demand.
+        modules = everything[:eager]
     total = len(modules)
 
     async def run_module(state: RunState) -> RunState:
@@ -96,7 +95,7 @@ async def run_roadmap(deps: OrchestratorDeps, *, roadmap_id: str, user_id: str, 
             return {"index": n + 1, "modules_skipped": state.get("modules_skipped", 0) + 1}
         for name, call in (("resolve", deps.resolve), ("fill", deps.fill), ("build", deps.build)):
             if name == "resolve" and progress.resolved_all:
-                continue                                           # Already resolved before restart.
+                continue
             await stage(f"{label}: {'resolving' if name == 'resolve' else 'filling gaps' if name == 'fill' else 'building path'}")
             counts = await call(module_id)
             stages[f"{module_id}:{name}"] = {k: v for k, v in counts.items() if isinstance(v, (int, str))}

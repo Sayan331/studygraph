@@ -1,4 +1,3 @@
-"""API helpers for models."""
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Depends

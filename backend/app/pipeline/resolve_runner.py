@@ -1,4 +1,3 @@
-"""Run transcript resolution and save job outcomes."""
 import asyncio
 import logging
 from functools import lru_cache
@@ -28,14 +27,13 @@ RESOLVE_DEADLINE_SECONDS = 900
 
 @lru_cache
 def get_embedder() -> FastEmbedder:
-    """Load the process-wide embedder once."""
     return FastEmbedder()
 
 
 def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id: str | None = None, job_id: UUID | None = None,
                user_id: str | None = None) -> Deps:
     settings = get_settings()
-    ledger = DbLedger(factory, job_id=job_id)             # Record each transcript credit on the active job.
+    ledger = DbLedger(factory, job_id=job_id)
 
     async def spent(module_id: str) -> Spent:
         async with factory() as session:
@@ -43,7 +41,7 @@ def build_deps(factory: SessionFactory, provider: str, api_key: str, roadmap_id:
         return Spent(used, of_module, get_limits().supadata.credits_per_roadmap)
 
     async def rebuild(module_id: str) -> None:
-        from app.pipeline.path_runner import DbPathStore          # Import the embedder here to avoid loading it in the path runner.
+        from app.pipeline.path_runner import DbPathStore
         deps = PathDeps(store=DbPathStore(factory), provider=provider, api_key=api_key, embedder=get_embedder())
         await build_path(deps, roadmap_id=roadmap_id, user_id=user_id, module_id=module_id)
 

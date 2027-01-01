@@ -1,4 +1,3 @@
-"""API helpers for jobs."""
 from typing import Annotated
 from uuid import UUID
 
@@ -47,7 +46,7 @@ async def retry_job(
     old = await repo.get_job(session, job_id, user_id)
     if old is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    await require_writable(session, old.roadmap_id, user_id)           # The public sample is read-only, even for its owner.
+    await require_writable(session, old.roadmap_id, user_id)
     if old.status not in ("failed", "needs_key"):
         raise HTTPException(status_code=409, detail=f"Only a failed job can be retried (this one is {old.status}).")
     if old.kind != "generate":
@@ -59,7 +58,6 @@ async def retry_job(
     saved = await repo.load_resume_state(session, old.roadmap_id, user_id)
     if saved is None or saved.intake is None:
         raise HTTPException(status_code=409, detail="This roadmap has no saved intake, so it cannot be retried.")
-    # Commit writes because the reads already opened the transaction.
     if await repo.has_active_job(session, old.roadmap_id):
         raise HTTPException(status_code=409, detail="Another job for this roadmap is still running.")
     await quota.admit(session, user_id, "retry")

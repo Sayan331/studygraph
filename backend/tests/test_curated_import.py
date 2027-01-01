@@ -25,7 +25,6 @@ def by_slug(plan) -> dict:
 
 
 def stored(plan) -> tuple[set, set, set]:
-    """(shown, hidden, modules) as the database would hold them after this import."""
     return {c["slug"] for c in plan.concepts}, set(), {m["slug"] for m in plan.modules}
 
 
@@ -297,8 +296,6 @@ def test_the_roadmap_to_update_is_never_guessed(monkeypatch):
 
 
 class _NoDatabase:
-    """Stands in for a session and its transaction; the repository calls are replaced."""
-
     async def __aenter__(self):
         return self
 

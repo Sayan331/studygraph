@@ -22,8 +22,6 @@ class FakeResult:
 
 
 class FakeSession:
-    """Records every (sql, params) pair; returns `row` for selects."""
-
     def __init__(self, row=None):
         self.calls: list[tuple[str, object]] = []
         self.row = row
@@ -122,8 +120,6 @@ def test_error_text_round_trip_and_get_job():
 
 
 class QueueSession:
-    """Returns the next prepared result for each execute() call, in order."""
-
     def __init__(self, *results):
         self.results = list(results)
 

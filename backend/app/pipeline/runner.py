@@ -1,4 +1,3 @@
-"""Run roadmap generation jobs."""
 import asyncio
 import logging
 from collections import Counter
@@ -20,7 +19,6 @@ from app.llm.gateway import CallRecord, LLMError, resolve_model
 from app.settings import NEW_PLANNER_DEADLINE_SECONDS, Settings, get_settings
 
 def market_search(factory, ledger=None):
-    """Return a market search function when a key is configured."""
     from app.ingestion.ledger import DbLedger
     from app.ingestion.websearch import LimitedSearch, SearchNotConfigured, make_web_search
     settings = get_settings()
@@ -42,8 +40,6 @@ SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 @dataclass
 class _JobState:
-    """State retained if the deadline handler cancels the work."""
-
     progress: ArchitectProgress | None = None
     outline_saved: bool = False
     counts: dict[str, int] = field(default_factory=dict)
@@ -62,7 +58,6 @@ async def _web_credits_left(factory, user_id: str) -> int:
 
 
 def tally(records: list[CallRecord], provider: str) -> dict[str, Any]:
-    """Summarize every provider request, including failures and retries."""
     strong_models = set() if gateway.same_model(provider) else {resolve_model(provider, "strong")}
     if strong_models == {gateway.GEMINI_HELIUM}:
         strong_models.add(gateway.GEMINI_HELIUM_BACKUP)
@@ -86,7 +81,7 @@ def _modules_done(progress: ArchitectProgress) -> int:
 
 
 def _default_factory() -> SessionFactory:
-    from app.db.session import SessionLocal   # Import late because this module needs DATABASE_URL.
+    from app.db.session import SessionLocal
     return SessionLocal
 
 
@@ -123,10 +118,10 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
 
     async def checkpoint(progress: ArchitectProgress) -> None:
         state.progress = progress
-        if not state.outline_saved:       # Keep the slow outline step after a later failure.
+        if not state.outline_saved:
             await write(repo.save_outline, roadmap_id, progress.outline)
             state.outline_saved = True
-        if new_planner and progress.details:   # Save finished modules as they arrive so retries can resume.
+        if new_planner and progress.details:
             await write(repo.save_details, roadmap_id, progress.details)
         state.counts = {
             "concepts": len(progress.outline.concepts), "modules": len(progress.outline.modules),
@@ -135,7 +130,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         await write(repo.update_job, job_id, counts=state.counts)
 
     async def save_step(patch: dict[str, Any], numbers: dict[str, int]) -> None:
-        """Save a planner step and update job progress."""
         await write(repo.merge_plan, roadmap_id, patch)
         state.counts = numbers
         await write(repo.update_job, job_id, counts=numbers)
@@ -154,7 +148,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             log.exception("job %s: could not record the failure", job_id)
 
     async def keep_finished_work(_reason: str) -> str:
-        """Save the outline and completed modules after a failure."""
         if state.progress is None:
             return ""
         try:
@@ -178,7 +171,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
     await write(repo.update_job, job_id, status="running", stage="profiler")
     saved = None
     use_areas = new_planner and not resume
-    if use_areas:                       # Save the planner choice before work so retries use it again.
+    if use_areas:
         await write(repo.merge_plan, roadmap_id, {"planner": area_planner.NAME})
     if resume:
         async with factory() as session:
@@ -201,7 +194,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                 log.info("job %s resume: reusing the saved learner profile", job_id)
             else:
                 answers = {a.question: a.answer for a in intake.answers if a.answer.strip()}
-                # Background requests can wait through provider overloads.
                 with named("your learner profile"):
                     profile = await profiler.build_profile(intake, answers, provider=provider, api_key=api_key, patience="background",
                                                            **of_profile)
@@ -218,7 +210,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
             if market_value is not None:
                 log.info("job %s resume: reusing the saved market snapshot", job_id)
             elif (web_left := await _web_credits_left(factory, user_id)) <= 0:
-                # Use a saved snapshot or model knowledge when the daily search limit is reached.
                 async with factory() as session:
                     market_value = await repo.load_latest_market_snapshot(session, domain)
                 if market_value is None:
@@ -246,7 +237,7 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
                     intake, profile_value, market_value, provider=provider, api_key=api_key, saved=saved.plan if saved else {},
                     save=save_step, embedder=get_embedder(), checkpoint=planned)
                 await stage("saving")
-                async with factory() as session, session.begin():    # Keep partial plans from appearing complete.
+                async with factory() as session, session.begin():
                     await repo.save_graph(session, roadmap_id, plan.graph, plan.order)
                     await repo.set_concept_priority(session, roadmap_id, plan.priorities)
                     await repo.merge_plan(session, roadmap_id, {"result": plan.record})
@@ -285,7 +276,6 @@ async def _run(job_id, roadmap_id, user_id, intake, provider, api_key, resume, f
         await fail("deadline", f"The job took longer than {deadline_seconds / 60:.0f} minutes and was stopped.{kept}")
         return
     except Exception as err:
-        # Expose only the error type; messages may contain request details.
         log.exception("job %s: unexpected error", job_id)
         await fail("internal", f"Unexpected error ({type(err).__name__}).")
         return

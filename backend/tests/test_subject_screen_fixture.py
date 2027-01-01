@@ -8,7 +8,7 @@ from tests.fakes_subjects import JOB, found
 from app.llm import gateway
 from tests import fakes_stages
 from tests.test_stages_build import STRONG, STRONG_BACKUP
-from tests.test_subject_routes import build, client, find, model, plan_of, run_job, store  # noqa: F401  (pytest fixtures)
+from tests.test_subject_routes import build, client, find, model, plan_of, run_job, store  # noqa: F401
 
 FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures" / "subjects.json"
 

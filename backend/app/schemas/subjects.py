@@ -1,4 +1,3 @@
-"""Data models for subjects."""
 from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID

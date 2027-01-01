@@ -1,4 +1,3 @@
-/** Reject unsafe redirects to prevent open redirects. */
 export const DEFAULT_NEXT = "/roadmaps";
 const NEXT_KEY = "studygraph.next";
 const NEXT_MAX_AGE_MS = 10 * 60_000;
@@ -28,7 +27,6 @@ export function rememberNext(store: Store, next: string, now: number): void {
   try {
     store.setItem(NEXT_KEY, JSON.stringify({ path: safeNext(next), at: now }));
   } catch {
-    /* Storage can be blocked; the safe default still applies. */
   }
 }
 
@@ -64,7 +62,6 @@ export function initials(name: string): string {
   return (first + last).toUpperCase() || "?";
 }
 
-/** Only the GitHub picture host is allowed by the page CSP. */
 export function avatarUrl(meta: Record<string, unknown> | null | undefined): string | null {
   const value = meta?.avatar_url;
   return typeof value === "string" && value.startsWith(GITHUB_AVATARS) ? value : null;

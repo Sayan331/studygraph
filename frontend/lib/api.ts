@@ -16,7 +16,6 @@ export class ApiError extends Error {
 type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; text?: string; headers?: Record<string, string> };
 
 let unauthorizedHandler: (() => void) | null = null;
-// Keep the 401 handler here to avoid an import cycle with the auth store.
 export const onUnauthorized = (handler: () => void): void => { unauthorizedHandler = handler; };
 
 export async function request<T>(path: string, schema: ZodType<T>, options: Options = {}): Promise<T> {
@@ -67,7 +66,6 @@ export const getRoadmap = (id: string): Promise<RoadmapView> => request(`/roadma
 
 export const getPath = (id: string): Promise<PathView> => request(`/roadmaps/${id}/path`, pathView);
 
-// Public reads must not send login credentials.
 export async function getPublicRoadmap(id: string): Promise<CuratedOverview | null> {
   try {
     const response = await fetch(`${API_URL}/roadmaps/${id}/stages`, { signal: AbortSignal.timeout(6000) });

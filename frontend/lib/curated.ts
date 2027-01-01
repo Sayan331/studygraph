@@ -41,7 +41,6 @@ export const stageView = z.object({
 export type StageView = z.infer<typeof stageView>;
 
 
-// Keep this detour in the URL so Back restores the prior list.
 export type Place = { view: "graph" | "path" | null; stage: string | null; module: string | null; concept: string | null; list: "all" | null };
 
 export const readPlace = (query: { get(name: string): string | null }): Place => {
@@ -136,8 +135,6 @@ export function cardLayout(cards: number, columns: number): { positions: { x: nu
   const rows = Math.max(1, Math.ceil(cards / columns));
   return { positions, width: Math.min(cards, columns) * (CARD.width + CARD.gapX) - CARD.gapX, height: rows * (CARD.height + CARD.gapY) - CARD.gapY };
 }
-
-// Route nonadjacent links through gaps so they stay visible.
 
 export type Spot = { x: number; y: number; column: number; row: number };
 export type Point = { x: number; y: number };

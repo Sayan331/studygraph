@@ -1,4 +1,3 @@
-"""Load application settings from the environment."""
 from functools import lru_cache
 from typing import Literal
 
@@ -15,7 +14,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
-        hide_input_in_errors=True,  # Never include settings or secrets in startup errors.
+        hide_input_in_errors=True,
     )
 
     database_url: str = Field(min_length=1)
@@ -27,22 +26,17 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     serper_api_key: str = ""
 
-    # Default to production when the environment is unset.
     app_env: Literal["local", "production"] = "production"
 
-    # The development bypass is available only in local mode.
     dev_user_id: str = ""
     allow_dev_bypass: bool = False
 
-    # Local startup skips job recovery to avoid interrupting live work.
     sweep_interrupted_jobs: bool = False
 
     allowed_origins: str = "http://localhost:3000"
 
-    # An empty invite list blocks all work.
     allowed_emails: str = ""
 
-    # Maintenance mode blocks work routes while reads remain available.
     maintenance: bool = False
 
     new_planner: bool = False
@@ -92,7 +86,6 @@ def get_settings() -> Settings:
 
 
 def new_planner_on() -> bool:
-    """Read the planner switch. Off where the app's settings are absent, as in an offline tool."""
     try:
         return get_settings().new_planner
     except ValidationError:

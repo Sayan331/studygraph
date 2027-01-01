@@ -12,12 +12,10 @@ SIZE = 40
 
 
 def named(number: int) -> str:
-    """A name without digits, because numbers in names keep topics apart: 12 -> "Part bc"."""
     return "Part " + "".join("abcdefghij"[int(d)] for d in str(number))
 
 
 def plan(*areas: int, needs: dict[str, list[str]] | None = None, starter: bool = False) -> list[PlanArea]:
-    """plan(10, 10) -> two areas with topics t001..t010 and t011..t020. `starter`: the first area is one."""
     built, number = [], 0
     for a, count in enumerate(areas, start=1):
         topics = []
@@ -32,7 +30,6 @@ def plan(*areas: int, needs: dict[str, list[str]] | None = None, starter: bool =
 
 
 def vectors(areas: list[PlanArea], *alike: tuple[str, ...]) -> dict[str, list[float]]:
-    """One direction per topic; the topics of each group in `alike` share one."""
     out = {}
     for n, t in enumerate(planner.topics_of(areas)):
         out[t.id] = [float(i == n) for i in range(SIZE * 3)]
@@ -65,10 +62,8 @@ def apply(areas, answer, *alike, starter_limit: int = 5) -> plan_editor.Changes:
 
 
 def check_no_circle(areas) -> None:
-    """Every prerequisite is present, there is no circle, and inside an area it stands before the topic that needs it. (A merge can make
-    a topic need one of a later area; the study order of the whole plan puts that one first.)"""
     topics = planner.topics_of(areas)
-    topological_order([t.id for t in topics], [(need, t.id) for t in topics for need in t.needs])          # raises on a circle
+    topological_order([t.id for t in topics], [(need, t.id) for t in topics for need in t.needs])
     for area in areas:
         here, seen = {t.id for t in area.topics}, set()
         for t in area.topics:

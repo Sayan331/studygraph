@@ -73,7 +73,7 @@ def test_unsigned_token_alg_none(world):
 
 def test_hs256_signed_with_the_public_key_is_refused(world):
     public_pem = world.private.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
-    import hashlib, hmac, base64                     # built by hand: PyJWT itself refuses to HMAC-sign with a PEM public key
+    import hashlib, hmac, base64
     b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
     signing_input = f"{b64(json.dumps({'alg': 'HS256', 'typ': 'JWT', 'kid': KID}).encode())}.{b64(json.dumps(claims()).encode())}"
     signature = b64(hmac.new(public_pem, signing_input.encode(), hashlib.sha256).digest())

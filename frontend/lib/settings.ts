@@ -26,11 +26,11 @@ export const useSettings = create<SettingsState>()(
       choices: {},
       setProvider: (provider) => set({ provider }),
       setKey: (provider, key) => set((s) => ({ keys: { ...s.keys, [provider]: key } })),
-      clearAllKeys: () => set({ keys: {} }),                  // Clear stored keys on sign-out for shared devices.
+      clearAllKeys: () => set({ keys: {} }),
       clearKey: (provider) => set((s) => ({ keys: Object.fromEntries(Object.entries(s.keys).filter(([k]) => k !== provider)) })),
       setChoice: (provider, patch) => set((s) => ({ choices: { ...s.choices, [provider]: { ...(s.choices[provider] ?? EMPTY_CHOICE), ...patch } } })),
     }),
-    { name: "studygraph.settings.v1", skipHydration: true },   // Hydrate after mount to keep server and browser first renders aligned.
+    { name: "studygraph.settings.v1", skipHydration: true },
   ),
 );
 

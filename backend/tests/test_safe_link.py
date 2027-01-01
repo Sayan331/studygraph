@@ -15,8 +15,6 @@ PUBLIC = "93.184.216.34"
 
 
 class Web:
-    """Names and their addresses, and what each URL (by name) answers. Records what was asked of which address."""
-
     def __init__(self, names: dict[str, list[str]] | None = None, pages: dict[str, tuple[int, str]] | None = None) -> None:
         self.names = names or {}
         self.pages = pages or {}
@@ -177,7 +175,6 @@ def test_the_page_is_never_downloaded():
 
 
 def certificate(folder, name: str) -> ssl.SSLContext:
-    """A server for `name` with a certificate it signed itself; the file `cert.pem` is what a client must trust."""
     key = ec.generate_private_key(ec.SECP256R1())
     who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)])
     now = datetime.now(timezone.utc)
@@ -199,7 +196,7 @@ def test_a_real_connection_goes_to_the_checked_address_and_checks_the_certificat
     server_tls.sni_callback = lambda _sock, name, _ctx: names.append(name)
     monkeypatch.setattr(safe_link, "is_public", lambda address: address == "127.0.0.1")
     monkeypatch.setattr(safe_link, "_allowed", lambda url: True)
-    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")                   # a proxy would look the name up itself: it must be ignored
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
 
     async def resolver(_host):
         return ["127.0.0.1"]

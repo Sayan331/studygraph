@@ -1,11 +1,10 @@
-"""Choose the video segments a learner watches."""
 from dataclasses import dataclass
 
 from app.limits import PathLimits, get_limits
 from app.schemas.mapping import Segment
 from app.schemas.path import PathSegment
 
-MIN_MINUTES = 0.5               # a 10-second stretch must not look infinitely efficient
+MIN_MINUTES = 0.5
 
 
 @dataclass
@@ -91,9 +90,8 @@ def _band(items: list[Segment], value, margin: float) -> list[Segment]:
 
 def choose_segments(concepts: list[ConceptCandidates], limits: PathLimits | None = None,
                     title_sim: dict[str, dict[str, float]] | None = None) -> dict[str, list[PathSegment]]:
-    """Select primary and follow-up segments for each concept."""
     limits = limits or get_limits().path
-    by_slug = merged_candidates(concepts, limits)                      # nearby pieces of one video are one continuous range
+    by_slug = merged_candidates(concepts, limits)
     by_slug = {slug: sorted(segs, key=lambda s: (-s.score, s.youtube_id, s.start_s)) for slug, segs in by_slug.items()}
     pool = [(slug, seg) for slug in sorted(by_slug) for seg in by_slug[slug]]
 
@@ -145,7 +143,6 @@ def refresh_sharing(chosen: dict[str, list[PathSegment]]) -> dict[str, list[Path
 
 def apply_veto(slug: str, chosen: list[PathSegment], candidates: list[Segment], ref: str, reason: str,
                limits: PathLimits | None = None) -> tuple[list[PathSegment], PathSegment | None]:
-    """Remove a selected segment and return the reason."""
     limits = limits or get_limits().path
     target = next((s for s in chosen if s.ref == ref), None)
     if target is None:

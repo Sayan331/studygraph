@@ -1,4 +1,3 @@
-"""Choose repository files to read."""
 import math
 import re
 from dataclasses import dataclass
@@ -95,7 +94,6 @@ _DOC_LAST = re.compile(r"(?i)licen[sc]e|code_of_conduct|contributing|changelog|s
 
 
 def _spread(files: list[TreeFile], most: int) -> list[TreeFile]:
-    """Select code files in a balanced reading order."""
     entries = sorted((f for f in files if f.path.count("/") <= 2 and f.path.lower().rsplit("/", 1)[-1].split(".")[0] in ENTRY_NAMES),
                      key=lambda f: (f.path.count("/"), -f.size, f.path))[:ENTRIES_FIRST]
     first = {f.path for f in entries}
@@ -125,7 +123,6 @@ def pick(files: list[TreeFile], note: str, *, max_files: int, max_bytes: int) ->
         kinds["focus" if any(_under(low, w) for w in wanted) else _kind(f.path)].append(f)
     for kind, members in kinds.items():
         members.sort(key=lambda f: (f.path.count("/"), f.path.lower()))
-    # inside what the learner pointed at, too: their code before its tests, long files first
     kinds["focus"].sort(key=lambda f: (_kind(f.path) in ("test", "script", "migration", "generated"), -f.size, f.path.lower()))
     kinds["code"] = _spread(kinds["code"], max_files)
     chosen: list[TreeFile] = []

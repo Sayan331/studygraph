@@ -31,7 +31,6 @@ def read_names(path: Path) -> dict[str, bool]:
 
 
 def check(example: Path, env: Path) -> tuple[list[tuple[str, str]], list[str]]:
-    """([(name, 'set' | 'empty' | 'missing')] in .env.example order, [names in env that .env.example does not list])."""
     expected = list(read_names(example))
     actual = read_names(env)
     rows = [(name, "missing" if name not in actual else ("set" if actual[name] else "empty")) for name in expected]

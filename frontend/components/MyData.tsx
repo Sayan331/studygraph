@@ -21,7 +21,6 @@ function Confirm({ target, withProjects, onClose, onDeleted }: { target: Target;
   const run = useMutation({
     mutationFn: () => (target.everything ? deleteEverything() : deleteRoadmapContent(target.roadmap.id)),
     onSuccess: () => {
-      // Clear cached roadmap data so deleted content cannot reappear.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "my-data" && q.queryKey[0] !== "models" });
       onDeleted(target.everything ? "Everything that could be deleted has been deleted." : target.roadmap.is_project ? "The project has been deleted." : "The roadmap's content has been deleted.");
     },

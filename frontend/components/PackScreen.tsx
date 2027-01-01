@@ -17,7 +17,7 @@ function Copy({ text, label, from, tip }: { text: string; label: string; from: R
       await navigator.clipboard.writeText(text);
       setSaid("Copied.");
     } catch {
-      from.current?.select();                                       // Select the text when clipboard access is unavailable.
+      from.current?.select();
       setSaid("The text is selected: copy it by hand.");
     }
   }
@@ -85,7 +85,7 @@ function Part({ roadmapId, stage, part, maxBytes }: { roadmapId: string; stage: 
 
   async function read(input: HTMLInputElement) {
     const file = input.files?.[0];
-    input.value = "";                                               // Reset the input so the same file can be selected again.
+    input.value = "";
     if (!file) return;
     if (file.size > maxBytes) return setFileNote(`That file is too large (at most ${Math.floor(maxBytes / 1000)} KB).`);
     setFileNote(`Read ${file.name}. Press "Check and add".`);

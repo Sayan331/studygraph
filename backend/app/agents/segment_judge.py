@@ -1,4 +1,3 @@
-"""Judge how transcript chunks teach a concept."""
 import re
 from dataclasses import dataclass
 
@@ -7,7 +6,7 @@ from app.llm.structured import generate_structured
 from app.schemas.graph import Concept
 from app.schemas.mapping import ChunkVerdict, VerdictBatch
 
-COPY_RUN_WORDS = 8          # Treat eight consecutive shared words as copied text.
+COPY_RUN_WORDS = 8
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _WORDS = re.compile(r"[a-z0-9']+")
 
@@ -21,7 +20,6 @@ def concept_key(concept: Concept) -> str:
 
 
 def copies_transcript(summary: str, chunk_text: str, run: int = COPY_RUN_WORDS) -> bool:
-    """Detect summaries copied from the transcript."""
     s, c = _WORDS.findall(summary.lower()), _WORDS.findall(chunk_text.lower())
     if len(s) < run or len(c) < run:
         return False
@@ -60,7 +58,6 @@ def reconcile(chunks: list[JudgeChunk], batch: VerdictBatch) -> dict[int, ChunkV
 
 
 async def judge_chunks(concept: Concept, chunks: list[JudgeChunk], *, provider: str, api_key: str) -> tuple[dict[int, ChunkVerdict], str]:
-    """Judge how well each transcript chunk teaches the concept."""
     if not chunks:
         return {}, ""
     result = await generate_structured(

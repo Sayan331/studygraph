@@ -37,7 +37,6 @@ def norm(value: str) -> str:
 
 
 def title_matches(expected: str, returned: str) -> bool:
-    """Loose on purpose ('StatQuest with Josh Starmer' matches 'StatQuest'); strict enough to reject other channels."""
     return norm(expected) in norm(returned)
 
 

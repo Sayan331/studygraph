@@ -1,4 +1,3 @@
-"""API helpers for access."""
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -13,9 +12,9 @@ CURATED_READ_ONLY = "This roadmap is read-only: nothing is prepared or searched 
 
 async def require_writable(session: AsyncSession, roadmap_id: UUID, user_id: str) -> None:
     access = await repo.roadmap_access(session, roadmap_id, user_id)
-    if access is None or access.is_project:                                 # A project row does not grant roadmap access.
+    if access is None or access.is_project:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    if access.is_curated:                                                   # Check curated access before public sample access.
+    if access.is_curated:
         raise HTTPException(status_code=403, detail=CURATED_READ_ONLY)
     if access.is_sample:
         raise HTTPException(status_code=403, detail=SAMPLE_READ_ONLY)

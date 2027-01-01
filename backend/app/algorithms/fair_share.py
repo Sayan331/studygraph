@@ -1,6 +1,3 @@
-"""Divide transcript credits across roadmap modules."""
-
-
 def module_share(*, cap: int, roadmap_spent: int, module_spent: int, module_concepts: int, other_unprepared: list[int]) -> int:
     left = max(0, cap - roadmap_spent)
     if left == 0 or module_concepts <= 0:

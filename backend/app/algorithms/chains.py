@@ -1,4 +1,3 @@
-"""Build and filter interview question chains."""
 from dataclasses import dataclass
 
 from app.algorithms import claims, promises
@@ -19,7 +18,6 @@ NO_ANSWER = "I could not write this answer without adding facts your project doe
 
 
 def label_for(chain: str, finding: Finding | None) -> Label | None:
-    """Return a question label when it refers to a finding."""
     if chain in WHY_CHAINS and finding and finding.reason:
         return "repo_says"
     if finding:
@@ -32,7 +30,7 @@ def _plain(text: str) -> str:
 
 
 def _dot(a: list[float], b: list[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))          # the embedder's vectors have length 1, so this is the cosine
+    return sum(x * y for x, y in zip(a, b))
 
 
 @dataclass
@@ -47,7 +45,6 @@ class Draft:
 
 async def drafts(chain: str, written: list[QuestionAnswer], findings: list[Finding], known: claims.Known, existing: list[str], *, most: int,
            embed=None, similar: float = 1.0) -> tuple[list[Draft], int]:
-    """Filter repeated or overreaching question drafts."""
     by_id = {f.id: f for f in findings}
     seen = {_plain(q) for q in existing}
     vectors = list(await embed(existing)) if embed and existing else []
@@ -72,7 +69,7 @@ async def drafts(chain: str, written: list[QuestionAnswer], findings: list[Findi
         seen.add(_plain(question))
         answer = promises.honest(claims.answer(item.answer, known, reason=reason)[0], question)
         if len(answer) >= 20 and chain in WHY_CHAINS and label != "repo_says" and "[Your reason:" not in answer:
-            answer = f"{answer[:2400]} {claims.REASON_BLANK}"          # no reason is written anywhere: theirs is the one to give
+            answer = f"{answer[:2400]} {claims.REASON_BLANK}"
         out.append(Draft(question=question[:400], answer=answer[:2500] if len(answer) >= 20 else NO_ANSWER,
                          interviewer_checks=claims.clean(item.interviewer_checks, known, reason=reason)[0][:400],
                          common_mistake=claims.clean(item.common_mistake, known, reason=reason)[0][:400],

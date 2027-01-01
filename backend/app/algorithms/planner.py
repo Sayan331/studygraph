@@ -1,4 +1,3 @@
-"""Apply code-defined rules to an area-by-area plan."""
 import random
 import re
 import unicodedata
@@ -8,13 +7,12 @@ from app.schemas.graph import Edge, Module, OutlineConcept
 from app.schemas.planner import Area, CourseHeading, CourseTopic, GroupPick, Need, PlanArea, PlanTopic, PlannedOutline, Topic
 from app.schemas.profile import DomainLevel, Intake
 
-LEVEL_ORDER = {"core": 0, "foundation": 1, "advanced": 2}     # breaks ties in the ranking: the main material before the prerequisites
+LEVEL_ORDER = {"core": 0, "foundation": 1, "advanced": 2}
 FILLER_PREFIX = re.compile(r"^\s*(introduction to|overview of|basics of|fundamentals of)\s+(the\s+)?", re.IGNORECASE)
-# Words that do not change which topic is meant, and words that make the ORDER of a name matter ("rows to columns"). "a" is not a joining
 ORDER_FREE_WORDS = frozenset("an the and or of in on for vs versus with".split())
 DIRECTION_WORDS = frozenset("to from into before after over without".split())
 GENERIC_WORDS = frozenset("introduction basic basics fundamental fundamentals".split())
-SUMMARY_CHARS = 300                  # the longest summary of a topic (OutlineConcept.summary)
+SUMMARY_CHARS = 300
 UNSAID = "not mentioned in the form"
 
 
@@ -158,7 +156,6 @@ def _next_id(areas: list[PlanArea]) -> int:
 
 
 def add_topics(areas: list[PlanArea], written: list[list[CourseTopic]], *, second: bool = False) -> list[str]:
-    """Add each area’s topics while merging repeated names."""
     seen: dict[str, tuple[str, str]] = {name_key(t.name): (t.id, a.name) for a in areas for t in a.topics}
     number = _next_id(areas)
     removed: list[str] = []
@@ -236,7 +233,6 @@ def apply_links(areas: list[PlanArea], answers: list[Need]) -> tuple[int, int]:
 
 
 def make_groups(ids: list[str], *, rounds: int, size: int, seed: int = 25) -> dict[str, list[str]]:
-    """Group topics into repeated comparison rounds."""
     if len(ids) < 4:
         return {}
     rng = random.Random(seed)
@@ -301,12 +297,11 @@ def planned_minutes(areas: list[PlanArea], minutes_by_level: dict[str, int]) -> 
 
 def fit_to_hours(areas: list[PlanArea], *, max_hours: float, minutes_by_level: dict[str, int],
                  keep_needed_starters: bool = False) -> tuple[list[PlanArea], list[PlanTopic]]:
-    """Trim a plan to the interview-ready time limit."""
     fitted = [a.model_copy(deep=True) for a in areas]
     by_id = {t.id: t for t in topics_of(fitted)}
     position = {topic_id: n for n, topic_id in enumerate(by_id)}
     starter = starter_ids(fitted)
-    free = set() if keep_needed_starters else starter            # may go although something needs them
+    free = set() if keep_needed_starters else starter
     protected = _with_needs(by_id, [t.id for t in by_id.values() if t.level == "core" or t.must_know]) - free
     total = planned_minutes(fitted, minutes_by_level)
     worst_first = sorted((t for t in by_id.values() if t.id not in protected),
@@ -352,7 +347,7 @@ def to_outline(areas: list[PlanArea], *, minutes_by_level: dict[str, int]) -> tu
     module_slugs: set[str] = set()
     concept_slugs: set[str] = set()
     for area in (a for a in areas if a.topics):
-        module = _slug(area.name, 40, "area", module_slugs)       # 40 leaves room for the topic's part of a concept slug
+        module = _slug(area.name, 40, "area", module_slugs)
         modules.append(Module(slug=module, title=area.name[:120]))
         for topic in area.topics:
             slug = _slug(topic.name, 80, "topic", concept_slugs, prefix=f"{module}.")

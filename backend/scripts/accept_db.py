@@ -38,7 +38,6 @@ ON_THE_SERVER = ("127.0.0.1", "localhost", "api")
 
 
 def summarize(values_ms: list[float]) -> dict[str, float]:
-    """Median, 95th percentile (nearest-rank) and maximum of a list of timings, in milliseconds."""
     if not values_ms:
         raise ValueError("no timings")
     ordered = sorted(values_ms)
@@ -51,7 +50,6 @@ def database_verdict(summary: dict[str, float]) -> bool:
 
 
 def limits_for(url: str) -> dict[str, float]:
-    """The page-time marks for an address: the server's own addresses get the stricter ones."""
     host = urlsplit(url).hostname or ""
     return SERVER_PAGE_LIMITS_MS if host in ON_THE_SERVER else PUBLIC_PAGE_LIMITS_MS
 
@@ -61,7 +59,6 @@ def page_verdict(summary: dict[str, float], limits: dict[str, float]) -> bool:
 
 
 async def time_select_one(n: int) -> tuple[float, list[float]]:
-    """(seconds to open the first connection, [milliseconds per `select 1`])."""
     from sqlalchemy import text
 
     from app.db.session import engine
@@ -90,7 +87,7 @@ async def sample_roadmap_id() -> str | None:
 def time_http(url: str, path: str, n: int) -> dict[str, float]:
     timings = []
     with httpx.Client(timeout=30) as client:
-        client.get(url + path)                                   # warm-up: the TLS handshake and first connection are not what we measure
+        client.get(url + path)
         for _ in range(n):
             t = time.perf_counter()
             response = client.get(url + path)

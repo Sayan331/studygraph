@@ -17,7 +17,7 @@ export function ModulePrepare({ roadmapId, moduleId, title, concepts, readOnly =
   const latest = useQuery({ queryKey: ["roadmap", roadmapId], queryFn: () => getRoadmap(roadmapId), enabled: !readOnly }).data?.latest_job;
   const onServer = latest && latest.module_id === moduleId && latest.kind !== "regenerate_node" && latest.status !== "done" ? latest.id : null;
   const activeJob = jobId ?? onServer;
-  const follow = (id: string) => {                                   // Refresh job data across the app after starting work.
+  const follow = (id: string) => {
     setJobId(id);
     void qc.invalidateQueries({ queryKey: ["roadmap", roadmapId] });
     void qc.invalidateQueries({ queryKey: ["roadmaps"] });

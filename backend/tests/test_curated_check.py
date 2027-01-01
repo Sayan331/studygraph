@@ -48,7 +48,6 @@ def facts(**extra) -> checks.VideoFacts:
 
 
 def check(data: dict, *, found: dict | None = None, links: dict | None = None) -> checks.Report:
-    """All the checks as the script runs them, with every video known and every link answering 200 unless said otherwise."""
     report = checks.Report()
     roadmap = checks.read_roadmap(data, report)
     checks.check_private(data, TERMS, report)

@@ -50,7 +50,7 @@ async def report() -> None:
                   f"  depth={seg['depth']} {'(low confidence)' if seg['low_confidence'] else ''}\n        {seg['summary']}")
 
 
-LOOP = asyncio.new_event_loop()      # one loop for every database call (the connection pool belongs to the loop that made it)
+LOOP = asyncio.new_event_loop()
 
 
 def main() -> None:

@@ -1,4 +1,3 @@
-"""Fake subject cores for tests and smoke scripts."""
 VIDEO = "zzzzzzzzzz1"
 
 

@@ -1,5 +1,4 @@
 "use client";
-/** Wait for the browser value to avoid a hydration mismatch. */
 import { useEffect, useState } from "react";
 
 export function useMediaQuery(query: string): boolean | null {

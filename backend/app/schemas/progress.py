@@ -1,4 +1,3 @@
-"""Data models for progress."""
 from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID

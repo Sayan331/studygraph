@@ -1,4 +1,3 @@
-"""API helpers for projects."""
 from typing import Annotated
 from uuid import UUID
 
@@ -116,7 +115,7 @@ async def create_project(
         answers = {key: redact.clean_own_words(value) for key, value in body.answers.model_dump().items()}
         if not title or not all(answers[key] for key in ("problem", "my_part", "tools_and_why")):
             raise HTTPException(status_code=400, detail="Give the project a name and answer the first three questions in words.")
-    await quota.admit(session, user_id, "project_questions")          # Take the learner lock so the quota count cannot race.
+    await quota.admit(session, user_id, "project_questions")
     most = get_limits().projects.max_projects
     if await project_repo.count_standalone(session, user_id) >= most:
         raise HTTPException(status_code=409, detail=f"You can keep {most} projects. Delete one on the My data page to add another.")
@@ -230,7 +229,7 @@ async def my_real_reason(
     reason = redact.clean_own_words(body.reason)
     if len(reason) < 3:
         raise HTTPException(status_code=400, detail="Write your reason in words.")
-    await session.commit()                                   # Do not hold a transaction while the model answers.
+    await session.commit()
     try:
         edited = await agent.rewrite(agent.Model(provider=provider, api_key=x_llm_key, patience="interactive"), row["question"], reason)
     except LLMError as err:

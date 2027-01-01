@@ -52,8 +52,6 @@ def test_period_comes_from_the_limits_file():
 
 
 class FakeSession:
-    """Plays a database: remembers the amount, answers the sum query, records the SQL text."""
-
     def __init__(self, store):
         self.store = store
 
@@ -92,7 +90,7 @@ def test_db_ledger_locks_checks_then_writes_and_refuses_at_the_cap():
     ledger = DbLedger(lambda: FakeSession(store))
     run(ledger.spend("supadata_credits", 2))
     assert store["amount"] == 90
-    assert store["sql"][0].startswith("select pg_advisory_xact_lock")      # lock first, so two jobs cannot both pass
+    assert store["sql"][0].startswith("select pg_advisory_xact_lock")
     assert "where service = :s and day >= :cycle_start" in store["sql"][2]
     assert store["params"][0]["cycle_start"] == date(2026, 12, 17)
     with pytest.raises(BudgetExceeded):

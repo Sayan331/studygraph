@@ -1,4 +1,3 @@
-"""Apply roadmap rules across multiple subject stages."""
 import re
 from collections.abc import Iterable, Sequence
 from datetime import date
@@ -16,7 +15,6 @@ UNFINISHED = ("waiting", "planning", "paused", "failed")
 
 
 def stage_slug(name: str, taken: Iterable[str]) -> str:
-    """Build the stable slug for a roadmap stage."""
     used = set(taken)
     base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:SLUG_MAX].strip("-") or "subject"
     slug, n = base, 2
@@ -31,7 +29,6 @@ def _level_answer(subject: str, level: str) -> ProfilerAnswer:
 
 
 def roadmap_intake(form: PlanForm, subjects: Sequence[tuple[str, str | None]], today: date) -> Intake:
-    """Build the intake shared by all roadmap stages."""
     return Intake(topics=[name[:100] for name, _ in subjects][:5], goal=form.goal, target_role=form.target_role[:100],
                   background=form.background[:1000], weekly_hours=form.weekly_hours, deadline_days=deadline_days(form, today),
                   known_topics=form.known_topics[:30], answers=[_level_answer(n, lv) for n, lv in subjects if lv][:4])
@@ -42,7 +39,6 @@ def stage_intake(intake: Intake, subject: str, level: str | None) -> Intake:
 
 
 def stage_profile(profile: LearnerProfile, subject: str, others: Sequence[str]) -> LearnerProfile:
-    """Keep only profile levels relevant to one stage."""
     mine = [x for x in profile.levels
             if planner.is_subject_itself(x.domain, [subject]) or not planner.is_subject_itself(x.domain, list(others))]
     return profile.model_copy(update={"levels": mine})
@@ -88,14 +84,12 @@ def without_shared(outline: ConceptOutline, shared: dict[str, str]) -> tuple[Con
             edges.append(edge)
         elif edge.source in shared and edge.target in kept and edge.kind == "prerequisite":
             links.append((shared[edge.source], edge.target))
-    # model_copy, not a new model: the outline was checked when it was made, and removing topics must not fail its size rules
     out = outline.model_copy(update={"modules": [m for m in outline.modules if m.slug in used], "concepts": concepts,
                                      "edges": [Edge(source=e.source, target=e.target, kind=e.kind) for e in edges]})
     return out, sorted(set(links))
 
 
 def order_stages(slugs: Sequence[str], needs: dict[str, set[str]]) -> list[str]:
-    """Order stages after the stages they depend on."""
     left, done = list(slugs), []
     while left:
         ready = next((s for s in left if not (needs.get(s, set()) - {s}) & set(left)), left[0])
@@ -105,7 +99,6 @@ def order_stages(slugs: Sequence[str], needs: dict[str, set[str]]) -> list[str]:
 
 
 def shown_state(stored: str, job_running: bool) -> str:
-    """Return the learner-facing state of a stage."""
     return "paused" if stored == "planning" and not job_running else stored
 
 

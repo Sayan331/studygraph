@@ -1,4 +1,3 @@
-"""Store resolver data in the database."""
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 
@@ -29,7 +28,7 @@ class DbResolveStore(DbStore):
             rows = await repo.load_module_rows(session, roadmap_id, user_id, module_id)
         if rows is None:
             return None
-        usable = [r for r in rows["concepts"] if r["description"]]            # An empty value marks details missing after a failed job.
+        usable = [r for r in rows["concepts"] if r["description"]]
         return ModuleWork(topics=rows["topics"], preferred_channels=list(rows["intake"].get("preferred_channels", [])),
                           concepts=[ConceptWork(str(r["id"]), _concept(r)) for r in usable],
                           skipped_no_details=len(rows["concepts"]) - len(usable))

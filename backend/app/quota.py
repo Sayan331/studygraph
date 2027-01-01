@@ -1,4 +1,3 @@
-"""Enforce per-user spending limits."""
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 

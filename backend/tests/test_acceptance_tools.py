@@ -120,7 +120,7 @@ def test_the_query_meter_counts_statements_and_adds_up_their_time():
 
     engine = create_engine("sqlite://")
 
-    class AsyncLike:                       # the meter listens on engine.sync_engine, which a real async engine has
+    class AsyncLike:
         sync_engine = engine
 
     meter = accept_job.QueryMeter(AsyncLike())

@@ -19,7 +19,6 @@ def test_describe_wait():
 
 
 def _run_with_fake(monkeypatch, errors, patience="background"):
-    """Run retries against a sequence of fake provider errors."""
     calls = {"n": 0}
     sleeps: list[float] = []
 

@@ -65,8 +65,6 @@ def test_parse_video_maps_fields():
 
 
 class Fake:
-    """Records requests and answers from a function."""
-
     def __init__(self, answer):
         self.requests, self.answer = [], answer
 

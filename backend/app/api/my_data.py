@@ -1,4 +1,3 @@
-"""API helpers for my data."""
 import logging
 from collections.abc import Awaitable, Callable
 from uuid import UUID
@@ -35,7 +34,7 @@ async def _delete(session: AsyncSession, work: Callable[[], Awaitable[int]]) -> 
             return Erased(roadmaps=await work())
     except erase_repo.Refused as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from None
-    except Exception as exc:          # Log only the error type; database messages may contain private content.
+    except Exception as exc:
         log.error("delete failed: %s", type(exc).__name__)
         raise HTTPException(status_code=500, detail=FAILED) from None
 

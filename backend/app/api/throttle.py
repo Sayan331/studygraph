@@ -1,4 +1,3 @@
-"""API helpers for throttle."""
 import math
 import time
 from typing import Literal

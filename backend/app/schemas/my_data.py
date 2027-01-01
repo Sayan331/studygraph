@@ -1,4 +1,3 @@
-"""Data models for my data."""
 from datetime import datetime
 from typing import Literal
 from uuid import UUID

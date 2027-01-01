@@ -33,7 +33,6 @@ UNATTENDED_FILE=/etc/apt/apt.conf.d/52studygraph-unattended
 say() { echo; echo "== $*"; }
 need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run this with sudo: sudo bash bootstrap.sh (you are $(id -un))."; exit 1; }; }
 
-# Read EC2 metadata only; this does not change the instance.
 report_aws_instance() {
   local token type
   token="$(curl -fsS -m 2 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null)" || return 0
@@ -91,7 +90,6 @@ create_deploy_user() {
   else
     adduser --disabled-password --gecos "" "$DEPLOY_USER"
     usermod -aG sudo "$DEPLOY_USER"
-    # A key-only user needs passwordless sudo.
     echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$DEPLOY_USER"
     chmod 440 "/etc/sudoers.d/90-$DEPLOY_USER"
     visudo -cf "/etc/sudoers.d/90-$DEPLOY_USER"
@@ -170,7 +168,6 @@ install_docker() {
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get -y -q install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   fi
-  # Log rotation prevents logs from filling the disk.
   cat > /etc/docker/daemon.json <<'EOF'
 {
   "log-driver": "json-file",
@@ -231,7 +228,6 @@ harden_ssh() {
   echo "Keep this window open. Is the setup working and do you have your key loaded? (type yes)"
   read -r answer
   [ "$answer" = "yes" ] || { echo "Not changed."; exit 1; }
-  # The 10- prefix gives this file precedence.
   cat > /etc/ssh/sshd_config.d/10-studygraph.conf <<EOF
 PermitRootLogin no
 PasswordAuthentication no

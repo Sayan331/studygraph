@@ -66,7 +66,7 @@ def fake_sessions(monkeypatch, commit_is_real: bool):
 
         async def commit(self):
             if commit_is_real:
-                self.conn.number = "101"                          # the next statement runs in a new transaction
+                self.conn.number = "101"
 
     monkeypatch.setattr(sandbox, "AsyncSession", Session)
 

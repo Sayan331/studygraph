@@ -13,7 +13,6 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const shot = async (page: Page, name: string, fullPage = false) => { await page.waitForTimeout(700); await page.screenshot({ path: `${DIR}/${name}.png`, fullPage }); };
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
-// toBeVisible() accepts opacity 0, so check opacity directly.
 const opacity = (page: Page, selector: string) => page.locator(selector).first().evaluate((e) => {
   let o = 1;
   for (let n: Element | null = e; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);

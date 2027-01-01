@@ -1,4 +1,3 @@
-"""Plan and build stages for a multi-subject roadmap."""
 import asyncio
 import logging
 from uuid import UUID
@@ -267,7 +266,6 @@ class _Build:
                 shared.append(topic)
             else:
                 overlaps.append(topic)
-        # Keep a stage intact if every topic would be removed.
         if len(shared) == len(topics):
             return [], chosen
         return shared, overlaps
@@ -290,7 +288,7 @@ class _Build:
                                         embedder=self.embedder, notes_now="core" in stage["plan"], guard=self.guard)
         except Stopped:
             raise
-        except Exception as err:            # Expose only the error type; database messages may contain learner text.
+        except Exception as err:
             if isinstance(err, LLMError):
                 kind, message = err.kind, self.cleaned(str(err))
             else:
@@ -388,7 +386,6 @@ class _Build:
                 unfinished = [s for s in built["stages"] if s["state"] != "ready"
                               or s["plan"].get("personal", {}).get("state") in ("pending", "failed")]
                 if not unfinished and "texts" in built["analysis"]:
-                    # Keep form text only for the personal stage.
                     await subjects_repo.save_analysis(session, self.roadmap_id,
                                                       {k: v for k, v in built["analysis"].items() if k != "texts"})
                 self.counts["stages_ready"] = sum(s["state"] == "ready" for s in built["stages"])
@@ -420,7 +417,7 @@ async def run_build_job(
         await build.finish()
     except Stopped:
         log.info("job %s: stopped, nothing more is written", job_id)
-    except Exception as err:          # Expose only the error type; database messages may contain learner text.
+    except Exception as err:
         log.error("job %s: unexpected error (%s)", job_id, type(err).__name__)
         try:
             await build.finish("failed", repo.format_error("internal", f"Something went wrong ({type(err).__name__}). What was finished is kept."))

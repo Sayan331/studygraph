@@ -50,8 +50,6 @@ class FakeSearch:
 
 
 class World:
-    """One comparison folder with its fakes. `fail(model, step, number)` may return an exception for the number-th request."""
-
     def __init__(self, folder) -> None:
         self.folder, self.model, self.search = folder, FakeModel(), FakeSearch()
         self.fail = lambda _model, _step, _number: None
@@ -76,7 +74,6 @@ class World:
                 "embedder": FakeEmbedder(), "api_key": "not-a-key", "guard": self.guard}
 
     def sit(self, run_id: str) -> tuple[str, str]:
-        """One sitting of the last try of one run, outside the fixed order."""
         tries = self.state["runs"].setdefault(run_id, {"tries": []})["tries"]
         if not tries or tries[-1]["status"] == core.FELL_BACK:
             tries.append({"n": len(tries) + 1, "seconds": 0.0, "sittings": 0})
@@ -338,7 +335,6 @@ def test_a_failed_search_pauses_instead_of_planning_without_sources(tmp_path, he
 
 
 def gold_folder(folder):
-    """Made-up reference lists and a made-up page of sources."""
     folder.mkdir(parents=True, exist_ok=True)
     words = ["spoke", "chain", "pad", "rim", "cog", "lever"]
     for subject in core.SUBJECTS:
@@ -364,7 +360,6 @@ def commit(root, message="more"):
 
 
 def repository(tmp_path, monkeypatch):
-    """A made-up main folder and a frozen copy of it, made the way the plan's steps make it. Returns (main, copy)."""
     main, copy = tmp_path / "main", tmp_path / "copy"
     files = {".gitignore": b"backend/.cache/\n.env\n.env.dev\n", PROMPT: b"Plan.\r\n", "backend/app/made_up.py": b"VALUE = 1\n",
              "backend/requirements.lock": b"made-up==1.0\n", "notes.txt": b"Not part of the planner.\n"}
@@ -383,7 +378,6 @@ def repository(tmp_path, monkeypatch):
 
 
 def frozen(tmp_path, monkeypatch):
-    """(main, copy, output folder, check): a frozen copy and the check that a run makes of it."""
     main, copy = repository(tmp_path, monkeypatch)
     out, gold = tmp_path / "out", copy / "evals" / "gold"
     tool.freeze(out, root=copy, gold_dir=gold)
@@ -450,7 +444,7 @@ def test_work_in_the_main_folder_is_not_seen_and_every_change_in_the_copy_is(tmp
         assert check() == []
 
     first = tool.git(copy, "rev-parse", "HEAD")
-    (copy / PROMPT).write_bytes(b"Plan.\n")                  # Copy checks preserve line endings too.
+    (copy / PROMPT).write_bytes(b"Plan.\n")
     seen("not committed in the copy")
     (copy / PROMPT).write_text("Plan more.", encoding="utf-8")
     seen(f"file changed: {PROMPT}")
@@ -619,7 +613,6 @@ def test_a_packet_hides_the_gold_ids_and_their_order():
 
 
 def results(**changed) -> dict:
-    """12 runs in which the new planner passes, with the given fields replaced: run id with _ for - -> fields."""
     out = {}
     for run_id in core.run_ids():
         new = core.run_parts(run_id)[1] == "new"
@@ -642,7 +635,6 @@ def test_the_pass_rule():
 
 
 def reply(packet_text: str, key: dict, *, off: str = "NONE", first: str | None = None) -> str:
-    """A made-up judge: a reference concept goes to the first roadmap concept whose title holds its word."""
     titles = dict(line[4:].split(". ", 1) for line in packet_text.splitlines() if line.startswith("### A"))
     lines = ["PART 1"]
     for number, gold_id in key["gold"].items():

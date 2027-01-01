@@ -1,4 +1,3 @@
-"""Find candidate videos for roadmap concepts."""
 from dataclasses import dataclass, field
 
 from app.ingestion.embedder import Embedder
@@ -28,12 +27,11 @@ def concept_query(concept: Concept) -> str:
 
 
 def is_usable(video: VideoMeta) -> bool:
-    """Treat caption flags as hints and check video usability."""
     return True
 
 
 def _dot(a: list[float], b: list[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))        # Normalized vectors make the dot product cosine similarity.
+    return sum(x * y for x, y in zip(a, b))
 
 
 async def scout(
@@ -44,7 +42,6 @@ async def scout(
     known_vectors: dict[str, list[float]] | None = None,
     limits: ScoutLimits | None = None,
 ) -> tuple[dict[str, list[Candidate]], dict[str, list[float]]]:
-    """Find candidate videos for each concept."""
     lim = limits or get_limits().scout
     preferred = preferred_channel_ids or set()
     vectors = dict(known_vectors or {})

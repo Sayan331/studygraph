@@ -20,7 +20,6 @@ export function HeaderMenu() {
   return (
     <details ref={menu} className="relative sm:hidden">
       <summary aria-label="Menu" className="cursor-pointer list-none rounded-full px-1 py-1.5 text-muted transition-colors hover:bg-white/5 hover:text-white"><Menu size={18} aria-hidden className="my-px" /></summary>
-      {/* Keep the menu fixed to the screen so a narrow header does not clip it. */}
       <div className="card fixed right-3 top-12 z-50 flex w-52 flex-col p-2">
         <Link className={link} href="/samples" onClick={close}>Sample roadmaps</Link>
         <Link className={link} href="/settings" onClick={close}>Settings</Link>

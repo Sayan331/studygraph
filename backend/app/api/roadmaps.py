@@ -1,4 +1,3 @@
-"""API helpers for roadmaps."""
 from typing import Annotated
 from uuid import UUID
 
@@ -41,7 +40,7 @@ async def profile_questions(
     intake: Intake,
     x_llm_key: Annotated[str, Header(alias="X-LLM-Key", min_length=1)],
     x_llm_provider: Annotated[str, Header(alias="X-LLM-Provider")] = "gemini",
-    _user_id: str = Depends(invited_user_id),            # Require sign-in so this route cannot become a public LLM proxy.
+    _user_id: str = Depends(invited_user_id),
 ) -> ProfilerQuestions:
     """Step 1 of the intake: the profiler's first pass (one cheap call). Stores nothing: no roadmap or job exists until POST /roadmaps."""
     provider = x_llm_provider.strip().lower()

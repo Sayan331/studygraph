@@ -10,7 +10,7 @@ from app.agents import market_analyst, profiler
 from app.llm import gateway
 from app.llm.gateway import CallRecord, LLMError
 from app.pipeline import runner
-from tests.test_runner import SECRET, _job_updates, world  # noqa: F401  (`world` is a fixture)
+from tests.test_runner import SECRET, _job_updates, world  # noqa: F401
 
 REAL_BUILD_PROFILE, REAL_ANALYSE = profiler.build_profile, market_analyst.analyse
 BACKGROUND_WAITS = [5, 15, 30, 60]
@@ -31,7 +31,6 @@ def _overload():
 
 @pytest.fixture
 def provider(world, monkeypatch):
-    """Script provider failures and record requests and waits."""
     monkeypatch.setattr(runner.profiler, "build_profile", REAL_BUILD_PROFILE)
     monkeypatch.setattr(runner.market_analyst, "analyse", REAL_ANALYSE)
     monkeypatch.setattr(runner, "market_search", lambda *_a: None)

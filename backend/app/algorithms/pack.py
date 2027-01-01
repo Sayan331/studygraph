@@ -1,4 +1,3 @@
-"""Build prompt packs and validate pasted answers."""
 import json
 import re
 from collections.abc import Iterable, Sequence
@@ -24,14 +23,12 @@ QUOTED_FROM = ("job_description", "project", "role")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _TAGS = ("a|abbr|audio|b|base|blockquote|body|br|button|center|code|details|div|em|embed|font|form|h[1-6]|head|hr|html|i|iframe|img|input|li|link|"
          "marquee|math|meta|object|ol|option|p|pre|script|select|source|span|strong|style|summary|svg|table|td|textarea|tr|u|ul|video")
-# A bare tag (<b>, </div>, <br/>), a tag with an attribute (<img src=x>), a comment or a doctype. "a < b" and "List<String>" are not HTML.
 _MARKUP = re.compile(rf"(?i)</?(?:{_TAGS})\s*/?>|<(?:{_TAGS})[\s/]+[\w:-]+\s*=[^<>]*>|<!--|<!doctype")
 
 
 
 @dataclass
 class Topic:
-    """A topic accepted by the prompt pack."""
     id: str
     concept_id: str
     title: str
@@ -122,7 +119,6 @@ def _no_constant(name: str):
 
 
 def find_topics(text: str) -> tuple[list, str]:
-    """Parse topic entries from a pasted answer."""
     decoder = json.JSONDecoder(object_pairs_hook=_keep_pairs, parse_constant=_no_constant)
     found: list = []
     broken, any_object, listed = "", False, False
@@ -216,7 +212,6 @@ class Read:
 
 
 def read_answer(text: str, known: set[str], most: int) -> Read:
-    """Validate a pasted answer against known topic IDs."""
     read = Read()
     entries, why = find_topics(text)
     if why:
@@ -421,7 +416,6 @@ def link_verdict(result: curated.LinkResult) -> tuple[str | None, str | None]:
 
 @dataclass
 class Content:
-    """Stored content for one topic."""
     description: str
     why: str
     questions: list[dict]

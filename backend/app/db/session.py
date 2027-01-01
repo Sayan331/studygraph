@@ -1,4 +1,3 @@
-"""Database operations for session."""
 from collections.abc import AsyncIterator
 
 from sqlalchemy import text
@@ -10,9 +9,9 @@ settings = get_settings()
 
 engine = create_async_engine(
     settings.database_url,
-    pool_size=5,         # Stay within the free pooler connection limit.
+    pool_size=5,
     max_overflow=0,
-    pool_pre_ping=True,  # Check connections because the pooler closes idle ones.
+    pool_pre_ping=True,
 )
 
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)

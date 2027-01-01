@@ -37,7 +37,6 @@ def statements(sql: str) -> list[str]:
 
 
 def undo_statements(sql: str) -> list[str]:
-    """The undo written in the migration's header comment."""
     block = sql[sql.index("--   begin;"):sql.index("--   commit;")]
     return statements("\n".join(line.removeprefix("--") for line in block.splitlines()))
 
@@ -55,7 +54,6 @@ async def shared_counts(session) -> list[int]:
 
 
 async def make_copies(session, sql: str) -> set[str]:
-    """Temporary copies with migration 013 on them. Returns the columns they had BEFORE it."""
     for table in COPIED:
         await session.execute(text(f"create temporary table {table} (like public.{table} including all) on commit drop"))
     for table, column, parent in CASCADES:
@@ -79,7 +77,6 @@ async def concept_row(session, rid: str, slug: str):
 
 
 async def import_file(factory, rid: str | None, user: str, file: dict) -> tuple[str, int]:
-    """As the script does it: a preview, then the write in one transaction."""
     async with factory() as session:
         state, _ = await curated_repo.preview(session, rid, curated_repo.desired_of(file))
     async with factory() as session, session.begin():
@@ -92,7 +89,6 @@ async def versions(factory, rid: str) -> list[int]:
 
 
 def edited() -> dict:
-    """The second version of the made-up file: c1 gets a new title, c2 moves to the other module, c3 is removed, c9 is new."""
     data = fakes.roadmap()
     data["concepts"][0]["title"] = "A changed title"
     data["concepts"][1].update(module="one-m2", prerequisites=["c1"])
@@ -477,7 +473,7 @@ async def many_versions_and_a_big_one(factory, user: str, rid: str) -> None:
         stored = [await scalar(session, f"select count(*) from {t} where roadmap_id = cast(:r as uuid)", r=big_id)
                   for t in ("modules", "concepts", "path_steps")]
     check("200 modules and 800 concepts import", stored == [200, 800, 800], stored)
-    async with factory() as session:                                  # temporary tables have no statistics until asked; live ones do
+    async with factory() as session:
         for table in (*COPIED, "roadmap_versions"):
             await session.execute(text(f"analyze {table}"))
         await session.commit()

@@ -6,7 +6,7 @@ from app.llm.prompts import load_prompt
 from app.schemas.graph import ConceptDetail
 from app.schemas.subjects import ExtraNote, FoundSubject, PlanForm
 from tests.fakes_subjects import found
-from tests.test_subject_routes import KEY, client, find, model, store  # noqa: F401  (pytest fixtures)
+from tests.test_subject_routes import KEY, client, find, model, store  # noqa: F401
 
 GEO = ["Geographic information systems", "GIS", "Geographic information system"]
 

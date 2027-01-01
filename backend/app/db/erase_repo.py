@@ -1,4 +1,3 @@
-"""Database operations for erase repo."""
 from uuid import UUID
 
 from sqlalchemy import text
@@ -7,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.segment_judge import title_key
 from app.db import project_repo, quota_repo, repo
 
-# Delete rows that reference other rows first.
 ROADMAP_TABLES = ("project_questions", "projects", "progress", "concept_candidates", "path_steps", "concept_edges", "concepts", "modules",
                   "roadmap_stages", "learner_profiles", "roadmap_versions")
 EMPTIED_TABLES = ("roadmaps", "jobs")
@@ -24,8 +22,6 @@ IDS = "any(cast(:ids as uuid[]))"
 
 
 class Refused(Exception):
-    """Nothing was changed; `status` is the HTTP answer and the message says why."""
-
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
         self.status = status
@@ -66,7 +62,7 @@ async def stored(session: AsyncSession, user_id: str) -> tuple[list[dict], int, 
 async def erase_roadmap(session: AsyncSession, user_id: str, roadmap_id: UUID, stuck_after_minutes: int) -> int:
     if not await is_ready(session):
         raise Refused(503, NOT_READY)
-    await quota_repo.lock_user(session, user_id)          # Use the job lock to prevent work starting during deletion.
+    await quota_repo.lock_user(session, user_id)
     access = await repo.roadmap_access(session, roadmap_id, user_id)
     if access is None:
         raise Refused(404, NOT_FOUND)
@@ -116,14 +112,12 @@ async def _require_idle(session: AsyncSession, ids: list[str], stuck_after_minut
 
 async def _erase(session: AsyncSession, ids: list[str]) -> None:
     p = {"ids": ids}
-    await _forget_cached_names(session, ids)             # Clear name-keyed caches before deleting their topic names.
-    # Only admitted jobs count toward the daily limit.
+    await _forget_cached_names(session, ids)
     await session.execute(
         text(f"""update roadmaps set status = case when status = 'failed' and not exists (select 1 from modules m where m.roadmap_id = roadmaps.id)
                                                    then 'failed' else 'draft' end where id = {IDS}"""), p)
     for table in ROADMAP_TABLES:
         await session.execute(text(f"delete from {table} where roadmap_id = {IDS}"), p)
-    # Keep job accounting and mark abandoned running jobs failed.
     await session.execute(
         text(f"""update jobs set status = case when status in ('queued', 'running') then 'failed' else status end, stage = null,
                         error = case when error is null then null else coalesce(substring(error from '^([a-z_]+): '), 'other') || ': removed' end,

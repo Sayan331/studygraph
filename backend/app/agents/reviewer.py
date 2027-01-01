@@ -1,4 +1,3 @@
-"""Review an entire learning path."""
 from dataclasses import dataclass, field
 
 from app.agents.educator import cut_at_word
@@ -45,7 +44,7 @@ def reconcile_review(path: PathView, report: ReviewReport) -> ReviewResult:
     for item in report.issues:
         slug = item.concept_slug.strip()
         if item.kind == "missing_concept":
-            slug = ""                                               # A missing concept has no path slug to check.
+            slug = ""
         elif slug not in known:
             continue
         text = cut_at_word(item.description, 300)
@@ -56,7 +55,6 @@ def reconcile_review(path: PathView, report: ReviewReport) -> ReviewResult:
 
 
 async def run_reviewer(profile: LearnerProfile | None, topics: list[str], path: PathView, *, provider: str, api_key: str) -> ReviewResult:
-    """Audit the completed learning path."""
     result = await generate_structured(
         ReviewReport, provider=provider, api_key=api_key, system=load_prompt("reviewer"),
         user=build_review_message(profile, topics, path), tier=reviewer_tier_for(provider), max_tokens=4096,

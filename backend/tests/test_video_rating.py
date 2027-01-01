@@ -46,8 +46,6 @@ SPLITTERS = video("splitters", "Text Splitters in LangChain", "UCbbb",
 
 
 class SimilarityTable:
-    """Vectors for semantic and splitter videos."""
-
     VECTORS = {FIXED.title: (1.0, 0.0, 0.0), RECURSIVE.title: (0.9, 0.436, 0.0), METHODS.title: (0.74, 0.25, 0.624),
                SEMANTIC.title: (0.727, 0.227, 0.648), SPLITTERS.title: (0.60, 0.436, 0.671)}
 
@@ -192,7 +190,6 @@ def test_the_weights_in_the_config_rise_and_the_real_runner_uses_the_rater(monke
 
 
 def run_with_model(monkeypatch, caplog, behaviour, budget):
-    """The real rater and gateway with only the provider faked, so the time limit is tested around the real retries."""
     attempts = []
 
     async def acompletion(**kwargs):

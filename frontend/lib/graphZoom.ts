@@ -27,7 +27,6 @@ export function fitViewport(bounds: Bounds, box: Box, m: Margins): { x: number; 
   return { zoom, x: m.left + (w - bounds.width * zoom) / 2 - bounds.x * zoom, y: m.top + (h - bounds.height * zoom) / 2 - bounds.y * zoom };
 }
 
-/** Keep panning inside the fitted graph; extraBottom leaves room for phone UI. */
 export function panExtent(bounds: Bounds, fitZoom: number, m: Margins, extraBottom = 0): [[number, number], [number, number]] {
   return [
     [bounds.x - m.left / fitZoom, bounds.y - m.top / fitZoom],

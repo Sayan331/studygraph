@@ -1,4 +1,3 @@
-"""Estimate the work needed to prepare a module."""
 from app.db import quota_repo, repo
 from app.ingestion.ledger import DbLedger, cap_for
 from app.limits import Limits, get_limits

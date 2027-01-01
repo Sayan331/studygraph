@@ -31,7 +31,6 @@ export function StepCard({ step: s, color, selected, signedIn, signInHref, done,
           </Link>
         ) : (
         <label className={`relative grid size-11 shrink-0 place-items-center sm:size-9 ${signedIn ? "cursor-pointer" : "cursor-wait opacity-40"}`} title="Mark as done">
-          {/* Keep a real checkbox for keyboard and screen-reader access. */}
           <input type="checkbox" className="peer sr-only" disabled={!signedIn} checked={done} onChange={onToggle} aria-label={`Mark ${s.concept_title} as done`} />
           <span aria-hidden className="grid size-6 place-items-center rounded-lg border-[1.5px] border-line-strong text-white transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-focus-visible:outline [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"><Check size={16} strokeWidth={2.5} /></span>
         </label>

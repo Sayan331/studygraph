@@ -18,7 +18,6 @@ PRIVATE_WORDS = ("user", "email", "owner", "account")
 
 
 def private_keys(value) -> set[str]:
-    """Field names anywhere in an answer that name an account. Texts are not searched: a lesson may well be about email."""
     if isinstance(value, dict):
         found = {k for k in value if any(word in k.lower() for word in PRIVATE_WORDS)}
         return found.union(*(private_keys(v) for v in value.values()))

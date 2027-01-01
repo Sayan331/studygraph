@@ -1,8 +1,7 @@
-"""Find sources and write notes for uncovered concepts."""
 import re
 from urllib.parse import urlparse
 
-from app.agents.channel_scout import concept_query  # noqa: F401  (re-exported for callers that build search queries)
+from app.agents.channel_scout import concept_query  # noqa: F401
 from app.agents.educator import cut_at_word
 from app.ingestion.websearch import SearchResult
 from app.limits import get_limits
@@ -31,7 +30,6 @@ def is_preferred(url: str) -> bool:
 
 
 def usable_results(results: list[SearchResult]) -> list[SearchResult]:
-    """Filter web results to sources suitable for notes."""
     blocked = get_limits().gap_fill.blocked_domains
     seen: set[str] = set()
     out = []
@@ -49,7 +47,6 @@ def _site_words(host: str) -> set[str]:
 
 
 def is_site_name_only(title: str, url: str) -> bool:
-    """Detect titles that name only the site."""
     words = re.sub(r"[^a-z0-9 ]+", " ", title.lower()).split()
     if not words:
         return True
@@ -58,16 +55,14 @@ def is_site_name_only(title: str, url: str) -> bool:
 
 
 def title_from_url(url: str) -> str:
-    """Build a fallback title from a URL path."""
     slug = [s for s in urlparse(url).path.split("/") if s][-1:] or [""]
     text = re.sub(r"\.(html?|php|aspx?)$", "", slug[0])
-    text = re.sub(r"[-_ ]*[0-9a-f]{10,12}$", "", text)                       # Remove Medium’s trailing hexadecimal ID.
+    text = re.sub(r"[-_ ]*[0-9a-f]{10,12}$", "", text)
     words = [w for w in re.split(r"[-_+ ]+", text) if w and not w.isdigit()]
     return " ".join(words).capitalize() if len(words) >= 2 else ""
 
 
 def real_title(title: str, url: str, section: str) -> str:
-    """Choose a useful title from page metadata or headings."""
     if not is_site_name_only(title, url):
         return title.strip()
     return section.strip() or title_from_url(url) or title.strip()
@@ -81,7 +76,6 @@ def build_article_message(concept: Concept, results: list[SearchResult]) -> str:
 
 
 def reconcile_articles(shown: list[SearchResult], picks: ArticlePicks, max_items: int) -> list[FallbackItem]:
-    """Keep relevant article refs that the model actually saw."""
     items: list[FallbackItem] = []
     seen: set[int] = set()
     for pick in sorted(picks.picks, key=lambda p: (-p.relevance, not is_preferred(shown[int(p.ref[1:]) - 1].url) if p.ref[1:].isdigit() and 0 < int(p.ref[1:]) <= len(shown) else True)):

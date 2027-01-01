@@ -1,4 +1,3 @@
-"""Database operations for progress repo."""
 from uuid import UUID
 
 from sqlalchemy import text

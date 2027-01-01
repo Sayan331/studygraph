@@ -1,4 +1,3 @@
-"""Compute the version of the running code."""
 import hashlib
 import os
 import subprocess

@@ -21,11 +21,11 @@ export function useProgress<T extends { progress: ProgressSummary } = RoadmapVie
     mutationFn: ({ conceptId, done }: Tick) => setProgress(roadmapId, conceptId, done),
     onMutate: async ({ conceptId, done }) => {
       setError(null);
-      await qc.cancelQueries({ queryKey: roadmapKey });                 // Prevent a refetch from overwriting the optimistic tick.
+      await qc.cancelQueries({ queryKey: roadmapKey });
       qc.setQueryData<T>(roadmapKey, (old) => (old ? apply(old, conceptId, done) : old));
     },
     onError: (err, { conceptId, done }) => {
-      qc.setQueryData<T>(roadmapKey, (old) => (old ? apply(old, conceptId, !done) : old));      // Roll back only this tick so other pending ticks survive.
+      qc.setQueryData<T>(roadmapKey, (old) => (old ? apply(old, conceptId, !done) : old));
       setError(err instanceof ApiError && err.status !== 0
         ? `Could not save your progress (${err.message}) The box is back as it was.`
         : "Could not save your progress. Check that the server is running and try again. The box is back as it was.");

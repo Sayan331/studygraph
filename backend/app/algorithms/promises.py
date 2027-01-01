@@ -1,4 +1,3 @@
-"""Remove unsupported security promises from notes."""
 import re
 
 HONEST = "This lowers the risk, but no defence stops every attack."
@@ -18,7 +17,6 @@ _PROMISE = re.compile(
     r"|\bcannot be (?:hijacked|injected|bypassed|broken|hacked|exploited|tricked|overridden|manipulated)\b"
     r"|\b(?:is|are) (?:immune|unhackable|(?:completely|fully|totally|100%|always) (?:safe|secure))\b"
     r"|\beliminates? (?:the )?(?:risk|threat|possibility)\b")
-# The sentence already says the opposite.
 _HONEST = re.compile(r"(?i)\b(?:no|not|never|nor|cannot|can't)\b[^.!?]{0,40}?\b(?:guarantee\w*|ensure\w*|completely|fully|entirely|always|every|all)\b"
                      r"|\b(?:no|not a single) (?:single )?(?:defen[cs]e|method|filter|technique|approach|measure|prompt)\b"
                      r"|\bimpossible to (?:guarantee|ensure|fully|completely)\b"
@@ -27,7 +25,6 @@ _SENTENCE = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)\s+")
 
 
 def honest(text: str, topic: str = "") -> str:
-    """Replace unsupported security promises with a plain warning."""
     about_topic = bool(_ABOUT.search(topic.replace("-", " ").replace("_", " ").replace(".", " ")))
     out: list[str] = []
     changed = False
@@ -44,7 +41,6 @@ def honest(text: str, topic: str = "") -> str:
 
 
 def honest_questions(questions: list, topic: str = "") -> None:
-    """Apply the same promise check to interview questions."""
     for question in questions:
         for field in ("follow_ups", "strong_answer_includes"):
             values = getattr(question, field, None)

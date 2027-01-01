@@ -78,7 +78,6 @@ class FakeYouTube:
 
 
 async def sample_fingerprint() -> str:
-    """One hash over every path step of the public sample (read only)."""
     async with engine.connect() as conn:
         return (await conn.execute(text("""select coalesce(md5(string_agg(p::text, '|' order by p.roadmap_id, p.position)), 'no sample')
                                            from path_steps p join roadmaps r on r.id = p.roadmap_id where r.is_sample"""))).scalar()

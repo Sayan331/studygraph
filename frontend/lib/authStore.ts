@@ -69,7 +69,6 @@ export async function sendMagicLink(email: string, next: string): Promise<string
 
 const exchanges = new Map<string, Promise<string | null>>();
 
-/** Share this promise because React can run the effect twice in development. */
 export function completeSignIn(code: string): Promise<string | null> {
   let pending = exchanges.get(code);
   if (!pending) {

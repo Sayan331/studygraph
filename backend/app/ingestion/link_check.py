@@ -1,4 +1,3 @@
-"""Ingestion helpers for link check."""
 import asyncio
 import socket
 
@@ -44,7 +43,7 @@ async def open_links(urls: list[str], client: httpx.AsyncClient, at_once: int = 
             return await _open(client, url)
 
     results = dict(zip(urls, await asyncio.gather(*(one(u) for u in urls))))
-    for url in [u for u, r in results.items() if r.status is None]:          # Check unanswered links sequentially.
+    for url in [u for u, r in results.items() if r.status is None]:
         await asyncio.sleep(pause_s)
         results[url] = await _open(client, url, timeout=RETRY_TIMEOUT_S)
     return results

@@ -1,4 +1,3 @@
-"""Shared pytest fixtures."""
 import pytest
 
 from app import quota
@@ -33,7 +32,6 @@ def same_tiers(monkeypatch):
 
 
 def _gemini_strong(monkeypatch, model):
-    """Name one strong model for Gemini, whatever the planner switch says."""
     config = {k: v for k, v in gateway.load_models()["gemini"].items() if k != "strong_new_planner"}
     monkeypatch.setitem(gateway.load_models(), "gemini", config | {"strong": model})
 

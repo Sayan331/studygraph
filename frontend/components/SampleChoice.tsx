@@ -6,7 +6,6 @@ import { sampleRoadmap } from "@/lib/landing";
 import { moduleColor } from "@/lib/theme";
 import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
 
-// Stretch one link over the card and keep inner buttons above it.
 const card = "card relative transition-colors hover:border-line-strong";
 const stretched = "after:absolute after:inset-0 after:rounded-[inherit] after:content-['']";
 

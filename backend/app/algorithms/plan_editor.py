@@ -1,4 +1,3 @@
-"""Apply plan editor changes, and join topics that are the same lesson, within code limits."""
 import json
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
@@ -25,8 +24,6 @@ def plan_block(areas: list[PlanArea]) -> str:
 
 @dataclass
 class Changes:
-    """Summary of plan editor changes."""
-
     repeats: list[str] = field(default_factory=list)
     off_subject: list[str] = field(default_factory=list)
     added: list[str] = field(default_factory=list)
@@ -50,8 +47,6 @@ def _area_floor(area: PlanArea, limits: PlannerLimits) -> int:
 
 
 class _Links:
-    """Prerequisite links while topics are merged: a removed topic's links, both ways, go to the one that is kept."""
-
     def __init__(self, topics: list[PlanTopic]) -> None:
         self.needs = {t.id: list(t.needs) for t in topics}
         self.into: dict[str, str] = {}
@@ -62,7 +57,6 @@ class _Links:
         return topic_id
 
     def merge(self, keep: str, drop: str) -> bool:
-        """False, and nothing changed, if two topics would then need each other."""
         merged = {}
         for topic_id, needs in self.needs.items():
             if topic_id == drop:
@@ -78,8 +72,6 @@ class _Links:
 
 
 def _reorder(areas: list[PlanArea]) -> None:
-    """Every topic behind what it needs, as close to the order it had as possible. A topic stays in its area; if it needs one of a
-    later area, the study order of the whole plan (built from the links) still puts that one first."""
     topics = planner.topics_of(areas)
     position = {t.id: n for n, t in enumerate(topics)}
     order = topological_order(list(position), [(need, t.id) for t in topics for need in t.needs], priority=lambda i: (position[i],))
@@ -90,7 +82,6 @@ def _reorder(areas: list[PlanArea]) -> None:
 
 def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[float]], limits: PlannerLimits, *,
                  starter_limit: int) -> Changes:
-    """Apply an editor answer within the planner limits."""
     done = Changes()
     topics = planner.topics_of(areas)
     by_id = {t.id: t for t in topics}
@@ -99,7 +90,7 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
     total = len(topics)
     next_number = 1 + max((int(t.id[1:]) for t in topics), default=0)
 
-    for topic in topics:                                 # the lists only link backwards; anything else goes, so there is no circle
+    for topic in topics:
         for need in [n for n in topic.needs if n not in position or position[n] >= position[topic.id]]:
             topic.needs.remove(need)
             done.lost_links.append(f"'{topic.name}' no longer needs '{by_id[need].name if need in by_id else need}'")
@@ -139,7 +130,7 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
         else:
             done.refused.append(f"repeat keep {entry.keep} drop {entry.drop}: unknown or equal ids")
     links = _Links(topics)
-    kept_ids = {e.keep for e in known}                   # an id the editor keeps anywhere is never dropped
+    kept_ids = {e.keep for e in known}
     scored = sorted(((planner._similarity(vectors[e.keep], vectors[e.drop]), e) for e in known),
                     key=lambda pair: (-pair[0], position[pair[1].drop], position[pair[1].keep]))
     most_repeats = _most(limits.editor_repeat_share, total)
@@ -209,7 +200,7 @@ def apply_editor(areas: list[PlanArea], answer: Editor, vectors: dict[str, list[
         area.topics = [t for t in area.topics if t.id not in gone]
     for topic in planner.topics_of(areas):
         needs = links.needs[topic.id]
-        done.lost_links += [f"'{topic.name}' no longer needs '{by_id[n].name}'" for n in needs if n in gone]    # it was off-subject
+        done.lost_links += [f"'{topic.name}' no longer needs '{by_id[n].name}'" for n in needs if n in gone]
         topic.needs = [n for n in needs if n not in gone]
     _reorder(areas)
 
@@ -253,7 +244,7 @@ def _add_missing(areas: list[PlanArea], answer: Editor, done: Changes, now, numb
             at = (here.index(anchor) + 1 if anchor else 0) + behind.get((area.id, anchor), 0)
             behind[area.id, anchor] = behind.get((area.id, anchor), 0) + 1
         else:
-            at = len(here)                               # an unknown anchor is skipped: the end of the area
+            at = len(here)
         topic = PlanTopic(id=f"t{number:03d}", name=name, line=entry.line.strip(), type=entry.type,
                           level="foundation" if area.kind == "starter" else entry.level, from_editor=True)
         number += 1
@@ -267,7 +258,6 @@ def _add_missing(areas: list[PlanArea], answer: Editor, done: Changes, now, numb
 
 def nearest_pairs(areas: list[PlanArea], vectors: dict[str, list[float]], *, nearest: int,
                   at_least: float) -> list[tuple[str, str, float]]:
-    """Each topic with its closest topics of the same area, the most alike first. Likeness only chooses what to ask: it joins nothing."""
     position = {t.id: n for n, t in enumerate(planner.topics_of(areas))}
     found: dict[tuple[str, str], float] = {}
     for area in areas:
@@ -299,8 +289,6 @@ def mark(topic: PlanTopic) -> str:
 
 @dataclass
 class Joined:
-    """What joining the same lessons did."""
-
     asked: int = 0
     merges: list[dict] = field(default_factory=list)
     refused: list[str] = field(default_factory=list)
@@ -322,7 +310,6 @@ def _with_extras(line: str, extras: Iterable[str]) -> str:
 
 
 def merge_same_lessons(areas: list[PlanArea], pairs: list[tuple[str, str, float]], answer: SameLessons, limits: PlannerLimits) -> Joined:
-    """Merge the pairs the model calls one lesson. Anything unclear keeps both topics. If A goes into B and B into C, all ends at C."""
     topics = planner.topics_of(areas)
     by_id = {t.id: t for t in topics}
     area_of = {t.id: a for a in areas for t in a.topics}
@@ -402,7 +389,6 @@ def merge_same_lessons(areas: list[PlanArea], pairs: list[tuple[str, str, float]
 
 def coverage(headings: dict[int, str], areas: list[PlanArea], covered: dict[int, list[str]], homes: dict[int, str],
              added_by_area: dict[str, list[str]], left_out: set[str]) -> dict:
-    """Report which standard parts are covered by the plan."""
     parts, missing, only_left_out = [], [], []
     names = {t.id: t.name for t in planner.topics_of(areas)}
     for number, heading in headings.items():

@@ -1,4 +1,3 @@
-"""API helpers for subjects."""
 from datetime import date
 from typing import Annotated
 from uuid import UUID

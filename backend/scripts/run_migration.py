@@ -11,7 +11,6 @@ MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
 def find_migration(name: str) -> Path:
-    """'003' or '003_learner_profile_json.sql' -> the file in migrations/ (exactly one match)."""
     if "/" in name or "\\" in name or ".." in name:
         raise SystemExit("Give a migration number or file name, not a path.")
     matches = sorted(MIGRATIONS.glob(f"{name}*.sql" if not name.endswith(".sql") else name))
@@ -21,7 +20,6 @@ def find_migration(name: str) -> Path:
 
 
 def database_url() -> str:
-    """The server's DATABASE_URL, in the plain form asyncpg understands."""
     return get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 

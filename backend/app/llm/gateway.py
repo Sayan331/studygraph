@@ -1,4 +1,3 @@
-"""Routes LLM calls through configured models, retries, and fallbacks."""
 import asyncio
 import logging
 import re
@@ -43,12 +42,10 @@ litellm.drop_params = True
 litellm.suppress_debug_info = True
 
 
-# Match provider retry delays in rate-limit text.
 _RETRY_HINT = re.compile(r'retryDelay"?\s*:\s*"?(\d+(?:\.\d+)?)s|retry in (\d+(?:\.\d+)?)\s*s', re.IGNORECASE)
 
 
 def retry_hint_seconds(error_text: str) -> float | None:
-    """Return the provider's retry delay in seconds, if present."""
     match = _RETRY_HINT.search(error_text)
     if not match:
         return None
@@ -56,7 +53,6 @@ def retry_hint_seconds(error_text: str) -> float | None:
 
 
 def describe_wait(seconds: float) -> str:
-    """Format a retry delay for display."""
     if seconds >= 3600:
         return f"about {round(seconds / 3600)} h"
     if seconds >= 120:
@@ -65,7 +61,6 @@ def describe_wait(seconds: float) -> str:
 
 
 def http_status(error: BaseException) -> int | None:
-    """Return the status from an underlying provider response, if present."""
     seen: set[int] = set()
     todo: list[BaseException | None] = [error]
     while todo:
@@ -89,8 +84,6 @@ class LLMError(Exception):
 
 @dataclass
 class CallRecord:
-    """Metadata for one provider request; excludes request content and credentials."""
-
     model: str
     ok: bool
     seconds: float
@@ -112,8 +105,6 @@ class CallRecord:
 
 @dataclass(frozen=True)
 class LLMOverrides:
-    """Per-request model and thinking overrides."""
-
     cheap_model: str | None = None
     strong_model: str | None = None
     thinking: Thinking | None = None
@@ -132,8 +123,6 @@ def _record(record: CallRecord) -> None:
 
 
 class RetrySlot:
-    """Releases a concurrency slot while a request waits to retry."""
-
     def __init__(self, gate: asyncio.Semaphore) -> None:
         self.gate, self.held = gate, False
 
@@ -156,7 +145,7 @@ class RetrySlot:
         self.held = True
 
     def _give_back(self) -> None:
-        if self.held:                 # Cancellation while waiting leaves the slot released.
+        if self.held:
             self.held = False
             self.gate.release()
 
@@ -176,20 +165,17 @@ class LLMResult:
     reasoning_tokens: int = 0
 
     def describe(self) -> str:
-        """Return a content-free usage summary for logs."""
         return (f"{self.model} | finish={self.finish_reason} | in={self.tokens_in} "
                 f"out={self.tokens_out} (thinking={self.reasoning_tokens}) | {self.seconds}s")
 
 
 @lru_cache
 def load_models() -> dict[str, dict[str, str]]:
-    """Load the provider model configuration."""
     with MODELS_FILE.open(encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
 def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str:
-    """Choose a model override or the configured model for the tier."""
     if override:
         return override
     chosen = llm_overrides.get()
@@ -199,7 +185,6 @@ def resolve_model(provider: str, tier: Tier, override: str | None = None) -> str
 
 
 def default_model(provider: str, tier: Tier) -> str:
-    """Return the configured default. The area-by-area planner may name its own strong model."""
     models = load_models()
     if provider not in models:
         raise LLMError(f"Provider '{provider}' is not configured yet.", "not_found")
@@ -257,7 +242,7 @@ async def _request(
         "api_key": api_key,
         "max_tokens": max_tokens,
         "timeout": timeout,
-        "num_retries": 0,        # Retries are handled in this module.
+        "num_retries": 0,
     }
     if temperature is not None and model != GEMINI_HELIUM:
         kwargs["temperature"] = temperature
@@ -267,10 +252,7 @@ async def _request(
         kwargs["response_format"] = {"type": "json_object"}
 
     start = time.perf_counter()
-    # Suppress provider errors that may include request details.
-    # Catch timeouts before connection errors because they subclass them.
     try:
-        # LiteLLM timeouts are per phase, so cap total request time too.
         response = await asyncio.wait_for(litellm.acompletion(**kwargs), timeout + HARD_LIMIT_MARGIN)
     except asyncio.TimeoutError:
         raise LLMError(f"The model did not answer within {timeout:.0f}s.", "timeout") from None
@@ -279,7 +261,6 @@ async def _request(
     except litellm.NotFoundError as exc:
         raise LLMError(f"Model '{model}' was not found for this provider.", "not_found", status=http_status(exc)) from None
     except litellm.RateLimitError as exc:
-        # Extract the hint before suppressing the provider error.
         raise LLMError(
             "The provider's rate limit was reached. Try again shortly.", "rate_limit",
             retry_after=retry_hint_seconds(str(exc)), status=http_status(exc),
@@ -307,7 +288,6 @@ async def _request(
 
 
 async def _call_with_retries(*, patience: Patience, fallback: bool = False, waits: list[float] | None = None, **call) -> LLMResult:
-    """Retry eligible failures, consuming the supplied wait list."""
     waits = list(BACKOFF_SECONDS[patience]) if waits is None else waits
     longest = max(waits, default=0)
     while True:
@@ -315,7 +295,6 @@ async def _call_with_retries(*, patience: Patience, fallback: bool = False, wait
             return await _call_once(fallback=fallback, **call)
         except LLMError as err:
             if err.kind == "rate_limit" and err.retry_after is not None and err.retry_after > longest:
-                # A longer provider limit outlasts every configured retry wait.
                 if err.retry_after >= 3600:
                     message = f"The provider's daily quota is used up; it resets in {describe_wait(err.retry_after)}."
                 else:
@@ -344,10 +323,9 @@ async def complete(
     patience: Patience = "interactive",
     retry_waits: list[float] | None = None,
 ) -> LLMResult:
-    """Send one chat request and return response and usage details."""
     chosen = llm_overrides.get()
     if chosen is not None and chosen.thinking is not None and thinking is not None:
-        thinking = chosen.thinking             # Overrides adjust requested thinking without enabling it.
+        thinking = chosen.thinking
     original_thinking = thinking
     model = resolve_model(provider, tier, model_override)
     original_max_tokens = max_tokens
@@ -382,7 +360,6 @@ async def complete(
         if cheap_model in tried:
             raise err
 
-    # Preserve the caller's timeout when falling back.
     result = await _call_with_retries(model=cheap_model, timeout=timeout or TIMEOUTS["cheap"], fallback=True,
                                       **(call | {"max_tokens": original_max_tokens, "thinking": original_thinking}))
     result.fallback_used = True

@@ -32,7 +32,6 @@ def intake_for(subject: str) -> Intake:
 
 
 def write_json(path: Path, value) -> None:
-    """Written beside the file first and then renamed, so a stop in the middle cannot leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
     part.write_text(json.dumps(value, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -85,7 +84,6 @@ class Sitting:
         return LLMError(f"The comparison runner stopped the run ({self.stop}).", "stopped")
 
     def check_copy(self) -> None:
-        """Stop everything if the frozen copy is no longer as recorded."""
         if not self.stop:
             self.changed = self.guard()
             if self.changed:
@@ -93,7 +91,6 @@ class Sitting:
 
 
     async def ask(self, schema, **kwargs):
-        """Remember which step a request belongs to: the answer's class name, plus the area."""
         user = kwargs.get("user", "")
         area = " " + user.split("<area>")[1].split("</area>")[0].split(":")[0].strip() if "<area>" in user else ""
         token = _step.set(schema.__name__ + area)
@@ -103,7 +100,6 @@ class Sitting:
             _step.reset(token)
 
     async def completion(self, **kwargs):
-        """The gateway hides the provider's words, so look here whether a refusal is the limit for the DAY."""
         try:
             return await self.real_completion(**kwargs)
         except Exception as exc:
@@ -112,7 +108,6 @@ class Sitting:
             raise
 
     async def request(self, **request) -> LLMResult:
-        """Every request to the provider passes here."""
         model, step = request["model"], _step.get()
         kind = step.split()[0]
         entry = {"step": step, "model": model}
@@ -186,7 +181,6 @@ class Sitting:
 
 
     def install(self):
-        """Put the stand-ins in place; returns a function that puts the real things back."""
         import litellm
 
         async def no_web_used(_session, _user_id):
@@ -217,7 +211,6 @@ class Sitting:
         return undo
 
     async def run(self) -> tuple[str, str]:
-        """Make this sitting. Returns (status, reason) and writes them into the try's record."""
         self.record["sittings"] = self.record.get("sittings", 0) + 1
         self.record.update(status=core.PAUSED, reason="interrupted")
         self.save_state()
@@ -256,8 +249,6 @@ class Sitting:
 
 
 class _Search:
-    """The real web search with the comparison's rules: saved results first, the credit limit, and the blocked sites."""
-
     def __init__(self, sitting: Sitting, inner) -> None:
         self.sitting, self.inner = sitting, inner
 

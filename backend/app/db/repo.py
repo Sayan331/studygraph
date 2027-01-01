@@ -1,4 +1,3 @@
-"""Database operations for repo."""
 import json
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,7 +30,6 @@ async def create_roadmap_and_job(session: AsyncSession, user_id: str, intake: In
         text("""insert into roadmaps (id, user_id, title, topics, status, preferred_channels, intake)
                 values (cast(:id as uuid), cast(:uid as uuid), :title, cast(:topics as text[]), 'planning',
                         cast(:channels as text[]), cast(:intake as jsonb))"""),
-        # Trim whitespace before applying the title limit.
         {"id": str(roadmap_id), "uid": user_id, "title": ", ".join(t.strip() for t in intake.topics)[:200],
          "topics": intake.topics, "channels": intake.preferred_channels, "intake": intake.model_dump_json()},
     )
@@ -230,7 +228,7 @@ async def _write_graph(
           "minutes": c["est_minutes"], "weight": c["market_weight"]} for c in concepts],
     )
 
-    unique_edges = {(e.source, e.target, e.kind) for e in edges}   # The database key already prevents duplicate edges.
+    unique_edges = {(e.source, e.target, e.kind) for e in edges}
     if unique_edges:
         await session.execute(
             text("""insert into concept_edges (roadmap_id, source_id, target_id, kind)
@@ -330,8 +328,6 @@ async def load_roadmap(session: AsyncSession, roadmap_id: UUID, viewer_id: str |
 
 @dataclass
 class ResumeState:
-    """What a retry can reuse. Any part may be missing if the job failed early."""
-
     intake: Intake | None
     profile: LearnerProfile | None
     progress: ArchitectProgress | None
@@ -457,7 +453,6 @@ async def interrupt_unfinished_jobs(session: AsyncSession) -> int:
     return result.rowcount or 0
 
 
-# Marker-only steps are ready without sending their text to a model.
 def prepared_sql(alias: str = "p") -> str:
     return (f"({alias}.segments @> jsonb_build_array(jsonb_build_object('kind', 'core'))"
             f" or {alias}.segments @> jsonb_build_array(jsonb_build_object('kind', 'pack')))")

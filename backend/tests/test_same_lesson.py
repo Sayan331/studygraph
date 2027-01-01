@@ -1,4 +1,3 @@
-"""Joining topics of one subject that are the same lesson: what is merged, what is kept, and where the links, marks and hours go."""
 import logging
 
 import pytest
@@ -8,13 +7,12 @@ from app.algorithms.toposort import topological_order
 from app.llm import gateway
 from app.schemas.planner import SameLesson, SameLessons
 from tests.test_plan_editor import LIMITS, apply, check_no_circle, edit, ids, plan, same, vectors
-from tests.test_planner_pipeline import make, small_requests  # noqa: F401  (pytest fixture)
+from tests.test_planner_pipeline import make, small_requests  # noqa: F401
 
 MINUTES = {"core": 45, "foundation": 30, "advanced": 60}
 
 
 def join(areas, *answers, add: str = "") -> plan_editor.Joined:
-    """answers: (first, second, keep) in the order they are asked; keep "" means not the same lesson."""
     pairs = [(first, second, 0.9) for first, second, _ in answers]
     reply = SameLessons(pairs=[SameLesson(n=n, keep=keep, add=add) for n, (_, _, keep) in enumerate(answers, start=1)])
     done = plan_editor.merge_same_lessons(areas, pairs, reply, LIMITS)
@@ -53,9 +51,9 @@ def test_what_the_removed_topic_needed_is_now_needed_by_the_kept_one(merge):
 @BOTH_PATHS
 def test_a_kept_topic_that_stood_later_moves_before_the_ones_that_need_it(merge):
     areas = plan(6, needs={"t002": ["t001"]})
-    merge(areas, "t004", "t001")                                    # t002 needed t001, which is now t004, further down
+    merge(areas, "t004", "t001")
     assert topic(areas, "t002").needs == ["t004"]
-    assert ids(areas) == ["t003", "t004", "t002", "t005", "t006"]    # only what had to move has moved
+    assert ids(areas) == ["t003", "t004", "t002", "t005", "t006"]
 
 
 @BOTH_PATHS

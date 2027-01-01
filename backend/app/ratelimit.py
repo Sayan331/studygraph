@@ -1,4 +1,3 @@
-"""Enforce in-memory request rate limits."""
 import time
 from collections import deque
 from collections.abc import Callable

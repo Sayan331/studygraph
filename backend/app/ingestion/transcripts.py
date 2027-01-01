@@ -1,4 +1,3 @@
-"""Fetch timed transcripts from Supadata."""
 import asyncio
 import logging
 import time
@@ -37,7 +36,6 @@ class TranscriptProvider(Protocol):
 
 
 def segments_from_content(content: list[dict]) -> list[TranscriptSegment]:
-    """Convert Supadata segments to seconds."""
     out = []
     for item in content:
         start = float(item["offset"]) / 1000
@@ -61,7 +59,7 @@ class SupadataProvider:
         self._pace = asyncio.Lock()
 
     async def _send(self, url: str, params: dict | None = None) -> httpx.Response:
-        async with self._pace:                                         # keep requests >= 1 s apart
+        async with self._pace:
             wait = 1.0 - (self._clock() - self._last_request)
             if wait > 0:
                 await self._sleep(wait)
@@ -113,7 +111,7 @@ class SupadataProvider:
         if status >= 500:
             await self._ledger.refund("supadata_credits", 1)
             raise ProviderFailed(f"Supadata answered HTTP {status} (not charged).")
-        raise ProviderFailed(f"Supadata answered HTTP {status}.")      # 4xx responses keep the reserved credit.
+        raise ProviderFailed(f"Supadata answered HTTP {status}.")
 
     def _parse(self, response: httpx.Response) -> list[TranscriptSegment]:
         try:
@@ -154,8 +152,6 @@ class SupadataProvider:
 
 
 class FixtureProvider:
-    """Provides saved transcripts for tests."""
-
     def __init__(self, transcripts: dict[str, list[TranscriptSegment]]) -> None:
         self.transcripts = transcripts
         self.calls: list[str] = []

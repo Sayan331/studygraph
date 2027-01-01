@@ -15,7 +15,6 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
   const percent = d.total ? (d.done / d.total) * 100 : 0;
   return (
     <div style={{ width: CARD.width, height: CARD.height, opacity: d.dimmed ? 0.4 : 1 }} className="transition-opacity"
-      // Update hover on movement so opening under a still pointer does not select a card.
       onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.id); }} onPointerLeave={() => d.onPoint(null)}>
       <Handle type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
       <Handle type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
@@ -44,7 +43,6 @@ function CardNodeImpl({ data: d, positionAbsoluteX, positionAbsoluteY }: NodePro
   );
 }
 
-/** Route links through gaps instead of using React Flow curves. */
 function RoutedEdge({ id, data, style, markerEnd }: EdgeProps<Edge<{ points: Point[] }, "routed">>) {
   return <BaseEdge id={id} path={data!.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} style={style} markerEnd={markerEnd} />;
 }

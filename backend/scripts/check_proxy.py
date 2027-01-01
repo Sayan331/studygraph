@@ -34,12 +34,10 @@ FORGED_ADDRESSES = 250
 
 
 def spoof_verdict(statuses: list[int]) -> bool:
-    """PASS when the limit kicked in despite a different forged address on every request."""
     return 429 in statuses
 
 
 def burst_verdict(statuses: list[int], limit: int) -> bool:
-    """PASS when the first `limit` requests were served and a 429 followed."""
     return statuses[:1] == [200] and 429 in statuses and statuses.count(200) <= limit
 
 
@@ -48,7 +46,7 @@ def fire(url: str, extra: int, forge: bool) -> list[int]:
     statuses = []
     with httpx.Client(timeout=15) as client:
         for i in range(limit + extra):
-            headers = {"X-Forwarded-For": f"203.0.113.{i % FORGED_ADDRESSES + 1}"} if forge else {}      # 203.0.113.x is a documentation range
+            headers = {"X-Forwarded-For": f"203.0.113.{i % FORGED_ADDRESSES + 1}"} if forge else {}
             statuses.append(client.get(url.rstrip("/") + "/health", headers=headers).status_code)
     return statuses
 

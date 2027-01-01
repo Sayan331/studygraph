@@ -1,4 +1,3 @@
-"""Database operations for curated view repo."""
 import json
 from uuid import UUID
 

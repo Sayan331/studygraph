@@ -1,4 +1,3 @@
-"""Generate and validate structured model responses."""
 import json
 import logging
 import re
@@ -44,7 +43,6 @@ def _parse(text: str) -> object:
 
 
 def _describe(exc: Exception) -> str:
-    """Summarize a validation error for a repair request."""
     if isinstance(exc, ValidationError):
         lines = []
         for err in exc.errors()[:20]:
@@ -55,7 +53,6 @@ def _describe(exc: Exception) -> str:
 
 
 async def generate_structured(schema: type[T], *, attempts: int = 1, max_tokens: int = 4096, **kwargs) -> StructuredResult[T]:
-    """Generate a validated response and repair format errors once."""
     for attempt in range(1, attempts):
         try:
             return await _ask(schema, max_tokens=max_tokens, **kwargs)

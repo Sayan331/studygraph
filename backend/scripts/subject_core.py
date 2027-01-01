@@ -60,7 +60,6 @@ def read_core(path: Path) -> CoreFile:
 
 
 async def video_facts(ids: list[str], youtube: YouTubeClient) -> tuple[dict[str, dict], list[str]]:
-    """({id: title, channel, length} of the videos a learner can watch, why the others cannot be used)."""
     items = await youtube.video_items(ids, "snippet,contentDetails,status")
     found = {item["id"]: facts_from(item) for item in items}
     out, problems = {}, []
@@ -83,7 +82,6 @@ def _youtube() -> YouTubeClient:
 
 
 async def online_problems(core: CoreFile) -> tuple[list[str], list[str]]:
-    """(problems, warnings) from asking YouTube about every video and opening every article once."""
     problems, warnings = [], []
     ids = sorted({r.youtube_id for c in core.concepts for r in c.resources if r.type == "video"})
     if ids:
@@ -161,7 +159,6 @@ def _database() -> None:
 
 
 async def against_published(session, core: CoreFile) -> tuple[dict, list[str], CoreFile | None]:
-    """(how alike its topics are to other published cores, what stops publishing because of them, its own published version)."""
     current = await core_repo.current_cores(session)
     others = [p.core for subject, p in current.items() if subject != core.subject]
     similarity = await core_planner.topic_similarity(core, others, FastEmbedder())

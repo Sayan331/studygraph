@@ -62,8 +62,6 @@ async def load(roadmap_id: str) -> dict:
 
 
 class Candidates:
-    """The real scout, computed once per (concept, catalogue): similarity does not change between module orders."""
-
     def __init__(self) -> None:
         self.memo: dict = {}
 
@@ -119,8 +117,6 @@ class NoEmbedding:
 
 
 class World:
-    """One fresh roadmap: nothing cached, nothing spent."""
-
     def __init__(self, data: dict, cap: int) -> None:
         self.data, self.cap = data, cap
         self.plans = [resolver.ModulePlan(p.module_id, p.concepts, p.size) for p in data["plans"]]

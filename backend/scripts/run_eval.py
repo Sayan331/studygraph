@@ -1,4 +1,3 @@
-"""Measure completed roadmaps."""
 import argparse
 import asyncio
 import csv
@@ -37,7 +36,6 @@ async def fetch_tables(roadmap_id: str) -> dict:
                                             from roadmaps where id = cast(:r as uuid)""")}
         if not tables["roadmaps"]:
             raise SystemExit("No roadmap with that id.")
-        # to_jsonb keeps this query compatible with schemas before the column exists.
         if (await rows("select to_jsonb(r)->>'origin' as origin from roadmaps r where id = cast(:r as uuid)"))[0]["origin"] == "curated":
             raise SystemExit("This roadmap was written by hand, so measuring it would say nothing about the planner: refused.")
         tables["learner_profiles"] = await rows("select profile, created_at from learner_profiles where roadmap_id = cast(:r as uuid)")
@@ -64,7 +62,6 @@ async def fetch_tables(roadmap_id: str) -> dict:
 
 
 def shape(tables: dict) -> dict:
-    """Shape roadmap rows for evaluation."""
     parsed, relevant = [], set()
     for row in tables["path_steps"]:
         shown, fallback = split_stored(_json(row["chosen_segments"]) or [])
@@ -119,7 +116,6 @@ def load_gold(name: str) -> list[core.Gold]:
 
 
 def safe_cell(value):
-    """Escape values that spreadsheets could treat as formulas."""
     return "'" + value if isinstance(value, str) and value[:1] in ("=", "+", "-", "@") else value
 
 
@@ -140,7 +136,7 @@ def read_csv(path: Path) -> list[dict]:
     try:
         content = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        content = raw.decode("cp1252")                  # Excel saves plain CSV as cp1252.
+        content = raw.decode("cp1252")
     return [{k: (v or "").removeprefix("'") for k, v in row.items() if k} for row in csv.DictReader(io.StringIO(content))]
 
 

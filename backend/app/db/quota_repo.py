@@ -1,11 +1,9 @@
-"""Database operations for quota repo."""
 from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Count job types that consume shared credits or searches.
 SPENDING_KINDS = ("generate", "build_stages", "resolve_module", "fill_gaps", "regenerate_node", "run_roadmap")
 MODULE_CREDITS_PREFIX = "credits_module:"
 

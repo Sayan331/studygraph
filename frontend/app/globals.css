@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;   /* Match native controls and scrollbars to the dark theme. */
+  color-scheme: dark;
   --bg: #121116;
   --panel: #1c1825;
   --panel-2: #241f31;
@@ -71,7 +71,6 @@ html { scroll-behavior: smooth; }
   .btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { transform: none; }
 }
 
-/* Keep graph dots fixed in screen pixels across zoom levels. */
 .graph-canvas {
   --canvas: #1b1631;
   --halo: #221c3a;
@@ -93,12 +92,11 @@ html { scroll-behavior: smooth; }
 [data-detail="overview"] .concept:hover .concept-label,
 [data-detail="overview"] .concept:focus-within .concept-label,
 [data-detail="overview"] .concept-selected .concept-label { opacity: 1; transform: translateX(-50%) scale(calc(0.85 / var(--zoom, 1))); }
-/* Keep active labels above neighboring nodes. */
 [data-detail="overview"] .react-flow__node-concept:hover, [data-detail="overview"] .react-flow__node-concept:focus-within { z-index: 20 !important; }
-[data-detail="overview"] .lane-title { opacity: 0; visibility: hidden; }            /* Hide the small button from keyboard navigation. */
+[data-detail="overview"] .lane-title { opacity: 0; visibility: hidden; }
 [data-detail="overview"] .lane-title button { pointer-events: none; }
 [data-detail="overview"] .lane-overview { opacity: 1; visibility: visible; padding: 0 0.4em; border-radius: 0.4em; background: rgba(27, 22, 49, 0.88); }
-[data-detail="overview"] .graph-minimap { display: none; }                           /* The fitted view already shows the full roadmap. */
+[data-detail="overview"] .graph-minimap { display: none; }
 
 .react-flow__controls { border-radius: 14px; overflow: hidden; border: 0.8px solid var(--line); box-shadow: none; }
 .react-flow__controls-button { background: var(--panel); color: #fff; border-bottom: 0.8px solid var(--line); width: 32px; height: 32px; }

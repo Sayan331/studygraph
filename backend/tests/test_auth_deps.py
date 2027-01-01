@@ -20,7 +20,7 @@ def settings(**extra) -> Settings:
 @pytest.fixture
 def world(monkeypatch):
     for name in ("APP_ENV", "ALLOW_DEV_BYPASS", "DEV_USER_ID"):
-        monkeypatch.delenv(name, raising=False)           # importing litellm loads backend/.env into os.environ: a test must never depend on the developer's .env
+        monkeypatch.delenv(name, raising=False)
     private, jwk = make_key()
     server = Server(jwk)
     keys = JwksCache(fetch=server, clock=Clock())

@@ -1,4 +1,3 @@
-"""Read project files and build interview question chains."""
 import asyncio
 import json
 import logging
@@ -29,7 +28,6 @@ class ProjectError(Exception):
 
 
 def _notebook(text: str) -> str:
-    """Remove stored output cells from a notebook."""
     try:
         cells = json.loads(text)["cells"]
         return "\n\n".join("".join(c.get("source") or []) for c in cells)
@@ -44,7 +42,6 @@ def _cut(text: str, limit: int) -> str:
 
 
 def clean_files(raw: dict[str, str], limits: ProjectLimits) -> tuple[dict[str, str], list[dict]]:
-    """Redact and trim repository files to the size budget."""
     sources: dict[str, str] = {}
     secrets: list[dict] = []
     total = 0
@@ -80,7 +77,6 @@ async def _download(client: github.GitHubClient, owner: str, name: str, wanted: 
 
 
 async def read_repository(client: github.GitHubClient, project: dict, limits: ProjectLimits) -> tuple[dict[str, str], ReadSummary, str]:
-    """Read the selected files and return their cleaned text."""
     owner, name = github.parse_repo(project["repo_url"])
     known: ReadSummary = project["findings"].read
     commit = project["commit_sha"]
@@ -124,7 +120,6 @@ async def run_project_job(
     session_factory: SessionFactory | None = None, client: github.GitHubClient | None = None, embedder=None,
     deadline_seconds: float = DEADLINE_SECONDS,
 ) -> None:
-    """Run project analysis and save the question chains."""
     factory = session_factory or _default_factory()
     limits = get_limits().projects
     records: list[CallRecord] = []
@@ -211,7 +206,7 @@ async def run_project_job(
             await fail(err.kind, str(err))
         except TimeoutError:
             await fail("deadline", "This took too long. What was finished is kept: press Continue.")
-    except Exception as exc:          # Expose only the error type; database messages may contain project text.
+    except Exception as exc:
         await fail("internal", f"Something went wrong ({type(exc).__name__}). What was finished is kept.")
     finally:
         await client.close()

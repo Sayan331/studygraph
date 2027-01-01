@@ -17,7 +17,7 @@ from app.schemas.graph import ConceptOutline
 from app.settings import get_settings
 from tests.fakes_stages import FakeModel, FakeSession, Store, install
 from tests.fakes_subjects import JOB
-from tests.test_subject_routes import ALPHA, KEY, build, client, model, plan_of, run_job, store  # noqa: F401  (pytest fixtures)
+from tests.test_subject_routes import ALPHA, KEY, build, client, model, plan_of, run_job, store  # noqa: F401
 
 STRONG = gateway.GEMINI_HELIUM
 STRONG_BACKUP = gateway.GEMINI_HELIUM_BACKUP
@@ -33,7 +33,6 @@ def plain(store, model, *names: str, form: dict | None = None):  # noqa: F811
 
 
 def whole(store) -> None:  # noqa: F811
-    """A stage is either fully there or not at all, and positions have no holes."""
     for stage in store.stages:
         rows = store.of_stage(stage["slug"])
         assert bool(rows) == (stage["state"] == "ready"), (stage["slug"], stage["state"], len(rows))
@@ -210,7 +209,6 @@ def test_a_topic_of_an_earlier_stage_is_not_planned_twice(store, model):  # noqa
 
 
 def check_order(store) -> list[tuple[str, str]]:  # noqa: F811
-    """No topic stands before something it needs, inside and across subjects. Returns the links between subjects as (needed, needing)."""
     stage_of = {m["slug"]: m["stage"] for m in store.modules}
     where = {c["id"]: stage_of[c["module"]] for c in store.concepts}
     place = {concept: n for n, concept in enumerate(store.steps)}
@@ -220,8 +218,6 @@ def check_order(store) -> list[tuple[str, str]]:  # noqa: F811
 
 
 def test_a_subject_listed_first_moves_behind_the_one_it_needs(store, model):  # noqa: F811
-    # Python is listed first but cannot be planned at first, so Databases is written without it. Python's topic is then left out as shared,
-    # so Python depends on Databases: the two subjects must change places.
     model.words["Python"] = ["Indexing of tables"] + [f"Python idea {n}" for n in range(25)]
     model.words["Databases"] = [f"Databases idea {n}" for n in range(25)] + ["Indexing of tables"]
     model.script = lambda step, user: "unavailable" if step == "ConceptOutline" and '"Python"' in user else None
@@ -522,7 +518,6 @@ def test_one_quota_error_in_a_finished_subject_does_not_pause_the_next(store, mo
 
 
 def model_of(model) -> str:  # noqa: F811
-    """The model of the request being answered (the fake asks `script` before it records the request)."""
     return model.asking
 
 
@@ -568,7 +563,6 @@ NAMES = ("Python", "Databases")
 
 
 def clean_build(monkeypatch) -> tuple[dict, int]:
-    """The result of an uninterrupted build with a personal part, and how many model calls it took."""
     s, m = fresh(monkeypatch)
     assert build(ticked(*NAMES) + [ALPHA], form={"job_description": JOB}).status_code == 202
     run_job(s)

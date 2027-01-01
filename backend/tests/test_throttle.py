@@ -43,7 +43,7 @@ def test_a_refused_request_is_not_counted():
     lim = SlidingWindowLimiter(1, 60, clock)
     assert lim.hit("a") == 0
     for _ in range(50):
-        assert lim.hit("a") > 0                      # hammering does not extend the wait
+        assert lim.hit("a") > 0
     clock.now += 60
     assert lim.hit("a") == 0
 

@@ -43,7 +43,6 @@ async function expectNoEmptyScroll(page: Page, where: string) {
 }
 
 for (const [size, viewport] of Object.entries(SIZES)) {
-  // Hidden checkbox inputs must stay inside the path's scroll container.
   test(`roadmap Path view (${size}): the page is no taller than the window and the last concept can be reached, ticked and focused`, async ({ page }) => {
     await mockApi(page);
     await page.setViewportSize(viewport);

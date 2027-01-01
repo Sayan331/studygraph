@@ -36,7 +36,6 @@ export function madeUp(total = 520, stageCount = 16): Data {
   for (let s = 0; s < stageCount; s++) {
     const stageId = `stage-${s + 1}`, stageTitle = `Stage ${s + 1}: ${TOPICS[s % TOPICS.length]}`;
     const inStage = Math.floor(total / stageCount) + (s < total % stageCount ? 1 : 0);
-    // Vary grid sizes to cover different card layouts.
     const moduleCount = 4 + (s % 5);
     const view: StageView = { stage_id: stageId, title: stageTitle, steps: [], outside: [], extras: {}, roadmap: { id: ROADMAP, title: overview.title, topics: ["testing"], status: "ready", learner_profile: null, latest_job: null, is_sample: false, modules: [], concepts: [], edges: [], study_order: [], progress: overview.progress } };
     const stage: CuratedOverview["stages"][number] = { id: stageId, title: stageTitle, state: "ready", unwritten: 0, notes_error: "", modules: [], outcome: "You can explain each idea of this stage and build a small version of it yourself.",
@@ -51,7 +50,6 @@ export function madeUp(total = 520, stageCount = 16): Data {
       for (let i = 0; i < size; i++) {
         const n = ++conceptNo, id = uuid(2, n), slug = `c${n}`, title = `Concept ${n}: ${TOPICS[(n + 3) % TOPICS.length]!.toLowerCase()} in practice`;
         ids.push(id);
-        // Leave one module without marked topics to cover the empty state.
         const interview = n % 3 === 1 && m !== 1;
         if (interview) marked.push(id);
         view.extras[slug] = { priority: PRIORITY[n % 3 === 1 ? 0 : n % 3 === 2 ? 1 : 2]!, interview_first: interview, practice: n % 4 === 0 ? [] : [PRACTICE] };
@@ -73,7 +71,6 @@ export function madeUp(total = 520, stageCount = 16): Data {
       }
       stage.modules.push({ id: moduleId, title: moduleTitle, position: moduleNo, concept_ids: ids, interview_ids: marked });
     }
-    // Include a non-neighbor link for the card graph.
     overview.links.push({ source: stage.modules[0]!.id, target: stage.modules[2]!.id });
     overview.stages.push(stage);
     stages[stageId] = view;
@@ -105,7 +102,6 @@ export function load(): Data {
 
 export async function openCurated(page: Page, data: Data, viewport: { width: number; height: number }, query = "", { firstVisit = false } = {}): Promise<string[]> {
   const asked: string[] = [];
-  // Seed once per tab so the list choice persists across navigation.
   if (!firstVisit) await page.addInitScript(() => {
     if (!sessionStorage.getItem("__list")) { sessionStorage.setItem("__list", "1"); localStorage.setItem("studygraph.curatedList", "full"); }
   });

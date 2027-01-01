@@ -3,13 +3,11 @@ import type { Page, Route } from "@playwright/test";
 export const SESSION_KEY = "studygraph.auth";
 export const ADA = { id: "11111111-2222-4333-8444-555555555555", email: "ada@example.com", name: "Ada Lovelace", avatar: "https://avatars.githubusercontent.com/u/1?v=4" };
 export const TOKEN = fakeJwt();
-// Serve a local avatar so the browser never requests GitHub images.
 const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#6B4CEB"/><circle cx="20" cy="15" r="7" fill="#fff"/><path d="M6 40c2-11 10-14 14-14s12 3 14 14z" fill="#fff"/></svg>`;
 
 function b64(value: object): string { return Buffer.from(JSON.stringify(value)).toString("base64url"); }
 
 function fakeJwt(): string {
-  // This token only looks valid in the browser; the backend rejects its fake signature.
   return `${b64({ alg: "ES256", typ: "JWT", kid: "test" })}.${b64({ sub: ADA.id, role: "authenticated", aud: "authenticated", exp: 4_102_444_800 })}.c2lnbmF0dXJl`;
 }
 
@@ -25,7 +23,6 @@ const isApi = (url: URL) => url.port === "8000";
 export async function signedIn(page: Page, options: { withAvatar?: boolean } = {}): Promise<{ authHeaders: (string | undefined)[] }> {
   const seen: (string | undefined)[] = [];
   const session = JSON.stringify(sessionFor({ ...ADA, avatar: options.withAvatar === false ? null : ADA.avatar }));
-  // Seed once per tab so signed-out reloads stay signed out.
   await page.addInitScript(([key, value]) => {
     if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem(key!, value!); }
   }, [SESSION_KEY, session]);
@@ -43,7 +40,6 @@ export type SupabaseCalls = { otp: { url: URL; body: Record<string, unknown> }[]
 
 export async function mockSupabase(page: Page, options: { otpStatus?: number; tokenFails?: boolean } = {}): Promise<SupabaseCalls> {
   const calls: SupabaseCalls = { otp: [], token: 0, logout: 0 };
-  // Match paths so mocks work with any configured Supabase host.
   await page.route(/\/auth\/v1\/otp/, async (route: Route) => {
     calls.otp.push({ url: new URL(route.request().url()), body: route.request().postDataJSON() });
     if (options.otpStatus && options.otpStatus !== 200) return route.fulfill({ status: options.otpStatus, json: { code: options.otpStatus, error_code: "over_email_send_rate_limit", msg: "email rate limit exceeded" } });

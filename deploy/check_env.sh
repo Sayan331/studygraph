@@ -20,7 +20,6 @@ if [ "$check_mode" = "--check-mode" ]; then
   [ "$mode" = "600" ] || fail "$file has mode $mode; it holds secrets, run: chmod 600 $file"
 fi
 
-# Use the last assignment, like a shell would.
 value_of() { grep -E "^[[:space:]]*$1=" "$file" | tail -n 1 | sed -E "s/^[[:space:]]*$1=//; s/^[\"']//; s/[\"']?[[:space:]]*$//" ; }
 
 for name in DATABASE_URL SUPABASE_URL ALLOWED_ORIGINS; do

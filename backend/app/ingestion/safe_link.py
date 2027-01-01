@@ -1,4 +1,3 @@
-"""Ingestion helpers for safe link."""
 import asyncio
 import ipaddress
 import socket
@@ -13,10 +12,8 @@ from app.ingestion.link_check import HEADERS
 
 Resolver = Callable[[str], Awaitable[list[str]]]
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
-_V6_INTERNET = ipaddress.ip_network("2000::/3")          # Only globally routable IPv6 addresses are allowed.
-# Permanent address errors are not retryable.
+_V6_INTERNET = ipaddress.ip_network("2000::/3")
 _FINDINGS = ("not_https", "not_public", "no_site", "bad_certificate", "too_many_redirects", "bad_redirect")
-# Refuse special-use network ranges even if Python marks them public.
 _NEVER = tuple(ipaddress.ip_network(n) for n in ("192.0.0.0/24", "192.88.99.0/24", "168.63.129.16/32", "3fff::/20"))
 
 
@@ -32,7 +29,7 @@ def is_public(address: str) -> bool:
         return False
     if isinstance(ip, ipaddress.IPv6Address):
         inner = ip.ipv4_mapped or ip.sixtofour
-        if ip in _NAT64:                    # Check the embedded IPv4 address in NAT64.
+        if ip in _NAT64:
             inner = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
         if inner is not None:
             ip = inner
@@ -79,14 +76,14 @@ async def check_one(url: str, client: httpx.AsyncClient, *, resolver: Resolver =
             return LinkResult(error="no_site")
         if not all(is_public(a) for a in addresses):
             return LinkResult(error="not_public")
-        address = sorted(addresses, key=lambda a: ":" in a)[0]                 # Try IPv4 first for servers without IPv6.
+        address = sorted(addresses, key=lambda a: ":" in a)[0]
         try:
             async with client.stream("GET", parsed.copy_with(host=address), headers={**HEADERS, "Host": host},
                                      extensions={"sni_hostname": host}, timeout=timeout, follow_redirects=False) as response:
                 status, location = response.status_code, response.headers.get("location")
         except httpx.TimeoutException:
             return LinkResult(error="timeout")
-        except (httpx.InvalidURL, UnicodeError):     # Reject unsupported redirect schemes.
+        except (httpx.InvalidURL, UnicodeError):
             return LinkResult(error="bad_redirect")
         except httpx.HTTPError as exc:
             return LinkResult(error="bad_certificate" if _bad_certificate(exc) else type(exc).__name__)

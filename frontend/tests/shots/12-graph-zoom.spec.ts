@@ -188,7 +188,6 @@ test("zoom limits: the buttons, by mouse and by keyboard", async ({ page }) => {
   await openGraph(page, ROADMAPS["26"], SIZES.desktop);
   const fitted = await fittedZoom(page);
   const press = (button: ReturnType<typeof zoomIn>, how: () => Promise<void>) => async () => { for (let i = 0; i < 20; i++) { await button.focus(); await how(); await page.waitForTimeout(60); } };
-  // Force-click to exercise aria-disabled controls at the limit.
   const click = (b: ReturnType<typeof zoomIn>) => press(b, () => b.click({ force: true }));
   await expectLimits(page, fitted, click(zoomOut(page)), click(zoomIn(page)));
   await expectLimits(page, fitted, press(zoomOut(page), () => page.keyboard.press("Enter")), press(zoomIn(page), () => page.keyboard.press("Space")));

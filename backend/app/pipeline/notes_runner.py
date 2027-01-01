@@ -1,4 +1,3 @@
-"""Write study notes for a roadmap stage."""
 import asyncio
 import logging
 from uuid import UUID
@@ -17,7 +16,7 @@ from app.schemas.profile import Intake, LearnerProfile
 log = logging.getLogger("studygraph.subjects")
 
 DEADLINE_SECONDS = 30 * 60
-STOP_AT_ONCE = {"auth", "quota_exhausted"}       # Stop rather than retrying the same failing module.
+STOP_AT_ONCE = {"auth", "quota_exhausted"}
 
 
 class Stopped(Exception):
@@ -25,7 +24,6 @@ class Stopped(Exception):
 
 
 def outline_of(plan: dict, planner: str, concepts: list[dict]):
-    """Combine the stage outline with topics added for this learner."""
     model = PlannedOutline if planner == area_planner.NAME else ConceptOutline
     outline = model.model_validate(plan["outline"])
     present = {c["slug"] for c in concepts}
@@ -38,7 +36,6 @@ def outline_of(plan: dict, planner: str, concepts: list[dict]):
                             est_minutes=c["est_minutes"], market_weight=1.0) for c in extras]
     slugs = {c.slug for c in kept}
     edges = [e for e in outline.edges if e.source in slugs and e.target in slugs]
-    # Editing an outline must not recheck its original size limits.
     return outline.model_copy(update={"modules": modules, "concepts": kept + added, "edges": edges})
 
 
@@ -134,7 +131,7 @@ async def run_notes_job(
             await update(status="needs_key" if err.kind == "auth" else "failed", error=repo.format_error(err.kind, message[:600]))
         except TimeoutError:
             await update(status="failed", error=repo.format_error("deadline", "Writing took too long. What was written is kept: try again."))
-    except Exception as err:          # Expose only the error type; database messages may contain learner text.
+    except Exception as err:
         log.error("notes job %s: unexpected error (%s)", job_id, type(err).__name__)
         try:
             await update(status="failed", error=repo.format_error("internal", f"Something went wrong ({type(err).__name__})."))

@@ -119,7 +119,6 @@ async def verify() -> int:
         concept = (await q("select c.id::text from concepts c where c.roadmap_id = cast(:r as uuid) order by c.slug limit 1", {"r": SAMPLE})).scalar()
         import uuid
         saved = await progress_repo.set_done(session, uuid.UUID(SAMPLE), uuid.UUID(concept), user, True)
-        # Set an old timestamp to verify the trigger rewrites updated_at.
         await q("update progress set updated_at = timestamp with time zone 'epoch' where user_id = cast(:u as uuid) and concept_id = cast(:c as uuid)", {"u": user, "c": concept})
         after_ts = (await q("select updated_at from progress where user_id = cast(:u as uuid) and concept_id = cast(:c as uuid)", {"u": user, "c": concept})).scalar()
         results.append(check("role can insert/update (progress upsert)", saved is not None and saved.done is True))

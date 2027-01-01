@@ -1,17 +1,15 @@
-"""Check model findings against project text."""
 import re
 
 from app.algorithms import claims
 from app.limits import ProjectLimits
 from app.schemas.projects import Finding, FindingsAnswer, Passage
 
-MIN_QUOTE = 10           # characters without spaces: a shorter "quote" matches anywhere and shows nothing
-_IGNORED = "*`"          # Markdown marks a model often leaves out when it copies a sentence
+MIN_QUOTE = 10
+_IGNORED = "*`"
 _WHY_IN_NAME = re.compile(r"(?i)\s*[,;:(\-]?\s*\b(?:because|since|so that|in order to|due to|for better|for faster|to avoid|to improve|to reduce|to make)\b.*$")
 
 
 def _flat(text: str) -> tuple[str, list[int]]:
-    """Flatten text while keeping source line numbers."""
     chars: list[str] = []
     lines: list[int] = []
     line = 1
@@ -39,7 +37,6 @@ def locate(quote: str, text: str) -> tuple[int, int] | None:
 
 
 def passage(file: str, quote: str, sources: dict[str, str], limit: int) -> Passage | None:
-    """Extract the lines around a matched quote."""
     text = sources.get(file.strip())
     found = locate(quote, text) if text else None
     if not found:
@@ -61,7 +58,6 @@ def _name(text: str, known: claims.Known, limit: int, *, decision: bool) -> str:
 
 
 def check(answer: FindingsAnswer, sources: dict[str, str], known: claims.Known, limits: ProjectLimits) -> tuple[list[Finding], int]:
-    """Keep findings whose quoted text appears in the project."""
     out: list[Finding] = []
     dropped = 0
     groups = (("technology", "t", answer.technologies, limits.max_technologies),

@@ -71,7 +71,6 @@ test.describe("signed out", () => {
     await page.goto("/sign-in?next=%2Fnew");
     await page.getByRole("button", { name: "Continue with GitHub" }).click();
     await expect(page).toHaveURL(/\/new$/, { timeout: 20000 });
-    // React development mode can run the callback effect twice.
     expect(calls.token).toBe(1);
     await expect(page.locator("summary[aria-label='Account menu for Ada Lovelace']")).toBeVisible();
     expect(await session(page)).toContain(ADA.id);
@@ -121,7 +120,6 @@ test.describe("signed out", () => {
 });
 
 async function anonymousAnswers(page: Page) {
-  // Override the local dev bypass so signed-out screens show no progress.
   const none = { done: 0, total: 26, percent: 0, done_concept_ids: [] };
   await page.route(new RegExp(`:8000/roadmaps/${SAMPLE_ID}$`), async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), progress: none } }));
   await page.route(new RegExp(`:8000/roadmaps/${SAMPLE_ID}/path`), async (route) => {
@@ -131,7 +129,6 @@ async function anonymousAnswers(page: Page) {
 }
 
 async function stripBearerFromApiCalls(page: Page) {
-  // Remove the fake token so the local dev bypass can serve the request.
   await page.route("https://avatars.githubusercontent.com/**", (route) => route.fulfill({ status: 404, body: "" }));
   await page.route((url) => url.port === "8000", (route) => { const h = { ...route.request().headers() }; delete h.authorization; return route.continue({ headers: h }); });
 }
@@ -157,7 +154,6 @@ test.describe("signed in", () => {
     await expect(page.getByTestId("empty-roadmaps")).toBeVisible({ timeout: 15000 });
     await page.goto(`/r/${SAMPLE_ID}`);
     await expect(page.getByText("Sample (read-only) ·")).toBeVisible({ timeout: 20000 });
-    // Record the token before stripping it for the local dev bypass.
     expect(api.authHeaders.filter((h) => h === `Bearer ${TOKEN}`).length).toBeGreaterThan(0);
     await expect(page.getByText("You are looking at the public sample.")).toHaveCount(0);
 

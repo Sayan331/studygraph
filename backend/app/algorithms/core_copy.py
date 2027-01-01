@@ -1,4 +1,3 @@
-"""Build a roadmap stage from a prepared core."""
 from dataclasses import dataclass
 
 from app.algorithms.core_match import name_key

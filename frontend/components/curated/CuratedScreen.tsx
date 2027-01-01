@@ -58,7 +58,6 @@ export function CuratedScreen({ id }: { id: string }) {
   const interview = choice === "interview" && place.list !== "all" && marked.size > 0;
   const only = interview ? marked : null;
 
-  // Store navigation in the URL so Back moves between levels.
   const go = useCallback((next: Partial<Place>, mode: "push" | "replace" = "push") => {
     const url = `${window.location.pathname}${placeQuery({ ...readPlace(new URLSearchParams(window.location.search)), ...next })}`;
     if (mode === "push") window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
@@ -78,7 +77,6 @@ export function CuratedScreen({ id }: { id: string }) {
     return () => { document.title = before; };
   }, [roadmapTitle]);
 
-  // Move focus to the new heading after the previous control unmounts.
   const heading = useRef<HTMLHeadingElement>(null);
   const seen = useRef<string | null>(null);
   const spot = `${place.stage}/${place.module}`;
@@ -91,7 +89,7 @@ export function CuratedScreen({ id }: { id: string }) {
   const view = loaded.data;
   const roadmap = useMemo(() => (view && overview.data ? withProgress(view.roadmap, overview.data.progress) : null), [view, overview.data]);
   const moduleId = theModule ? place.module : null;
-  const onlyIds = interview ? marked : null;                  // Reuse this set to keep memo dependencies stable.
+  const onlyIds = interview ? marked : null;
   const small = useMemo(() => (roadmap && moduleId ? moduleRoadmap(roadmap, moduleId, onlyIds) : null), [roadmap, moduleId, onlyIds]);
   const steps = useMemo(() => (view && moduleId ? moduleSteps(view.steps, moduleId, onlyIds) : []), [view, moduleId, onlyIds]);
   const shownSlugs = useMemo(() => new Set(small?.concepts.map((c) => c.slug)), [small]);

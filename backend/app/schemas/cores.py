@@ -1,4 +1,3 @@
-"""Data models for cores."""
 from datetime import date
 from typing import Annotated, Literal
 

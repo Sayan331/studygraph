@@ -1,4 +1,3 @@
-"""Rate how well videos teach each concept."""
 from app.llm.prompts import load_prompt
 from app.llm.structured import generate_structured
 from app.schemas.graph import Concept
@@ -12,7 +11,6 @@ MAX_DESCRIPTION_CHARS = 200
 
 
 def _clean(value: str, limit: int) -> str:
-    """Keep a video title on one safe line."""
     return " ".join(value.replace("<", " ").replace(">", " ").split())[:limit]
 
 

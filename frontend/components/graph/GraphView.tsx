@@ -59,11 +59,8 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
     const concept = [...layout.nodes].sort((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0)).map((n): ConceptFlowNode => {
       const c = concepts.get(n.slug)!;
       return {
-        // Keep node order stable so React does not move a focused element.
         id: n.slug, type: "concept", position: { x: n.x - n.radius, y: n.y - n.radius }, draggable: false, selectable: false, focusable: false, zIndex: 3,
-        // Explicit sizes prevent a frame of hidden nodes and lost focus.
         width: radiusFor(c.level) * 2, height: radiusFor(c.level) * 2,
-        // React Flow disables pointer events on nodes that cannot be dragged or selected.
         style: readOnly ? undefined : { pointerEvents: "all" },
         data: { slug: n.slug, title: c.title, level: c.level, time: stepBySlug.get(n.slug)?.time_label ?? "", radius: radiusFor(c.level), moduleIndex: n.moduleIndex + hue, curated: isCurated, status: conceptStatus(stepBySlug.get(n.slug)),
           selected: selected === n.slug, dimmed: chain !== null && !chain.has(n.slug), inChain: chain?.has(n.slug) ?? false, done: doneIds.has(c.id), readOnly: !!readOnly, onSelect, onPoint: setPointed },
@@ -128,7 +125,6 @@ function Inner({ roadmap, steps, selected: selectedProp, onSelect, onPrepareModu
       void rf.setViewport({ x: boxWidth / 2 - (boxWidth / 2 - v.x) * shrink, y: boxHeight / 2 - (boxHeight / 2 - v.y) * shrink, zoom: v.zoom * shrink });
     });
     fit();
-    // Fit again while React Flow settles node sizes.
     const timers = [setTimeout(fit, 120), setTimeout(fit, 500), setTimeout(fit, 1200)];
     return () => timers.forEach(clearTimeout);
   }, [rf, readOnly, boxWidth, boxHeight, fitSlugs, fitPadding, fitMax]);

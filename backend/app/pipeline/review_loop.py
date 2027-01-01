@@ -1,4 +1,3 @@
-"""Review completed roadmap modules."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -43,7 +42,6 @@ def routable(issues: list[ReviewIssue], path: PathView) -> list[ReviewIssue]:
 
 
 def video_retryable(issues: list[ReviewIssue], path: PathView, limit: int) -> list[ReviewIssue]:
-    """Find severe gaps that may benefit from another video."""
     steps = {s.concept_slug: s for s in path.steps}
     out: list[ReviewIssue] = []
     for item in issues:
@@ -55,7 +53,6 @@ def video_retryable(issues: list[ReviewIssue], path: PathView, limit: int) -> li
 
 
 def built_only(path: PathView) -> PathView:
-    """Keep modules whose steps are all built."""
     ready: dict[str, bool] = {}
     for step in path.steps:
         ready[str(step.module_id)] = ready.get(str(step.module_id), True) and step.built

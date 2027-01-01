@@ -38,7 +38,7 @@ def sample_chunks(n: int, words_per_chunk: int = 250) -> list[str]:
 def child(scenario: str, threads: int | None, batch: int | None) -> None:
     out: dict = {"scenario": scenario, "threads": threads, "batch": batch}
     t = time.perf_counter()
-    import app.main  # noqa: F401  - FastAPI, litellm, SQLAlchemy engine: what the real server holds
+    import app.main  # noqa: F401
     out["import_app_s"] = round(time.perf_counter() - t, 1)
     out["after_import"] = memory_mb()
     if scenario in ("B", "C"):

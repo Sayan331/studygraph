@@ -80,7 +80,6 @@ describe("text contrast on the graph canvas", () => {
   it("is at least 4.5:1 for concept labels, module titles and the grey concept count, on every module colour", () => {
     const canvas = hex("#1b1631");
     for (const h of MODULE_HUES) {
-      // The translucent band weights both its color and alpha over the canvas.
       const alpha = 0.09 + 0.91 * 0.5;
       const band = mix(mix(hsl(h, 39, 60), hex("#2c244a"), 0.09 / alpha), canvas, alpha);
       for (const back of [canvas, band]) {

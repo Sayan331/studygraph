@@ -24,7 +24,6 @@ BUNDLE = re.compile(r"\b(and|&|vs\.?|/)\b", re.IGNORECASE)
 
 
 def metrics(graph, seconds: float, calls) -> dict[str, object]:
-    """Numbers only code can count; reading the questions is still a human job."""
     cs = graph.concepts
     qs = [q for c in cs for q in c.interview_questions]
     n = max(1, len(qs))

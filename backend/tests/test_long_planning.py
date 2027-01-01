@@ -15,7 +15,7 @@ from app.schemas.graph import ConceptOutline, Module, OutlineConcept
 from app.schemas.profile import Intake
 from app.settings import Settings
 from tests.test_repo import QueueSession, Rows
-from tests.test_runner import _detail, _graph, _job_updates, world  # noqa: F401  (`world` is a fixture)
+from tests.test_runner import _detail, _graph, _job_updates, world  # noqa: F401
 
 
 def _settings(on: bool) -> Settings:

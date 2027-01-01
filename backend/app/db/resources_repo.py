@@ -1,4 +1,3 @@
-"""Database operations for resources repo."""
 import json
 from typing import Literal
 
@@ -86,9 +85,7 @@ async def mark_no_transcript(session: AsyncSession, resource_id: str) -> None:
 
 
 async def top_chunks(session: AsyncSession, query_vector: list[float], limit: int) -> list[dict]:
-    # Raise HNSW search breadth to cover the candidate pool.
     await session.execute(text("select set_config('hnsw.ef_search', :n, true)"), {"n": str(min(max(limit, 40), 1000))})
-    # Filter with HNSW before joining resource metadata.
     rows = await session.execute(
         text("""select c.id as chunk_id, r.youtube_id, coalesce(r.channel_id, '') as channel_id, c.start_s, c.end_s, c.text,
                        1 - c.dist as similarity, (r.transcript_source = 'chapters') as low_confidence

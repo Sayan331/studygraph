@@ -233,7 +233,6 @@ def test_a_video_paid_for_earlier_but_never_finished_is_completed_without_a_new_
 
 
 def _prefill(store, vid, sentence):
-    """A transcript paid for in an EARLIER run: saved in the store, but not a candidate of this run."""
     from app.ingestion.ingest import ingest_videos
     asyncio.run(ingest_videos([video(vid, "Unrelated title", "nothing about the topic")], store, FixtureProvider({vid: transcript(sentence)}), FakeEmbedder()))
 

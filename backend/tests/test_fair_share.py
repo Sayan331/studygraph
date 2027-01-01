@@ -8,7 +8,6 @@ CAP = 12
 
 
 def prepare_in(order, sizes, spend=lambda share: share):
-    """Prepare modules one by one; each spends `spend(share)` of what it may. Returns credits bought per module."""
     bought, done = {}, set()
     for m in order:
         share = module_share(cap=CAP, roadmap_spent=sum(bought.values()), module_spent=0, module_concepts=sizes[m],

@@ -36,8 +36,6 @@ class JobRows:
 
 
 class JobLedger(MemoryLedger):
-    """MemoryLedger plus what DbLedger adds for a job: the cap check and the record on the job row, in one step."""
-
     def __init__(self, rows: JobRows, job: str):
         super().__init__()
         self.rows, self.job = rows, job
@@ -90,7 +88,6 @@ def world(monkeypatch):
     monkeypatch.setattr(resolve_runner.repo, "set_roadmap_status", set_status)
 
     def run(buys: int, then=None, fetch_status=200, **kw):
-        """One resolve job that buys `buys` transcripts through the real provider, then does `then`. Returns the job id."""
         job = uuid4()
 
         async def fake_resolve(deps, **_):
@@ -135,7 +132,7 @@ def test_a_job_that_hits_its_deadline_keeps_its_credits(world):
 
 
 def test_a_killed_job_has_already_recorded_its_credits(world):
-    class Killed(BaseException):              # like the process dying: no handler in the runner sees it, nothing more is written
+    class Killed(BaseException):
         pass
 
     async def die():
@@ -179,8 +176,6 @@ def test_each_cap_refuses_the_purchase_that_would_pass_it(roadmap, cycle, today,
 
 
 class FakeDb:
-    """Transactional in-memory fake for ledger tests."""
-
     def __init__(self, recorded: int = 0):
         self.ledger, self.job_row, self.lock = 0, recorded, asyncio.Lock()
         self.fail_job_write = False

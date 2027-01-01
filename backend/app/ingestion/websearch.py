@@ -1,4 +1,3 @@
-"""Ingestion helpers for websearch."""
 import logging
 from typing import Protocol
 
@@ -62,7 +61,7 @@ class _HttpSearch:
         if not query:
             raise ValueError("empty search query")
         max_results = max(1, min(max_results, self._limits.results_per_search))
-        await self._ledger.spend("web_searches", self.credits)                  # Reserve quota before sending the search.
+        await self._ledger.spend("web_searches", self.credits)
         url, headers, body = self._request(query, max_results)
         try:
             response = await self._http.post(url, headers=headers, json=body)
@@ -81,7 +80,7 @@ class _HttpSearch:
             results = self._parse(data, max_results)
         except (ValueError, TypeError, AttributeError):
             raise ProviderFailed(f"{self.name} sent an answer we could not read") from None
-        log.info("%s search: %d results", self.name, len(results))      # Do not log the API key or search query.
+        log.info("%s search: %d results", self.name, len(results))
         return results
 
 
@@ -112,8 +111,6 @@ class SerperSearch(_HttpSearch):
 
 
 class LimitedSearch:
-    """At most `max_searches` real searches per roadmap run, whatever the agents ask for."""
-
     def __init__(self, inner: WebSearchProvider, max_searches: int) -> None:
         self._inner, self._max, self.used = inner, max_searches, 0
 

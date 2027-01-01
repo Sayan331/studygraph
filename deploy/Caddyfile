@@ -1,8 +1,4 @@
-
-
-
 {
-	# UDP 443 is closed by the server firewall.
 	servers {
 		protocols h1 h2
 	}
@@ -17,8 +13,6 @@
 		-Server
 	}
 
-	# Request headers stay out of logs because they carry tokens and keys.
-
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 10MiB
@@ -31,8 +25,6 @@
 			}
 		}
 	}
-
-	# The API trusts X-Forwarded-For only from this container.
 
 	reverse_proxy api:8000
 }

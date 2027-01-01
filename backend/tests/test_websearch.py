@@ -10,7 +10,7 @@ from app.ingestion.websearch import (LimitedSearch, SerperSearch, TavilySearch, 
 from app.limits import get_limits
 
 LIM = get_limits().web_search
-KEY = "tvly-SECRET-KEY-123"  # gitleaks:allow  (a fake value: the tests check that keys are never echoed)
+KEY = "tvly-SECRET-KEY-123"
 
 
 def run(coro):

@@ -38,7 +38,6 @@ class Match:
 
 
 def parse_gold(data: dict) -> list[Gold]:
-    """The gold file as objects. Raises ValueError with every problem found."""
     items, problems, seen = [], [], set()
     for n, raw in enumerate(data.get("concepts") or [], start=1):
         gid, name = str(raw.get("id", "")).strip(), str(raw.get("name", "")).strip()
@@ -202,7 +201,6 @@ def cost(jobs: list[dict]) -> dict:
 
 
 def pick_segments(steps: list[dict], count: int, seed: int) -> list[dict]:
-    """A repeatable random sample of different shown stretches, each with the first concept it is shown for."""
     seen, pool = set(), []
     for step in steps:
         for s in step["segments"]:
@@ -214,7 +212,6 @@ def pick_segments(steps: list[dict], count: int, seed: int) -> list[dict]:
 
 
 def ratings_summary(rows: list[dict]) -> dict:
-    """rows: {rating}. 0-3 on the judge's own scale; blank = not rated yet."""
     values, problems = [], []
     for n, row in enumerate(rows, start=1):
         text = str(row.get("rating", "")).strip()

@@ -24,7 +24,6 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
   const lines = wrapTitle(d.title);
   const label = `${d.title}, ${d.level}${d.time ? `, ${d.time}` : ""}, ${statusWord(d.status, d.curated)}${d.done ? ", marked done" : ""}`;
 
-  // Update hover after a panel shifts the graph under a stationary pointer.
   return (
     <div style={{ width: size, height: size, opacity: d.dimmed ? 0.4 : 1 }} className={`concept relative transition-opacity ${d.selected ? "concept-selected" : ""}`}
       onPointerMove={(e) => { if (e.pointerType === "mouse") d.onPoint(d.slug); }} onPointerLeave={() => d.onPoint(null)}>
@@ -37,7 +36,6 @@ function ConceptNodeImpl({ data, positionAbsoluteX, positionAbsoluteY }: NodePro
           d.onPoint(d.slug);
           const at = e.currentTarget.getBoundingClientRect(), view = e.currentTarget.closest(".react-flow")?.getBoundingClientRect();
           if (view && at.left >= view.left && at.right <= view.right && at.top >= view.top && at.bottom <= view.bottom) return;
-          // Pan only when keyboard focus moves the node off screen.
           void rf.setCenter(positionAbsoluteX + d.radius, positionAbsoluteY + d.radius, { zoom: rf.getZoom(), duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 });
         }}
         onBlur={() => d.onPoint(null)}

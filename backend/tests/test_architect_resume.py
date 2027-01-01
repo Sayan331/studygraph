@@ -24,7 +24,6 @@ def _detail(slug: str) -> ConceptDetail:
 
 @pytest.fixture
 def fakes(monkeypatch):
-    """Patch the LLM steps; `state` records calls and which modules should fail (and how)."""
     state = {"calls": [], "fail": {}}
 
     async def fake_outline(context, low, high, settings):
@@ -58,7 +57,6 @@ def test_failed_module_keeps_finished_ones_and_resume_redoes_only_it(fakes):
 
     fakes["calls"].clear()
     fakes["fail"] = {}
-    # Resume stores progress as JSON between runs.
     saved = ArchitectProgress.model_validate_json(err.progress.model_dump_json())
     graph = _build(resume=saved).value
     assert fakes["calls"] == ["b"]

@@ -38,7 +38,6 @@ OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 
 def distance_cost_seconds(query_seconds: float, statements: int, local_round_trip_s: float = LOCAL_ROUND_TRIP_S) -> float:
-    """Extra time caused by the distance: the time spent in queries minus what the same number of queries would take next door."""
     return max(0.0, query_seconds - statements * local_round_trip_s)
 
 
@@ -51,8 +50,6 @@ def job_verdict(status: str, elapsed_s: float, distance_s: float) -> dict:
 
 
 class QueryMeter:
-    """Counts the database statements run through an engine and adds up how long each took."""
-
     def __init__(self, engine) -> None:
         self.statements = 0
         self.seconds = 0.0
@@ -68,7 +65,6 @@ class QueryMeter:
 
 
 async def pick_module(session, roadmap_id: str, wanted: str | None) -> tuple[str, str]:
-    """(module id, title): the wanted one, or the first module that still has steps to resolve or build."""
     from app.db import repo
 
     rows = (await session.execute(text("select id, title from modules where roadmap_id = cast(:r as uuid) order by position"), {"r": roadmap_id})).all()
@@ -82,7 +78,6 @@ async def pick_module(session, roadmap_id: str, wanted: str | None) -> tuple[str
 
 
 async def owner_of(session, roadmap_id: str) -> str:
-    """The roadmap's owner. Refuses the public sample: this script writes real rows to the roadmap it is given."""
     row = (await session.execute(text("select user_id, is_sample from roadmaps where id = cast(:r as uuid)"), {"r": roadmap_id})).first()
     if row is None:
         raise SystemExit("Roadmap not found.")

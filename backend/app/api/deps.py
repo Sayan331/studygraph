@@ -1,4 +1,3 @@
-"""API helpers for deps."""
 from fastapi import Depends, HTTPException, Request
 
 from app.auth import AuthError, AuthUser, default_keys, expected_issuer, parse_bearer, verify_token

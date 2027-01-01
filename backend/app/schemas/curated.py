@@ -1,4 +1,3 @@
-"""Data models for curated."""
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints

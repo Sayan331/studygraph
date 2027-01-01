@@ -1,4 +1,3 @@
-"""Fakes for planner job tests."""
 import asyncio
 import json
 import re
@@ -77,7 +76,6 @@ class FakeModel:
                                  finish_reason="length" if how == "cut" else "stop")
 
     def area_list(self) -> dict:
-        """Two standard parts for each subject area, and one that nobody claims."""
         course, areas = [], []
         for name, line, kind in self.areas:
             covers = []
@@ -90,7 +88,6 @@ class FakeModel:
         return {"usual_background": "They can ride a bicycle.", "course": course, "areas": areas}
 
     def editor(self, user: str) -> dict:
-        """Removes the near repeats and one stray topic, adds one missing topic and takes out one wrong prerequisite."""
         headings = re.findall(r"^(\d+)\. (.+)$", user.split("<headings>\n")[1].split("</headings>")[0], re.MULTILINE)
         plan = user.split("<plan>\n")[1].split("</plan>")[0]
         rows = re.findall(r"^(t\d+) \| \w+ \| needs: ([^|]+) \| ([^:]+): ", plan, re.MULTILINE)
@@ -150,7 +147,6 @@ class FakeModel:
 
 
 def _plain(value):
-    """Anything a repo function was given, as JSON-ready data (ids of this run removed by the caller)."""
     if isinstance(value, BaseModel):
         return value.model_dump(mode="json")
     if isinstance(value, dict):

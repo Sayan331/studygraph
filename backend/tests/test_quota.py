@@ -10,7 +10,7 @@ from app.auth import AuthUser
 from app.db.quota_repo import Usage
 from app.limits import get_limits
 from app.main import app
-from tests.test_route_access import KEY_HEADER, OWNER, PRIVATE, world  # noqa: F401  (the fake world used by the route tests)
+from tests.test_route_access import KEY_HEADER, OWNER, PRIVATE, world  # noqa: F401
 
 LIMITS = get_limits()
 Q = LIMITS.per_user

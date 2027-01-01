@@ -1,4 +1,3 @@
-"""Fill missing concepts with sources and study notes."""
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -24,7 +23,7 @@ log = logging.getLogger("studygraph.gaps")
 @dataclass
 class GapDeps:
     resolve: Deps
-    search: WebSearchProvider | None = None    # Without a search key, skip the article stage.
+    search: WebSearchProvider | None = None
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -52,7 +51,7 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
     counts: dict[str, Any] = {"gaps": len(gaps), "outcomes": {}}
     if not gaps:
         return counts
-    if zero_budget():                              # These stages call the LLM; refuse them in no-spend runs.
+    if zero_budget():
         raise BudgetExceeded("llm_gap_filler_calls", 0, len(gaps), 0)
     youtube_before = await base.ledger.used("youtube_units")
     credits_before = await base.ledger.used("supadata_credits")
@@ -105,10 +104,10 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
 
     searches = 0
     credits_left = limits.gap_fill.transcripts_per_run
-    if base.spent is not None:            # Use the resolver’s module credit share.
+    if base.spent is not None:
         credits_left = min(credits_left, share_left(await base.store.load_plans(roadmap_id, user_id), module_id, await base.spent(module_id)))
     cap, _ = cap_for("supadata_credits", limits)
-    if left() and (credits_left <= 0 or cap - await base.ledger.used("supadata_credits") <= 0):         # Do not spend credits when a search has no transcript.
+    if left() and (credits_left <= 0 or cap - await base.ledger.used("supadata_credits") <= 0):
         counts["youtube_search_skipped_no_credits"] = 1
         credits_left = 0
     if left() and credits_left > 0:
@@ -117,7 +116,7 @@ async def fill_gaps(deps: GapDeps, *, roadmap_id: str, user_id: str, module_id: 
         if searches >= limits.youtube.search_fallback_per_roadmap or credits_left <= 0:
             break
         try:
-            await base.ledger.spend("youtube_searches", 1)                 # The client enforces the daily cap and counts units.
+            await base.ledger.spend("youtube_searches", 1)
         except BudgetExceeded:
             counts["youtube_search_stopped"] = 1
             break

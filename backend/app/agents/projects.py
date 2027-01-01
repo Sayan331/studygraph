@@ -1,4 +1,3 @@
-"""Find project evidence and build interview question chains."""
 import json
 import re
 from dataclasses import dataclass
@@ -14,7 +13,6 @@ _OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:files|file|note|decisions|chain|find
 
 
 def inside(tag: str, text: str, attributes: str = "") -> str:
-    """Wrap text in a tag and escape nested tag lookalikes."""
     return f"<{tag}{attributes}>\n{_OUR_TAGS.sub('‹', text)}\n</{tag}>"
 
 
@@ -44,7 +42,6 @@ async def find(model: Model, sources: dict[str, str], note: str) -> FindingsAnsw
 
 
 async def check_reasons(model: Model, findings: list[Finding]) -> set[str]:
-    """Keep only decisions with evidence for their reason."""
     with_reason = [f for f in findings if f.reason]
     if not with_reason:
         return set()
@@ -71,6 +68,5 @@ async def write_chain(model: Model, chain: str, findings: list[Finding], *, sour
 
 
 async def rewrite(model: Model, question: str, reason: str) -> str:
-    """Correct the learner’s grammar without adding project facts."""
     user = "\n".join([inside("question", question), inside("reason", reason)])
     return (await model.ask(RewriteAnswer, "project_my_reason", user, 2000)).answer

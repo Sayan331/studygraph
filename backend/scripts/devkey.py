@@ -6,7 +6,6 @@ ENV_DEV = Path(__file__).resolve().parent.parent / ".env.dev"
 
 
 def _read_env_dev(path: Path = ENV_DEV) -> dict[str, str]:
-    """Parse simple KEY=VALUE lines. Ignores blanks and # comments; strips optional quotes."""
     values: dict[str, str] = {}
     if not path.is_file():
         return values
@@ -20,7 +19,6 @@ def _read_env_dev(path: Path = ENV_DEV) -> dict[str, str]:
 
 
 def get_key(provider: str) -> str:
-    """Return the dev key for `provider` ("gemini" / "anthropic"), else ask with a hidden prompt."""
     var = f"{provider.upper()}_API_KEY"
     key = _read_env_dev().get(var, "")
     if key:

@@ -35,7 +35,6 @@ WHY_PAUSED = {
 
 
 def run_ids() -> list[str]:
-    """The 12 runs in the order they are made. The planners take turns, so a busy day does not hurt only one of them."""
     return [f"{subject}-{planner}-{n}" for n in range(1, REPEATS + 1) for subject in SUBJECTS for planner in PLANNERS]
 
 
@@ -45,7 +44,6 @@ def run_parts(run_id: str) -> tuple[str, str, int]:
 
 
 def outcome(stop: str, job_status: str | None, error_kind: str | None) -> tuple[str, str]:
-    """(status, reason) of one sitting. `stop` = why the runner itself refused to go on, "" if it did not."""
     if stop == FELL_BACK:
         return FELL_BACK, "a strong step got no answer from the strong model"
     if stop:
@@ -70,7 +68,6 @@ def next_try(runs: dict) -> tuple[str, dict | None] | None:
 
 
 def strong_step_answered_by_another(entries: list[dict], strong_model: str) -> bool:
-    """Read from a try's request log: was any strong step answered by another model? A run like that does not count."""
     return any(e.get("ok") and e["step"].split()[0] in STRONG_STEPS and e["model"] != strong_model for e in entries)
 
 
@@ -197,12 +194,10 @@ def parse_answer(text: str, key: dict) -> dict:
 
 
 def disagreements(a: dict, b: dict) -> list[str]:
-    """Reference numbers on which the two judges chose differently."""
     return sorted((g for g in a["match"] if a["match"][g] != b["match"][g]), key=lambda g: int(g[1:]))
 
 
 def repeats_to_remove(pairs: set[frozenset]) -> int:
-    """How many concepts would go if each group of repeats kept one."""
     parent: dict[str, str] = {}
 
     def root(x: str) -> str:

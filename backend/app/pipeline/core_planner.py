@@ -1,4 +1,3 @@
-"""Plan subjects and compare planned topics."""
 from collections.abc import Callable
 from typing import Any
 
@@ -47,7 +46,6 @@ async def plan_subject(subject: str, *, planner: str, provider: str, api_key: st
     models.extend(c.model for c in result.calls if c.model not in models)
     graph = result.value
     order = architect.study_order(graph)
-    # The old planner has weights but no priority; the heaviest share is must-know.
     weight = {c.slug: c.market_weight for c in graph.concepts}
     heaviest = sorted(order, key=lambda slug: (-weight[slug], order.index(slug)))[:int(must_share * len(order))]
     return graph, order, {slug: "must" if slug in heaviest else "good" for slug in order}, models
@@ -58,7 +56,6 @@ def _topics(core: CoreFile) -> list[tuple[str, str]]:
 
 
 async def topic_similarity(core: CoreFile, others: list[CoreFile], embedder: Embedder) -> dict[tuple[str, str, str], float]:
-    """Compare planned topics with topics in other prepared subjects."""
     theirs = [(other.subject, topic, text) for other in others for topic, text in _topics(other)]
     if not theirs:
         return {}

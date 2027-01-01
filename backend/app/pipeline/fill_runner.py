@@ -1,4 +1,3 @@
-"""Run gap-filling jobs and save their outcomes."""
 import asyncio
 import logging
 from uuid import UUID
@@ -67,7 +66,7 @@ async def run_fill_job(
         await write(repo.update_job, job_id, status="running", stage="starting", counts={"credits_used": 0})
         try:
             deps = deps or build_gap_deps(factory, provider, api_key, str(roadmap_id), job_id, user_id)
-            searched = only_concept_ids                  # Update the same concepts that fill_gaps selects.
+            searched = only_concept_ids
             if searched is None:
                 async with factory() as session:
                     searched = await repo.gap_concept_ids(session, str(roadmap_id), str(module_id), refill or video_only)
@@ -75,7 +74,7 @@ async def run_fill_job(
                 async with asyncio.timeout(deadline_seconds):
                     counts = await fill_gaps(deps, roadmap_id=str(roadmap_id), user_id=user_id, module_id=str(module_id), refill=refill,
                                              only_concept_ids=only_concept_ids, video_only=video_only, on_stage=on_stage)
-            finally:                                     # Show partial results even when the job stops early.
+            finally:
                 await write(path_repo.show_found, str(roadmap_id), searched)
             await write(repo.update_job, job_id, status="done", stage="done", counts=counts | tally(records, provider), error=None)
         except ResolveError as err:

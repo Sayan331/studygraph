@@ -1,4 +1,3 @@
-"""Ingestion helpers for embedder."""
 import asyncio
 import hashlib
 import math
@@ -21,7 +20,6 @@ def to_pgvector(vector: list[float]) -> str:
     return "[" + ",".join(f"{x:.7g}" for x in vector) + "]"
 
 
-# Keep the model cache outside the temporary directory.
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache" / "fastembed"
 
 
@@ -38,7 +36,7 @@ class FastEmbedder:
 
     def _load(self):
         if self._model is None:
-            from fastembed import TextEmbedding   # Load the heavy embedding dependencies only when needed.
+            from fastembed import TextEmbedding
 
             self._model = TextEmbedding(model_name=self.model_name, threads=self.threads, cache_dir=self.cache_dir)
         return self._model

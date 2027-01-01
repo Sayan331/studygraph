@@ -1,4 +1,3 @@
-"""Smoke-test subject-core database operations on a local copy."""
 import asyncio
 import json
 import sys
@@ -168,7 +167,6 @@ async def scenario(factory) -> None:
 
 
 async def real_core(factory, user: str) -> None:
-    """Copy any published core into the local test."""
     async with factory() as session:
         real = [c for s, c in (await core_repo.current_cores(session)).items() if not s.startswith("ztest-")]
     for published in real:

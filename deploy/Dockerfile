@@ -1,12 +1,3 @@
-
-
-
-
-
-
-
-
-
 FROM python:3.12-slim-bookworm
 
 ARG COMMIT=unknown
@@ -39,7 +30,5 @@ RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nolog
 
 USER app
 EXPOSE 8000
-
-# One worker shares in-memory rate limits.
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
