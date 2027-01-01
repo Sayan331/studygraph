@@ -1,0 +1,17 @@
+[Unit]
+Description=StudyGraph: refresh the stored YouTube data
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=2d
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/opt/studygraph/repo/deploy
+ExecStart=/usr/bin/docker compose run --rm --no-deps -T api python -m scripts.refresh_youtube --write
+Restart=on-failure
+RestartSec=6h
+RestartPreventExitStatus=2
+TimeoutStartSec=30min

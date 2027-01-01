@@ -14,6 +14,7 @@ API (FastAPI, one worker) and Caddy in front of it, which gets and renews the HT
 | `bootstrap.sh` | Sets up a fresh Ubuntu 24.04 x86-64 server (at least 2 GB of memory): firewall, fail2ban, updates, Docker, 2 GB swap, code, env file. |
 | `update.sh` | Deploys the newest code (or a given commit) and waits until the API is healthy. |
 | `sample_system.sh` | Records memory, CPU and CPU-steal every 2 seconds during an acceptance test. |
+| `studygraph-youtube-refresh.service`, `.timer` | Refresh the stored YouTube data every week (below). |
 
 ## First-time setup
 
@@ -42,6 +43,33 @@ Docker. A 2 GB swap file is the safety net; the API may use at most 300 MB of it
 ```
 
 `GET /health` reports the commit that is running and whether login checking is on (`"auth":"jwt"`).
+
+## Weekly YouTube refresh
+
+YouTube's developer policy allows data from its API to be stored for 30 days. `scripts.refresh_youtube` asks again about everything older than
+`youtube.refresh_after_days` (`backend/config/limits.yaml`) and removes the stored data of videos that are gone or private. It needs migration
+015 and `YOUTUBE_API_KEY` in the server env file.
+
+```
+cd /opt/studygraph/repo/deploy
+docker compose run --rm --no-deps api python -m scripts.refresh_youtube                 # dry run: counts and quota cost, changes nothing
+docker compose run --rm --no-deps api python -m scripts.refresh_youtube --write --all   # first real run: every stored item
+```
+
+Both print which database they are connected to on the first line. Then install the timer (Sundays 15:00 server time; a run that stops early
+is tried again every 6 hours, 4 starts in all, and the next one continues where it stopped):
+
+```
+sudo cp studygraph-youtube-refresh.service studygraph-youtube-refresh.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now studygraph-youtube-refresh.timer
+systemctl list-timers studygraph-youtube-refresh.timer      # when it runs next
+sudo systemctl start studygraph-youtube-refresh.service     # run once now, to prove the timer's command works
+journalctl -u studygraph-youtube-refresh.service            # the log of every run
+```
+
+`GET /health` shows `youtube_last_refresh` and `youtube_oldest_days`. Look at it now and then: a number near 30 means the runs are failing
+(`journalctl` says why). The timer is not updated by `update.sh`; copy the two files again if they change.
 
 ## Why the proxy flags matter
 

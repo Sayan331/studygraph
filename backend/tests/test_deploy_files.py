@@ -1,3 +1,4 @@
+import configparser
 import re
 import shutil
 import subprocess
@@ -224,3 +225,31 @@ def test_the_sampler_summary_reads_a_recording(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "API container memory peak: 900 MB" in result.stdout and "swap used peak: 120 MB" in result.stdout
     assert "CPU steal: average 2.00 %, peak 3.00 %" in result.stdout
+
+
+def unit(name: str) -> configparser.ConfigParser:
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str
+    parser.read_string((DEPLOY / name).read_text(encoding="utf-8"))
+    return parser
+
+
+def test_the_youtube_refresh_writes_and_is_retried_but_not_after_a_refusal():
+    service = unit("studygraph-youtube-refresh.service")
+    command = service["Service"]["ExecStart"].split()
+    assert command[-4:] == ["python", "-m", "scripts.refresh_youtube", "--write"] and "--all" not in command
+    assert "--no-deps" in command and "-T" in command and "--rm" in command
+    assert service["Service"]["Type"] == "oneshot" and service["Service"]["User"] != "root"
+    assert service["Service"]["Restart"] == "on-failure" and service["Service"]["RestartPreventExitStatus"] == "2"
+    assert service["Unit"]["StartLimitBurst"] == "4"
+
+
+def test_the_youtube_refresh_timer_runs_every_week_and_catches_up_after_downtime():
+    timer = unit("studygraph-youtube-refresh.timer")
+    assert timer["Timer"]["OnCalendar"].startswith("Sun ") and timer["Timer"]["Persistent"] == "true"
+    assert timer["Install"]["WantedBy"] == "timers.target"
+
+
+def test_a_weekly_run_reaches_every_item_before_it_is_30_days_old():
+    from app.limits import get_limits
+    assert get_limits().youtube.refresh_after_days + 7 < 30
