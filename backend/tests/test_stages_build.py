@@ -209,6 +209,33 @@ def test_a_topic_of_an_earlier_stage_is_not_planned_twice(store, model):  # noqa
     assert store.stage("databases")["plan"]["overlaps"] == []
 
 
+def check_order(store) -> list[tuple[str, str]]:  # noqa: F811
+    """No topic stands before something it needs, inside and across subjects. Returns the links between subjects as (needed, needing)."""
+    stage_of = {m["slug"]: m["stage"] for m in store.modules}
+    where = {c["id"]: stage_of[c["module"]] for c in store.concepts}
+    place = {concept: n for n, concept in enumerate(store.steps)}
+    needs = [(a, b) for a, b, kind in store.edges if kind == "prerequisite"]
+    assert [(a, b) for a, b in needs if not place[a] < place[b]] == []
+    return [(where[a], where[b]) for a, b in needs if where[a] != where[b]]
+
+
+def test_a_subject_listed_first_moves_behind_the_one_it_needs(store, model):  # noqa: F811
+    # Python is listed first but cannot be planned at first, so Databases is written without it. Python's topic is then left out as shared,
+    # so Python depends on Databases: the two subjects must change places.
+    model.words["Python"] = ["Indexing of tables"] + [f"Python idea {n}" for n in range(25)]
+    model.words["Databases"] = [f"Databases idea {n}" for n in range(25)] + ["Indexing of tables"]
+    model.script = lambda step, user: "unavailable" if step == "ConceptOutline" and '"Python"' in user else None
+    plain(store, model, "Python", "Databases")
+    assert store.states()["databases"] == "ready" and store.states()["python"] != "ready"
+    model.script = lambda _step, _user: None
+    continue_build(store)
+    assert store.states() == {"python": "ready", "databases": "ready"}
+    links = check_order(store)
+    assert links == [("databases", "python")]
+    assert [s["slug"] for s in sorted(store.stages, key=lambda s: s["position"])] == ["databases", "python"]
+    whole(store)
+
+
 def test_the_second_candidate_supplies_the_prerequisite(store, model, monkeypatch):  # noqa: F811
     vectors = {
         "Making pleats": [1.0, 0.0],
@@ -403,6 +430,7 @@ def test_a_stage_that_needs_a_later_one_moves_behind_it(store, model):  # noqa: 
     assert [s["slug"] for s in sorted(store.stages, key=lambda s: s["position"])] == ["ztest-alpha", "python"]
     order = {c["id"]: c["slug"].split(".")[0] for c in store.concepts}
     assert [order[i] for i in store.steps][:2] == ["ztest-alpha", "ztest-alpha"]
+    assert check_order(store) == [("ztest-alpha", "python")]
     whole(store)
 
 
