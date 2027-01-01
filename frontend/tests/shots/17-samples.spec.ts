@@ -86,6 +86,17 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       const [a, b] = [(await curatedCard(page).boundingBox())!, (await ragCard(page).boundingBox())!];
       expect(a.y).toBeLessThan(b.y);
       expect(a.height).toBeGreaterThan(b.height);
+      const names = [...sample.modules].sort((x: { position: number }, y: { position: number }) => x.position - y.position).map((m: { title: string }) => m.title);
+      const modules = ragCard(page).locator('ol[aria-label="Modules"]');
+      await expect(modules.locator("li > span:first-child")).toHaveText(names.map((_: string, i: number) => String(i + 1)));
+      await expect(modules.locator("li > span:last-child")).toHaveText(names);
+      await expect(modules).toBeVisible({ visible: size === "laptop" });
+      for (const part of ["h2", "h2 + p", "ol", "li > span:first-child", "a"]) {
+        const classes = async (card: ReturnType<typeof ragCard>) => card.locator(part).first().getAttribute("class");
+        expect(await classes(ragCard(page)), part).toBe(await classes(curatedCard(page)));
+      }
+      expect(await ragCard(page).getAttribute("class")).toBe(await curatedCard(page).getAttribute("class"));
+      await expect(ragCard(page).getByRole("link", { name: "Open the sample" })).toHaveClass(/btn-primary/);
       expect(await page.getByRole("main").innerText()).not.toMatch(AUTHORSHIP);
       expect(await noSideScroll(page)).toBe(true);
       await shot(page, `${tag}-3-choice`);

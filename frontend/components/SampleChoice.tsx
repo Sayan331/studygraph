@@ -6,8 +6,28 @@ import { sampleRoadmap } from "@/lib/landing";
 import { moduleColor } from "@/lib/theme";
 import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
 
-const card = "card relative transition-colors hover:border-line-strong";
 const stretched = "after:absolute after:inset-0 after:rounded-[inherit] after:content-['']";
+
+type Choice = { id: string; label: string; title: string; counts: string; listName: string; items: { id: string; title: string }[]; href: string; action: string };
+
+function ChoiceCard({ id, label, title, counts, listName, items, href, action }: Choice) {
+  return (
+    <article className="card relative p-7 transition-colors hover:border-line-strong sm:p-12" aria-labelledby={id}>
+      <span className="pill">{label}</span>
+      <h2 id={id} className="mt-6 break-words text-4xl leading-[1.1] tracking-[-0.04em] sm:text-6xl">{title}</h2>
+      <p className="mt-4 text-lg text-muted sm:text-xl">{counts}</p>
+      <ol className="mt-8 hidden gap-x-8 gap-y-2 sm:grid sm:grid-cols-2" aria-label={listName}>
+        {items.map((item, i) => (
+          <li key={item.id} className="flex items-center gap-3 text-[15px]">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border-2 text-[11px] font-bold" style={{ borderColor: moduleColor(i, 70) }}>{i + 1}</span>
+            <span className="min-w-0 break-words">{item.title}</span>
+          </li>
+        ))}
+      </ol>
+      <Link href={href} className={`btn-primary mt-9 ${stretched}`}>{action}</Link>
+    </article>
+  );
+}
 
 function CuratedChoice() {
   const { data: overview, isPending } = usePublicRoadmap();
@@ -15,32 +35,16 @@ function CuratedChoice() {
   if (!overview) return null;
   const concepts = overview.stages.flatMap((s) => s.modules).reduce((n, m) => n + m.concept_ids.length, 0);
   return (
-    <article className={`${card} p-7 sm:p-12`} aria-labelledby="choice-curated">
-      <span className="pill">Curated roadmap</span>
-      <h2 id="choice-curated" className="mt-6 break-words text-4xl leading-[1.1] tracking-[-0.04em] sm:text-6xl">{shortTitle(overview.title)}</h2>
-      <p className="mt-4 text-lg text-muted sm:text-xl">{overview.stages.length} stages · {concepts} concepts</p>
-      <ol className="mt-8 hidden gap-x-8 gap-y-2 sm:grid sm:grid-cols-2" aria-label="Stages">
-        {overview.stages.map((s, i) => (
-          <li key={s.id} className="flex items-center gap-3 text-[15px]">
-            <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border-2 text-[11px] font-bold" style={{ borderColor: moduleColor(i, 70) }}>{i + 1}</span>
-            <span className="min-w-0 truncate" title={s.title}>{s.title}</span>
-          </li>
-        ))}
-      </ol>
-      <Link href={`/c/${CURATED_ROADMAP_ID}`} className={`btn-primary mt-9 ${stretched}`}>Open the roadmap</Link>
-    </article>
+    <ChoiceCard id="choice-curated" label="Curated roadmap" title={shortTitle(overview.title)} counts={`${overview.stages.length} stages · ${concepts} concepts`}
+      listName="Stages" items={overview.stages} href={`/c/${CURATED_ROADMAP_ID}`} action="Open the roadmap" />
   );
 }
 
 function SampleCard() {
-  const name = sampleRoadmap.topics[0] ?? sampleRoadmap.title;
+  const modules = sampleRoadmap.modules.slice().sort((a, b) => a.position - b.position);
   return (
-    <article className={`${card} p-7`} aria-labelledby="choice-sample">
-      <span className="pill">Sample roadmap</span>
-      <h2 id="choice-sample" className="mt-4 break-words text-3xl leading-[1.15] tracking-[-0.035em]">{name}</h2>
-      <p className="mt-2 text-muted">{sampleRoadmap.concepts.length} concepts in {sampleRoadmap.modules.length} modules</p>
-      <Link href={`/r/${SAMPLE_ROADMAP_ID}`} className={`btn-secondary mt-6 ${stretched}`}>Open the sample</Link>
-    </article>
+    <ChoiceCard id="choice-sample" label="Sample roadmap" title={sampleRoadmap.topics[0] ?? sampleRoadmap.title} counts={`${sampleRoadmap.concepts.length} concepts in ${modules.length} modules`}
+      listName="Modules" items={modules} href={`/r/${SAMPLE_ROADMAP_ID}`} action="Open the sample" />
   );
 }
 
