@@ -179,6 +179,7 @@ projects:
 cores:                            # Copying prepared subjects requires SUBJECT_CORES.
   unsure_similarity: 0.83
   overlap_similarity: 0.79
+  overlap_candidates: 3
   check_months_stable: 12
   check_months_fast: 6
 

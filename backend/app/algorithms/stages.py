@@ -54,14 +54,28 @@ def topic_priorities(order: Sequence[str], weight: dict[str, float], must_share:
     return {slug: "must" if slug in heaviest else "good" for slug in order}
 
 
-def close_pairs(new: Sequence[tuple[str, str]], old: Sequence[tuple[str, str]], new_vectors: Sequence[Sequence[float]],
-                old_vectors: Sequence[Sequence[float]], at: float) -> list[tuple[str, str]]:
-    pairs = []
+def overlap_candidates(new: Sequence[tuple[str, str]], old: Sequence[tuple[str, str]], new_vectors: Sequence[Sequence[float]],
+                       old_vectors: Sequence[Sequence[float]], at: float, limit: int) -> dict[str, list[str]]:
+    candidates = {}
     for (key, title), vector in zip(new, new_vectors, strict=True):
-        best = max(((sum(a * b for a, b in zip(vector, other)), i) for i, other in enumerate(old_vectors)), default=(0.0, -1))
-        if best[1] >= 0 and best[0] >= at and not planner.numbers_differ(title, old[best[1]][1]):
-            pairs.append((key, old[best[1]][0]))
-    return pairs
+        matches = []
+        for (old_id, old_title), other in zip(old, old_vectors, strict=True):
+            score = sum(a * b for a, b in zip(vector, other))
+            if score >= at and not planner.numbers_differ(title, old_title):
+                matches.append((score, old_id))
+        if matches:
+            matches.sort(key=lambda match: match[0], reverse=True)
+            candidates[key] = [old_id for _, old_id in matches[:limit]]
+    return candidates
+
+
+def short_description(description: str) -> str:
+    text = " ".join(description.split())
+    if len(text) <= 300:
+        return text
+    if text[300] == " ":
+        return text[:300]
+    return text[:300].rpartition(" ")[0]
 
 
 def without_shared(outline: ConceptOutline, shared: dict[str, str]) -> tuple[ConceptOutline, list[tuple[str, str]]]:

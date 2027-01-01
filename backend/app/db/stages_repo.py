@@ -59,11 +59,11 @@ async def set_status(session: AsyncSession, roadmap_id: UUID) -> None:
 
 async def existing_topics(session: AsyncSession, roadmap_id: UUID, besides: str) -> list[dict]:
     rows = await session.execute(
-        text("""select c.id, c.title, m.stage_slug from concepts c join modules m on m.id = c.module_id
+        text("""select c.id, c.title, m.stage_slug, c.slug, c.description from concepts c join modules m on m.id = c.module_id
                 where c.roadmap_id = cast(:r as uuid) and c.removed_at is null and m.stage_slug is not null and m.stage_slug <> :s
                 order by m.position, c.slug"""),
         {"r": str(roadmap_id), "s": besides})
-    return [{"id": str(r[0]), "title": r[1], "stage": r[2]} for r in rows]
+    return [{"id": str(r[0]), "title": r[1], "stage": r[2], "slug": r[3], "description": r[4]} for r in rows]
 
 
 async def has_content(session: AsyncSession, roadmap_id: UUID, stage: str) -> bool:

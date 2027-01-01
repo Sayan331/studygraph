@@ -193,13 +193,27 @@ class _Build:
             return []
         new = [(c.slug, c.title) for c in outline.concepts]
         vectors = await self.embedder.embed([t for _, t in new] + [t["title"] for t in earlier])
-        pairs = rules.close_pairs(new, [(t["id"], t["title"]) for t in earlier], vectors[:len(new)], vectors[len(new):],
-                                  get_limits().cores.overlap_similarity)
-        if not pairs:
+        limits = get_limits().cores
+        candidates = rules.overlap_candidates(new, [(t["id"], t["title"]) for t in earlier], vectors[:len(new)], vectors[len(new):],
+                                              limits.overlap_similarity, limits.overlap_candidates)
+        if not candidates:
             return []
-        title_of, by_id = dict(new), {t["id"]: t for t in earlier}
-        stage_titles = {s["slug"]: s["title"] for s in (await self.load())["stages"]}
-        asked = [(title_of[slug], by_id[i]["title"], stage_titles.get(by_id[i]["stage"], "")) for slug, i in pairs]
+        stages = (await self.load())["stages"]
+        stage_titles = {s["slug"]: s["title"] for s in stages}
+        summaries = {}
+        for s in stages:
+            if "core" not in s["plan"]:
+                for c in s["plan"].get("outline", {}).get("concepts", []):
+                    summaries[f"{s['slug']}.{c['slug']}"] = c.get("summary")
+        by_id = {t["id"]: t for t in earlier}
+        topics = {c.slug: c for c in outline.concepts}
+
+        def earlier_topic(topic: dict) -> dict:
+            teaches = summaries.get(topic["slug"]) or rules.short_description(topic["description"] or "")
+            return {"title": topic["title"], "teaches": teaches, "subject": stage_titles.get(topic["stage"], "")}
+
+        asked = [{"title": topics[slug].title, "teaches": topics[slug].summary,
+                  "candidates": [earlier_topic(by_id[i]) for i in ids]} for slug, ids in candidates.items()]
         try:
             answer = await agent.same_topics(agent.Model(provider=self.provider, api_key=self.api_key, patience="background"), asked)
         except LLMError as err:
@@ -207,9 +221,20 @@ class _Build:
                 raise
             log.warning("job %s: shared topics not checked (%s), both stages keep them", self.job_id, err.kind)
             return []
-        same = {p.n for p in answer.pairs if p.same}
-        return [{"topic": slug, "id": i, "title": title_of[slug], "with_title": by_id[i]["title"], "stage": by_id[i]["stage"]}
-                for n, (slug, i) in enumerate(pairs, 1) if n in same]
+        choices = {}
+        for item in answer.pairs:
+            choices.setdefault(item.n, set()).add(item.same)
+        shared = []
+        for n, (slug, ids) in enumerate(candidates.items(), 1):
+            answers = choices.get(n, set())
+            if len(answers) != 1:
+                continue
+            number = answers.pop()
+            if 1 <= number <= len(ids):
+                topic = by_id[ids[number - 1]]
+                shared.append({"topic": slug, "id": topic["id"], "title": topics[slug].title,
+                               "with_title": topic["title"], "stage": topic["stage"]})
+        return shared
 
     async def reorder(self, session) -> None:
         built = await subjects_repo.load_built(session, self.roadmap_id, self.user_id)

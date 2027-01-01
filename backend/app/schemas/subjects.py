@@ -3,7 +3,7 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, model_validator
 
 from app.algorithms import promises
 
@@ -256,10 +256,10 @@ class ExtraNotesAnswer(BaseModel):
     topics: list[ExtraNote] = Field(default_factory=list, max_length=40)
 
 
-class SamePair(BaseModel):
-    n: int
-    same: bool
+class SameTopic(BaseModel):
+    n: StrictInt
+    same: StrictInt
 
 
 class SharedAnswer(BaseModel):
-    pairs: list[SamePair] = Field(default_factory=list, max_length=200)
+    pairs: list[SameTopic] = Field(default_factory=list, max_length=200)

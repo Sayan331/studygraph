@@ -33,7 +33,8 @@ class FakeModel(FakeSubjectModel):
         super().__init__()
         self.planner = fakes_planner.FakeModel()
         self.words: dict[str, list[str]] = {}
-        self.answers["SharedAnswer"] = lambda user: {"pairs": [{"n": n, "same": True} for n in range(1, user.count('"n":') + 1)]}
+        self.answers["SharedAnswer"] = lambda user: {
+            "pairs": [{"n": json.loads(line)["n"], "same": 1} for line in user.splitlines()[1:-1]]}
         self.after = lambda _number: None          # Called before each request is answered.
 
     async def request(self, **kwargs) -> gateway.LLMResult:
@@ -205,7 +206,8 @@ def install(monkeypatch, store: Store, settings) -> None:
     @fake(stages_repo, "existing_topics")
     async def existing_topics(_s, _rid, besides):
         stage_of = {m["slug"]: m["stage"] for m in s.modules}
-        return [{"id": str(c["id"]), "title": c["title"], "stage": stage_of[c["module"]]} for c in s.concepts if stage_of[c["module"]] != besides]
+        return [{"id": str(c["id"]), "title": c["title"], "stage": stage_of[c["module"]], "slug": c["slug"],
+                 "description": c["description"]} for c in s.concepts if stage_of[c["module"]] != besides]
 
     @fake(stages_repo, "has_content")
     async def has_content(_s, _rid, stage):

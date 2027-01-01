@@ -186,6 +186,7 @@ class CoreLimits(BaseModel):
     """Subject cores: prepared subjects that are copied into roadmaps. See app/db/core_repo.py."""
     unsure_similarity: float = Field(gt=0, le=1)
     overlap_similarity: float = Field(gt=0, le=1)
+    overlap_candidates: int = Field(ge=1)
     check_months_stable: int = Field(ge=1, le=60)
     check_months_fast: int = Field(ge=1, le=60)
 

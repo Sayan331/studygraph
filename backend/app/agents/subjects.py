@@ -61,15 +61,17 @@ def notes_message(subject: str, wanted: list[tuple[str, str]]) -> str:
     return inside("subject", subject) + "\n" + inside("topics", listed)
 
 
-def shared_message(pairs: list[tuple[str, str, str]]) -> str:
+def shared_message(topics: list[dict]) -> str:
     """Build the prompt for topics shared with earlier subjects."""
-    listed = "\n".join(json.dumps({"n": n, "new": new, "earlier": old, "earlier_subject": subject}, ensure_ascii=False)
-                       for n, (new, old, subject) in enumerate(pairs, 1))
-    return inside("pairs", listed)
+    lines = []
+    for n, topic in enumerate(topics, 1):
+        candidates = [{"number": i, **candidate} for i, candidate in enumerate(topic["candidates"], 1)]
+        lines.append(json.dumps({"n": n, **topic, "candidates": candidates}, ensure_ascii=False))
+    return inside("pairs", "\n".join(lines))
 
 
-async def same_topics(model: Model, pairs: list[tuple[str, str, str]]) -> SharedAnswer:
-    return await model.ask(SharedAnswer, "subjects_shared", shared_message(pairs), 3000)
+async def same_topics(model: Model, topics: list[dict]) -> SharedAnswer:
+    return await model.ask(SharedAnswer, "subjects_shared", shared_message(topics), 3000)
 
 
 async def write_notes(model: Model, subject: str, wanted: list[tuple[str, str]]) -> ExtraNotesAnswer:
