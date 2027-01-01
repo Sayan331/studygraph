@@ -15,6 +15,7 @@ from app.algorithms import core_check
 from app.algorithms import yt_refresh as rules
 from app.db import core_repo, curated_repo, curated_view_repo, path_repo, repo
 from app.db import youtube_refresh_repo as store
+from app.db import erase_repo
 from app.ingestion.ledger import BudgetExceeded, MemoryLedger
 from app.ingestion.youtube import YouTubeClient, YouTubeError
 from app.pipeline import youtube_refresh
@@ -24,9 +25,10 @@ from scripts import refresh_youtube
 from tests import fakes_cores, fakes_curated
 from tests.localdb import pg_bin, throwaway_cluster
 
+REAL_HEALTH_READ = youtube_status._read
 pytestmark = pytest.mark.skipif(pg_bin() is None, reason="needs a local PostgreSQL (set PG_BIN)")
 
-OLDER = timedelta(days=20)
+OLDER = timedelta(days=13)
 USER = "00000000-0000-0000-0000-0000000000aa"
 KEPT, DELETED, PRIVATE, UNLISTED, CHAPTERS = "vidKEPT0001", "vidGONE0002", "vidPRIV0003", "vidUNLI0004", "vidCHAP0005"
 CURATED = [fakes_curated.video_id(n) for n in (1, 2)]
@@ -246,13 +248,13 @@ def test_changed_chapters_replace_the_pieces_that_were_made_from_the_old_ones(db
 
 def test_only_items_older_than_the_limit_are_asked_for(db):
     seed(db)
-    age(db, 19)
+    age(db, 12)
     db.sql("update channels set fetched_at = now()")
     youtube = FakeYouTube()
     assert db.refresh(youtube).status == "done"
     assert youtube.asked == set()
 
-    db.sql("update resources set created_at = now() - interval '21 days' where youtube_id = :y", y=KEPT)
+    db.sql("update resources set created_at = now() - interval '14 days' where youtube_id = :y", y=KEPT)
     youtube = FakeYouTube()
     db.refresh(youtube)
     assert youtube.asked == {KEPT}
@@ -544,3 +546,102 @@ def test_health_still_answers_when_the_database_cannot(monkeypatch):
     monkeypatch.setattr(youtube_status, "_read", down)
     body = health()
     assert (body["status"], body["youtube_last_refresh"], body["youtube_oldest_days"]) == ("ok", None, None)
+
+
+def test_check_mode_reports_what_a_write_would_do_and_writes_nothing_before_the_migration(cluster, monkeypatch, capsys):
+    monkeypatch.setattr(get_settings(), "subject_cores", True)
+    db = Db(cluster.database(skip=("015",)))
+    seed(db)
+    before = db.snapshot()
+    youtube = FakeYouTube()
+
+    code, out = run_cli(db, capsys, "--check", "--all", youtube=youtube)
+
+    assert code == 0, out
+    assert db.snapshot() == before
+    assert "Mode: CHECK" in out and "Videos asked about: 8 of 8 stored" in out
+    assert "  found: 6" in out and "  gone or private: 2" in out and "  not checked (request failed): 0" in out
+    assert f"  {DELETED}  not returned (deleted or private)  |  Old title" in out
+    assert f"  {PRIVATE}  private  |  Old title" in out
+    assert "(6 videos would change)" in out
+    assert "       6  title " in out, "also the titles that are only in a saved file or a subject core"
+    assert "chapters" in out and "description" in out
+    assert "Channels asked about: 2 of 2 stored, found: 1, gone: 1" in out and "  gone: UCgone  |  Gone" in out
+    assert "Failed requests: 0" in out
+    assert f"Quota used by this check: {len(youtube.calls)} YouTube units" in out
+
+
+def test_check_mode_says_what_failed_and_does_not_count_it_as_gone(db, capsys):
+    names = many(db)
+    everything = {n: item(n) for n in names}
+
+    code, out = run_cli(db, capsys, "--check", "--all", youtube=FakeYouTube(everything, fail_on=2))
+
+    assert code == 1
+    assert "  found: 50" in out and "  gone or private: 0" in out and "  not checked (request failed): 70" in out
+    assert "Failed requests: 2" in out and "ConnectTimeout" in out
+    assert "Quota used by this check: 3 YouTube units" in out
+
+
+def test_check_mode_finds_no_change_after_a_write(db, capsys):
+    seed(db)
+    db.refresh(FakeYouTube())
+
+    code, out = run_cli(db, capsys, "--check", "--all", youtube=FakeYouTube())
+
+    assert code == 0 and "(0 videos would change)" in out and "Channel fields that would change:\n  none" in out
+
+
+def test_check_mode_warns_when_a_write_would_stop(db, capsys):
+    many(db, 12)
+    code, out = run_cli(db, capsys, "--check", youtube=FakeYouTube({}))
+    assert code == 0 and "WARNING: 12 of the 12 videos" in out and "--allow-many-gone" in out
+
+
+def test_check_mode_counts_quota_in_memory_only(db, capsys, monkeypatch):
+    seed(db)
+    db.sql("insert into api_usage (day, service, amount) values (current_date, 'youtube_units', 7)")
+    ledgers = []
+
+    class Client(FakeYouTube):
+        async def aclose(self):
+            pass
+
+    def build(key, ledger):
+        ledgers.append(ledger)
+        return Client()
+
+    monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
+    monkeypatch.setattr(refresh_youtube, "YouTubeClient", build)
+
+    code, out = run_cli(db, capsys, "--check", "--all")
+
+    assert code == 0 and "The app had counted 7 of 8000 today" in out
+    assert isinstance(ledgers[0], MemoryLedger) and ledgers[0].amounts == {"youtube_units": 7}
+    assert db.sql("select amount from api_usage where service = 'youtube_units'") == [(7,)]
+
+
+def test_check_and_write_cannot_be_asked_for_together():
+    with pytest.raises(SystemExit):
+        refresh_youtube.parse(["--check", "--write"])
+
+
+def test_the_app_runs_normally_before_the_migration(cluster, monkeypatch):
+    monkeypatch.setattr(get_settings(), "subject_cores", True)
+    db = Db(cluster.database(skip=("015",)))
+    ids = seed(db)
+    monkeypatch.setattr(youtube_status, "_read", REAL_HEALTH_READ)
+    monkeypatch.setattr(youtube_status, "SessionLocal", db.sessions)
+
+    assert db.call(store.health_facts) == (None, None), "answered without asking for the missing table"
+    body = health()
+    assert (body["status"], body["youtube_last_refresh"], body["youtube_oldest_days"]) == ("ok", None, None)
+
+    path = path_of(db, ids["roadmap"])
+    assert [s.youtube_id for s in path["kept"].segments] == [KEPT, DELETED] and path["kept"].unavailable_videos == 0
+    assert [s.unavailable_videos for s in curated_steps(db, ids["curated"])] == [0, 0]
+    db.call(path_repo.save_steps, ids["roadmap"], [path_repo.SavedStep(ids["lost"], [], True, "why")])
+    assert path_of(db, ids["roadmap"])["lost"].segments == []
+    assert db.call(core_repo.copy_core, USER, "ztest-alpha").roadmap_id
+    assert db.call(erase_repo.stored, USER)[0]
+    assert db.call(erase_repo.erase_roadmap, USER, UUID(ids["roadmap"]), 30) == 1

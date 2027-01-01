@@ -129,6 +129,65 @@ async def _refresh_channels(sessions: Sessions, youtube: Lookup, ids: list[str],
             log.info("channel no longer available, its stored data was removed: %s", channel_id)
 
 
+@dataclass
+class Answers:
+    videos: dict = field(default_factory=dict)
+    gone: dict[str, str] = field(default_factory=dict)
+    channels: dict = field(default_factory=dict)
+    gone_channels: list[str] = field(default_factory=list)
+    counts: Counter = field(default_factory=Counter)
+    failed: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    units: int = 0
+
+
+class _Counted:
+    def __init__(self, inner: Lookup, out: Answers) -> None:
+        self.inner, self.out = inner, out
+
+    async def lookup(self, resource: str, ids: list[str], parts: str) -> list[dict]:
+        try:
+            found = await self.inner.lookup(resource, ids, parts)
+        except YouTubeError:
+            self.out.units += 1
+            raise
+        self.out.units += 1
+        return found
+
+
+async def _try(youtube: Lookup, resource: str, batch: list[str], parts: str, out: Answers) -> dict[str, dict] | None:
+    try:
+        return await _ask(youtube, resource, batch, parts)
+    except YouTubeError as exc:
+        out.failed.append(f"{len(batch)} {resource}s starting at {batch[0]}: {exc}")
+        return None
+
+
+async def ask_only(youtube: Lookup, video_ids: list[str], channel_ids: list[str]) -> Answers:
+    out = Answers()
+    counted = _Counted(youtube, out)
+    try:
+        for batch in rules.batches(video_ids):
+            found = await _try(counted, "video", batch, VIDEO_PARTS, out)
+            if found is None:
+                continue
+            gone = {i: rules.gone_reason(found.get(i)) for i in batch if i not in found or rules.is_unavailable(found[i])}
+            if rules.too_many_gone(len(batch), len(gone)):
+                out.warnings.append(f"{len(gone)} of the {len(batch)} videos starting at {batch[0]} look gone, which is unusual. "
+                                    "--write would stop there unless --allow-many-gone is given.")
+            out.gone |= gone
+            out.videos |= _read({i: found[i] for i in batch if i not in gone}, parse_video, out.counts, "videos_unreadable")
+        for batch in rules.batches(channel_ids):
+            found = await _try(counted, "channel", batch, CHANNEL_PARTS, out)
+            if found is None:
+                continue
+            out.gone_channels += [i for i in batch if i not in found]
+            out.channels |= _read(found, _channel, out.counts, "channels_unreadable")
+    except BudgetExceeded as exc:
+        out.failed.append(str(exc))
+    return out
+
+
 async def refresh(sessions: Sessions, youtube: Lookup, *, older_than: timedelta, everything: bool = False,
                   allow_many_gone: bool = False, now: datetime | None = None) -> Outcome:
     async with sessions() as session, session.begin():

@@ -1,5 +1,5 @@
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -95,23 +95,21 @@ async def places(session: AsyncSession, video_ids: list[str]) -> dict[str, int]:
     return {label: int((await session.execute(text(sql), {"ids": video_ids})).scalar()) for label, sql in _PLACES.items()}
 
 
+_RESOURCES = """select id, youtube_id, title, coalesce(channel_id, '') as channel_id, coalesce(channel_title, '') as channel_title,
+                      duration_s, coalesce(description, '') as description, chapters, has_captions, transcript_source
+               from resources where youtube_id = any(:ids) order by youtube_id"""
+
+
 async def _apply_resources(session: AsyncSession, fresh: Mapping[str, VideoMeta], gone: list[str], out: Counter) -> None:
-    rows = (await session.execute(
-        text("""select id, youtube_id, title, coalesce(channel_id, '') as channel_id, coalesce(channel_title, '') as channel_title,
-                       duration_s, coalesce(description, '') as description, chapters, has_captions, transcript_source
-                from resources where youtube_id = any(:ids) order by youtube_id for update"""),
-        {"ids": list(fresh)})).mappings().all()
+    rows = (await session.execute(text(f"{_RESOURCES} for update"), {"ids": list(fresh)})).mappings().all()
     for row in rows:
         video = fresh[row["youtube_id"]]
         old_chapters = _json(row["chapters"]) or []
-        facts = rules.merged_facts(video, row["title"], row["channel_title"], row["duration_s"])
-        chapters = [c.model_dump() for c in video.chapters]
-        new = {"title": facts["title"], "channel_title": facts["channel"], "duration_s": facts["duration_s"],
-               "channel_id": video.channel_id or row["channel_id"], "description": video.description, "has_captions": video.has_captions}
-        chapters_changed = [(c["title"], c["start_s"]) for c in chapters] != [(c["title"], c["start_s"]) for c in old_chapters]
-        changed = chapters_changed or any(row[key] != value for key, value in new.items())
+        new, changed = rules.resource_update(row, old_chapters, video)
         if not changed:
             continue
+        chapters = [c.model_dump() for c in video.chapters]
+        chapters_changed = "chapters" in changed
         old_video = VideoMeta(youtube_id=video.youtube_id, title=row["title"], description=row["description"],
                               channel_id=row["channel_id"], duration_s=row["duration_s"] or 0, chapters=old_chapters)
         new_video = old_video.model_copy(update={"title": new["title"], "description": video.description, "chapters": video.chapters})
@@ -130,12 +128,12 @@ async def _apply_resources(session: AsyncSession, fresh: Mapping[str, VideoMeta]
                 text("update resources set has_transcript = false, transcript_source = 'none', raw_segments = null where id = :id"),
                 {"id": row["id"]})
             out["chapter_videos_reset"] += 1
-        if not facts["duration_s"]:
+        if not new["duration_s"]:
             continue
         await session.execute(
             text("""update concept_candidates set signals = jsonb_set(signals, '{duration_s}', to_jsonb(cast(:d as int)))
                     where resource_id = :id and jsonb_exists(signals, 'duration_s') and (signals->>'duration_s')::int <> :d"""),
-            {"id": row["id"], "d": facts["duration_s"]})
+            {"id": row["id"], "d": new["duration_s"]})
     if gone:
         result = await session.execute(text("delete from resources where youtube_id = any(:ids)"), {"ids": gone})
         out["resources_removed"] += result.rowcount
@@ -226,6 +224,58 @@ async def apply_channels(session: AsyncSession, fresh: Mapping[str, ChannelInfo]
     return out
 
 
+async def preview_videos(session: AsyncSession, fresh: Mapping[str, VideoMeta],
+                         ids: list[str]) -> tuple[dict[str, set[str]], dict[str, str]]:
+    changes: defaultdict[str, set[str]] = defaultdict(set)
+    titles: dict[str, str] = {}
+    for row in (await session.execute(text(_RESOURCES), {"ids": ids})).mappings():
+        titles.setdefault(row["youtube_id"], row["title"])
+        if row["youtube_id"] in fresh:
+            changes[row["youtube_id"]] |= rules.resource_update(row, _json(row["chapters"]) or [], fresh[row["youtube_id"]])[1]
+    steps = await session.execute(
+        text(f"select p.chosen_segments from path_steps p where exists (select 1 from {_ITEMS} where e->>'youtube_id' = any(:ids))"),
+        {"ids": ids})
+    for (chosen,) in steps:
+        for item in _json(chosen):
+            if item.get("kind") != "curated_video":
+                continue
+            titles.setdefault(item["youtube_id"], item.get("title", ""))
+            if item["youtube_id"] in fresh:
+                changes[item["youtube_id"]] |= rules.shown_changes(item, fresh[item["youtube_id"]])
+    versions = await session.execute(
+        text("select file from roadmap_versions where jsonb_exists_any(file->'videos', cast(:ids as text[]))"), {"ids": ids})
+    files = [(f.get("videos", {}), f.get("roadmap", {}).get("concepts", [])) for f in (_json(v) for (v,) in versions)]
+    files += [(c.get("videos", {}), c.get("concepts", []))
+              for c in (m.get("core", {}) for m in await core_repo.maps_with_videos(session, ids))]
+    for videos, concepts in files:
+        for video_id, known in videos.items():
+            titles.setdefault(video_id, known.get("title", ""))
+        for video_id, changed in rules.file_changes(videos, concepts, fresh):
+            changes[video_id] |= changed
+    return {video_id: fields for video_id, fields in changes.items() if fields}, titles
+
+
+async def preview_channels(session: AsyncSession, fresh: Mapping[str, ChannelInfo],
+                           ids: list[str]) -> tuple[dict[str, set[str]], dict[str, str]]:
+    changes, titles = {}, {}
+    for row in (await session.execute(
+            text("select channel_id, title, uploads_playlist_id from channels where channel_id = any(:ids)"), {"ids": ids})).mappings():
+        titles[row["channel_id"]] = row["title"]
+        info = fresh.get(row["channel_id"])
+        if info is None:
+            continue
+        new = {"title": info.title, "uploads playlist": info.uploads_playlist_id or row["uploads_playlist_id"]}
+        changed = rules.differing({"title": row["title"], "uploads playlist": row["uploads_playlist_id"]}, new)
+        if changed:
+            changes[row["channel_id"]] = changed
+    return changes, titles
+
+
+async def units_used_today(session: AsyncSession) -> int:
+    return int((await session.execute(
+        text("select coalesce(sum(amount), 0) from api_usage where service = 'youtube_units' and day = current_date"))).scalar())
+
+
 async def _mark(session: AsyncSession, kind: str, checked: list[str], gone: list[str]) -> None:
     if checked:
         await session.execute(
@@ -251,6 +301,8 @@ async def finish_run(session: AsyncSession, run_id: UUID, status: str, reason: s
 
 
 async def health_facts(session: AsyncSession) -> tuple[datetime | None, datetime | None]:
+    if not await is_ready(session):
+        return None, None
     last = (await session.execute(text("select max(finished_at) from youtube_refresh_runs where status = 'done'"))).scalar()
     oldest = (await session.execute(
         text("select oldest_at from youtube_refresh_runs where oldest_at is not null order by started_at desc limit 1"))).scalar()

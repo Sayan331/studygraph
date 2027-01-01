@@ -52,11 +52,12 @@ YouTube's developer policy allows data from its API to be stored for 30 days. `s
 
 ```
 cd /opt/studygraph/repo/deploy
-docker compose run --rm --no-deps api python -m scripts.refresh_youtube                 # dry run: counts and quota cost, changes nothing
+docker compose run --rm --no-deps api python -m scripts.refresh_youtube --all           # dry run: counts and quota cost, changes nothing
+docker compose run --rm --no-deps api python -m scripts.refresh_youtube --check --all   # asks YouTube, reports what would change, writes nothing
 docker compose run --rm --no-deps api python -m scripts.refresh_youtube --write --all   # first real run: every stored item
 ```
 
-Both print which database they are connected to on the first line. Then install the timer (Sundays 15:00 server time; a run that stops early
+The dry run and the check also work before migration 015. All three print which database they are connected to on the first line. Then install the timer (Sundays 15:00 server time; a run that stops early
 is tried again every 6 hours, 4 starts in all, and the next one continues where it stopped):
 
 ```
@@ -68,8 +69,9 @@ sudo systemctl start studygraph-youtube-refresh.service     # run once now, to p
 journalctl -u studygraph-youtube-refresh.service            # the log of every run
 ```
 
-`GET /health` shows `youtube_last_refresh` and `youtube_oldest_days`. Look at it now and then: a number near 30 means the runs are failing
-(`journalctl` says why). The timer is not updated by `update.sh`; copy the two files again if they change.
+`GET /health` shows `youtube_last_refresh` and `youtube_oldest_days`. Look at it now and then: normally it stays below 21, so a higher number means the runs are
+failing (`journalctl` says why). The timer is not updated by `update.sh`; copy the two files again if they change. Going back with `update.sh`
+to a commit from before the refresh: turn the timer off too (`sudo systemctl disable --now studygraph-youtube-refresh.timer`).
 
 ## Why the proxy flags matter
 

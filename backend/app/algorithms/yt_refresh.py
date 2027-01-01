@@ -10,6 +10,8 @@ BATCH = 50
 SUSPICIOUS_FROM = 10
 SUSPICIOUS_SHARE = 0.5
 _VIDEO_KINDS = ("video", "curated_video")
+_FIELD_NAMES = {"channel_title": "channel", "duration_s": "length", "channel_id": "channel id", "has_captions": "captions flag",
+                "end_s": "end of a shown stretch"}
 
 
 def batches(ids: list[str]) -> list[list[str]]:
@@ -29,6 +31,13 @@ def is_unavailable(item: dict) -> bool:
     return status.get("privacyStatus") == "private" or status.get("uploadStatus") in ("deleted", "rejected")
 
 
+def gone_reason(item: dict | None) -> str:
+    if item is None:
+        return "not returned (deleted or private)"
+    status = item.get("status", {})
+    return "private" if status.get("privacyStatus") == "private" else status.get("uploadStatus", "")
+
+
 def too_many_gone(asked: int, gone: int) -> bool:
     return asked >= SUSPICIOUS_FROM and gone > asked * SUSPICIOUS_SHARE
 
@@ -36,6 +45,24 @@ def too_many_gone(asked: int, gone: int) -> bool:
 def merged_facts(video: VideoMeta, old_title: str, old_channel: str, old_duration: int | None) -> dict:
     return {"title": video.title or old_title, "channel": video.channel_title or old_channel,
             "duration_s": video.duration_s or old_duration}
+
+
+def differing(old: Mapping, new: Mapping) -> set[str]:
+    return {_FIELD_NAMES.get(key, key) for key, value in new.items() if old.get(key) != value}
+
+
+def _chapter_marks(chapters: list[dict]) -> list[tuple]:
+    return [(c["title"], c["start_s"]) for c in chapters]
+
+
+def resource_update(row: Mapping, old_chapters: list[dict], video: VideoMeta) -> tuple[dict, set[str]]:
+    facts = merged_facts(video, row["title"], row["channel_title"], row["duration_s"])
+    new = {"title": facts["title"], "channel_title": facts["channel"], "duration_s": facts["duration_s"],
+           "channel_id": video.channel_id or row["channel_id"], "description": video.description, "has_captions": video.has_captions}
+    changed = differing(row, new)
+    if _chapter_marks([c.model_dump() for c in video.chapters]) != _chapter_marks(old_chapters):
+        changed.add("chapters")
+    return new, changed
 
 
 def _fitted(item: dict, video: VideoMeta) -> dict:
@@ -99,6 +126,18 @@ def _renamed(resource: dict, fresh: Mapping[str, VideoMeta]) -> dict:
         return resource
     return resource | {"title": video.title[:200] or resource.get("title", ""),
                        "channel": video.channel_title[:100] or resource.get("channel", "")}
+
+
+def shown_changes(item: dict, video: VideoMeta) -> set[str]:
+    return differing(item, _fitted(item, video))
+
+
+def file_changes(videos: dict, concepts: list[dict], fresh: Mapping[str, VideoMeta]) -> list[tuple[str, set[str]]]:
+    out = [(vid, differing(known, known | merged_facts(fresh[vid], known.get("title", ""), known.get("channel", ""), known.get("duration_s"))))
+           for vid, known in videos.items() if vid in fresh]
+    out += [(r["youtube_id"], differing(r, _renamed(r, fresh)))
+            for concept in concepts for r in concept.get("resources", []) if r.get("type") == "video" and r.get("youtube_id") in fresh]
+    return out
 
 
 def rewrite_version(file: dict, fresh: Mapping[str, VideoMeta], gone: Collection[str]) -> dict | None:

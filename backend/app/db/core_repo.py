@@ -207,6 +207,13 @@ async def _write(session: AsyncSession, rid: str, core: CoreFile, version: int, 
          for i, s in enumerate(copy.steps, 1)])
 
 
+async def maps_with_videos(session: AsyncSession, video_ids: list[str]) -> list[dict]:
+    rows = await session.execute(
+        text("select map from field_maps where map->>'kind' = 'core' and jsonb_exists_any(map->'core'->'videos', cast(:ids as text[]))"),
+        {"ids": video_ids})
+    return [_json(stored) for (stored,) in rows]
+
+
 async def rewrite_videos(session: AsyncSession, video_ids: list[str], change: Callable[[dict], dict | None]) -> int:
     rows = (await session.execute(
         text("""select topic_key, map from field_maps
