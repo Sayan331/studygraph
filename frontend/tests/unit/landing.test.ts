@@ -14,6 +14,11 @@ describe("landing numbers", () => {
     expect(s.percent).toBeGreaterThan(0);
     expect(s.percent).toBeLessThan(100);
   });
+  it("counts a shared video once and its overlapping parts once", () => {
+    const step = pathView.parse(publicPath).steps.find((s) => s.segments.length > 0)!;
+    const later = { ...step, segments: [{ ...step.segments[0]!, start_s: 45, end_s: 105 }] };
+    expect(segmentStats([step, later])).toEqual({ concepts: 2, videos: 1, segmentMinutes: 2, videoMinutes: 5, percent: 30 });
+  });
   it("omits the percentage when a video duration is missing", () => {
     const path = pathView.parse(publicPath);
     const step = path.steps.find((s) => s.segments.length > 0)!;

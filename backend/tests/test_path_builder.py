@@ -189,8 +189,8 @@ class OverlapEmbedder:
 def test_the_builder_compares_video_titles_with_the_concept_so_a_dedicated_video_wins_a_tie():
     ibm, karpathy = seg("ibm", 76, 165, 0.90, "tokens in ibm"), seg("karpathy", 0, 243, 0.89, "tokens in karpathy")
     one = StepInput("id-tok", 1, "tok", "GPT Tokenizer and subword tokenization", "foundation", "how text becomes tokens", 25, [ibm, karpathy], True)
-    videos = {"ibm": VideoInfo(youtube_id="ibm", title="What Is LLM Inference? How AI Models Generate Responses"),
-              "karpathy": VideoInfo(youtube_id="karpathy", title="Let's build the GPT Tokenizer")}
+    videos = {"ibm": VideoInfo(youtube_id="ibm", title="A language model writes an answer"),
+              "karpathy": VideoInfo(youtube_id="karpathy", title="Building a GPT tokenizer")}
     store = MemoryPathStore(ModuleInput("NLP", None, [one]), videos)
     asyncio.run(build_path(PathDeps(store, "gemini", "k", educator=Scripted(), embedder=OverlapEmbedder()), roadmap_id="r", user_id="u", module_id="m"))
     assert store.saved["id-tok"].chosen[0].youtube_id == "karpathy"
@@ -199,7 +199,7 @@ def test_the_builder_compares_video_titles_with_the_concept_so_a_dedicated_video
 def test_without_an_embedder_the_builder_still_works_and_falls_back_to_efficiency():
     ibm, karpathy = seg("ibm", 76, 165, 0.90, "a"), seg("karpathy", 0, 243, 0.89, "b")
     one = StepInput("id-tok", 1, "tok", "GPT Tokenizer", "foundation", "tokens", 25, [ibm, karpathy], True)
-    store = MemoryPathStore(ModuleInput("NLP", None, [one]), {"ibm": VideoInfo(youtube_id="ibm", title="x"), "karpathy": VideoInfo(youtube_id="karpathy", title="Let's build the GPT Tokenizer")})
+    store = MemoryPathStore(ModuleInput("NLP", None, [one]), {"ibm": VideoInfo(youtube_id="ibm", title="x"), "karpathy": VideoInfo(youtube_id="karpathy", title="Building a GPT tokenizer")})
     asyncio.run(build_path(PathDeps(store, "gemini", "k", educator=Scripted()), roadmap_id="r", user_id="u", module_id="m"))
     assert store.saved["id-tok"].chosen[0].youtube_id == "ibm"
 
