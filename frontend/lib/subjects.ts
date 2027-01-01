@@ -25,7 +25,7 @@ export type MatchedSubject = z.infer<typeof matchedSubject>;
 export const subjectBuilt = z.object({ roadmap_id: z.string(), job_id: z.string().nullable(), stages: z.number() });
 export type SubjectBuilt = z.infer<typeof subjectBuilt>;
 
-export const topicNote = z.object({ kind: z.enum(["raised", "extra", "known"]), reason_from: z.string(), quote: z.string(), project: z.string().default("") });
+export const topicNote = z.object({ kind: z.enum(["raised", "extra", "known", "overlap"]), reason_from: z.string(), quote: z.string(), project: z.string().default("") });
 export type TopicNote = z.infer<typeof topicNote>;
 export const stageState = z.enum(["waiting", "planning", "ready", "paused", "failed"]);
 export type StageState = z.infer<typeof stageState>;
@@ -149,6 +149,7 @@ export function personalLine(p: SubjectPlan["personal"]): string {
 
 export function noteLine(n: TopicNote): string {
   if (n.kind === "known") return "You said you know this";
+  if (n.kind === "overlap") return `Also covered in ${n.project || "an earlier subject"}: ${n.quote}`;
   return `${n.kind === "raised" ? "Raised for you" : "Added for you"}: “${n.quote}”`;
 }
 

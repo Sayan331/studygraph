@@ -16,7 +16,8 @@ export function PlanNotes({ roadmapId, plan, titles, onStarted }: Props) {
   const line = buildLine(plan), hours = hoursLine(plan), personal = personalLine(plan.personal);
   const failed = building ? [] : stages.filter((s) => s.state === "failed");
   const prepared = stages.flatMap((s) => (s.prepared ? [s.prepared] : []));
-  const changed = Object.entries(plan.notes).flatMap(([concept, notes]) => notes.filter((n) => n.kind !== "known" && titles[concept]).map((n) => ({ concept, note: n })));
+  const changed = Object.entries(plan.notes).flatMap(([concept, notes]) =>
+    notes.filter((n) => (n.kind === "raised" || n.kind === "extra") && titles[concept]).map((n) => ({ concept, note: n })));
   if (!line && !hours && !personal && prepared.length === 0 && plan.writer !== "chat") return null;
   const error = go.error ?? stop.error;
   const byChat = plan.writer === "chat";

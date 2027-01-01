@@ -35,6 +35,8 @@ class FakeModel(FakeSubjectModel):
         self.words: dict[str, list[str]] = {}
         self.answers["SharedAnswer"] = lambda user: {
             "pairs": [{"n": json.loads(line)["n"], "same": 1} for line in user.splitlines()[1:-1]]}
+        self.answers["MissingAnswer"] = lambda user: {
+            "items": [{"n": json.loads(line)["n"], "closest": 1, "missing": []} for line in user.splitlines()[1:-1]]}
         self.after = lambda _number: None          # Called before each request is answered.
 
     async def request(self, **kwargs) -> gateway.LLMResult:

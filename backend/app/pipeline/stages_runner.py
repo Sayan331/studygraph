@@ -163,41 +163,49 @@ class _Build:
         self.strong_spent = not self.light and not gateway.same_model(self.provider) and strong_models <= quota_models
 
         shared = plan.get("shared")
+        overlaps = plan.get("overlaps", [])
         if shared is None:
-            shared = await self.find_shared(stage, outline)
-            await self.write(stages_repo.set_stage, self.roadmap_id, slug, patch={"shared": shared})
+            shared, overlaps = await self.find_shared(stage, outline)
+            await self.write(stages_repo.set_stage, self.roadmap_id, slug, patch={"shared": shared, "overlaps": overlaps})
         ids = {item["topic"]: item["id"] for item in shared}
         kept, links = rules.without_shared(outline, ids)
         if not kept.concepts:
             kept, links = outline, []
         keep = {c.slug for c in kept.concepts}
         known = personal_rules.known([(c.slug, c.title) for c in kept.concepts], intake.known_topics)
+        overlapping = {item["topic"]: item for item in overlaps}
+        titles = {s["slug"]: s["title"] for s in built["stages"]}
 
         async with self.factory() as session, session.begin():
             await self.guard(session)
             if not await stages_repo.has_content(session, self.roadmap_id, slug):
                 await stages_repo.write_stage(session, self.roadmap_id, slug, kept, [s for s in order if s in keep], priorities, links)
-                if known:
+                if known or overlapping:
                     topics = await subjects_repo.topics(session, self.roadmap_id, slug)
                     for topic in topics:
                         said = known.get(topic["slug"])
                         if said:
                             await subjects_repo.add_note(session, topic["id"], {"kind": "known", "reason_from": "known", "quote": said})
+                        overlap = overlapping.get(topic["slug"])
+                        if overlap:
+                            await subjects_repo.add_note(session, topic["id"], {
+                                "kind": "overlap", "reason_from": "overlap", "quote": overlap["with_title"],
+                                "project": titles.get(overlap["stage"], "")})
             await stages_repo.set_stage(session, self.roadmap_id, slug, state="ready", patch={"error": "", "pause": ""})
             await self.reorder(session)
             await stages_repo.set_status(session, self.roadmap_id)
 
-    async def find_shared(self, stage: dict, outline) -> list[dict]:
+    async def find_shared(self, stage: dict, outline) -> tuple[list[dict], list[dict]]:
         earlier = await self.read(stages_repo.existing_topics, self.roadmap_id, stage["slug"])
         if not earlier:
-            return []
+            return [], []
         new = [(c.slug, c.title) for c in outline.concepts]
         vectors = await self.embedder.embed([t for _, t in new] + [t["title"] for t in earlier])
         limits = get_limits().cores
         candidates = rules.overlap_candidates(new, [(t["id"], t["title"]) for t in earlier], vectors[:len(new)], vectors[len(new):],
                                               limits.overlap_similarity, limits.overlap_candidates)
         if not candidates:
-            return []
+            return [], []
         stages = (await self.load())["stages"]
         stage_titles = {s["slug"]: s["title"] for s in stages}
         summaries = {}
@@ -214,17 +222,18 @@ class _Build:
 
         asked = [{"title": topics[slug].title, "teaches": topics[slug].summary,
                   "candidates": [earlier_topic(by_id[i]) for i in ids]} for slug, ids in candidates.items()]
+        model = agent.Model(provider=self.provider, api_key=self.api_key, patience="background")
         try:
-            answer = await agent.same_topics(agent.Model(provider=self.provider, api_key=self.api_key, patience="background"), asked)
+            answer = await agent.same_topics(model, asked)
         except LLMError as err:
             if err.kind == "auth":
                 raise
             log.warning("job %s: shared topics not checked (%s), both stages keep them", self.job_id, err.kind)
-            return []
+            return [], []
         choices = {}
         for item in answer.pairs:
             choices.setdefault(item.n, set()).add(item.same)
-        shared = []
+        chosen, pairs = [], []
         for n, (slug, ids) in enumerate(candidates.items(), 1):
             answers = choices.get(n, set())
             if len(answers) != 1:
@@ -232,9 +241,36 @@ class _Build:
             number = answers.pop()
             if 1 <= number <= len(ids):
                 topic = by_id[ids[number - 1]]
-                shared.append({"topic": slug, "id": topic["id"], "title": topics[slug].title,
+                chosen.append({"topic": slug, "id": topic["id"], "title": topics[slug].title,
                                "with_title": topic["title"], "stage": topic["stage"]})
-        return shared
+                pair = asked[n - 1]
+                pairs.append(pair | {"candidates": [pair["candidates"][number - 1]]})
+        if not chosen:
+            return [], []
+
+        try:
+            checked = await agent.missing_ideas(model, pairs)
+        except LLMError as err:
+            if err.kind == "auth":
+                raise
+            log.warning("job %s: missing ideas not checked (%s), keeping all topics", self.job_id, err.kind)
+            return [], chosen
+
+        replies = {}
+        for item in checked.items:
+            replies.setdefault(item.n, []).append(item)
+        shared, overlaps = [], []
+        for n, (topic, pair) in enumerate(zip(chosen, pairs, strict=True), 1):
+            items = replies.get(n, [])
+            if (len(items) == 1 and items[0].closest == 1 and not items[0].missing
+                    and pair["candidates"][0]["teaches"].strip()):
+                shared.append(topic)
+            else:
+                overlaps.append(topic)
+        # Keep a stage intact if every topic would be removed.
+        if len(shared) == len(topics):
+            return [], chosen
+        return shared, overlaps
 
     async def reorder(self, session) -> None:
         built = await subjects_repo.load_built(session, self.roadmap_id, self.user_id)

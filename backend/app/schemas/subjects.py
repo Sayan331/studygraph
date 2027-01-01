@@ -148,8 +148,8 @@ class PersonalState(BaseModel):
 
 
 class TopicNote(BaseModel):
-    kind: Literal["raised", "extra", "known"]
-    reason_from: ReasonFrom | Literal["known"] = "known"
+    kind: Literal["raised", "extra", "known", "overlap"]
+    reason_from: ReasonFrom | Literal["known", "overlap"] = "known"
     quote: str = ""
     project: str = ""
 
@@ -263,3 +263,13 @@ class SameTopic(BaseModel):
 
 class SharedAnswer(BaseModel):
     pairs: list[SameTopic] = Field(default_factory=list, max_length=200)
+
+
+class MissingTopic(BaseModel):
+    n: StrictInt
+    closest: StrictInt
+    missing: list[str]
+
+
+class MissingAnswer(BaseModel):
+    items: list[MissingTopic]

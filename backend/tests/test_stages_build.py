@@ -6,6 +6,7 @@ import pytest
 
 from app.agents import subjects
 from app.algorithms import stages as rules
+from app.db import stages_repo
 from app.ingestion.embedder import FakeEmbedder
 from app.limits import get_limits
 from app.llm import gateway
@@ -204,6 +205,8 @@ def test_a_topic_of_an_earlier_stage_is_not_planned_twice(store, model):  # noqa
     assert shared == [{"title": "Indexing of tables", "with_title": "Indexing of tables", "stage": "Python"}]
     asked = [r for r in model.requests if r["step"] == "SharedAnswer"]
     assert len(asked) == 1 and resolve_model("gemini", "cheap") in asked[0]["model"]
+    assert len(model.calls("MissingAnswer")) == 1 and model.calls("MissingAnswer")[0]["model"] == asked[0]["model"]
+    assert store.stage("databases")["plan"]["overlaps"] == []
 
 
 def test_the_second_candidate_supplies_the_prerequisite(store, model, monkeypatch):  # noqa: F811
@@ -238,6 +241,9 @@ def test_the_second_candidate_supplies_the_prerequisite(store, model, monkeypatc
             {"number": 1, "title": "Folding", "teaches": "", "subject": "Python"},
             {"number": 2, "title": "Pleating", "teaches": "Make even folds in fabric.", "subject": "Python"},
             {"number": 3, "title": "Quorble", "teaches": "What Quorble is.", "subject": "Zeta Alpha"}]}]
+    assert json.loads(model.calls("MissingAnswer")[0]["user"].splitlines()[1]) == {
+        "n": 1, "title": "Making pleats", "teaches": "About Making pleats.",
+        "candidates": [{"number": 1, "title": "Pleating", "teaches": "Make even folds in fabric.", "subject": "Python"}]}
     ids = {c["title"]: c["id"] for c in store.concepts}
     assert "Making pleats" not in ids
     assert (ids["Pleating"], ids["Databases idea 0"], "prerequisite") in store.edges
@@ -250,6 +256,7 @@ def test_no_candidates_means_no_shared_request(store, model):  # noqa: F811
     plain(store, model, "Python", "Databases")
     assert store.job()["status"] == "done" and len(store.concepts) == 52
     assert all(r["step"] != "SharedAnswer" for r in model.requests)
+    assert not model.calls("MissingAnswer")
 
 
 @pytest.mark.parametrize("answer", [
@@ -262,6 +269,131 @@ def test_a_repeat_is_kept_unless_the_model_says_same(store, model, answer):  # n
     model.answers["SharedAnswer"] = answer
     plain(store, model, "Python", "Databases")
     assert [c["title"] for c in store.concepts].count("Indexing of tables") == 2 and store.job()["status"] == "done"
+    assert not model.calls("MissingAnswer")
+    assert store.stage("databases")["plan"]["overlaps"] == []
+
+
+OVERLAP = {"kind": "overlap", "reason_from": "overlap", "quote": "Indexing of tables", "project": "Python"}
+
+
+def test_only_chosen_topics_are_checked_again(store, model):  # noqa: F811
+    overlapping(model)
+    model.words["Python"][:2] = ["Sorting", "Hashing"]
+    model.words["Databases"][:3] = ["Sorting", "Hashing", "Indexing of tables"]
+    model.answers["SharedAnswer"] = {"pairs": [{"n": 1, "same": 0}, {"n": 2, "same": 1}, {"n": 3, "same": 1}]}
+    model.answers["MissingAnswer"] = {"items": [
+        {"n": 2, "closest": 1, "missing": ["partial indexes"]}, {"n": 1, "closest": 1, "missing": []}]}
+    plain(store, model, "Python", "Databases")
+    opening, first, second, closing = model.calls("MissingAnswer")[0]["user"].splitlines()
+    assert (opening, closing) == ("<pairs>", "</pairs>")
+    assert [(item["n"], item["title"]) for item in map(json.loads, (first, second))] == [(1, "Hashing"), (2, "Indexing of tables")]
+    saved = store.stage("databases")["plan"]
+    assert [item["title"] for item in saved["shared"]] == ["Hashing"]
+    assert [item["title"] for item in saved["overlaps"]] == ["Indexing of tables"]
+    assert [c["title"] for c in store.of_stage("databases")[:2]] == ["Sorting", "Indexing of tables"]
+
+
+def test_a_missing_idea_keeps_the_topic_its_links_and_both_notes(store, model):  # noqa: F811
+    overlapping(model)
+    model.answers["MissingAnswer"] = {"items": [{"n": 1, "closest": 1, "missing": ["partial indexes"]}]}
+    plain(store, model, "Python", "Databases", form={"known_topics": ["Indexing of tables"], "job_description": JOB})
+    earlier = store.of_stage("python")[-1]
+    kept, next_topic = store.of_stage("databases")[:2]
+    assert (kept["id"], next_topic["id"], "prerequisite") in store.edges
+    assert (earlier["id"], next_topic["id"], "prerequisite") not in store.edges
+    saved = store.stage("databases")["plan"]
+    assert saved["shared"] == [] and saved["overlaps"] == [{
+        "topic": "databases-c0", "id": str(earlier["id"]), "title": kept["title"], "with_title": earlier["title"], "stage": "python"}]
+    plan = plan_of(store)
+    assert plan["notes"][str(kept["id"])] == [
+        {"kind": "known", "reason_from": "known", "quote": "Indexing of tables", "project": ""}, OVERLAP]
+    assert plan["personal"]["raised"] == plan["personal"]["added"] == 0
+    assert store.job()["counts"]["raised"] == store.job()["counts"]["added"] == 0
+
+
+@pytest.mark.parametrize("numbers", [[0], [-1], [2], [], [1, 0], [1, 1], ["1"], [True]])
+def test_no_single_match_in_the_second_answer_keeps_an_overlap(store, model, numbers):  # noqa: F811
+    overlapping(model)
+    model.answers["MissingAnswer"] = {"items": [{"n": 1, "closest": number, "missing": []} for number in numbers]}
+    plain(store, model, "Python", "Databases")
+    assert store.stage("databases")["plan"]["shared"] == []
+    assert store.of_stage("databases")[0]["seen_in"] == [OVERLAP]
+
+
+def test_a_fully_matched_stage_keeps_its_topics_with_notes(store, model):  # noqa: F811
+    overlapping(model)
+    model.words["Databases"] = list(model.words["Python"])
+    plain(store, model, "Python", "Databases")
+    saved = store.stage("databases")["plan"]
+    assert saved["shared"] == [] and len(saved["overlaps"]) == 26
+    assert all(c["seen_in"] == [OVERLAP | {"quote": c["title"]}] for c in store.of_stage("databases"))
+    whole(store)
+
+
+def test_an_empty_earlier_summary_keeps_an_overlap(store, model):  # noqa: F811
+    overlapping(model)
+
+    def clear_summary(_number):
+        if store.states()["python"] == "ready":
+            store.stage("python")["plan"]["outline"]["concepts"][-1]["summary"] = ""
+
+    model.after = clear_summary
+    plain(store, model, "Python", "Databases")
+    assert json.loads(model.calls("MissingAnswer")[0]["user"].splitlines()[1])["candidates"][0]["teaches"] == ""
+    assert store.of_stage("databases")[0]["seen_in"] == [OVERLAP]
+
+
+def test_a_failed_second_question_keeps_every_choice_with_a_note(store, model):  # noqa: F811
+    overlapping(model)
+    model.words["Python"][0] = model.words["Databases"][1] = "Sorting"
+    model.script = lambda step, _user: "bad_output" if step == "MissingAnswer" else None
+    plain(store, model, "Python", "Databases")
+    assert store.job()["status"] == "done" and store.stage("databases")["plan"]["shared"] == []
+    assert [c["seen_in"] for c in store.of_stage("databases")[:2]] == [[OVERLAP], [OVERLAP | {"quote": "Sorting"}]]
+
+
+@pytest.mark.parametrize("question", ["SharedAnswer", "MissingAnswer"])
+def test_auth_in_either_question_pauses_the_build(store, model, question):  # noqa: F811
+    overlapping(model)
+    model.script = lambda step, _user: "auth" if step == question else None
+    plain(store, model, "Python", "Databases")
+    assert store.job()["status"] == "needs_key" and plan_of(store)["pause"] == "auth"
+    assert store.states()["databases"] == "paused" and "shared" not in store.stage("databases")["plan"]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_continue_uses_saved_choices_after_stop(store, model, monkeypatch, legacy):  # noqa: F811
+    overlapping(model)
+    if not legacy:
+        model.answers["MissingAnswer"] = {"items": [{"n": 1, "closest": 1, "missing": ["partial indexes"]}]}
+    save = stages_repo.set_stage
+
+    async def stop_after_saving(session, rid, slug, **kwargs):
+        await save(session, rid, slug, **kwargs)
+        patch = kwargs.get("patch") or {}
+        if slug == "databases" and "shared" in patch:
+            assert "overlaps" in patch
+            store.stop()
+
+    monkeypatch.setattr(stages_repo, "set_stage", stop_after_saving)
+    plain(store, model, "Python", "Databases")
+    assert not store.of_stage("databases") and store.job()["error"].startswith("stopped: ")
+    saved = store.stage("databases")["plan"]
+    if legacy:
+        assert saved.pop("overlaps") == [] and len(saved["shared"]) == 1
+    else:
+        assert len(saved["overlaps"]) == 1 and saved["shared"] == []
+    assert plan_of(store)["can_continue"]
+    before = len(model.requests)
+    continue_build(store)
+    assert len(model.requests) == before and store.job()["status"] == "done"
+    assert len(model.calls("SharedAnswer")) == len(model.calls("MissingAnswer")) == 1
+    if legacy:
+        assert len(store.of_stage("databases")) == 25 and not plan_of(store)["notes"]
+    else:
+        kept = store.of_stage("databases")[0]
+        assert plan_of(store)["notes"][str(kept["id"])] == [OVERLAP]
+    whole(store)
 
 
 def test_a_stage_that_needs_a_later_one_moves_behind_it(store, model):  # noqa: F811

@@ -3,7 +3,7 @@ import fixture from "../fixtures/subjects.json";
 import { jobLine, jobName, stepsFor } from "@/lib/jobs";
 import {
   buildLine, callsLine, chosenRows, day, EMPTY_SUBJECT_FORM, foundSubjects, hoursLine, leftOutLines, noteLine, personalLine, preparedFor,
-  reasonLine, splitList, stagesOf, subjectBuilt, subjectFormErrors, subjectPlan, toPlanForm, toRow, totalLine, nothingFoundLine } from "@/lib/subjects";
+  reasonLine, splitList, stagesOf, subjectBuilt, subjectFormErrors, subjectPlan, toPlanForm, toRow, topicNote, totalLine, nothingFoundLine } from "@/lib/subjects";
 
 const TODAY = "2026-12-28";
 const found = foundSubjects.parse(fixture.found);
@@ -70,6 +70,12 @@ describe("on the roadmap", () => {
   const plan = subjectPlan.parse(fixture.plan);
   const paused = subjectPlan.parse(fixture.plan_paused);
   const queued = subjectPlan.parse(fixture.plan_queued);
+  it("reads an overlap and names the earlier subject when available", () => {
+    const note = topicNote.parse({ kind: "overlap", reason_from: "overlap", quote: "Table indexes", project: "Databases" });
+    expect(note.kind).toBe("overlap");
+    expect(noteLine(note)).toBe("Also covered in Databases: Table indexes");
+    expect(noteLine({ ...note, project: "" })).toBe("Also covered in an earlier subject: Table indexes");
+  });
   it("reads the server's plan and says why topics are there", () => {
     expect(subjectBuilt.parse(fixture.built).stages).toBe(3);
     expect(personalLine(plan.personal)).toBe("For your job and projects: 1 topic moved earlier, 1 topic added.");

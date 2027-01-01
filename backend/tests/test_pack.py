@@ -60,6 +60,14 @@ def test_the_prompt_holds_the_ids_what_comes_before_the_level_the_words_and_the_
         assert piece in text, piece
 
 
+def test_overlap_notes_leave_the_prompt_unchanged():
+    topics = topics_for_prompt()
+    before = prompt(topics=topics)
+    for topic in topics:
+        topic.notes.append({"kind": "overlap", "reason_from": "overlap", "quote": "Word vectors", "project": "Search"})
+    assert prompt(topics=topics) == before
+
+
 def test_contact_details_and_links_never_reach_the_prompt():
     text = prompt()
     for piece in ("priya@example.com", "hr@acme.com", "98765", "jobs.example.com"):

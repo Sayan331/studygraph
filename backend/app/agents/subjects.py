@@ -7,7 +7,7 @@ from app.algorithms.subjects import Source
 from app.llm.gateway import Patience
 from app.llm.prompts import load_prompt
 from app.llm.structured import generate_structured
-from app.schemas.subjects import ExtraNotesAnswer, PersonalAnswer, SharedAnswer, SubjectsAnswer
+from app.schemas.subjects import ExtraNotesAnswer, MissingAnswer, PersonalAnswer, SharedAnswer, SubjectsAnswer
 
 _OUR_TAGS = re.compile(r"(?i)<(?=\s*/?\s*(?:goal|wanted|in_words|role|background|job_description|project|subject|topics|pairs)\b)")
 
@@ -72,6 +72,10 @@ def shared_message(topics: list[dict]) -> str:
 
 async def same_topics(model: Model, topics: list[dict]) -> SharedAnswer:
     return await model.ask(SharedAnswer, "subjects_shared", shared_message(topics), 3000)
+
+
+async def missing_ideas(model: Model, topics: list[dict]) -> MissingAnswer:
+    return await model.ask(MissingAnswer, "subjects_missing", shared_message(topics), 4000)
 
 
 async def write_notes(model: Model, subject: str, wanted: list[tuple[str, str]]) -> ExtraNotesAnswer:
