@@ -1,6 +1,6 @@
 import pytest
 
-from app import quota
+from app import quota, youtube_status
 from app.api import throttle
 from app.llm import gateway
 
@@ -19,6 +19,14 @@ def quota_admits_everyone(monkeypatch):
     async def admit_everyone(session, user_id, kind):
         return None
     monkeypatch.setattr(quota, "admit", admit_everyone)
+
+
+@pytest.fixture(autouse=True)
+def health_asks_no_database(monkeypatch):
+    async def unknown():
+        return None, None
+    monkeypatch.setattr(youtube_status, "_read", unknown)
+    youtube_status.forget()
 
 
 @pytest.fixture

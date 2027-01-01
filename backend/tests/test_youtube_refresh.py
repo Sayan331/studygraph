@@ -5,10 +5,12 @@ from uuid import UUID
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app import youtube_status
 from app.algorithms import core_check
 from app.algorithms import yt_refresh as rules
 from app.db import core_repo, curated_repo, curated_view_repo, path_repo, repo
@@ -505,3 +507,35 @@ def test_the_new_tables_are_closed_to_the_browser_roles(db):
     for table in ("youtube_items", "youtube_refresh_runs"):
         for role in ("anon", "authenticated"):
             assert db.sql("select has_table_privilege(:r, :t, 'select')", r=role, t=table) == [(False,)]
+
+
+def health() -> dict:
+    from app.main import app
+    youtube_status.forget()
+    return TestClient(app).get("/health").json()
+
+
+def test_health_shows_the_last_successful_run_and_the_age_of_the_oldest_item(db, monkeypatch):
+    seed(db)
+    monkeypatch.setattr(youtube_status, "_read", lambda: _facts(db))
+    assert (health()["youtube_last_refresh"], health()["youtube_oldest_days"]) == (None, None)
+
+    db.refresh(FakeYouTube(fail_on=1))
+    assert (health()["youtube_last_refresh"], health()["youtube_oldest_days"]) == (None, 30)
+
+    db.refresh(FakeYouTube())
+    body = health()
+    assert body["youtube_last_refresh"].startswith("20") and body["youtube_oldest_days"] == 0
+
+
+async def _facts(db: Db):
+    async with db.sessions() as session:
+        return await store.health_facts(session)
+
+
+def test_health_still_answers_when_the_database_cannot(monkeypatch):
+    async def down():
+        raise OSError("no database")
+    monkeypatch.setattr(youtube_status, "_read", down)
+    body = health()
+    assert (body["status"], body["youtube_last_refresh"], body["youtube_oldest_days"]) == ("ok", None, None)

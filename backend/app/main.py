@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import youtube_status
 from app.api import deps, jobs, keys, me, models, my_data, nodes, pack, projects, roadmaps, subjects
 from app.api.throttle import rate_limit
 from app.db import repo
@@ -75,11 +76,12 @@ app.include_router(pack.router)
 
 
 @app.get("/health", dependencies=[Depends(rate_limit("public"))])
-async def health() -> dict[str, str | bool]:
-    """Cheap liveness check, whether Projects and the subject form are switched on (the screens ask), and which code is running (git commit and a fingerprint of uncommitted edits, taken at startup).
+async def health() -> dict[str, str | bool | int | None]:
+    """Cheap liveness check, whether Projects and the subject form are switched on (the screens ask), which code is running (git commit and a fingerprint of uncommitted edits, taken at startup),
+    when the stored YouTube data was last refreshed without stopping early, and how many days ago the oldest stored item was checked (both null until the first run; asked of the database at most every 5 minutes).
     The frontend also calls it to wake the server on Render; the proof scripts compare the fingerprint with the files on disk."""
     return {"status": "ok", "auth": deps.auth_mode(settings), "projects": get_settings().projects_enabled,
-            "subjects": get_settings().subjects_enabled, **started_version()}
+            "subjects": get_settings().subjects_enabled, **started_version(), **await youtube_status.status()}
 
 
 @app.get("/health/db", dependencies=[Depends(rate_limit("public"))])
