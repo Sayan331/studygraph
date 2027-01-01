@@ -89,8 +89,16 @@ def _rewrite_file(videos: dict, concepts: list[dict], fresh: Mapping[str, VideoM
             videos[vid] = known | merged_facts(fresh[vid], known.get("title", ""), known.get("channel", ""), known.get("duration_s"))
     for concept in concepts:
         if "resources" in concept:
-            concept["resources"] = [r for r in concept["resources"]
+            concept["resources"] = [_renamed(r, fresh) for r in concept["resources"]
                                     if not (r.get("type") == "video" and r.get("youtube_id") in gone)]
+
+
+def _renamed(resource: dict, fresh: Mapping[str, VideoMeta]) -> dict:
+    video = fresh.get(resource.get("youtube_id", "")) if resource.get("type") == "video" else None
+    if video is None:
+        return resource
+    return resource | {"title": video.title[:200] or resource.get("title", ""),
+                       "channel": video.channel_title[:100] or resource.get("channel", "")}
 
 
 def rewrite_version(file: dict, fresh: Mapping[str, VideoMeta], gone: Collection[str]) -> dict | None:

@@ -81,9 +81,9 @@ _PLACES = {
     "path_steps rows with copied title, channel and length in chosen_segments":
         "select count(*) from path_steps p where exists (select 1 from jsonb_array_elements(p.chosen_segments) e "
         "where e->>'kind' = 'curated_video' and e->>'youtube_id' = any(:ids))",
-    "roadmap_versions rows (file.videos: title, channel, length)":
+    "roadmap_versions rows (saved file: video titles, channels, lengths)":
         "select count(*) from roadmap_versions where jsonb_exists_any(file->'videos', cast(:ids as text[]))",
-    "field_maps subject cores (map.core.videos: title, channel, length)":
+    "field_maps subject cores (video titles, channels, lengths)":
         "select count(*) from field_maps where map->>'kind' = 'core' and jsonb_exists_any(map->'core'->'videos', cast(:ids as text[]))",
     "jobs rows with video ratings (ids only; touched only for a gone video)":
         "select count(*) from jobs j where exists (select 1 from jsonb_each(j.counts) x where starts_with(x.key, 'rating_module:') "
@@ -160,7 +160,7 @@ async def _apply_path_steps(session: AsyncSession, fresh: Mapping[str, VideoMeta
         await session.execute(
             text("""update path_steps set segments = cast(:s as jsonb), chosen_segments = cast(:c as jsonb), gap = :gap
                     where id = :id"""), {"s": _dump(segments), "c": _dump(chosen), "gap": gap, "id": row["id"]})
-        out["path_steps_changed"] += 1
+        out["path_step_updates"] += 1
 
 
 async def _apply_versions(session: AsyncSession, fresh: Mapping[str, VideoMeta], gone: Collection[str], ids: list[str],
@@ -175,14 +175,14 @@ async def _apply_versions(session: AsyncSession, fresh: Mapping[str, VideoMeta],
         await session.execute(
             text("update roadmap_versions set file = cast(:f as jsonb) where roadmap_id = :r and version = :v"),
             {"f": _dump(new), "r": row["roadmap_id"], "v": row["version"]})
-        out["roadmap_versions_changed"] += 1
+        out["roadmap_version_updates"] += 1
 
 
 async def _apply_cores(session: AsyncSession, fresh: Mapping[str, VideoMeta], gone: Collection[str], ids: list[str],
                        out: Counter) -> None:
     changed = await core_repo.rewrite_videos(session, ids, lambda stored: rules.rewrite_core(stored, fresh, gone))
     if changed:
-        out["cores_changed"] += changed
+        out["core_updates"] += changed
 
 
 async def _apply_ratings(session: AsyncSession, gone: list[str], out: Counter) -> None:
@@ -197,7 +197,7 @@ async def _apply_ratings(session: AsyncSession, gone: list[str], out: Counter) -
         new = rules.rewrite_ratings(_json(row["counts"]), gone)
         if new is not None:
             await session.execute(text("update jobs set counts = cast(:c as jsonb) where id = :id"), {"c": _dump(new), "id": row["id"]})
-            out["jobs_changed"] += 1
+            out["job_updates"] += 1
 
 
 async def apply_videos(session: AsyncSession, fresh: Mapping[str, VideoMeta], gone: list[str]) -> Counter:

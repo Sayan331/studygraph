@@ -223,6 +223,11 @@ def test_every_place_that_holds_youtube_data_is_refreshed(db):
             [(f"New title {v}", "New channel name", 900) for v in step.videos]
     files = db.sql("select file from roadmap_versions")[0][0]
     assert {v["title"] for v in files["videos"].values()} == {f"New title {v}" for v in CURATED}
+    beside = [x for c in files["roadmap"]["concepts"] for x in c["resources"] if x["type"] == "video"]
+    assert sorted((x["title"], x["channel"]) for x in beside) == [(f"New title {v}", "New channel name") for v in sorted(CURATED)]
+    curated_repo.desired_of(files)
+    assert {c["resources"][0]["title"] for c in PublishedCore.model_validate(db.sql("select map from field_maps")[0][0])
+            .model_dump(mode="json")["core"]["concepts"] if c["resources"] and c["resources"][0]["type"] == "video"} == {f"New title {CORE}"}
     stored = PublishedCore.model_validate(db.sql("select map from field_maps")[0][0])
     assert stored.core.videos[CORE].title == f"New title {CORE}"
     assert path_of(db, ids["core"])["ztest-alpha.one"].videos[CORE].title == f"New title {CORE}"
