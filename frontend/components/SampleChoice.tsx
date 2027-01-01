@@ -6,7 +6,7 @@ import { sampleRoadmap } from "@/lib/landing";
 import { moduleColor } from "@/lib/theme";
 import { usePublicRoadmap } from "@/lib/usePublicRoadmap";
 
-const stretched = "after:absolute after:inset-0 after:rounded-[inherit] after:content-['']";
+const stretched = "after:absolute after:inset-0 after:rounded-3xl after:content-['']";
 
 type Choice = { id: string; label: string; title: string; counts: string; listName: string; items: { id: string; title: string }[]; href: string; action: string };
 
@@ -24,7 +24,9 @@ function ChoiceCard({ id, label, title, counts, listName, items, href, action }:
           </li>
         ))}
       </ol>
-      <Link href={href} className={`btn-primary mt-9 ${stretched}`}>{action}</Link>
+      <Link href={href} className={`group mt-9 inline-flex ${stretched}`}>
+        <span className="btn-primary relative z-10 group-focus-visible:rounded-lg">{action}</span>
+      </Link>
     </article>
   );
 }

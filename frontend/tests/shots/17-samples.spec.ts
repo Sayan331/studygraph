@@ -91,12 +91,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(modules.locator("li > span:first-child")).toHaveText(names.map((_: string, i: number) => String(i + 1)));
       await expect(modules.locator("li > span:last-child")).toHaveText(names);
       await expect(modules).toBeVisible({ visible: size === "laptop" });
-      for (const part of ["h2", "h2 + p", "ol", "li > span:first-child", "a"]) {
+      for (const part of ["h2", "h2 + p", "ol", "li > span:first-child", "a", "a > span"]) {
         const classes = async (card: ReturnType<typeof ragCard>) => card.locator(part).first().getAttribute("class");
         expect(await classes(ragCard(page)), part).toBe(await classes(curatedCard(page)));
       }
       expect(await ragCard(page).getAttribute("class")).toBe(await curatedCard(page).getAttribute("class"));
-      await expect(ragCard(page).getByRole("link", { name: "Open the sample" })).toHaveClass(/btn-primary/);
+      await expect(ragCard(page).getByRole("link", { name: "Open the sample" }).locator("span")).toHaveClass(/btn-primary/);
       expect(await page.getByRole("main").innerText()).not.toMatch(AUTHORSHIP);
       expect(await noSideScroll(page)).toBe(true);
       await shot(page, `${tag}-3-choice`);
@@ -210,6 +210,89 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(errors).toEqual([]);
   });
 }
+
+const underMouse = async (page: Page, x: number, y: number) => {
+  await page.mouse.move(2, 2);
+  await page.mouse.move(x, y, { steps: 5 });
+  return page.evaluate(([px, py]) => new Promise<{ frames: number; seen: string[] }>((done) => {
+    const seen = new Set<string>();
+    const end = performance.now() + 1000;
+    let frames = 0;
+    const frame = () => {
+      const el = document.elementFromPoint(px!, py!)!;
+      seen.add(`${el.tagName} ${el.closest("a")?.getAttribute("href") ?? "outside the link"} ${getComputedStyle(el).cursor}`);
+      frames++;
+      if (performance.now() < end) requestAnimationFrame(frame);
+      else done({ frames, seen: [...seen] });
+    };
+    requestAnimationFrame(frame);
+  }), [x, y]);
+};
+
+test("the whole card stays one steady link under a still mouse", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await open(page, SIZES.laptop);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/samples");
+  await expect(curatedCard(page)).toBeVisible({ timeout: 30000 });
+
+  for (const card of [curatedCard(page), ragCard(page)]) {
+    await card.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const link = card.getByRole("link");
+    const button = link.locator("span");
+    const href = (await link.getAttribute("href"))!;
+    const c = (await card.boundingBox())!;
+    const h2 = (await card.locator("h2").boundingBox())!;
+    const item = (await card.locator("li").first().boundingBox())!;
+    const b = (await link.boundingBox())!;
+    const middle = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+    const blank: Record<string, [number, number]> = {
+      "left edge": [c.x + 3, middle.y],
+      "right edge": [c.x + c.width - 3, middle.y],
+      "top edge": [middle.x, c.y + 3],
+      "bottom edge": [middle.x, c.y + c.height - 3],
+      "top left corner": [c.x + 12, c.y + 12],
+      "top right corner": [c.x + c.width - 12, c.y + 12],
+      "bottom left corner": [c.x + 12, c.y + c.height - 12],
+      "bottom right corner": [c.x + c.width - 12, c.y + c.height - 12],
+      "title": [h2.x + 20, h2.y + h2.height / 2],
+      "list": [item.x + 40, item.y + item.height / 2],
+      "beside the button": [b.x + b.width + 12, b.y + b.height / 2],
+    };
+    for (const [where, [x, y]] of Object.entries(blank)) {
+      const { frames, seen } = await underMouse(page, x, y);
+      expect(frames, where).toBeGreaterThan(30);
+      expect(seen, `${href} ${where}`).toEqual([`A ${href} pointer`]);
+      await expect(button, where).toHaveCSS("transform", "none");
+    }
+    for (const [where, x] of Object.entries({ "button middle": b.x + b.width / 2, "button edge": b.x + 2 })) {
+      const { seen } = await underMouse(page, x, b.y + b.height / 2);
+      expect(seen, `${href} ${where}`).toEqual([`SPAN ${href} pointer`]);
+      await expect(button, where).toHaveCSS("transform", "matrix(1.04, 0, 0, 1.04, 0, 0)");
+      for (const [property, value] of Object.entries({ transform: "none", scale: "none", translate: "none", filter: "none", "will-change": "auto", position: "static" })) {
+        await expect(link, `${where} ${property}`).toHaveCSS(property, value);
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("keyboard focus outlines each card's button and Enter opens the roadmap", async ({ page }) => {
+  await open(page, SIZES.laptop);
+  for (const [card, url] of [[curatedCard(page), `/c/${CURATED_ID}`], [ragCard(page), `/r/${SAMPLE_ID}`]] as const) {
+    await page.goto("/samples");
+    await expect(curatedCard(page)).toBeVisible({ timeout: 30000 });
+    const link = card.getByRole("link");
+    for (let i = 0; i < 20 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS("outline-style", "solid");
+    const [outer, inner] = [(await link.boundingBox())!, (await link.locator("span").boundingBox())!];
+    expect(inner).toEqual(outer);
+    await expect(link.locator("span")).toHaveCSS("border-radius", "8px");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+  }
+});
 
 const PRIVATE: Record<string, (route: Route) => Promise<void>> = {
   "private (401)": (route) => route.fulfill({ status: 401, json: { detail: "Please sign in to open this roadmap." } }),
