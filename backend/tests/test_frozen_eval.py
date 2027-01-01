@@ -264,7 +264,7 @@ def test_a_daily_limit_of_the_strong_model_pauses_and_is_no_try_lost(tmp_path, h
     assert [m for m, _ in world.tried].count(STRONG) == 1 and (LIGHT, "AreaList") not in world.tried
 
 
-def test_the_daily_limit_is_read_from_the_providers_words(tmp_path, monkeypatch):
+def test_the_daily_limit_is_read_from_the_providers_words(tmp_path, monkeypatch, helium):
     calls = []
 
     async def provider(**kwargs):
@@ -318,7 +318,7 @@ def test_the_time_limit_is_counted_over_all_sittings(tmp_path, helium):
     assert world.sit("os-old-1") == (core.UNFINISHED, "deadline")
 
 
-def test_the_web_search_limit_is_never_passed(tmp_path):
+def test_the_web_search_limit_is_never_passed(tmp_path, helium):
     world = World(tmp_path)
     world.state["tavily_used"] = core.TAVILY_CAP - 1
     assert world.sit("os-old-1") == (core.PAUSED, "tavily_limit")
@@ -326,7 +326,7 @@ def test_the_web_search_limit_is_never_passed(tmp_path):
     assert world.sit("os-old-1") == (core.PAUSED, "tavily_limit") and len(world.search.queries) == 1
 
 
-def test_a_failed_search_pauses_instead_of_planning_without_sources(tmp_path):
+def test_a_failed_search_pauses_instead_of_planning_without_sources(tmp_path, helium):
     world = World(tmp_path)
     world.search.broken = True
     assert world.sit("os-old-1") == (core.PAUSED, "search_failed")
